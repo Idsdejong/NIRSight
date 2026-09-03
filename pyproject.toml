@@ -1,0 +1,36 @@
+[project]
+name = "fnirs-live"
+version = "0.1.0"
+description = "LSL transport validation for a NIRSport2/Aurora acquisition setup"
+readme = "README.md"
+requires-python = ">=3.14,<3.15"
+dependencies = [
+    "mne>=1.12.1,<2",
+    "mne-lsl>=1.14,<2",
+    "numpy>=2,<3",
+]
+
+[project.scripts]
+fnirs-lsl-inspect = "fnirs_live.inspect_streams:main"
+fnirs-lsl-mock = "fnirs_live.mock_stream:main"
+fnirs-lsl-monitor = "fnirs_live.monitor_raw:main"
+
+[dependency-groups]
+dev = [
+    "pytest>=9,<10",
+    "ruff>=0.13,<1",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py314"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP"]
