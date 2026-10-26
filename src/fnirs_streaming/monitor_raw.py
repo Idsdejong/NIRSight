@@ -6,9 +6,9 @@ import json
 import time
 
 import numpy as np
-from mne_lsl.lsl import StreamInlet, resolve_streams
+from mne_lsl.lsl import StreamInlet
 
-from fnirs_streaming.stream_info import stream_summary
+from fnirs_streaming.stream_info import select_stream, stream_summary
 
 # EDIT THESE CONSTANTS
 STREAM_NAME = None  # None discovers any single stream; set to e.g. "Aurora" to filter
@@ -18,30 +18,12 @@ CONNECTION_TIMEOUT_SECONDS = 5.0
 MONITOR_DURATION_SECONDS = 10.0
 
 
-def _select_stream():
-    streams = resolve_streams(
-        timeout=CONNECTION_TIMEOUT_SECONDS,
-        name=STREAM_NAME,
-        stype=STREAM_TYPE,
-        source_id=SOURCE_ID,
-    )
-    if not streams:
-        raise RuntimeError("No matching LSL stream was found")
-    if len(streams) > 1:
-        candidates = [stream_summary(info, include_channels=False) for info in streams]
-        raise RuntimeError(
-            "More than one stream matched; edit STREAM_NAME, STREAM_TYPE, or SOURCE_ID:\n"
-            + json.dumps(candidates, indent=2, sort_keys=True)
-        )
-    return streams[0]
-
-
 def main() -> int:
     if MONITOR_DURATION_SECONDS <= 0:
         raise SystemExit("MONITOR_DURATION_SECONDS must be greater than zero")
 
     try:
-        resolved = _select_stream()
+        resolved = select_stream(STREAM_NAME, STREAM_TYPE, SOURCE_ID, CONNECTION_TIMEOUT_SECONDS)
     except RuntimeError as error:
         raise SystemExit(str(error)) from error
 

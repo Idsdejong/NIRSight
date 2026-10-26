@@ -153,6 +153,28 @@ This enables developing and testing analysis pipelines without the hardware.
 The record → replay round-trip works: record a session with `record_stream.py`,
 then replay it with `replay_stream.py`.
 
+## Live plot
+
+Plot one raw channel of the stream while Turbo-Satori reads the same stream;
+LSL serves each consumer independently. Start a source in one terminal
+(`mock_stream.py` works too if no recording is available):
+
+```powershell
+uv run python src/fnirs_streaming/replay_stream.py
+```
+
+and the plot in a second terminal:
+
+```powershell
+uv run python src/fnirs_analyses/live_plot.py
+```
+
+The window scrolls through the last `WINDOW_SECONDS` of raw values, with time in
+seconds since the first received sample. Select the stream and the channel (an
+index or an exact name such as `"S1_D1 760"`) in the constants at the top of
+`live_plot.py`; an unknown channel exits with the list of available names. Close
+the window or press Ctrl+C to stop.
+
 ## Stream from Aurora over the network
 
 ### Enable LSL in Aurora
