@@ -10,7 +10,7 @@ import time
 import numpy as np
 from mne_lsl.lsl import StreamInfo, StreamOutlet
 
-from fnirs_live.stream_info import stream_summary
+from fnirs_streaming.stream_info import stream_summary
 
 # EDIT THESE CONSTANTS
 STREAM_NAME = "Aurora"  # match Aurora's name so Turbo-Satori finds it
@@ -43,7 +43,7 @@ def main() -> int:
         n_channels=N_CHANNELS,
         sfreq=SAMPLE_RATE_HZ,
         dtype="float32",
-        source_id=f"{socket.gethostname()}-fnirs-live-mock-v1",
+        source_id=f"{socket.gethostname()}-fnirs-streaming-mock-v1",
     )
     # Generate realistic S#_D# channel names so Turbo-Satori accepts the stream.
     # With N_CHANNELS channels, pair each source-detector combo at 760 nm and 850 nm.

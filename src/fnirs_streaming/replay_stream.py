@@ -15,7 +15,7 @@ import mne
 import numpy as np
 from mne_lsl.lsl import StreamInfo, StreamOutlet
 
-from fnirs_live.stream_info import stream_summary
+from fnirs_streaming.stream_info import stream_summary
 
 # EDIT THESE CONSTANTS
 # Any format MNE can read.

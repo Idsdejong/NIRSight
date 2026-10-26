@@ -3,11 +3,11 @@ from __future__ import annotations
 import numpy as np
 from mne_lsl.lsl import StreamInfo
 
-from fnirs_live.check_network import is_virtual_adapter
-from fnirs_live.mock_stream import synthetic_sample
-from fnirs_live.record_stream import parse_snirf_channels
-from fnirs_live.stream_info import stream_summary
-from fnirs_live.validate_aurora import parse_nirs_channel
+from fnirs_streaming.check_network import is_virtual_adapter
+from fnirs_streaming.mock_stream import synthetic_sample
+from fnirs_streaming.record_stream import parse_snirf_channels
+from fnirs_streaming.stream_info import stream_summary
+from fnirs_streaming.validate_aurora import parse_nirs_channel
 
 # ---------------------------------------------------------------------------
 # mock_stream

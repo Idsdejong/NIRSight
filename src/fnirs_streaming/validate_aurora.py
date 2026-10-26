@@ -9,7 +9,7 @@ import time
 import numpy as np
 from mne_lsl.lsl import StreamInlet, resolve_streams
 
-from fnirs_live.stream_info import stream_summary
+from fnirs_streaming.stream_info import stream_summary
 
 # EDIT THESE CONSTANTS
 DISCOVERY_TIMEOUT_SECONDS = 5.0

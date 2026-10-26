@@ -87,15 +87,15 @@ is intentionally excluded from version control.
 Start a clearly labelled synthetic stream in one terminal:
 
 ```powershell
-uv run python src/fnirs_live/mock_stream.py
+uv run python src/fnirs_streaming/mock_stream.py
 ```
 
 In a second terminal, discover the stream and then monitor ten seconds of raw
 samples:
 
 ```powershell
-uv run python src/fnirs_live/inspect_streams.py
-uv run python src/fnirs_live/monitor_raw.py
+uv run python src/fnirs_streaming/inspect_streams.py
+uv run python src/fnirs_streaming/monitor_raw.py
 ```
 
 Each script has an `EDIT THESE CONSTANTS` section near the top. Change stream
@@ -114,7 +114,7 @@ streaming-to-disk via HDF5 resizable datasets, so long sessions (30 min – hour
 do not fill memory.
 
 ```powershell
-uv run python src/fnirs_live/record_stream.py
+uv run python src/fnirs_streaming/record_stream.py
 ```
 
 Edit the constants at the top of the file to select a specific stream by name or
@@ -139,7 +139,7 @@ LSL stream. From any consumer's perspective — Turbo-Satori, local Python scrip
 the stream is indistinguishable from Aurora's live output.
 
 ```powershell
-uv run python src/fnirs_live/replay_stream.py
+uv run python src/fnirs_streaming/replay_stream.py
 ```
 
 Edit the constants at the top of the file:
@@ -164,7 +164,7 @@ LSL settings or discoverable with `inspect_streams.py`).
 ### Diagnose the network environment
 
 ```powershell
-uv run python src/fnirs_live/check_network.py
+uv run python src/fnirs_streaming/check_network.py
 ```
 
 This reports your hostname, IP, detected virtual network adapters (which can
@@ -173,7 +173,7 @@ break LSL multicast discovery), and whether `lsl_api.cfg` is configured.
 ### Validate Aurora's stream
 
 ```powershell
-uv run python src/fnirs_live/validate_aurora.py
+uv run python src/fnirs_streaming/validate_aurora.py
 ```
 
 Checks that the stream looks like a properly configured NIRSport2 output:
@@ -212,7 +212,7 @@ Allow the following through Windows Firewall on the **Private** network profile:
 1. Connect the NIRSport2 (directly or through WINGS2) and make a short native
    recording in Aurora.
 2. Enable Aurora's LSL output and start acquisition.
-3. Run `uv run python src/fnirs_live/inspect_streams.py` on the acquisition laptop.
+3. Run `uv run python src/fnirs_streaming/inspect_streams.py` on the acquisition laptop.
 4. Run the same command on the lab PC.
 5. Copy the reported stream name or source ID into the constants at the top of
    `monitor_raw.py`, run it, and verify the advertised rate, received rate,
