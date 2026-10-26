@@ -177,6 +177,42 @@ index or an exact name such as `"S1_D1 760"`) in the constants at the top of
 `live_plot.py`; an unknown channel exits with the list of available names. Close
 the window or press Ctrl+C to stop.
 
+## Stream monitor (terminal UI)
+
+An interactive alternative to Turbo-Satori for looking at the stream. With a
+source running (as for the live plot), start it in Windows Terminal:
+
+```powershell
+uv run python src/fnirs_analyses/stream_monitor.py
+```
+
+- **Top line**: stream name, channel count, nominal vs received rate, samples,
+  timestamp gaps, and whether data is live, paused or stalled.
+- **Left**: the signal (raw intensity or optical density relative to the first
+  20 s, as in the dataset paper), the wavelengths to show, and the source–detector pairs. Type in the
+  filter box to narrow the pair list; Space toggles a pair. Each drawn pair
+  shows its plot color, so the list is also the legend.
+- **Plot**: the selected pairs over a scrolling window, one panel per
+  wavelength. Each pair keeps its color in every panel; at most 8 pairs are
+  drawn. The x axis is seconds since the monitor received its first sample; the
+  y unit is in the title. Raw intensity is the light reaching the detector in
+  the device's own units. Its level depends on optode contact, hair,
+  source–detector distance and wavelength (850 nm usually reads higher than
+  760 nm), so watch how a line changes, not how high it sits. Optical density
+  puts every channel on one scale: 0 is the channel's mean over the first 20 s,
+  and positive means more light absorbed.
+- **Table**: raw-intensity last value, mean, SD and coefficient of variation for
+  every channel, noisiest first; CV above 10 % is flagged. Enter on a row toggles
+  that pair.
+
+Keys: `p` pause/resume, `+`/`-` window length (10–300 s), `o` next signal,
+`a`/`n` all/no pairs, `/` filter, `q` quit. Stream selection and defaults are the
+constants at the top of `stream_monitor.py`.
+
+New signals (HbO/HbR, filtered) are processor classes registered in
+`src/fnirs_analyses/realtime/processing.py`; new views are widgets added to
+`src/fnirs_analyses/monitor/app.py`. Both module docstrings describe how.
+
 ## Stream from Aurora over the network
 
 ### Enable LSL in Aurora

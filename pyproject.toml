@@ -11,6 +11,8 @@ dependencies = [
     "mne-lsl>=1.14,<2",
     "numpy>=2,<3",
     "scipy>=1.18,<2",
+    "textual>=8.2,<9",
+    "textual-plotext>=1.0,<2",
 ]
 
 [project.optional-dependencies]

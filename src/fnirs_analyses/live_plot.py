@@ -8,13 +8,14 @@ from __future__ import annotations
 
 import math
 import signal
-from collections.abc import Sequence
 
 import matplotlib.pyplot as plt
 import numpy as np
 from matplotlib.animation import FuncAnimation
 from mne_lsl.lsl import StreamInfo, StreamInlet
 
+from fnirs_analyses.realtime.channels import resolve_channel
+from fnirs_analyses.realtime.window import push_samples
 from fnirs_streaming.stream_info import select_stream
 
 # EDIT THESE CONSTANTS
@@ -28,40 +29,6 @@ CONNECTION_TIMEOUT_SECONDS = 5.0
 
 _LINE_COLOR = "#2a78d6"
 _GRID_COLOR = "#e1e0d9"
-
-
-def resolve_channel(channel: int | str, channel_names: Sequence[str]) -> int:
-    """Return the index of ``channel``, given as an index or an exact channel name.
-
-    Raises ValueError listing the available channels if ``channel`` is not found.
-    """
-    if isinstance(channel, int):
-        if 0 <= channel < len(channel_names):
-            return channel
-    elif channel in channel_names:
-        return list(channel_names).index(channel)
-    available = "\n".join(f"  {index}: {name}" for index, name in enumerate(channel_names))
-    raise ValueError(f"Channel {channel!r} not found. Available channels:\n{available}")
-
-
-def push_samples(
-    buffer: np.ndarray,
-    count: int,
-    times: np.ndarray,
-    values: np.ndarray,
-) -> tuple[np.ndarray, int]:
-    """Append samples to a fixed-size window buffer, dropping the oldest when full.
-
-    ``buffer`` has shape ``(capacity, 2)``; rows ``[:count]`` hold ``(time, value)``
-    pairs, oldest first. Returns a new ``(buffer, count)``; the input is not modified.
-    """
-    capacity = len(buffer)
-    chunk = np.column_stack((times, values))[-capacity:]
-    keep = min(count, capacity - len(chunk))
-    updated = np.full_like(buffer, np.nan)
-    updated[:keep] = buffer[count - keep : count]
-    updated[keep : keep + len(chunk)] = chunk
-    return updated, keep + len(chunk)
 
 
 class LivePlot:

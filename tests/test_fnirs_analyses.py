@@ -3,12 +3,13 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from fnirs_analyses.live_plot import push_samples, resolve_channel
+from fnirs_analyses.realtime.channels import resolve_channel
+from fnirs_analyses.realtime.window import push_samples
 
 CHANNEL_NAMES = ["S1_D1 760", "S1_D1 850", "S2_D1 760"]
 
 # ---------------------------------------------------------------------------
-# live_plot — resolve_channel
+# realtime.channels — resolve_channel
 # ---------------------------------------------------------------------------
 
 
@@ -30,7 +31,7 @@ def test_resolve_channel_not_found_lists_available_names(channel: int | str) -> 
 
 
 # ---------------------------------------------------------------------------
-# live_plot — push_samples
+# realtime.window — push_samples
 # ---------------------------------------------------------------------------
 
 

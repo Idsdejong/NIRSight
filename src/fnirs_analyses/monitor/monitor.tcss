@@ -1,0 +1,76 @@
+StatusBar {
+    height: 1;
+    padding: 0 1;
+    background: $panel;
+}
+
+#body {
+    height: 1fr;
+}
+
+ChannelPicker {
+    width: 32;
+    padding: 0 1;
+    border-right: solid $panel;
+}
+
+ChannelPicker .heading {
+    margin-top: 1;
+    text-style: bold;
+}
+
+ChannelPicker RadioSet {
+    width: 100%;
+}
+
+/* Off is an empty box, on a bold mark: a dim mark for "off" reads as "on" at a glance. */
+ChannelPicker ToggleButton > .toggle--button {
+    color: $panel;
+}
+
+ChannelPicker ToggleButton.-on > .toggle--button {
+    color: $text-success;
+    text-style: bold;
+}
+
+#pairs > .selection-list--button,
+#pairs > .selection-list--button-highlighted {
+    color: $panel;
+}
+
+#pairs > .selection-list--button-selected,
+#pairs > .selection-list--button-selected-highlighted {
+    color: $text-success;
+    text-style: bold;
+}
+
+#measures {
+    height: auto;
+}
+
+#measures Checkbox {
+    width: auto;
+}
+
+#pairs {
+    height: 1fr;
+}
+
+#main {
+    width: 1fr;
+}
+
+SignalPlot {
+    height: 3fr;
+}
+
+QualityTable {
+    height: 2fr;
+}
+
+SignalPlot, QualityTable {
+    border-top: solid $panel;
+    border-title-align: center;
+    border-title-color: $text;
+    border-title-style: bold;
+}
