@@ -5,13 +5,14 @@ No Textual imports, so the selection logic is unit-testable.
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from itertools import count
 
 import numpy as np
 
 from fnirs_analyses.realtime.channels import ChannelInfo
+from fnirs_analyses.realtime.triggers import Trigger
 
 WINDOW_CHOICES_SECONDS = (10, 30, 60, 120, 300)
 # Color of each pair color slot: categorical slots 1-8 of the dataviz reference
@@ -74,6 +75,12 @@ def step_window(current: float, step: int, maximum: float) -> float:
     return choices[max(0, min(len(choices) - 1, index + step))]
 
 
+def trigger_text(value: int, labels: Mapping[int, str]) -> str:
+    """Return a trigger's value, followed by its label if it has one."""
+    label = labels.get(value)
+    return f"{value} {label}" if label else str(value)
+
+
 @dataclass(frozen=True)
 class MonitorView:
     """Everything the panels need for one refresh. Panels read it, never change it.
@@ -96,3 +103,9 @@ class MonitorView:
     raw_channels: list[ChannelInfo]
     raw_times: np.ndarray
     raw_values: np.ndarray
+    marker_stream: str | None = None
+    triggers: list[Trigger] = field(default_factory=list)
+    """Triggers inside the current window."""
+    trigger_history: Sequence[Trigger] = ()
+    """Every trigger received, oldest first."""
+    trigger_labels: Mapping[int, str] = field(default_factory=dict)

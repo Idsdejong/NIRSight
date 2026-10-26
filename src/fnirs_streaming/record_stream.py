@@ -12,16 +12,20 @@ import h5py
 import numpy as np
 from mne_lsl.lsl import StreamInlet, resolve_streams
 
+from fnirs_streaming.markers import find_marker_stream
 from fnirs_streaming.stream_info import stream_summary
 
 # EDIT THESE CONSTANTS
-STREAM_NAME = None  # None discovers any single stream
-STREAM_TYPE = None
+STREAM_NAME = None  # None discovers any single stream of STREAM_TYPE
+STREAM_TYPE = "NIRS"  # not None: a trigger (Markers) stream may run alongside
 SOURCE_ID = None
 CONNECTION_TIMEOUT_SECONDS = 5.0
 RECORD_DURATION_SECONDS: float | None = None  # None = until Ctrl+C
 OUTPUT_DIR = "recordings"  # already in .gitignore
 HEARTBEAT_INTERVAL_SECONDS = 10.0
+RECORD_TRIGGERS = True  # also record a marker (trigger) stream, if one is found
+MARKER_STREAM_NAME = None  # None takes the marker stream on the data stream's host
+MARKER_STREAM_TYPE = "Markers"
 
 # HDF5 chunk size (rows) for resizable datasets.
 _CHUNK_ROWS = 1024
@@ -151,6 +155,38 @@ def _write_snirf_metadata(
         )
 
 
+def _write_stimuli(f: h5py.File, triggers: list[tuple[float, int]]) -> None:
+    """Write trigger value *k* to SNIRF group ``stim<k>``, for k = 1 up to the largest value.
+
+    Unused values get an empty group, so converting to ``.nirs`` puts value *k* in
+    column *k*, the trigger value Turbo-Satori reads. Onsets use the same clock as
+    ``data1/time``; durations are 0 and amplitudes 1. Values below 1 are dropped.
+    """
+    largest = max((value for _, value in triggers), default=0)
+    for value in range(1, largest + 1):
+        stim = f.require_group(f"/nirs1/stim{value}")
+        stim.create_dataset("name", data=str(value), dtype=h5py.string_dtype())
+        onsets = [onset for onset, trigger in triggers if trigger == value]
+        rows = np.column_stack([onsets, np.zeros(len(onsets)), np.ones(len(onsets))])
+        stim.create_dataset("data", data=rows.reshape(-1, 3).astype(np.float64))
+
+
+def _open_marker_inlet(hostname: str) -> StreamInlet | None:
+    """Open the trigger stream to record next to the data, or None if there is none."""
+    if not RECORD_TRIGGERS:
+        return None
+    found = find_marker_stream(
+        MARKER_STREAM_NAME, MARKER_STREAM_TYPE, hostname, CONNECTION_TIMEOUT_SECONDS
+    )
+    if found is None:
+        print("No marker stream found; recording data without triggers.", flush=True)
+        return None
+    inlet = StreamInlet(found, max_buffered=60)
+    inlet.open_stream(timeout=CONNECTION_TIMEOUT_SECONDS)
+    print(f"Recording triggers from '{found.name}'", flush=True)
+    return inlet
+
+
 def main() -> int:
     try:
         resolved = _select_stream()
@@ -167,6 +203,8 @@ def main() -> int:
     n_channels = info.n_channels
     sfreq = info.sfreq
     measurements, wavelengths = parse_snirf_channels(channel_names)
+    marker_inlet = _open_marker_inlet(info.hostname)
+    triggers: list[tuple[float, int]] = []
 
     # Prepare output file.
     out_dir = Path(OUTPUT_DIR)
@@ -207,6 +245,12 @@ def main() -> int:
                     break
 
                 samples, timestamps = inlet.pull_chunk(timeout=0.5, max_samples=4096)
+                if marker_inlet is not None:
+                    values, stamps = marker_inlet.pull_chunk(timeout=0.0)
+                    triggers.extend(
+                        (float(stamp), int(value))
+                        for stamp, value in zip(stamps, np.ravel(values), strict=True)
+                    )
                 if len(timestamps) == 0:
                     continue
 
@@ -236,6 +280,9 @@ def main() -> int:
             pass
         finally:
             inlet.close_stream()
+            if marker_inlet is not None:
+                marker_inlet.close_stream()
+            _write_stimuli(f, triggers)
             _write_snirf_metadata(
                 f,
                 measurements=measurements,
@@ -249,6 +296,7 @@ def main() -> int:
     report = {
         "file": str(out_path),
         "samples": sample_count,
+        "triggers": len(triggers),
         "duration_seconds": round(elapsed, 2),
         "file_size_mb": round(file_size_mb, 3),
     }

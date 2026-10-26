@@ -7,11 +7,12 @@ import math
 import numpy as np
 from textual_plotext import PlotextPlot
 
-from fnirs_analyses.monitor.state import PALETTE, MonitorView
+from fnirs_analyses.monitor.state import PALETTE, MonitorView, trigger_text
 from fnirs_analyses.realtime.channels import ChannelInfo, measure_label, measures
 
 MAX_PAIRS = len(PALETTE)
 X_LABEL = "seconds since the monitor's first sample"
+TRIGGER_COLOR = (128, 128, 128)  # neutral: not a pair color, not a status color
 
 
 def nice_ticks(lower: float, upper: float, count: int) -> list[float]:
@@ -59,6 +60,8 @@ class SignalPlot(PlotextPlot):
     """Names of the channels in the latest draw."""
     panels: tuple[str, ...] = ()
     """Measures with a panel in the latest draw, top to bottom."""
+    triggers: tuple[int, ...] = ()
+    """Values of the triggers marked in the latest draw."""
     _rows = 1
 
     def update_view(self, view: MonitorView) -> None:
@@ -81,18 +84,33 @@ class SignalPlot(PlotextPlot):
         for row in range(rows):
             panel = self.plt.subplot(row + 1, 1) if rows > 1 else self.plt
             measure = self.panels[row] if self.panels else None
-            series += self._draw(panel, view, groups.get(measure, []))
+            drawn_here, bottom = self._draw(panel, view, groups.get(measure, []))
+            series += drawn_here
+            for trigger in view.triggers:
+                panel.vline(trigger.time, color=TRIGGER_COLOR)
+                if row == 0 and bottom is not None:  # bottom edge: the legend is top-left
+                    label = trigger_text(trigger.value, view.trigger_labels)
+                    panel.text(
+                        label, x=trigger.time, y=bottom, color=TRIGGER_COLOR, alignment="left"
+                    )
             xticks = nice_ticks(left, right, count=6)
             panel.xlim(left, right)
             panel.xticks(xticks, _tick_labels(xticks))
             panel.xlabel(X_LABEL if row == rows - 1 else None)
             panel.title(measure_label(measure) if measure is not None else None)
         self.series = tuple(series)
+        self.triggers = tuple(trigger.value for trigger in view.triggers)
         self.border_title = _title(view, drawn, series)
         self.refresh()
 
-    def _draw(self, panel, view: MonitorView, channels: list[ChannelInfo]) -> list[str]:
-        """Plot ``channels`` into one panel; return the names of those with data."""
+    def _draw(
+        self, panel, view: MonitorView, channels: list[ChannelInfo]
+    ) -> tuple[list[str], float | None]:
+        """Plot ``channels`` into one panel.
+
+        Returns the names of the channels with data and the panel's lowest value
+        (None if nothing was drawn).
+        """
         bins = max(self.size.width, 10)
         drawn, lows, highs = [], [], []
         for channel in channels:
@@ -113,7 +131,7 @@ class SignalPlot(PlotextPlot):
             highs.append(float(values.max()))
         yticks = nice_ticks(min(lows), max(highs), count=6) if drawn else []
         panel.yticks(yticks, _tick_labels(yticks))
-        return drawn
+        return drawn, min(lows) if drawn else None
 
 
 def _title(view: MonitorView, drawn: list[ChannelInfo], series: list[str]) -> str:

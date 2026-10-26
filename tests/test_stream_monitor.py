@@ -14,8 +14,10 @@ from fnirs_analyses.monitor.state import MonitorState, step_window, visible_chan
 from fnirs_analyses.monitor.widgets.quality_table import QualityTable
 from fnirs_analyses.monitor.widgets.signal_plot import SignalPlot, decimate, nice_ticks
 from fnirs_analyses.monitor.widgets.status_bar import StatusBar
+from fnirs_analyses.monitor.widgets.trigger_list import TriggerList
 from fnirs_analyses.realtime import processing
 from fnirs_analyses.realtime.channels import describe_channels
+from fnirs_analyses.realtime.processing import Baseline
 
 # ---------------------------------------------------------------------------
 # state
@@ -79,11 +81,15 @@ class FakeSource:
     stream_type = "NIRS"
     sfreq = 10.0
     channel_names = ["S1_D1 760", "S1_D1 850", "S2_D1 760", "S2_D1 850"]
+    marker_stream: str | None = None
 
-    def __init__(self) -> None:
+    def __init__(self, triggers: list[tuple[float, int]] | None = None) -> None:
         self.next_time = 0.0
         self.polls = 0
         self.closed = False
+        self.pending_triggers = list(triggers or [])
+        if triggers is not None:
+            self.marker_stream = "Fake Triggers"
 
     def poll(self) -> tuple[np.ndarray, np.ndarray]:
         self.polls += 1
@@ -92,6 +98,12 @@ class FakeSource:
         times = self.next_time + np.arange(5) / self.sfreq
         self.next_time += 0.5
         return times, 1.0 + 0.05 * np.sin(times)[:, None] * np.arange(1, 5)
+
+    def poll_markers(self) -> tuple[np.ndarray, np.ndarray]:
+        """Release each trigger once the data has passed its time."""
+        due = [trigger for trigger in self.pending_triggers if trigger[0] < self.next_time]
+        self.pending_triggers = self.pending_triggers[len(due) :]
+        return np.array([t for t, _ in due]), np.array([v for _, v in due], dtype=np.int64)
 
     def close(self) -> None:
         self.closed = True
@@ -108,9 +120,11 @@ async def _until(pilot: Pilot, condition: Callable[[], bool], timeout: float = 5
     raise AssertionError("condition not reached")
 
 
-def _run(scenario: Scenario, connect: Callable[[], FakeSource] | None = None) -> MonitorApp:
+def _run(
+    scenario: Scenario, connect: Callable[[], FakeSource] | None = None, **options
+) -> MonitorApp:
     source = FakeSource()
-    app = MonitorApp(connect or (lambda: source), refresh_ms=50)
+    app = MonitorApp(connect or (lambda: source), refresh_ms=50, **options)
 
     async def main() -> None:
         async with app.run_test(size=(140, 40)) as pilot:
@@ -130,8 +144,30 @@ def test_monitor_starts_with_first_pair_and_reports_status() -> None:
         assert "Raw intensity (detected light, device units)" in str(plot.border_title)
         status = str(app.query_one(StatusBar).render())
         assert "Fake" in status and "10 Hz nominal" in status and "live" in status
+        assert "no trigger stream" in status
+        assert app.query_one(TriggerList).row_count == 0
 
     _run(scenario)
+
+
+def test_triggers_are_shown_and_the_rest_block_sets_the_baseline() -> None:
+    source = FakeSource(triggers=[(0.0, 1), (2.0, 2), (3.0, 3)])
+
+    async def scenario(app: MonitorApp, pilot: Pilot) -> None:
+        await _until(pilot, lambda: len(app.triggers) == 3)
+        await pilot.press("o")
+        await pilot.pause(0.2)
+        plot = app.query_one(SignalPlot)
+        trigger_list = app.query_one(TriggerList)
+        status = str(app.query_one(StatusBar).render())
+        assert app.pipeline.baseline == Baseline(0.0, 2.0)
+        assert "rest block 0–2 s" in str(plot.border_title)
+        assert plot.triggers == (1, 2, 3)
+        assert "last trigger 3" in status
+        assert [str(trigger_list.get_row_at(i)[1]) for i in range(3)] == ["3", "2", "1 rest"]
+        assert "Fake Triggers" in str(trigger_list.border_title)
+
+    _run(scenario, connect=lambda: source, trigger_labels={1: "rest"})
 
 
 def test_space_in_pair_list_toggles_and_shows_the_color_swatch() -> None:

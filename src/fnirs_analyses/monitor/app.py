@@ -4,9 +4,10 @@ from __future__ import annotations
 
 import math
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from pathlib import Path
 
+import numpy as np
 from textual import work
 from textual.app import App, ComposeResult
 from textual.binding import Binding
@@ -19,10 +20,12 @@ from fnirs_analyses.monitor.widgets.channel_picker import ChannelPicker
 from fnirs_analyses.monitor.widgets.quality_table import QualityTable
 from fnirs_analyses.monitor.widgets.signal_plot import SignalPlot
 from fnirs_analyses.monitor.widgets.status_bar import StatusBar
+from fnirs_analyses.monitor.widgets.trigger_list import TriggerList
 from fnirs_analyses.realtime.channels import describe_channels, pairs
-from fnirs_analyses.realtime.processing import RAW, SIGNAL_KINDS, SignalPipeline
+from fnirs_analyses.realtime.processing import RAW, SIGNAL_KINDS, Baseline, SignalPipeline
 from fnirs_analyses.realtime.source import StreamSource
 from fnirs_analyses.realtime.stats import StreamHealth
+from fnirs_analyses.realtime.triggers import TriggerLog, rest_block
 
 
 class MonitorApp(App[None]):
@@ -56,6 +59,7 @@ class MonitorApp(App[None]):
         window_seconds: float = 60,
         max_window_seconds: float = 300,
         initial_pairs: int = 1,
+        trigger_labels: Mapping[int, str] | None = None,
     ) -> None:
         super().__init__()
         self._connect = connect
@@ -67,6 +71,9 @@ class MonitorApp(App[None]):
         self.pipeline: SignalPipeline | None = None
         self.health: StreamHealth | None = None
         self.first_time: float | None = None
+        self.trigger_labels = dict(trigger_labels or {})
+        self.triggers = TriggerLog()
+        self._early_markers: list[tuple[np.ndarray, np.ndarray]] = []
 
     def compose(self) -> ComposeResult:
         yield StatusBar("Starting…", classes="panel")
@@ -74,7 +81,9 @@ class MonitorApp(App[None]):
             yield ChannelPicker(list(SIGNAL_KINDS), classes="panel")
             with Vertical(id="main"):
                 yield SignalPlot(classes="panel")
-                yield QualityTable(classes="panel")
+                with Horizontal(id="bottom"):
+                    yield QualityTable(classes="panel")
+                    yield TriggerList(classes="panel")
         yield Footer()
 
     def on_mount(self) -> None:
@@ -131,7 +140,22 @@ class MonitorApp(App[None]):
                 self.first_time = float(times[0])
             self.health.update(times, time.monotonic())
             self.pipeline.push(times - self.first_time, values)
+        self._receive_triggers()
         self.refresh_panels()
+
+    def _receive_triggers(self) -> None:
+        """Log new triggers on the data's time axis; the first rest block sets the baseline."""
+        times, values = self.source.poll_markers()
+        if len(times):
+            self._early_markers.append((times, values))
+        if self.first_time is None or not self._early_markers:
+            return  # keep them until the first sample fixes the time axis
+        for times, values in self._early_markers:
+            self.triggers.add(times - self.first_time, values)
+        self._early_markers.clear()
+        block = rest_block(self.triggers.triggers)
+        if block is not None and self.pipeline.baseline is None:
+            self.pipeline.set_baseline(Baseline(*block))
 
     def refresh_panels(self) -> None:
         if self.pipeline is None:
@@ -146,6 +170,7 @@ class MonitorApp(App[None]):
         seconds, end = self.state.window_seconds, self.state.paused_at
         times, values = signal.window.last(seconds, end)
         raw_times, raw_values = raw.window.last(seconds, end)
+        shown_end = end if end is not None else (raw_times[-1] if len(raw_times) else 0.0)
         return MonitorView(
             stream_name=self.source.name,
             stream_type=self.source.stream_type,
@@ -162,6 +187,10 @@ class MonitorApp(App[None]):
             raw_channels=raw.channels,
             raw_times=raw_times,
             raw_values=raw_values,
+            marker_stream=self.source.marker_stream,
+            triggers=self.triggers.between(shown_end - seconds, shown_end),
+            trigger_history=self.triggers.triggers,
+            trigger_labels=self.trigger_labels,
         )
 
     def _status(self) -> str:

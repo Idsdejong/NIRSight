@@ -13,9 +13,10 @@ import time
 
 import mne
 import numpy as np
-from mne_lsl.lsl import StreamInfo, StreamOutlet
+from mne_lsl.lsl import StreamInfo, StreamOutlet, local_clock
 from scipy.io import loadmat
 
+from fnirs_streaming.markers import load_triggers, marker_stream_info
 from fnirs_streaming.stream_info import stream_summary
 
 # EDIT THESE CONSTANTS
@@ -24,6 +25,8 @@ INPUT_FILE = "data/NIRS-FingerTappingDataset_Published2025/S01/S01R1_TRIM.nirs"
 STREAM_NAME = "Aurora"  # match Aurora's name so consumers need no change
 STREAM_TYPE = "NIRS"  # must be "NIRS" for Turbo-Satori
 LOOP = True  # restart from beginning when file ends
+SEND_TRIGGERS = True  # publish the file's triggers on a separate marker stream
+MARKER_STREAM_NAME = f"{STREAM_NAME} Triggers"  # check Aurora's actual name in the lab
 HEARTBEAT_INTERVAL_SECONDS = 30.0
 
 
@@ -60,10 +63,23 @@ def load_fnirs_data(path: str) -> tuple[np.ndarray, list[str], float]:
     return data, channel_names, sfreq
 
 
+def triggers_by_sample(
+    triggers: list[tuple[float, int]], sfreq: float, n_samples: int
+) -> dict[int, list[int]]:
+    """Map each trigger to the index of its nearest sample (sample *i* is at ``i / sfreq``)."""
+    by_sample: dict[int, list[int]] = {}
+    for onset, value in triggers:
+        index = min(max(round(onset * sfreq), 0), n_samples - 1)
+        by_sample.setdefault(index, []).append(value)
+    return by_sample
+
+
 def main() -> int:
     print(f"Loading {INPUT_FILE} ...", flush=True)
     data, channel_names, sfreq = load_fnirs_data(INPUT_FILE)
     n_samples, n_channels = data.shape
+    triggers = load_triggers(INPUT_FILE) if SEND_TRIGGERS else []
+    trigger_samples = triggers_by_sample(triggers, sfreq, n_samples)
     duration = n_samples / sfreq if sfreq > 0 else 0.0
 
     print(
@@ -86,6 +102,17 @@ def main() -> int:
 
     outlet = StreamOutlet(info, chunk_size=1, max_buffered=30)
     print(json.dumps(stream_summary(outlet.get_sinfo()), indent=2, sort_keys=True), flush=True)
+
+    marker_outlet = None
+    if triggers:
+        source_id = f"{socket.gethostname()}-fnirs-replay-markers-v1"
+        marker_outlet = StreamOutlet(marker_stream_info(MARKER_STREAM_NAME, source_id))
+        values = sorted({value for _, value in triggers})
+        print(
+            f"Trigger stream '{MARKER_STREAM_NAME}': {len(triggers)} triggers per loop, "
+            f"values {values}",
+            flush=True,
+        )
     print(
         f"Replay stream is active (loop={'on' if LOOP else 'off'}). "
         "Press Ctrl+C to stop.",
@@ -106,7 +133,11 @@ def main() -> int:
                 if remaining > 0:
                     time.sleep(remaining)
 
-                outlet.push_sample(data[file_index])
+                # Data and its triggers share one timestamp, so they align exactly.
+                stamp = local_clock()
+                outlet.push_sample(data[file_index], stamp)
+                for value in trigger_samples.get(file_index, ()):
+                    marker_outlet.push_sample(np.array([value], dtype=np.int32), stamp)
                 global_index += 1
 
                 now = time.perf_counter()

@@ -64,11 +64,20 @@ SignalPlot {
     height: 3fr;
 }
 
-QualityTable {
+#bottom {
     height: 2fr;
 }
 
-SignalPlot, QualityTable {
+QualityTable {
+    width: 3fr;
+}
+
+TriggerList {
+    width: 1fr;
+    border-left: solid $panel;
+}
+
+SignalPlot, QualityTable, TriggerList {
     border-top: solid $panel;
     border-title-align: center;
     border-title-color: $text;

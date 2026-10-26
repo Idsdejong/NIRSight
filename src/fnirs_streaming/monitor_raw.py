@@ -11,8 +11,8 @@ from mne_lsl.lsl import StreamInlet
 from fnirs_streaming.stream_info import select_stream, stream_summary
 
 # EDIT THESE CONSTANTS
-STREAM_NAME = None  # None discovers any single stream; set to e.g. "Aurora" to filter
-STREAM_TYPE = None
+STREAM_NAME = None  # None discovers any single stream of STREAM_TYPE; e.g. "Aurora"
+STREAM_TYPE = "NIRS"  # not None: a trigger (Markers) stream may run alongside
 SOURCE_ID = None
 CONNECTION_TIMEOUT_SECONDS = 5.0
 MONITOR_DURATION_SECONDS = 10.0

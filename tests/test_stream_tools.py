@@ -2,14 +2,16 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import h5py
 import numpy as np
 from mne_lsl.lsl import StreamInfo
 from scipy.io import savemat
 
 from fnirs_streaming.check_network import is_virtual_adapter
-from fnirs_streaming.mock_stream import synthetic_sample
-from fnirs_streaming.record_stream import parse_snirf_channels
-from fnirs_streaming.replay_stream import load_fnirs_data
+from fnirs_streaming.markers import load_triggers, marker_stream_info
+from fnirs_streaming.mock_stream import mock_trigger, synthetic_sample
+from fnirs_streaming.record_stream import _write_stimuli, parse_snirf_channels
+from fnirs_streaming.replay_stream import load_fnirs_data, triggers_by_sample
 from fnirs_streaming.stream_info import stream_summary
 from fnirs_streaming.validate_aurora import parse_nirs_channel
 
@@ -163,3 +165,57 @@ def test_read_nirs_names_channels_from_measurement_list(tmp_path: Path) -> None:
     assert data.dtype == np.float32
     np.testing.assert_array_equal(data, intensity)
     assert np.isclose(sfreq, 1 / 0.256)
+
+
+# ---------------------------------------------------------------------------
+# triggers: markers, replay, mock, record
+# ---------------------------------------------------------------------------
+
+
+def test_nirs_triggers_use_the_column_as_value_and_the_first_sample_as_zero(
+    tmp_path: Path,
+) -> None:
+    path = tmp_path / "run.nirs"
+    marks = np.zeros((4, 3))
+    marks[0, 0] = 1  # condition 1 at the first sample
+    marks[2, 2] = 1  # condition 3 at the third
+    savemat(
+        str(path),
+        {"d": np.ones((4, 1)), "t": [[100.0], [100.5], [101.0], [101.5]], "s": marks},
+        appendmat=False,
+    )
+
+    assert load_triggers(str(path)) == [(0.0, 1), (1.0, 3)]
+
+
+def test_marker_stream_info_is_an_irregular_int_marker_stream() -> None:
+    info = marker_stream_info("Aurora Triggers", "test-markers")
+
+    assert (info.stype, info.n_channels, info.sfreq) == ("Markers", 1, 0.0)
+    assert np.dtype(info.dtype) == np.int32
+
+
+def test_triggers_by_sample_maps_onsets_to_the_nearest_sample() -> None:
+    triggers = [(0.0, 1), (19.968, 2), (20.0, 3), (999.0, 4)]
+
+    by_sample = triggers_by_sample(triggers, sfreq=3.90625, n_samples=100)
+
+    assert by_sample == {0: [1], 78: [2, 3], 99: [4]}
+
+
+def test_mock_trigger_alternates_rest_and_task_blocks() -> None:
+    sent = {i: mock_trigger(i, sfreq=10.0, interval=2.0) for i in range(61)}
+
+    assert {i: v for i, v in sent.items() if v is not None} == {0: 1, 20: 2, 40: 1, 60: 2}
+    assert mock_trigger(0, sfreq=10.0, interval=None) is None
+
+
+def test_write_stimuli_puts_value_k_in_stim_group_k(tmp_path: Path) -> None:
+    with h5py.File(tmp_path / "rec.snirf", "w") as f:
+        _write_stimuli(f, [(10.0, 3), (12.0, 1), (15.0, 3)])
+
+        assert sorted(f["nirs1"]) == ["stim1", "stim2", "stim3"]
+        assert f["nirs1/stim3/name"][()] == b"3"
+        np.testing.assert_array_equal(f["nirs1/stim3/data"][()], [[10, 0, 1], [15, 0, 1]])
+        np.testing.assert_array_equal(f["nirs1/stim1/data"][()], [[12, 0, 1]])
+        assert f["nirs1/stim2/data"].shape == (0, 3)

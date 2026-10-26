@@ -32,7 +32,7 @@ LIVE
           +---- LSL over lab LAN ----> Turbo-Satori / MNE-Python on lab PC
 
 REPLAY (no hardware needed)
-  .snirf file ----> replay_stream.py ----> LSL (identical to Aurora's stream)
+  .nirs/.snirf file ----> replay_stream.py ----> LSL data + trigger streams
           |
           +---- LSL ----> local scripts
           |
@@ -44,6 +44,23 @@ paths produce an identical LSL stream (same name, type, channel names, sample
 rate), so downstream consumers work without reconfiguration regardless of
 source. The network stream is not a replacement for Aurora's native raw
 recording.
+
+## Triggers
+
+Triggers travel on their own LSL stream next to the data, the usual LSL
+convention: type `Markers`, irregular rate, one `int32` channel holding the
+trigger value, timestamped with the same clock as the data samples (the replay
+and mock streams give a trigger exactly the timestamp of its sample). Values
+follow Turbo-Satori: **1 = rest/baseline** (it also ends a task block),
+**2–10 = task conditions**. A Homer `.nirs` file keeps condition *k* in column
+*k* of its `s` matrix, so the column number is sent unchanged; that is also how
+Turbo-Satori's simulation mode reads the file. In S01 run 1, trigger 1 at 0 s
+opens the 0–20 s rest block.
+
+Aurora's own trigger stream (name, type, value format) is not documented
+publicly and is checked in the [first laboratory check](#first-laboratory-check).
+Consumers here find the trigger stream by type, so a different name does not
+break them; string markers holding numbers are read too.
 
 ## Install
 
@@ -90,8 +107,9 @@ Start a clearly labelled synthetic stream in one terminal:
 uv run python src/fnirs_streaming/mock_stream.py
 ```
 
-In a second terminal, discover the stream and then monitor ten seconds of raw
-samples:
+It also sends a trigger stream: 1 (rest) and 2 (task) alternating every
+`TRIGGER_INTERVAL_SECONDS` (20 s; `None` sends none). In a second terminal,
+discover the streams and then monitor ten seconds of raw samples:
 
 ```powershell
 uv run python src/fnirs_streaming/inspect_streams.py
@@ -120,6 +138,12 @@ uv run python src/fnirs_streaming/record_stream.py
 Edit the constants at the top of the file to select a specific stream by name or
 to set a fixed recording duration. Files are written to `recordings/` (git-ignored).
 Stop the recording with Ctrl+C.
+
+If a trigger stream runs on the same host (`RECORD_TRIGGERS`, default on), its
+triggers are saved as SNIRF `stim` groups: trigger value *k* in `stim<k>`, onsets
+on the same clock as `data1/time`. Converting the recording with
+`src/scripts/snirf-nirs.py` therefore gives a `.nirs` file with value *k* in
+column *k*, ready for Turbo-Satori's simulation mode and for `replay_stream.py`.
 
 The resulting `.snirf` file is loadable by MNE, Homer3, and other SNIRF tools:
 
@@ -150,10 +174,12 @@ Edit the constants at the top of the file:
 - `STREAM_NAME`: set to match Aurora's stream name so consumers need no change
 - `STREAM_TYPE`: `"NIRS"` (required for Turbo-Satori)
 - `LOOP`: `True` to restart from the beginning when the file ends
+- `SEND_TRIGGERS`: `True` to publish the file's triggers on the stream
+  `MARKER_STREAM_NAME` (see [Triggers](#triggers)); they repeat with every loop
 
 This enables developing and testing analysis pipelines without the hardware.
-The record → replay round-trip works: record a session with `record_stream.py`,
-then replay it with `replay_stream.py`.
+To replay a session recorded with `record_stream.py`, convert it to `.nirs` with
+`src/scripts/snirf-nirs.py` first; the triggers come along.
 
 ## Live plot
 
@@ -187,11 +213,11 @@ uv run python src/fnirs_analyses/stream_monitor.py
 ```
 
 - **Top line**: stream name, channel count, nominal vs received rate, samples,
-  timestamp gaps, and whether data is live, paused or stalled.
-- **Left**: the signal (raw intensity or optical density relative to the first
-  20 s, as in the dataset paper), the wavelengths to show, and the source–detector pairs. Type in the
-  filter box to narrow the pair list; Space toggles a pair. Each drawn pair
-  shows its plot color, so the list is also the legend.
+  timestamp gaps, whether data is live, paused or stalled, and the last trigger.
+- **Left**: the signal (raw intensity or optical density), the wavelengths to
+  show, and the source–detector pairs. Type in the filter box to narrow the pair
+  list; Space toggles a pair. Each drawn pair shows its plot color, so the list
+  is also the legend.
 - **Plot**: the selected pairs over a scrolling window, one panel per
   wavelength. Each pair keeps its color in every panel; at most 8 pairs are
   drawn. The x axis is seconds since the monitor received its first sample; the
@@ -199,15 +225,23 @@ uv run python src/fnirs_analyses/stream_monitor.py
   the device's own units. Its level depends on optode contact, hair,
   source–detector distance and wavelength (850 nm usually reads higher than
   760 nm), so watch how a line changes, not how high it sits. Optical density
-  puts every channel on one scale: 0 is the channel's mean over the first 20 s,
-  and positive means more light absorbed.
+  puts every channel on one scale: 0 is the channel's mean over the baseline,
+  and positive means more light absorbed. The baseline is the first rest block
+  (trigger 1 until the next trigger, as Turbo-Satori does); until one has been
+  received it is the first 20 s, as in the dataset paper. When the rest block
+  arrives, the optical density history is recomputed. Triggers in the window are
+  gray vertical lines, labelled at the bottom of the top panel.
 - **Table**: raw-intensity last value, mean, SD and coefficient of variation for
   every channel, noisiest first; CV above 10 % is flagged. Enter on a row toggles
   that pair.
+- **Triggers**: every trigger received, newest first, with the trigger stream's
+  name. Name the values in `TRIGGER_LABELS`, e.g. `{1: "rest"}`.
 
 Keys: `p` pause/resume, `+`/`-` window length (10–300 s), `o` next signal,
-`a`/`n` all/no pairs, `/` filter, `q` quit. Stream selection and defaults are the
-constants at the top of `stream_monitor.py`.
+`a`/`n` all/no pairs, `/` filter, `q` quit. Stream selection (data and trigger
+stream), defaults and trigger labels are the constants at the top of
+`stream_monitor.py`. The monitor must be running before trigger 1 is sent to use
+the rest block as baseline.
 
 New signals (HbO/HbR, filtered) are processor classes registered in
 `src/fnirs_analyses/realtime/processing.py`; new views are widgets added to
@@ -277,6 +311,12 @@ Allow the following through Windows Firewall on the **Private** network profile:
 5. Copy the reported stream name or source ID into the constants at the top of
    `monitor_raw.py`, run it, and verify the advertised rate, received rate,
    channel count, timestamp gaps, and value ranges.
+6. Send a few triggers to Aurora and check, with `inspect_streams.py`, whether
+   Aurora publishes them as an LSL stream: note its name, type and data type.
+   Set `MARKER_STREAM_NAME`/`MARKER_STREAM_TYPE` in `stream_monitor.py` and
+   `record_stream.py` if they differ, and `MARKER_STREAM_NAME` in
+   `replay_stream.py` to Aurora's name so replays look the same. Then check
+   that Turbo-Satori shows the triggers of a `replay_stream.py` replay.
 
 The actual Aurora stream identifiers and channel metadata must be observed
 before application-specific receiving or MNE conversion code is added.
