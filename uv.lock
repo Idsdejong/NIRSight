@@ -241,6 +241,7 @@ dependencies = [
     { name = "mne" },
     { name = "mne-lsl" },
     { name = "numpy" },
+    { name = "scipy" },
 ]
 
 [package.optional-dependencies]
@@ -267,6 +268,7 @@ requires-dist = [
     { name = "numpy", specifier = ">=2,<3" },
     { name = "pandas", marker = "extra == 'offline'", specifier = ">=2.0,<3" },
     { name = "scikit-learn", marker = "extra == 'offline'", specifier = ">=1.5,<2" },
+    { name = "scipy", specifier = ">=1.18,<2" },
     { name = "seaborn", marker = "extra == 'offline'", specifier = ">=0.13,<1" },
     { name = "torch", marker = "extra == 'offline'", specifier = ">=2.0" },
     { name = "xgboost", marker = "extra == 'offline'", specifier = ">=2.0,<3" },

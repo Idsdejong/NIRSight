@@ -1,11 +1,15 @@
 from __future__ import annotations
 
+from pathlib import Path
+
 import numpy as np
 from mne_lsl.lsl import StreamInfo
+from scipy.io import savemat
 
 from fnirs_streaming.check_network import is_virtual_adapter
 from fnirs_streaming.mock_stream import synthetic_sample
 from fnirs_streaming.record_stream import parse_snirf_channels
+from fnirs_streaming.replay_stream import load_fnirs_data
 from fnirs_streaming.stream_info import stream_summary
 from fnirs_streaming.validate_aurora import parse_nirs_channel
 
@@ -133,3 +137,29 @@ def test_parse_snirf_channels_empty() -> None:
     measurements, wavelengths = parse_snirf_channels([])
     assert measurements == []
     assert wavelengths == []
+
+
+# ---------------------------------------------------------------------------
+# replay_stream — read_nirs
+# ---------------------------------------------------------------------------
+
+
+def test_read_nirs_names_channels_from_measurement_list(tmp_path: Path) -> None:
+    path = tmp_path / "run.nirs"
+    intensity = np.arange(6, dtype=np.float64).reshape(3, 2)
+    savemat(
+        str(path),
+        {
+            "d": intensity,
+            "t": [[0.0], [0.256], [0.512]],
+            "SD": {"Lambda": [760.0, 850.0], "MeasList": [[1, 3, 1, 1], [1, 3, 1, 2]]},
+        },
+        appendmat=False,
+    )
+
+    data, channel_names, sfreq = load_fnirs_data(str(path))
+
+    assert channel_names == ["S1_D3 760", "S1_D3 850"]
+    assert data.dtype == np.float32
+    np.testing.assert_array_equal(data, intensity)
+    assert np.isclose(sfreq, 1 / 0.256)

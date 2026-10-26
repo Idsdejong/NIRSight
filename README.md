@@ -134,9 +134,10 @@ those later from Aurora's exported probe file if needed.
 
 ## Replay a recorded dataset
 
-Stream a previously recorded `.snirf` (or any MNE-readable fNIRS file) as a live
-LSL stream. From any consumer's perspective — Turbo-Satori, local Python scripts —
-the stream is indistinguishable from Aurora's live output.
+Stream a previously recorded Homer `.nirs` file, `.snirf`, or any other
+MNE-readable fNIRS file as a live LSL stream. From any consumer's perspective —
+Turbo-Satori, local Python scripts — the stream is indistinguishable from
+Aurora's live output.
 
 ```powershell
 uv run python src/fnirs_streaming/replay_stream.py
@@ -144,7 +145,8 @@ uv run python src/fnirs_streaming/replay_stream.py
 
 Edit the constants at the top of the file:
 
-- `INPUT_FILE`: path to the recorded file
+- `INPUT_FILE`: path to the recorded file (default: subject S01, run 1, as `.nirs`
+  raw intensity)
 - `STREAM_NAME`: set to match Aurora's stream name so consumers need no change
 - `STREAM_TYPE`: `"NIRS"` (required for Turbo-Satori)
 - `LOOP`: `True` to restart from the beginning when the file ends

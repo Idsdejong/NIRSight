@@ -14,24 +14,45 @@ import time
 import mne
 import numpy as np
 from mne_lsl.lsl import StreamInfo, StreamOutlet
+from scipy.io import loadmat
 
 from fnirs_streaming.stream_info import stream_summary
 
 # EDIT THESE CONSTANTS
-# Any format MNE can read.
-INPUT_FILE = "data/FingerTappingDataset_Published2025/S25/S25R1_TRIM.snirf"
+# Any format MNE can read, or a Homer .nirs file.
+INPUT_FILE = "data/NIRS-FingerTappingDataset_Published2025/S01/S01R1_TRIM.nirs"
 STREAM_NAME = "Aurora"  # match Aurora's name so consumers need no change
 STREAM_TYPE = "NIRS"  # must be "NIRS" for Turbo-Satori
 LOOP = True  # restart from beginning when file ends
 HEARTBEAT_INTERVAL_SECONDS = 30.0
 
 
+def read_nirs(path: str) -> tuple[np.ndarray, list[str], float]:
+    """Read a Homer ``.nirs`` file, which MNE cannot load.
+
+    Returns the same tuple as :func:`load_fnirs_data`. Channels are named
+    ``S<source>_D<detector> <wavelength>`` from ``SD.MeasList`` and ``SD.Lambda``.
+    """
+    contents = loadmat(path)
+    probe = contents["SD"][0, 0]
+    wavelengths = np.ravel(probe["Lambda"])
+    channel_names = [
+        f"S{source}_D{detector} {wavelengths[wavelength - 1]:g}"
+        for source, detector, _, wavelength in probe["MeasList"].astype(int)
+    ]
+    data = np.asarray(contents["d"], dtype=np.float32)
+    sfreq = 1.0 / float(np.median(np.diff(np.ravel(contents["t"]))))
+    return data, channel_names, sfreq
+
+
 def load_fnirs_data(path: str) -> tuple[np.ndarray, list[str], float]:
     """Load an fNIRS file and return ``(data, channel_names, sfreq)``.
 
     *data* has shape ``(n_samples, n_channels)`` in float32.
-    Supports any format MNE can read (SNIRF, NIRX, etc.).
+    Supports any format MNE can read (SNIRF, NIRX, etc.) and Homer ``.nirs`` files.
     """
+    if path.lower().endswith(".nirs"):
+        return read_nirs(path)
     raw = mne.io.read_raw(path, preload=True, verbose=False)
     data = raw.get_data().T.astype(np.float32)  # (n_samples, n_channels)
     channel_names = raw.ch_names
