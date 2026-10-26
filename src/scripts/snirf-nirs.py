@@ -28,9 +28,7 @@ from typing import Any
 
 import h5py
 import numpy as np
-
 from scipy.io import savemat
-
 
 _RAW_LABELS = {
     "amplitude",

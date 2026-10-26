@@ -18,7 +18,8 @@ from mne_lsl.lsl import StreamInfo, StreamOutlet
 from fnirs_live.stream_info import stream_summary
 
 # EDIT THESE CONSTANTS
-INPUT_FILE = "data/FingerTappingDataset_Published2025/S25/S25R1_TRIM.snirf"  # any format MNE can read
+# Any format MNE can read.
+INPUT_FILE = "data/FingerTappingDataset_Published2025/S25/S25R1_TRIM.snirf"
 STREAM_NAME = "Aurora"  # match Aurora's name so consumers need no change
 STREAM_TYPE = "NIRS"  # must be "NIRS" for Turbo-Satori
 LOOP = True  # restart from beginning when file ends
