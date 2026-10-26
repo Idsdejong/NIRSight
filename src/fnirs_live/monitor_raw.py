@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import argparse
 import json
 import time
 
@@ -11,48 +10,47 @@ from mne_lsl.lsl import StreamInlet, resolve_streams
 
 from fnirs_live.stream_info import stream_summary
 
-
-def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--name", help="Exact LSL stream name")
-    parser.add_argument("--type", dest="stype", help="Exact LSL stream type")
-    parser.add_argument("--source-id", help="Exact LSL source ID")
-    parser.add_argument("--timeout", type=float, default=5.0, help="Connection timeout in seconds")
-    parser.add_argument("--duration", type=float, default=10.0, help="Monitoring time in seconds")
-    return parser
+# EDIT THESE CONSTANTS
+STREAM_NAME = None  # None discovers any single stream; set to e.g. "Aurora" to filter
+STREAM_TYPE = None
+SOURCE_ID = None
+CONNECTION_TIMEOUT_SECONDS = 5.0
+MONITOR_DURATION_SECONDS = 10.0
 
 
-def _select_stream(args: argparse.Namespace):
+def _select_stream():
     streams = resolve_streams(
-        timeout=args.timeout,
-        name=args.name,
-        stype=args.stype,
-        source_id=args.source_id,
+        timeout=CONNECTION_TIMEOUT_SECONDS,
+        name=STREAM_NAME,
+        stype=STREAM_TYPE,
+        source_id=SOURCE_ID,
     )
     if not streams:
         raise RuntimeError("No matching LSL stream was found")
     if len(streams) > 1:
         candidates = [stream_summary(info, include_channels=False) for info in streams]
         raise RuntimeError(
-            "More than one stream matched; select one with --name, --type, or --source-id:\n"
+            "More than one stream matched; edit STREAM_NAME, STREAM_TYPE, or SOURCE_ID:\n"
             + json.dumps(candidates, indent=2, sort_keys=True)
         )
     return streams[0]
 
 
 def main() -> int:
-    args = build_parser().parse_args()
-    if args.duration <= 0:
-        raise SystemExit("--duration must be greater than zero")
+    if MONITOR_DURATION_SECONDS <= 0:
+        raise SystemExit("MONITOR_DURATION_SECONDS must be greater than zero")
 
     try:
-        resolved = _select_stream(args)
+        resolved = _select_stream()
     except RuntimeError as error:
         raise SystemExit(str(error)) from error
 
-    inlet = StreamInlet(resolved, max_buffered=max(30, int(args.duration) + 5))
-    inlet.open_stream(timeout=args.timeout)
-    info = inlet.get_sinfo(timeout=args.timeout)
+    inlet = StreamInlet(
+        resolved,
+        max_buffered=max(30, int(MONITOR_DURATION_SECONDS) + 5),
+    )
+    inlet.open_stream(timeout=CONNECTION_TIMEOUT_SECONDS)
+    info = inlet.get_sinfo(timeout=CONNECTION_TIMEOUT_SECONDS)
     print(json.dumps({"connected_to": stream_summary(info)}, indent=2, sort_keys=True))
 
     started = time.perf_counter()
@@ -66,8 +64,8 @@ def main() -> int:
     maxima = None
 
     try:
-        while time.perf_counter() - started < args.duration:
-            remaining = args.duration - (time.perf_counter() - started)
+        while time.perf_counter() - started < MONITOR_DURATION_SECONDS:
+            remaining = MONITOR_DURATION_SECONDS - (time.perf_counter() - started)
             samples, timestamps = inlet.pull_chunk(timeout=min(0.5, remaining), max_samples=4096)
             if len(timestamps) == 0:
                 continue

@@ -1,0 +1,115 @@
+"""Replay a recorded fNIRS dataset as a live LSL stream.
+
+From any consumer's perspective (Turbo-Satori, local Python scripts), the
+stream is indistinguishable from Aurora's live output.  This lets the team
+develop and test analysis pipelines without the hardware.
+"""
+
+from __future__ import annotations
+
+import json
+import socket
+import time
+
+import mne
+import numpy as np
+from mne_lsl.lsl import StreamInfo, StreamOutlet
+
+from fnirs_live.stream_info import stream_summary
+
+# EDIT THESE CONSTANTS
+INPUT_FILE = "data/FingerTappingDataset_Published2025/S25/S25R1_TRIM.snirf"  # any format MNE can read
+STREAM_NAME = "Aurora"  # match Aurora's name so consumers need no change
+STREAM_TYPE = "NIRS"  # must be "NIRS" for Turbo-Satori
+LOOP = True  # restart from beginning when file ends
+HEARTBEAT_INTERVAL_SECONDS = 30.0
+
+
+def load_fnirs_data(path: str) -> tuple[np.ndarray, list[str], float]:
+    """Load an fNIRS file and return ``(data, channel_names, sfreq)``.
+
+    *data* has shape ``(n_samples, n_channels)`` in float32.
+    Supports any format MNE can read (SNIRF, NIRX, etc.).
+    """
+    raw = mne.io.read_raw(path, preload=True, verbose=False)
+    data = raw.get_data().T.astype(np.float32)  # (n_samples, n_channels)
+    channel_names = raw.ch_names
+    sfreq = raw.info["sfreq"]
+    return data, channel_names, sfreq
+
+
+def main() -> int:
+    print(f"Loading {INPUT_FILE} ...", flush=True)
+    data, channel_names, sfreq = load_fnirs_data(INPUT_FILE)
+    n_samples, n_channels = data.shape
+    duration = n_samples / sfreq if sfreq > 0 else 0.0
+
+    print(
+        f"  {n_channels} channels, {n_samples} samples, "
+        f"{sfreq} Hz, {duration:.1f}s",
+        flush=True,
+    )
+
+    info = StreamInfo(
+        name=STREAM_NAME,
+        stype=STREAM_TYPE,
+        n_channels=n_channels,
+        sfreq=sfreq,
+        dtype="float32",
+        source_id=f"{socket.gethostname()}-fnirs-replay-v1",
+    )
+    info.set_channel_names(channel_names)
+    info.set_channel_types("misc")
+    info.set_channel_units("none")
+
+    outlet = StreamOutlet(info, chunk_size=1, max_buffered=30)
+    print(json.dumps(stream_summary(outlet.get_sinfo()), indent=2, sort_keys=True), flush=True)
+    print(
+        f"Replay stream is active (loop={'on' if LOOP else 'off'}). "
+        "Press Ctrl+C to stop.",
+        flush=True,
+    )
+
+    started = time.perf_counter()
+    global_index = 0
+    loop_count = 0
+    last_heartbeat = started
+
+    try:
+        while True:
+            loop_count += 1
+            for file_index in range(n_samples):
+                deadline = started + global_index / sfreq
+                remaining = deadline - time.perf_counter()
+                if remaining > 0:
+                    time.sleep(remaining)
+
+                outlet.push_sample(data[file_index])
+                global_index += 1
+
+                now = time.perf_counter()
+                if now - last_heartbeat >= HEARTBEAT_INTERVAL_SECONDS:
+                    elapsed = now - started
+                    print(
+                        f"  {global_index:>10} samples | "
+                        f"{elapsed:>8.1f}s elapsed | loop {loop_count}",
+                        flush=True,
+                    )
+                    last_heartbeat = now
+
+            if not LOOP:
+                break
+    except KeyboardInterrupt:
+        pass
+
+    elapsed = time.perf_counter() - started
+    print(
+        f"\nStopped after {global_index} samples, "
+        f"{elapsed:.1f}s, {loop_count} loop(s).",
+        flush=True,
+    )
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

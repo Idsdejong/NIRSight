@@ -18,21 +18,32 @@ online physiological analysis.
 - Connection to the NIRSport2, Aurora recording, Aurora's LSL stream metadata,
   and transfer to the lab PC have not yet been verified in the laboratory.
 
-## Intended data path
+## Data paths
 
 ```text
-NIRSport2 / WINGS2
-        |
-        v
-Aurora on acquisition laptop ----> native raw recording (primary backup)
-        |
-        +---- LSL ----> local MNE-Python process
-        |
-        +---- LSL over lab LAN ----> Turbo-Satori and MNE-Python on lab PC
+LIVE
+  NIRSport2 / WINGS2
+          |
+          v
+  Aurora on acquisition laptop ----> native raw recording (primary backup)
+          |
+          +---- LSL ----> local record_stream.py ----> .snirf on disk
+          |
+          +---- LSL over lab LAN ----> Turbo-Satori / MNE-Python on lab PC
+
+REPLAY (no hardware needed)
+  .snirf file ----> replay_stream.py ----> LSL (identical to Aurora's stream)
+          |
+          +---- LSL ----> local scripts
+          |
+          +---- LSL over lab LAN ----> Turbo-Satori / MNE-Python on lab PC
 ```
 
-Each LSL consumer subscribes to the Aurora stream independently. The network
-stream is not a replacement for Aurora's native raw recording.
+Each LSL consumer subscribes to the stream independently. The live and replay
+paths produce an identical LSL stream (same name, type, channel names, sample
+rate), so downstream consumers work without reconfiguration regardless of
+source. The network stream is not a replacement for Aurora's native raw
+recording.
 
 ## Install
 
@@ -45,37 +56,167 @@ uv sync --locked
 `uv` installs the recorded Python version and creates a local `.venv`. Aurora is
 a separate application and is not installed into this Python environment.
 
+## Offline finger-tapping classification
+
+The `fnirs_offline` package analyzes the published 25-subject finger-tapping
+dataset with subject-level cross-validation. S01--S24 form the normal cohort;
+S25 is resampled and reported only as a separate out-of-distribution holdout.
+Install the optional analysis dependencies with:
+
+```powershell
+uv sync --extra offline
+```
+
+The pipeline supports an RBF SVM, XGBoost, and GRU-D. Run individual stages or
+the complete experiment from the repository root:
+
+```powershell
+uv run fnirs-offline eda --output-dir outputs
+uv run fnirs-offline train --output-dir outputs
+uv run fnirs-offline eval-s25 --output-dir outputs
+uv run fnirs-offline full --output-dir outputs
+```
+
+Use `--models svm xgboost` to select models, and `--help` on a subcommand for
+the GRU-D epoch, batch-size, device, data-root, and reproducibility options.
+Generated models, metrics, tables, and plots are written under `outputs/`, which
+is intentionally excluded from version control.
+
 ## Test LSL without the instrument
 
 Start a clearly labelled synthetic stream in one terminal:
 
 ```powershell
-uv run fnirs-lsl-mock --duration 60
+uv run python src/fnirs_live/mock_stream.py
 ```
 
 In a second terminal, discover the stream and then monitor ten seconds of raw
 samples:
 
 ```powershell
-uv run fnirs-lsl-inspect
-uv run fnirs-lsl-monitor --name fnirs-live-mock --duration 10
+uv run python src/fnirs_live/inspect_streams.py
+uv run python src/fnirs_live/monitor_raw.py
 ```
+
+Each script has an `EDIT THESE CONSTANTS` section near the top. Change stream
+selection, run duration, channel count, or sample rate there; the scripts do not
+accept command-line arguments. Stop the mock stream with Ctrl+C.
 
 Run the mock command on one computer and the inspection commands on the other to
 test LSL discovery across the lab network. Both computers must be on the same
 network, and Windows Firewall must allow the Python process on the private
 network.
 
+## Record an LSL stream to disk
+
+Record samples from any LSL stream to a SNIRF file. The recorder uses
+streaming-to-disk via HDF5 resizable datasets, so long sessions (30 min – hours)
+do not fill memory.
+
+```powershell
+uv run python src/fnirs_live/record_stream.py
+```
+
+Edit the constants at the top of the file to select a specific stream by name or
+to set a fixed recording duration. Files are written to `recordings/` (git-ignored).
+Stop the recording with Ctrl+C.
+
+The resulting `.snirf` file is loadable by MNE, Homer3, and other SNIRF tools:
+
+```python
+import mne
+raw = mne.io.read_raw_snirf("recordings/recording_20260914_120000.snirf")
+```
+
+Note: probe geometry (3D optode positions) is not available from the LSL stream.
+The file contains channel labels and wavelengths but not spatial positions. Add
+those later from Aurora's exported probe file if needed.
+
+## Replay a recorded dataset
+
+Stream a previously recorded `.snirf` (or any MNE-readable fNIRS file) as a live
+LSL stream. From any consumer's perspective — Turbo-Satori, local Python scripts —
+the stream is indistinguishable from Aurora's live output.
+
+```powershell
+uv run python src/fnirs_live/replay_stream.py
+```
+
+Edit the constants at the top of the file:
+
+- `INPUT_FILE`: path to the recorded file
+- `STREAM_NAME`: set to match Aurora's stream name so consumers need no change
+- `STREAM_TYPE`: `"NIRS"` (required for Turbo-Satori)
+- `LOOP`: `True` to restart from the beginning when the file ends
+
+This enables developing and testing analysis pipelines without the hardware.
+The record → replay round-trip works: record a session with `record_stream.py`,
+then replay it with `replay_stream.py`.
+
+## Stream from Aurora over the network
+
+### Enable LSL in Aurora
+
+Open Aurora, go to **General Settings → Advanced Settings**, and check
+**Lab Streaming Layer**. Note the stream name Aurora assigns (visible in the
+LSL settings or discoverable with `inspect_streams.py`).
+
+### Diagnose the network environment
+
+```powershell
+uv run python src/fnirs_live/check_network.py
+```
+
+This reports your hostname, IP, detected virtual network adapters (which can
+break LSL multicast discovery), and whether `lsl_api.cfg` is configured.
+
+### Validate Aurora's stream
+
+```powershell
+uv run python src/fnirs_live/validate_aurora.py
+```
+
+Checks that the stream looks like a properly configured NIRSport2 output:
+NIRS-typed, channel names follow `S#_D# <wavelength>`, sample rate in range,
+and data actually flows.
+
+### Configure LSL on receiving machines
+
+If streams are not discovered across machines (common on university networks or
+when virtual adapters are present), configure `KnownPeers`:
+
+1. Copy `lsl_api.cfg.example` to `lsl_api.cfg`
+2. Uncomment `KnownPeers` and list both machines' IPs
+3. Place the file in the repo root (or home directory) on both machines
+
+### Windows Firewall
+
+Allow the following through Windows Firewall on the **Private** network profile:
+
+- `Aurora.exe` (under `%LOCALAPPDATA%\Programs\NIRx\Aurora 2025.2.6`)
+- `python.exe` (under `.venv\Scripts\`)
+- UDP port 16571 (LSL multicast discovery)
+- TCP/UDP ports 16572–16604 (LSL data transfer)
+
+### Troubleshooting
+
+- **No streams found across machines**: Run `check_network.py` on both machines.
+  If virtual adapters are listed, disable them or configure `KnownPeers`.
+- **Streams found but data doesn't flow**: Check firewall rules for the data
+  ports (16572+). Verify both machines are on the same subnet.
+- **Intermittent discovery**: Multicast can be unreliable on Wi-Fi. Use
+  `KnownPeers` for a reliable fallback.
+
 ## First laboratory check
 
 1. Connect the NIRSport2 (directly or through WINGS2) and make a short native
    recording in Aurora.
 2. Enable Aurora's LSL output and start acquisition.
-3. Run `uv run fnirs-lsl-inspect --full` on the acquisition laptop.
+3. Run `uv run python src/fnirs_live/inspect_streams.py` on the acquisition laptop.
 4. Run the same command on the lab PC.
-5. Use the reported stream name or source ID with `fnirs-lsl-monitor` and verify
-   the advertised rate, received rate, channel count, timestamp gaps, and value
-   ranges.
+5. Copy the reported stream name or source ID into the constants at the top of
+   `monitor_raw.py`, run it, and verify the advertised rate, received rate,
+   channel count, timestamp gaps, and value ranges.
 
 The actual Aurora stream identifiers and channel metadata must be observed
 before application-specific receiving or MNE conversion code is added.

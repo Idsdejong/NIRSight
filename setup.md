@@ -28,3 +28,41 @@ in `uv.lock`. The environment is recreated with:
 ```powershell
 uv sync --locked
 ```
+
+## Aurora LSL configuration
+
+| Item | Recorded state |
+|---|---|
+| LSL enabled in Aurora | Not yet verified |
+| Aurora stream name | Not yet observed |
+| Aurora stream type | Expected: `NIRS` |
+| Aurora source ID | Not yet observed |
+
+To enable: Aurora → General Settings → Advanced Settings → check "Lab Streaming
+Layer". Run `validate_aurora.py` to confirm the stream metadata.
+
+## Network configuration
+
+| Item | Recorded state |
+|---|---|
+| `lsl_api.cfg` | Not yet created |
+| `KnownPeers` | Not yet configured |
+| Acquisition laptop IP | Not yet recorded |
+| Lab PC IP | Not yet recorded |
+
+Copy `lsl_api.cfg.example` to `lsl_api.cfg` and fill in both machines' IPs if
+multicast discovery fails. Run `check_network.py` to find each machine's IP and
+detect virtual adapters that may interfere.
+
+## Windows Firewall
+
+| Rule | Recorded state |
+|---|---|
+| Aurora.exe allowed (Private) | Not yet configured |
+| python.exe allowed (Private) | Not yet configured |
+| UDP 16571 (LSL discovery) | Not yet configured |
+| TCP/UDP 16572–16604 (LSL data) | Not yet configured |
+
+## Verified streaming results
+
+_To be filled after hardware verification._

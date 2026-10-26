@@ -1,0 +1,15 @@
+[lab]
+; LSL network configuration for cross-machine stream discovery.
+;
+; When UDP multicast works (same subnet, no virtual adapters absorbing it),
+; LSL discovers streams automatically and this file is not needed.
+;
+; When multicast fails — different subnets, enterprise switches, or virtual
+; network adapters (Hyper-V, Docker, VirtualBox) present — uncomment
+; KnownPeers and list the IP addresses of all machines that should find
+; each other.  Use check_network.py to find each machine's IP.
+;
+; Copy this file to lsl_api.cfg (same directory) and fill in real IPs.
+; The live copy is git-ignored.
+
+; KnownPeers = {192.168.1.100, 192.168.1.101}

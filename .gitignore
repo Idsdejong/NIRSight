@@ -16,6 +16,7 @@ Thumbs.db
 .env
 .env.*
 !.env.example
+lsl_api.cfg
 
 # Recordings, participant data, diagnostics, and generated output
 data/
