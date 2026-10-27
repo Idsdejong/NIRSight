@@ -1,0 +1,212 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>fNIRS analyses · Quality</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap">
+<style>
+body{margin:0;background:#121211}
+a{color:#c3c2b7}a:hover{color:#f0efec}
+</style>
+</helmet>
+<div style="min-height: 960px; background: #121211; color: #f0efec; font-family: Inter, 'Segoe UI', system-ui, sans-serif; font-size: 13px; line-height: 1.4; display: flex; flex-direction: column;">
+
+<header style="display: flex; flex-wrap: wrap; align-items: center; gap: 10px 20px; padding: 10px 16px; background: #1a1a19; border-bottom: 1px solid #2e2e2b;">
+  <div style="display: flex; align-items: center; gap: 10px;">
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#f0efec" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12h3l2-5 3 10 3-14 3 12 2-3h4"></path></svg>
+    <span style="font-weight: 600; font-size: 15px;">fNIRS analyses</span>
+  </div>
+  <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 6px 10px; background: #222220; border: 1px solid #2e2e2b; border-radius: 6px;">
+    <span style="color: #9a998f;">Source</span>
+    <span style="font-family: 'JetBrains Mono', monospace; font-size: 12px;">File · S01R1_TRIM.nirs</span>
+    <span style="color: #9a998f;">96 channels · 3.91 Hz · triggers from file</span>
+  </div>
+  <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 6px 10px; background: #222220; border: 1px solid #2e2e2b; border-radius: 6px;">
+    <span style="color: #9a998f;">Protocol</span>
+    <span>Finger tapping 2025</span>
+  </div>
+  <div style="flex: 1 1 auto;"></div>
+  <label style="display: flex; align-items: center; gap: 8px; color: #9a998f;">View preset
+    <select style="height: 36px; padding: 0 10px; background: #222220; color: #f0efec; border: 1px solid #2e2e2b; border-radius: 6px; font: inherit;"><optgroup label="Built in"><option>Reference</option><option>TS-inspired</option></optgroup><optgroup label="Saved"><option>[your preset name]</option></optgroup></select>
+  </label>
+</header>
+
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; padding: 8px 16px; border-bottom: 1px solid #2e2e2b;">
+  <button type="button" aria-label="Replay from the start" style="width: 36px; height: 36px; display: flex; align-items: center; justify-content: center; background: #222220; border: 1px solid #2e2e2b; border-radius: 6px; cursor: pointer;">
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#f0efec" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5"></path></svg>
+  </button>
+  <div role="group" aria-label="Playback speed" style="display: flex; border: 1px solid #2e2e2b; border-radius: 6px; overflow: hidden;">
+    <button type="button" aria-pressed="false" style="height: 36px; min-width: 44px; padding: 0 10px; border: 0; background: #1a1a19; color: #c3c2b7; font: inherit; cursor: pointer;">1×</button>
+    <button type="button" aria-pressed="true" style="height: 36px; min-width: 44px; padding: 0 10px; border: 0; background: #3a3a37; color: #f0efec; font: inherit; font-weight: 500; cursor: pointer;">2×</button>
+    <button type="button" aria-pressed="false" style="height: 36px; min-width: 44px; padding: 0 10px; border: 0; background: #1a1a19; color: #c3c2b7; font: inherit; cursor: pointer;">10×</button>
+    <button type="button" aria-pressed="false" style="height: 36px; min-width: 44px; padding: 0 10px; border: 0; background: #1a1a19; color: #c3c2b7; font: inherit; cursor: pointer;">Max</button>
+  </div>
+  <div style="flex: 1 1 320px; display: flex; align-items: center; gap: 12px; min-width: 0;">
+    <div role="progressbar" aria-label="Position in file" aria-valuemin="0" aria-valuemax="349.7" aria-valuenow="349.7" style="flex: 1 1 auto; height: 6px; background: #2e2e2b; border-radius: 3px; overflow: hidden;">
+      <div style="width: 100%; height: 6px; background: #c3c2b7;"></div>
+    </div>
+    <span style="font-family: 'JetBrains Mono', monospace; font-size: 12px; white-space: nowrap;">349.7 / 349.7 s</span>
+  </div>
+  <span style="color: #9a998f; white-space: nowrap;">Finished · backlog 0.0 s</span>
+</div>
+
+<nav aria-label="Views" style="display: flex; gap: 2px; padding: 0 12px; border-bottom: 1px solid #2e2e2b; overflow-x: auto;">
+  <a href="Session.dc.html" style="display: block; padding: 12px 14px; color: #c3c2b7; text-decoration: none; border-bottom: 2px solid transparent; white-space: nowrap;">Session</a>
+  <a href="Main.dc.html" style="display: block; padding: 12px 14px; color: #c3c2b7; text-decoration: none; border-bottom: 2px solid transparent; white-space: nowrap;">Signals</a>
+  <a href="Pipeline.dc.html" style="display: block; padding: 12px 14px; color: #c3c2b7; text-decoration: none; border-bottom: 2px solid transparent; white-space: nowrap;">Pipeline</a>
+  <a href="Quality.dc.html" aria-current="page" style="display: block; padding: 12px 14px; color: #f0efec; font-weight: 500; text-decoration: none; border-bottom: 2px solid #f0efec; white-space: nowrap;">Quality</a>
+  <a href="Response.dc.html" style="display: block; padding: 12px 14px; color: #c3c2b7; text-decoration: none; border-bottom: 2px solid transparent; white-space: nowrap;">Response</a>
+  <a href="Classify.dc.html" style="display: block; padding: 12px 14px; color: #c3c2b7; text-decoration: none; border-bottom: 2px solid transparent; white-space: nowrap;">Classify</a>
+</nav>
+
+<div style="flex: 1 1 auto; display: flex; flex-wrap: wrap; align-items: stretch;">
+
+  <aside aria-label="Quality settings" style="flex: 1 1 240px; max-width: 100%; box-sizing: border-box; padding: 16px; background: #161615; border-right: 1px solid #2e2e2b; display: flex; flex-direction: column; gap: 20px;">
+    <fieldset style="margin: 0; padding: 0; border: 0; display: flex; flex-direction: column; gap: 6px;">
+      <legend style="padding: 0; margin-bottom: 8px; color: #9a998f; font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase;">Flags from</legend>
+      <label style="display: flex; align-items: center; gap: 8px; min-height: 28px;"><input type="radio" name="qsource" checked style="accent-color: #c3c2b7; margin: 0;"> Session baseline: protocol baseline, 0–20 s</label>
+      <a href="Session.dc.html" style="padding-left: 22px; font-size: 12px;">Change in Session</a>
+      <label style="display: flex; align-items: center; gap: 8px; min-height: 28px; color: #9a998f;"><input type="radio" name="qsource" disabled style="accent-color: #c3c2b7; margin: 0;"> An earlier run (later)</label>
+      <span style="color: #c3c2b7; font-size: 12px; margin-top: 4px;">Flags are fixed when the baseline ends and stay fixed for the whole run, so live predictions use the same channels from the first trial to the last. Quality after the baseline is shown, but never changes the flags.</span>
+    </fieldset>
+
+    <div style="display: flex; flex-direction: column; gap: 10px;">
+      <span style="color: #9a998f; font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase;">Thresholds</span>
+      <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px;">
+        <label style="display: flex; flex-direction: column; gap: 4px; color: #c3c2b7; font-size: 12px;">SCI good ≥
+          <input type="text" value="0.80" style="height: 34px; box-sizing: border-box; padding: 0 8px; background: #222220; color: #f0efec; border: 1px solid #2e2e2b; border-radius: 6px; font-family: 'JetBrains Mono', monospace; font-size: 12px;">
+        </label>
+        <label style="display: flex; flex-direction: column; gap: 4px; color: #c3c2b7; font-size: 12px;">SCI bad &lt;
+          <input type="text" value="0.60" style="height: 34px; box-sizing: border-box; padding: 0 8px; background: #222220; color: #f0efec; border: 1px solid #2e2e2b; border-radius: 6px; font-family: 'JetBrains Mono', monospace; font-size: 12px;">
+        </label>
+        <label style="display: flex; flex-direction: column; gap: 4px; color: #c3c2b7; font-size: 12px;">CV check &gt; (%)
+          <input type="text" value="7.5" style="height: 34px; box-sizing: border-box; padding: 0 8px; background: #222220; color: #f0efec; border: 1px solid #2e2e2b; border-radius: 6px; font-family: 'JetBrains Mono', monospace; font-size: 12px;">
+        </label>
+        <label style="display: flex; flex-direction: column; gap: 4px; color: #c3c2b7; font-size: 12px;">CV bad &gt; (%)
+          <input type="text" value="15" style="height: 34px; box-sizing: border-box; padding: 0 8px; background: #222220; color: #f0efec; border: 1px solid #2e2e2b; border-radius: 6px; font-family: 'JetBrains Mono', monospace; font-size: 12px;">
+        </label>
+      </div>
+      <span style="color: #9a998f; font-size: 12px;">SCI: correlation of the two wavelengths' optical density in the 0.5–1.5 Hz cardiac band.</span>
+    </div>
+
+    <div style="display: flex; flex-direction: column; gap: 8px;">
+      <span style="color: #9a998f; font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase;">Flagged channels</span>
+      <label style="display: flex; align-items: flex-start; gap: 8px;"><input type="checkbox" checked style="accent-color: #c3c2b7; margin: 3px 0 0;"> Exclude bad channels from Response (GLM) and features for this run</label>
+      <span style="color: #9a998f; font-size: 12px;">A trained model keeps its channel set: a channel flagged bad in a test run is filled in from training statistics, never dropped.</span>
+    </div>
+  </aside>
+
+  <main style="flex: 999 1 560px; min-width: 0; box-sizing: border-box; padding: 16px; display: flex; flex-direction: column; gap: 16px;">
+    <div style="display: flex; flex-wrap: wrap; align-items: baseline; gap: 10px 16px;">
+      <h1 style="margin: 0; font-size: 16px; font-weight: 600;">Signal quality</h1>
+      <span style="color: #9a998f;">48 channels · flags fixed at 20.0 s from the session baseline (79 samples)</span>
+    </div>
+
+    <div style="display: flex; flex-wrap: wrap; gap: 12px;">
+      <div style="flex: 1 1 160px; display: flex; align-items: center; gap: 12px; padding: 12px 14px; background: #1a1a19; border: 1px solid #2e2e2b; border-radius: 8px;">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#0ca30c" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="m8 12 3 3 5-6"></path></svg>
+        <div style="display: flex; flex-direction: column;"><span style="font-size: 24px; font-weight: 600; line-height: 1.1;">47</span><span style="color: #c3c2b7;">good</span></div>
+      </div>
+      <div style="flex: 1 1 160px; display: flex; align-items: center; gap: 12px; padding: 12px 14px; background: #1a1a19; border: 1px solid #2e2e2b; border-radius: 8px;">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fab219" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 2 21h20L12 3zM12 10v5M12 18h.01"></path></svg>
+        <div style="display: flex; flex-direction: column;"><span style="font-size: 24px; font-weight: 600; line-height: 1.1;">1</span><span style="color: #c3c2b7;">check · kept</span></div>
+      </div>
+      <div style="flex: 1 1 160px; display: flex; align-items: center; gap: 12px; padding: 12px 14px; background: #1a1a19; border: 1px solid #2e2e2b; border-radius: 8px;">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#d03b3b" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="2"></rect><path d="m9 9 6 6M15 9l-6 6"></path></svg>
+        <div style="display: flex; flex-direction: column;"><span style="font-size: 24px; font-weight: 600; line-height: 1.1;">0</span><span style="color: #c3c2b7;">bad · excluded</span></div>
+      </div>
+    </div>
+
+    <div style="display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-start;">
+      <figure style="flex: 1 1 460px; min-width: 0; margin: 0; background: #1a1a19; border: 1px solid #2e2e2b; border-radius: 8px; padding: 12px;">
+        <figcaption style="display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px; padding-bottom: 8px;">
+          <span style="font-weight: 600;">Montage · baseline flags</span>
+          <span style="color: #9a998f; font-size: 12px;">side view per patch · from the file's optode positions</span>
+        </figcaption>
+        <svg viewBox="0 0 540 262" width="100%" role="img" aria-label="Montage of 48 channels in two patches; 47 channels are good and S3_D3 needs checking" style="display: block; font-size: 11px;">
+          <text x="140" y="20" fill="#9a998f" text-anchor="middle">S9–S16</text>
+          <text x="405" y="20" fill="#9a998f" text-anchor="middle">S1–S8</text>
+          <g stroke="#3a3a37" stroke-width="2" stroke-linecap="round">
+            <line x1="310.7" y1="78.7" x2="375" y2="56"></line><line x1="310.7" y1="78.7" x2="317" y2="107.3"></line><line x1="437.4" y1="47.1" x2="375" y2="56"></line><line x1="437.4" y1="47.1" x2="500.7" y2="49.5"></line><line x1="437.4" y1="47.1" x2="433.6" y2="86.4"></line><line x1="370.8" y1="91.4" x2="375" y2="56"></line><line x1="370.8" y1="91.4" x2="317" y2="107.3"></line><line x1="370.8" y1="91.4" x2="433.6" y2="86.4"></line><line x1="370.8" y1="91.4" x2="363.8" y2="147.5"></line><line x1="492.9" y1="90.8" x2="500.7" y2="49.5"></line><line x1="492.9" y1="90.8" x2="433.6" y2="86.4"></line><line x1="492.9" y1="90.8" x2="489.8" y2="153.6"></line><line x1="310.4" y1="155" x2="317" y2="107.3"></line><line x1="310.4" y1="155" x2="363.8" y2="147.5"></line><line x1="310.4" y1="155" x2="310" y2="211.2"></line><line x1="424.7" y1="150.5" x2="433.6" y2="86.4"></line><line x1="424.7" y1="150.5" x2="363.8" y2="147.5"></line><line x1="424.7" y1="150.5" x2="489.8" y2="153.6"></line><line x1="424.7" y1="150.5" x2="421.8" y2="227.5"></line><line x1="362.5" y1="219.2" x2="363.8" y2="147.5"></line><line x1="362.5" y1="219.2" x2="310" y2="211.2"></line><line x1="362.5" y1="219.2" x2="421.8" y2="227.5"></line><line x1="475.3" y1="220.5" x2="489.8" y2="153.6"></line><line x1="475.3" y1="220.5" x2="421.8" y2="227.5"></line>
+            <line x1="104.1" y1="227.3" x2="46.4" y2="219.8"></line><line x1="104.1" y1="227.3" x2="157.4" y2="237.8"></line><line x1="104.1" y1="227.3" x2="104.1" y2="165.3"></line><line x1="221.3" y1="228.6" x2="157.4" y2="237.8"></line><line x1="221.3" y1="228.6" x2="232.4" y2="162"></line><line x1="42.5" y1="161.9" x2="46.4" y2="219.8"></line><line x1="42.5" y1="161.9" x2="104.1" y2="165.3"></line><line x1="42.5" y1="161.9" x2="52.3" y2="103.3"></line><line x1="164" y1="162" x2="157.4" y2="237.8"></line><line x1="164" y1="162" x2="104.1" y2="165.3"></line><line x1="164" y1="162" x2="232.4" y2="162"></line><line x1="164" y1="162" x2="172.3" y2="90.7"></line><line x1="110.4" y1="91.9" x2="104.1" y2="165.3"></line><line x1="110.4" y1="91.9" x2="52.3" y2="103.3"></line><line x1="110.4" y1="91.9" x2="172.3" y2="90.7"></line><line x1="110.4" y1="91.9" x2="110" y2="56.6"></line><line x1="241.5" y1="95.6" x2="232.4" y2="162"></line><line x1="241.5" y1="95.6" x2="172.3" y2="90.7"></line><line x1="241.5" y1="95.6" x2="238.3" y2="52.7"></line><line x1="42.4" y1="79.1" x2="52.3" y2="103.3"></line><line x1="42.4" y1="79.1" x2="110" y2="56.6"></line><line x1="173.7" y1="49.1" x2="172.3" y2="90.7"></line><line x1="173.7" y1="49.1" x2="110" y2="56.6"></line><line x1="173.7" y1="49.1" x2="238.3" y2="52.7"></line>
+          </g>
+          <g fill="#c3c2b7">
+            <rect x="306.7" y="74.7" width="8" height="8" rx="1"></rect><rect x="433.4" y="43.1" width="8" height="8" rx="1"></rect><rect x="366.8" y="87.4" width="8" height="8" rx="1"></rect><rect x="488.9" y="86.8" width="8" height="8" rx="1"></rect><rect x="306.4" y="151" width="8" height="8" rx="1"></rect><rect x="420.7" y="146.5" width="8" height="8" rx="1"></rect><rect x="358.5" y="215.2" width="8" height="8" rx="1"></rect><rect x="471.3" y="216.5" width="8" height="8" rx="1"></rect><rect x="100.1" y="223.3" width="8" height="8" rx="1"></rect><rect x="217.3" y="224.6" width="8" height="8" rx="1"></rect><rect x="38.5" y="157.9" width="8" height="8" rx="1"></rect><rect x="160" y="158" width="8" height="8" rx="1"></rect><rect x="106.4" y="87.9" width="8" height="8" rx="1"></rect><rect x="237.5" y="91.6" width="8" height="8" rx="1"></rect><rect x="38.4" y="75.1" width="8" height="8" rx="1"></rect><rect x="169.7" y="45.1" width="8" height="8" rx="1"></rect>
+          </g>
+          <g fill="#1a1a19" stroke="#c3c2b7" stroke-width="1.5">
+            <circle cx="375" cy="56" r="4.5"></circle><circle cx="500.7" cy="49.5" r="4.5"></circle><circle cx="317" cy="107.3" r="4.5"></circle><circle cx="433.6" cy="86.4" r="4.5"></circle><circle cx="363.8" cy="147.5" r="4.5"></circle><circle cx="489.8" cy="153.6" r="4.5"></circle><circle cx="310" cy="211.2" r="4.5"></circle><circle cx="421.8" cy="227.5" r="4.5"></circle><circle cx="46.4" cy="219.8" r="4.5"></circle><circle cx="157.4" cy="237.8" r="4.5"></circle><circle cx="104.1" cy="165.3" r="4.5"></circle><circle cx="232.4" cy="162" r="4.5"></circle><circle cx="52.3" cy="103.3" r="4.5"></circle><circle cx="172.3" cy="90.7" r="4.5"></circle><circle cx="110" cy="56.6" r="4.5"></circle><circle cx="238.3" cy="52.7" r="4.5"></circle>
+          </g>
+          <g fill="#0ca30c" stroke="#1a1a19" stroke-width="2">
+            <circle cx="342.8" cy="67.4" r="5"></circle><circle cx="313.8" cy="93" r="5"></circle><circle cx="406.2" cy="51.5" r="5"></circle><circle cx="469" cy="48.3" r="5"></circle><circle cx="435.5" cy="66.8" r="5"></circle><circle cx="372.9" cy="73.7" r="5"></circle><circle cx="402.2" cy="88.9" r="5"></circle><circle cx="367.3" cy="119.5" r="5"></circle><circle cx="496.8" cy="70.1" r="5"></circle><circle cx="463.3" cy="88.6" r="5"></circle><circle cx="491.4" cy="122.2" r="5"></circle><circle cx="313.7" cy="131.2" r="5"></circle><circle cx="337.1" cy="151.3" r="5"></circle><circle cx="310.2" cy="183.1" r="5"></circle><circle cx="429.2" cy="118.5" r="5"></circle><circle cx="394.2" cy="149" r="5"></circle><circle cx="457.3" cy="152" r="5"></circle><circle cx="423.3" cy="189" r="5"></circle><circle cx="363.1" cy="183.3" r="5"></circle><circle cx="336.3" cy="215.2" r="5"></circle><circle cx="392.2" cy="223.3" r="5"></circle><circle cx="482.6" cy="187" r="5"></circle><circle cx="448.6" cy="224" r="5"></circle>
+            <circle cx="75.2" cy="223.5" r="5"></circle><circle cx="130.7" cy="232.5" r="5"></circle><circle cx="104.1" cy="196.3" r="5"></circle><circle cx="189.4" cy="233.2" r="5"></circle><circle cx="226.9" cy="195.3" r="5"></circle><circle cx="44.4" cy="190.8" r="5"></circle><circle cx="73.3" cy="163.6" r="5"></circle><circle cx="47.4" cy="132.6" r="5"></circle><circle cx="160.7" cy="199.9" r="5"></circle><circle cx="134.1" cy="163.7" r="5"></circle><circle cx="198.2" cy="162" r="5"></circle><circle cx="168.2" cy="126.3" r="5"></circle><circle cx="107.3" cy="128.6" r="5"></circle><circle cx="81.4" cy="97.6" r="5"></circle><circle cx="141.4" cy="91.3" r="5"></circle><circle cx="110.2" cy="74.2" r="5"></circle><circle cx="237" cy="128.8" r="5"></circle><circle cx="206.9" cy="93.1" r="5"></circle><circle cx="239.9" cy="74.1" r="5"></circle><circle cx="47.4" cy="91.2" r="5"></circle><circle cx="76.2" cy="67.9" r="5"></circle><circle cx="173" cy="69.9" r="5"></circle><circle cx="141.9" cy="52.8" r="5"></circle><circle cx="206" cy="50.9" r="5"></circle>
+          </g>
+          <path d="M343.9,92.3 351,104.8 336.8,104.8 Z" fill="#fab219" stroke="#1a1a19" stroke-width="1.5"></path>
+          <text x="352" y="118" fill="#f0efec">S3_D3</text>
+        </svg>
+        <div style="display: flex; flex-wrap: wrap; gap: 6px 16px; padding-top: 8px; font-size: 12px; color: #c3c2b7;">
+          <span style="display: flex; align-items: center; gap: 6px;"><span style="width: 8px; height: 8px; background: #c3c2b7; border-radius: 1px;"></span>source</span>
+          <span style="display: flex; align-items: center; gap: 6px;"><span style="width: 8px; height: 8px; border: 1.5px solid #c3c2b7; border-radius: 50%;"></span>detector</span>
+          <span style="display: flex; align-items: center; gap: 6px;"><span style="width: 10px; height: 10px; background: #0ca30c; border-radius: 50%;"></span>good</span>
+          <span style="display: flex; align-items: center; gap: 6px;"><svg width="12" height="11" viewBox="0 0 12 11" aria-hidden="true"><path d="M6 0 12 11H0Z" fill="#fab219"></path></svg>check</span>
+          <span style="display: flex; align-items: center; gap: 6px;"><span style="width: 10px; height: 10px; background: #d03b3b; border-radius: 2px;"></span>bad</span>
+        </div>
+      </figure>
+
+      <section aria-label="Channel table" style="flex: 1 1 460px; min-width: 0; background: #1a1a19; border: 1px solid #2e2e2b; border-radius: 8px; padding: 12px;">
+        <div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 6px; padding-bottom: 8px;">
+          <span style="font-weight: 600;">Channels</span>
+          <span style="color: #9a998f; font-size: 12px;">lowest baseline SCI first · Enter selects the pair</span>
+        </div>
+        <div style="max-height: 540px; overflow: auto;">
+          <table style="width: 100%; border-collapse: collapse; font-size: 12px; font-variant-numeric: tabular-nums;">
+            <thead>
+              <tr style="color: #9a998f; text-align: right; vertical-align: bottom;">
+                <th scope="col" style="text-align: left; font-weight: 500; padding: 6px 8px; border-bottom: 1px solid #2e2e2b;">Channel</th>
+                <th scope="col" style="text-align: left; font-weight: 500; padding: 6px 8px; border-bottom: 1px solid #2e2e2b;">Flag</th>
+                <th scope="col" style="font-weight: 500; padding: 6px 8px; border-bottom: 1px solid #2e2e2b;">SCI<br>baseline</th>
+                <th scope="col" style="font-weight: 500; padding: 6px 8px; border-bottom: 1px solid #2e2e2b;">CV 760 %<br>baseline</th>
+                <th scope="col" style="font-weight: 500; padding: 6px 8px; border-bottom: 1px solid #2e2e2b;">CV 850 %<br>baseline</th>
+                <th scope="col" style="font-weight: 500; padding: 6px 8px; border-bottom: 1px solid #2e2e2b;">Cardiac %<br>baseline</th>
+                <th scope="col" style="font-weight: 500; padding: 6px 8px; border-bottom: 1px solid #2e2e2b; border-left: 1px solid #2e2e2b;">SCI now<br>last 60 s</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr style="text-align: right; background: #262624;"><td style="text-align: left; padding: 6px 8px; font-family: 'JetBrains Mono', monospace;">S3_D3</td><td style="text-align: left; padding: 6px 8px;"><span style="display: inline-flex; align-items: center; gap: 6px;"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#fab219" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 2 21h20L12 3zM12 10v5M12 18h.01"></path></svg>check</span></td><td style="padding: 6px 8px;">0.69</td><td style="padding: 6px 8px;">0.8</td><td style="padding: 6px 8px;">1.1</td><td style="padding: 6px 8px;">71.0</td><td style="padding: 6px 8px; border-left: 1px solid #2e2e2b; color: #c3c2b7;">0.80</td></tr>
+              <tr style="text-align: right;"><td style="text-align: left; padding: 6px 8px; font-family: 'JetBrains Mono', monospace;">S4_D2</td><td style="text-align: left; padding: 6px 8px;"><span style="display: inline-flex; align-items: center; gap: 6px;"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#0ca30c" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="m8 12 3 3 5-6"></path></svg>good</span></td><td style="padding: 6px 8px;">0.88</td><td style="padding: 6px 8px;">0.6</td><td style="padding: 6px 8px;">1.0</td><td style="padding: 6px 8px;">42.4</td><td style="padding: 6px 8px; border-left: 1px solid #2e2e2b; color: #c3c2b7;">0.85</td></tr>
+              <tr style="text-align: right;"><td style="text-align: left; padding: 6px 8px; font-family: 'JetBrains Mono', monospace;">S2_D1</td><td style="text-align: left; padding: 6px 8px;"><span style="display: inline-flex; align-items: center; gap: 6px;"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#0ca30c" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="m8 12 3 3 5-6"></path></svg>good</span></td><td style="padding: 6px 8px;">0.89</td><td style="padding: 6px 8px;">0.6</td><td style="padding: 6px 8px;">1.0</td><td style="padding: 6px 8px;">60.2</td><td style="padding: 6px 8px; border-left: 1px solid #2e2e2b; color: #c3c2b7;">0.89</td></tr>
+              <tr style="text-align: right;"><td style="text-align: left; padding: 6px 8px; font-family: 'JetBrains Mono', monospace;">S10_D12</td><td style="text-align: left; padding: 6px 8px;"><span style="display: inline-flex; align-items: center; gap: 6px;"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#0ca30c" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="m8 12 3 3 5-6"></path></svg>good</span></td><td style="padding: 6px 8px;">0.89</td><td style="padding: 6px 8px;">0.7</td><td style="padding: 6px 8px;">1.4</td><td style="padding: 6px 8px;">27.9</td><td style="padding: 6px 8px; border-left: 1px solid #2e2e2b; color: #c3c2b7;">0.92</td></tr>
+              <tr style="text-align: right;"><td style="text-align: left; padding: 6px 8px; font-family: 'JetBrains Mono', monospace;">S14_D12</td><td style="text-align: left; padding: 6px 8px;"><span style="display: inline-flex; align-items: center; gap: 6px;"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#0ca30c" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="m8 12 3 3 5-6"></path></svg>good</span></td><td style="padding: 6px 8px;">0.93</td><td style="padding: 6px 8px;">0.8</td><td style="padding: 6px 8px;">1.2</td><td style="padding: 6px 8px;">38.4</td><td style="padding: 6px 8px; border-left: 1px solid #2e2e2b; color: #c3c2b7;">0.92</td></tr>
+              <tr style="text-align: right;"><td style="text-align: left; padding: 6px 8px; font-family: 'JetBrains Mono', monospace;">S8_D6</td><td style="text-align: left; padding: 6px 8px;"><span style="display: inline-flex; align-items: center; gap: 6px;"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#0ca30c" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="m8 12 3 3 5-6"></path></svg>good</span></td><td style="padding: 6px 8px;">0.95</td><td style="padding: 6px 8px;">1.2</td><td style="padding: 6px 8px;">1.7</td><td style="padding: 6px 8px;">29.8</td><td style="padding: 6px 8px; border-left: 1px solid #2e2e2b; color: #c3c2b7;">0.95</td></tr>
+              <tr style="text-align: right;"><td style="text-align: left; padding: 6px 8px; font-family: 'JetBrains Mono', monospace;">S6_D6</td><td style="text-align: left; padding: 6px 8px;"><span style="display: inline-flex; align-items: center; gap: 6px;"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#0ca30c" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="m8 12 3 3 5-6"></path></svg>good</span></td><td style="padding: 6px 8px;">0.96</td><td style="padding: 6px 8px;">1.7</td><td style="padding: 6px 8px;">2.1</td><td style="padding: 6px 8px;">16.2</td><td style="padding: 6px 8px; border-left: 1px solid #2e2e2b; color: #c3c2b7;">0.96</td></tr>
+              <tr style="text-align: right;"><td style="text-align: left; padding: 6px 8px; font-family: 'JetBrains Mono', monospace;">S12_D11</td><td style="text-align: left; padding: 6px 8px;"><span style="display: inline-flex; align-items: center; gap: 6px;"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#0ca30c" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="m8 12 3 3 5-6"></path></svg>good</span></td><td style="padding: 6px 8px;">0.96</td><td style="padding: 6px 8px;">3.8</td><td style="padding: 6px 8px;">3.7</td><td style="padding: 6px 8px;">16.4</td><td style="padding: 6px 8px; border-left: 1px solid #2e2e2b; color: #c3c2b7;">0.98</td></tr>
+              <tr style="text-align: right;"><td style="text-align: left; padding: 6px 8px; font-family: 'JetBrains Mono', monospace;">S13_D13</td><td style="text-align: left; padding: 6px 8px;"><span style="display: inline-flex; align-items: center; gap: 6px;"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#0ca30c" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="m8 12 3 3 5-6"></path></svg>good</span></td><td style="padding: 6px 8px;">0.96</td><td style="padding: 6px 8px;">0.7</td><td style="padding: 6px 8px;">0.9</td><td style="padding: 6px 8px;">83.8</td><td style="padding: 6px 8px; border-left: 1px solid #2e2e2b; color: #c3c2b7;">0.98</td></tr>
+              <tr style="text-align: right;"><td style="text-align: left; padding: 6px 8px; font-family: 'JetBrains Mono', monospace;">S2_D2</td><td style="text-align: left; padding: 6px 8px;"><span style="display: inline-flex; align-items: center; gap: 6px;"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#0ca30c" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="m8 12 3 3 5-6"></path></svg>good</span></td><td style="padding: 6px 8px;">0.96</td><td style="padding: 6px 8px;">0.7</td><td style="padding: 6px 8px;">1.2</td><td style="padding: 6px 8px;">34.0</td><td style="padding: 6px 8px; border-left: 1px solid #2e2e2b; color: #c3c2b7;">0.96</td></tr>
+              <tr style="text-align: right;"><td style="text-align: left; padding: 6px 8px; font-family: 'JetBrains Mono', monospace;">S9_D11</td><td style="text-align: left; padding: 6px 8px;"><span style="display: inline-flex; align-items: center; gap: 6px;"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#0ca30c" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="m8 12 3 3 5-6"></path></svg>good</span></td><td style="padding: 6px 8px;">0.96</td><td style="padding: 6px 8px;">1.9</td><td style="padding: 6px 8px;">2.1</td><td style="padding: 6px 8px;">62.3</td><td style="padding: 6px 8px; border-left: 1px solid #2e2e2b; color: #c3c2b7;">0.97</td></tr>
+              <tr style="text-align: right;"><td style="text-align: left; padding: 6px 8px; font-family: 'JetBrains Mono', monospace;">S12_D14</td><td style="text-align: left; padding: 6px 8px;"><span style="display: inline-flex; align-items: center; gap: 6px;"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#0ca30c" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="m8 12 3 3 5-6"></path></svg>good</span></td><td style="padding: 6px 8px;">0.97</td><td style="padding: 6px 8px;">1.3</td><td style="padding: 6px 8px;">1.5</td><td style="padding: 6px 8px;">19.7</td><td style="padding: 6px 8px; border-left: 1px solid #2e2e2b; color: #c3c2b7;">0.98</td></tr>
+              <tr style="text-align: right;"><td style="text-align: left; padding: 6px 8px; font-family: 'JetBrains Mono', monospace;">S6_D4</td><td style="text-align: left; padding: 6px 8px;"><span style="display: inline-flex; align-items: center; gap: 6px;"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#0ca30c" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="m8 12 3 3 5-6"></path></svg>good</span></td><td style="padding: 6px 8px;">0.97</td><td style="padding: 6px 8px;">0.6</td><td style="padding: 6px 8px;">0.9</td><td style="padding: 6px 8px;">57.3</td><td style="padding: 6px 8px; border-left: 1px solid #2e2e2b; color: #c3c2b7;">0.97</td></tr>
+              <tr style="text-align: right;"><td style="text-align: left; padding: 6px 8px; font-family: 'JetBrains Mono', monospace;">S2_D4</td><td style="text-align: left; padding: 6px 8px;"><span style="display: inline-flex; align-items: center; gap: 6px;"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#0ca30c" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="m8 12 3 3 5-6"></path></svg>good</span></td><td style="padding: 6px 8px;">0.97</td><td style="padding: 6px 8px;">0.7</td><td style="padding: 6px 8px;">1.1</td><td style="padding: 6px 8px;">55.2</td><td style="padding: 6px 8px; border-left: 1px solid #2e2e2b; color: #c3c2b7;">0.98</td></tr>
+              <tr style="text-align: right; color: #9a998f;"><td colspan="7" style="text-align: left; padding: 8px;">34 more channels, baseline SCI 0.98–1.00</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+  </main>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":960}}'>
+class Component extends DCLogic {
+  renderVals() {
+    return {};
+  }
+}
+</script>
+</body>
+</html>

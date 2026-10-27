@@ -1,0 +1,415 @@
+# fnirs_analyses: implementation plan
+
+The order in which [spec.md](spec.md) gets built. Each task is sized for one Claude Code session
+and one commit. Tick the box when a task is done; add a line under it if something was decided
+or deferred.
+
+**Priority:** live classification results first (M0–M6), then the other views, LSL and research
+tooling. Every milestone ends with something you can run.
+
+## How to work through this plan
+
+1. Start a session with: *"Do task M1.2 from `src/fnirs_analyses/docs/plan.md`."* Claude Code reads
+   [../CLAUDE.md](../CLAUDE.md) automatically once it opens a file in the package; the task names
+   the spec sections to read.
+2. For tasks that add or change an interface (marked **interface**), use plan mode first and agree
+   on the signatures before code is written.
+3. If a task needs Turbo-Satori behaviour that isn't in spec "TS facts", stop and ask the user
+   rather than guess.
+4. Done means the [definition of done](#definition-of-done) holds.
+
+## Package layout (target)
+
+```
+src/fnirs_analyses/
+  CLAUDE.md                    coding rules
+  docs/                        spec.md, plan.md, ui.md
+  core/                        types and bookkeeping; numpy only
+    channels.py                  ChannelInfo, name parsing, pairs, measures, wavelengths
+    history.py                   History: growable, append-only sample store
+    triggers.py                  Trigger, TriggerLog (time-ordered), label_at
+    protocol.py                  Protocol, Role; load/save protocols/*.json
+    baseline.py                  BaselineRule: FirstSeconds, ProtocolBaseline; resolve()
+    montage.py                   Montage: positions, distances (mm); load/save montages/*.json
+    recording.py                 Recording: a whole run in memory (what a file reader returns)
+  formats/                     file formats; no other I/O
+    nirs.py                      read Homer .nirs
+    snirf.py                     read SNIRF; incremental SNIRF writer
+  sources/
+    base.py                      Source protocol, Chunk, SourceInfo, ChunkFeed protocol
+    file.py                      FileSource: paced replay, speed, pause, progress
+    lsl.py                       LslSource, discover()
+    reader.py                    SourceReader (thread + queue), SyncFeed (no thread, for tests/batch)
+  processing/
+    base.py                      Stage protocol, Pipeline with taps raw/od/hb/filtered
+    optical_density.py
+    beer_lambert.py              MBLL, extinction tables
+    filters.py                   Butterworth BP; later MA HP, EMA HP, linear detrend
+    presets.py                   settings dataclasses, STAGES registry, built-ins, presets/*.json
+  analysis/
+    quality.py                   CV, SCI, cardiac power, flags, QualityTracker
+    response/                    later: hrf, design, glm, era
+  classify/
+    tasks.py                     Task, classes → protocol labels
+    windows.py                   window grid, window slicing, labels at end − delay
+    features.py                  FEATURES registry, feature names, extraction
+    models.py                    MODEL_KINDS registry (sklearn pipelines; torch later)
+    bundle.py                    Bundle; save/load folder
+    checks.py                    bundle checks against a session
+    scoring.py                   per-second and per-block scores, switch delay
+    live.py                      LiveModel
+    training.py                  train a bundle from recordings
+    evaluation.py                ts_style, leave_one_run_out
+  datasets/
+    finger_tapping.py            run discovery, exceptions, label schemes
+  session/
+    commands.py                  frozen command dataclasses (GUI → engine)
+    snapshot.py                  frozen snapshot dataclasses (engine → GUI)
+    session.py                   Session: one synchronous step()
+    runner.py                    SessionRunner: thread around a Session
+  recorder.py                  live recording (SNIRF + sidecars + predictions)
+  batch.py                     headless evaluation runs
+  app/                         Qt only here
+    main.py                      QApplication, MainWindow, snapshot timer
+    theme.py                     tokens, QSS, fonts, data colors
+    header.py                    source chip, protocol chip, view preset, transport row
+    widgets/                     Card, Chip, StatusLine, Tile, Strip, plots, tables
+    views/                       pure view models per tab (no Qt imports)
+    tabs/                        one module per tab; TABS registry
+  analyses_app.py              launcher: the app          (EDIT THESE CONSTANTS)
+  replay_headless.py           launcher: headless replay  (EDIT THESE CONSTANTS)
+  train_bundle.py              launcher: train a bundle   (EDIT THESE CONSTANTS)
+  batch_run.py                 launcher: batch            (EDIT THESE CONSTANTS)
+protocols/finger_tapping_2025.json   (repo root; user-supplied, versioned)
+montages/                            (repo root; user-supplied, versioned)
+presets/                             (repo root; saved presets, versioned)
+bundles/                             (repo root; git-ignored)
+tests/fnirs_analyses/                mirrors the package: core/test_history.py, ...
+```
+
+### Layers
+
+A module may import only from layers above it in this table. `tests/fnirs_analyses/test_layers.py`
+enforces it (M0.2).
+
+| Layer | May import | Third-party |
+|---|---|---|
+| `core` | — | numpy, scipy |
+| `formats` | core | scipy.io, h5py |
+| `sources` | core, formats | mne_lsl |
+| `processing` | core | numpy, scipy |
+| `analysis` | core, processing | numpy, scipy |
+| `classify` | core, processing, analysis | sklearn, xgboost, joblib; torch only inside the GRU adapter |
+| `datasets` | core, formats | — |
+| `session`, `recorder` | core, formats, sources, processing, analysis, classify | — |
+| `batch` | all of the above, datasets | — |
+| `app` | core, session. Anything else the GUI needs (presets, checks, scores) reaches it through `session.snapshot`; files are opened by sending a command with the path | PySide6, pyqtgraph |
+| launchers | anything | anything |
+
+Never: `fnirs_offline`, `fnirs_streaming`, Qt outside `app/`, `datasets` from `app/` or `session/`.
+
+### Threads and data flow
+
+```
+Source ──poll──> SourceReader thread ──queue──> Session.step() on the SessionRunner thread
+                                                 │  raw History, TriggerLog, view Pipeline,
+                                                 │  QualityTracker, LiveModel, Recorder
+                                                 └─> Snapshot (frozen) ──> runner.latest
+GUI thread: QTimer (~10 Hz) reads runner.latest → visible tab.update_view(snapshot)
+GUI actions → runner.submit(Command) → applied at the start of the next step
+```
+
+- `Session` is synchronous and has no threads; tests and batch call `step()` directly with a
+  `SyncFeed`.
+- Only the session thread changes engine state. The GUI never calls engine methods other than
+  `submit()` and reading `latest`.
+- `FileSource` transport controls (pause, speed) are thread-safe setters, since the source lives
+  on the reader thread.
+
+## Milestones
+
+| | Milestone | You can run |
+|---|---|---|
+| M0 | Groundwork | `uv run pytest` with the new layout and layer test |
+| M1 | Data in: core types, file formats, file source | read S01R1, replay it at any speed in a test |
+| M2 | Processing | HbO/HbR of S01R1 with the Reference preset |
+| M3 | Quality | baseline flags for S01R1 |
+| M4 | Session engine | `replay_headless.py`: status line per second |
+| M5 | Live classification, headless | train on S01R1, live-replay S01R2, print predictions and scores |
+| M6 | Qt: shell, Classify, Session (file) | the app showing live classification of a file |
+| M7 | Qt: Signals, Quality | the app as a signal viewer |
+| M8 | LSL, recording, retire Textual | live runs from Aurora or a replay stream, recorded |
+| M9 | Batch and evaluation | model comparison over S01–S24 |
+| M10 | Pipeline tab and TS presets | preset editing; TS-inspired view |
+| M11 | GRU, leave-one-run-out, TS comparison | |
+| M12 | Response tab | GLM map and event averages |
+
+### M0 Groundwork
+
+- [x] **M0.1 Dependencies.** Add `pyside6-essentials`, `pyqtgraph`, `scikit-learn`, `xgboost` and
+  `joblib` to the main dependencies (they resolve on Python 3.14: PySide6 6.12, pyqtgraph 0.14,
+  sklearn 1.9). Add a `gru` extra with `torch`, and `pytest-qt` to the dev group. Use
+  `pyside6-essentials`, not `pyside6`: the full package pulls in WebEngine. Set
+  `QT_QPA_PLATFORM=offscreen` in CI. `uv lock`, then check that `import PySide6, pyqtgraph,
+  sklearn, xgboost` works.
+  - Done: xgboost stays at 2.1.4, because the `offline` extra caps it below 3.
+- [x] **M0.2 Test layout and guards.**
+  - `tests/fnirs_analyses/` mirroring the package; set `--import-mode=importlib` so equal file
+    names in different folders work.
+  - Register the markers `data` (needs the dataset; skipped when it is missing, so CI skips it),
+    `qt` and `lsl`.
+  - `conftest.py` fixtures: `s01_nirs(run)` (path or skip) and a seeded `rng`.
+  - `helpers.py`: `synthetic_recording(...)` (intensities built from known ΔHbO/ΔHbR through the
+    forward MBLL, with triggers) and `assert_chunk_invariant(make, times, values)`.
+  - `test_layers.py`: parse every module with `ast` and check imports against the layer table.
+    Legacy modules (`realtime/`, `monitor/`, `stream_monitor.py`, `live_plot.py`) are exempt until
+    M8.4.
+  - `test_dataset_free.py`: no `thumb`, `finger` or `tapping` (case-insensitive) in `.py` files
+    outside `datasets/` and the launchers.
+  - Done: tests import helpers as `from tests.fnirs_analyses import helpers` (pytest
+    `pythonpath = ["."]`). The layer test also limits heavy third-party packages to their layer
+    (`RESTRICTED`) and fails on a top-level module that has no layer.
+- [x] **M0.3 Skeleton and lint.**
+  - Create the subpackages with a module docstring each: what the layer is for and what it may
+    import.
+  - Add `src/fnirs_analyses/ruff.toml` extending the root config with the `B` (bugbear) and `NPY`
+    rules; fix or justify any hits.
+  - Write `protocols/finger_tapping_2025.json` (spec "File formats" and "Dataset").
+  - Add `bundles/` to `.gitignore`.
+  - Done: B and NPY found nothing in the existing code. `ruff.toml` sets `src` so first-party
+    imports resolve as they do at the root.
+
+### M1 Data in
+
+- [ ] **M1.1 Channels, history, triggers.** Spec: Engine → Time, History. **interface**
+  - `core/channels.py`: port `realtime/channels.py` with its own `S#_D# <measure>` parser (no
+    `fnirs_streaming`); add `wavelengths()`.
+  - `core/history.py`: `History(n_channels)`: `append`, `times`/`values` as read-only views,
+    `slice(start, end)`, `index_at(t)`. Growth by doubling.
+  - `core/triggers.py`: `TriggerLog` keeps time order on insert (late markers), `between`,
+    `label_at(t)`.
+  - Tests: views stay valid after growth; late insert; `label_at` before the first trigger is None.
+- [ ] **M1.2 Protocol and baseline rules.** Spec: Decisions, File formats. **interface**
+  - `core/protocol.py`: `Protocol` (entries by value, groups, `display(value)` → `"3 · thumb"` or
+    `"3"`, `values_for(label_or_group)`), JSON load/save with version check.
+  - `core/baseline.py`: `FirstSeconds(seconds)`, `ProtocolBaseline()`;
+    `resolve(rule, first_time, triggers, protocol) -> Window | None` (None while incomplete).
+  - Tests: the finger-tapping file round-trips; the protocol baseline resolves only once the next
+    trigger exists; without a protocol, `ProtocolBaseline` never resolves.
+- [ ] **M1.3 Montage, recording, file formats.** Spec: Decisions (Montage), File formats.
+  - `core/montage.py`, `core/recording.py` (times, intensities `(n, channels)`, channels, rate,
+    triggers, stim names, montage or None).
+  - `formats/nirs.py` (scipy `loadmat`: `d`, `t`, `s`, `SD.MeasList`, `SD.Lambda`, positions and
+    `SD.SpatialUnit`) and `formats/snirf.py` (reader).
+  - Tests: a small synthetic file of each kind written in `tmp_path`. `data` tests: S01R1 `.nirs`
+    gives 96 channels, 3.91 Hz, 33 triggers with values 1–8 and 349.7 s; the `.snirf` copy gives
+    the same values and triggers.
+- [ ] **M1.4 Sources and reader.** Spec: Input and buffering. **interface**
+  - `sources/base.py`: `Source`, `Chunk` (times, values, marker times, marker values, arrival
+    time), `SourceInfo`, `ChunkFeed` (`drain() -> list[Chunk]`).
+  - `sources/file.py`: `FileSource(recording, speed, chunk_seconds, clock)`, with pause, resume,
+    speed, progress and thread-safe setters.
+  - `sources/reader.py`: `SourceReader` (thread; errors and queue length in its status) and
+    `SyncFeed`.
+  - Tests with a fake clock: pacing at 1× and 2×, pause stops time, max speed ends in one pass,
+    every sample delivered exactly once.
+
+### M2 Processing
+
+- [ ] **M2.1 Stage protocol and pipeline.** Spec: Processing, Causality rules. **interface**
+  - `processing/base.py`: `Stage` (port the `Processor` protocol) and
+    `Pipeline.build(preset, context)`, where the context holds channels, montage and baseline
+    window.
+  - `push(times, values)` returns the new rows per tap; `replay(history)` rebuilds from scratch.
+  - Tests: the taps' channels and units; replay equals push.
+- [ ] **M2.2 Optical density and Beer–Lambert.**
+  - `optical_density.py`: NaN until the baseline window is complete, including the samples inside
+    it (rule 2; this changes the old behaviour).
+  - `beer_lambert.py`: standard MBLL, Prahl rows for 760 and 850 nm.
+  - Tests: chunk invariance; recover known ΔHbO/ΔHbR in amplitude from `synthetic_recording`;
+    match MNE's `beer_lambert_law` with matched parameters (an oracle in tests only).
+- [ ] **M2.3 Band-pass and presets.** **interface**
+  - `filters.py`: Butterworth band-pass, causal, starting at the first finite sample with its
+    steady state (rule 3).
+  - `presets.py`: settings dataclasses with `enabled`, `method` and `params`; the `STAGES`
+    registry; `REFERENCE`; a `TS_INSPIRED` skeleton whose `ts` methods raise `NotImplementedError`;
+    JSON load/save.
+  - Tests: gain ≈ 1 at 0.05 Hz and ≈ 0 at 1 Hz; chunk invariance; a NaN prefix; preset round-trip.
+
+### M3 Quality
+
+- [ ] **M3.1 Quality metrics and flags.** Spec: Quality.
+  - `analysis/quality.py`: CV, SCI, cardiac power, `flag()` with thresholds.
+  - `QualityTracker` collects the baseline, freezes flags at its end and computes "now" values on
+    request.
+  - Tests: a shared cardiac sine gives SCI ≈ 1 and noise gives a low SCI; flags never change after
+    freezing. `data` test: S01R1 has 47 good, 1 check (S3_D3) and 0 bad.
+
+### M4 Session engine
+
+- [ ] **M4.1 Session, commands, snapshot.** Spec: Program flow, Causality rules 5. **interface**
+  - `session/`: `Session(feed, info, config, clock)` with `step()` and `snapshot()`.
+  - `step()`: drain the feed, append raw history, insert markers, resolve the baseline (rebuild
+    and replay once it resolves), push to the view pipeline and the quality tracker, update the
+    status.
+  - Commands: `SetProtocol`, `SetBaselineRule`, `SetViewPreset`, `Pause`, `Resume`, `SetSpeed`.
+  - The snapshot holds the source and transport status, a baseline status, views of the
+    histories, triggers, protocol, quality and messages.
+  - Tests:
+    - the end-to-end chunk invariance of every tap;
+    - a protocol change keeps the same pipeline object (no reprocessing);
+    - a source without markers runs;
+    - a late baseline marker recomputes to the same result as on-time delivery.
+- [ ] **M4.2 Runner and headless replay.**
+  - `session/runner.py`: `SessionRunner` with `start`, `stop`, `submit`, `latest` and a
+    sequence number.
+  - `replay_headless.py`: replays S01R1 at a set speed and prints one status line per second.
+  - Test: the runner with a `FileSource` at max speed reaches the same final snapshot as direct
+    `step()` calls.
+
+### M5 Live classification, headless
+
+- [ ] **M5.1 Tasks, windows, features.** Spec: Classification (Task, Windows, Features).
+  **interface**
+  - `classify/tasks.py`, `windows.py` (grid, slicing, labels) and `features.py` (`FEATURES`:
+    mean, slope, peak, variance; names; `extract`).
+  - Tests: grid start `b + W`; window edges `[e − W, e)`; labels with the delay; excluded labels;
+    feature values on a known ramp.
+- [ ] **M5.2 Models and bundle.** Spec: Models, Bundle. **interface**
+  - `classify/models.py` (`MODEL_KINDS` for lda, svm, logreg and xgboost; fixed seeds) and
+    `classify/bundle.py` (`Bundle`; save/load; version check).
+  - Tests: each kind separates synthetic separable windows; NaN features are imputed; save → load
+    gives identical probabilities.
+- [ ] **M5.3 Scoring.** Spec: Scoring.
+  - `classify/scoring.py`: pure functions taking predictions, triggers, protocol and bundle
+    classes, and returning per-second and per-block scores.
+  - Tests on hand-made sequences cover every rule: unscored seconds, block right or wrong,
+    "already", "never", a switch found on the second step, the median over numeric delays only,
+    and multi-class argmax.
+- [ ] **M5.4 Checks and LiveModel.** Spec: Checks, Live model, Warm-up. **interface**
+  - `classify/checks.py` returns a list of `Check(name, ok, text)` plus the imputed and kept
+    channels.
+  - `classify/live.py`: `LiveModel(bundle, session context)`, with its own pipeline, predictions on
+    the grid, lag from arrival times, and a log of issued predictions.
+  - Session: a `LoadBundle` command (a failing check blocks the model; the snapshot says why), a
+    `StopModel` command, and classify data in the snapshot (now, warm-up, checks, predictions,
+    scores).
+  - Tests: prediction chunk invariance; the first prediction at `b + W`; a blocked bundle never
+    predicts; a bad-flagged channel's features are NaN before the imputer.
+- [ ] **M5.5 Training and the reference run.** Spec: Dataset, Training, Reference numbers.
+  - `datasets/finger_tapping.py`: run discovery with its quirks, exceptions, S25 excluded.
+  - `classify/training.py`: `train_bundle(recordings, protocol, task, preset, baseline rule,
+    model kind, window, step, delay)`.
+  - Launcher `train_bundle.py`.
+  - `replay_headless.py` gains a `BUNDLE` constant and prints the prediction and scores each
+    second.
+  - `data` test: train LDA rest vs tapping on S01R1, replay S01R2 through `Session` and compare
+    with the reference numbers within tolerance. Then freeze our own numbers as the regression
+    test.
+
+### M6 Qt: shell, Classify, Session (file)
+
+Read [ui.md](ui.md) first.
+
+- [ ] **M6.1 Shell.** **interface**
+  - `app/theme.py`: tokens, QSS, fonts and data colors.
+  - `app/main.py`: `MainWindow` and a snapshot timer that updates the header and the visible tab
+    only.
+  - `app/header.py`: source chip, protocol chip, view preset (built-ins), and the transport row
+    (pause, speed, progress, status).
+  - `app/tabs/__init__.py`: the `TABS` registry. Tabs not built yet show what they will hold and
+    in which milestone.
+  - Launcher `analyses_app.py` with the constants `FILE`, `PROTOCOL`, `BASELINE`, `BUNDLE`, `SPEED`.
+  - `qt` smoke test: the window opens offscreen and takes three snapshots from a `FileSource` at
+    max speed.
+- [ ] **M6.2 Classify tab.** ui.md: Classify.
+  - `app/views/classify.py` turns a snapshot into a pure view model, with every text and number
+    formatted.
+  - Widgets: Now card (and the warm-up state), Checks card, the 2-minute strip (a `QPainter`
+    widget), Scores (tiles, confusion table, completed blocks), and the sidebar (bundle summary,
+    Load bundle…, Stop).
+  - Tests: the view model for the design's states (warm-up at 12 s, running at 215 s, blocked
+    bundle, no protocol, no markers); the strip's cell geometry; a `qt` smoke test.
+- [ ] **M6.3 Classify without triggers.** The user designs it first (spec: Without triggers);
+  then implement the view-model fields and widgets.
+- [ ] **M6.4 Session tab (file).** ui.md: Session.
+  - Open a file, show what the source provides, and pick a protocol (read-only table) and the
+    baseline rule.
+  - Restart the session. A new source builds a new `Session` and runner.
+
+### M7 Qt: Signals and Quality
+
+- [ ] **M7.1 Signals tab.**
+  - pyqtgraph panels per measure and a signal-kind selector.
+  - A pair picker with stable colors (port the `MonitorState` pair-color logic and `decimate`).
+  - Window length, trigger shading and the trigger list, plus the stream panel.
+- [ ] **M7.2 Quality tab.** Summary counts, thresholds (read-only at first) and the channel table
+  sorted by baseline SCI; selecting a row selects the pair in Signals.
+
+### M8 LSL, recording, retire Textual
+
+- [ ] **M8.1 LSL source.** Spec: Time, Input.
+  - `sources/lsl.py`: `discover()`, and `LslSource` with clock sync (mne-lsl processing flags) and
+    an optional marker stream (same host by default; numeric and numeric-string markers).
+  - `lsl` test with an in-process outlet.
+  - For manual tests, `fnirs_streaming/replay_stream.py` may run as a separate program that
+    produces a stream, like Aurora would; nothing imports it.
+- [ ] **M8.2 Session tab (LSL) and montage files.**
+  - The discovery table, data and marker stream choice, and a montage file picker with "n of n
+    channel names match".
+  - A helper that exports a montage file from a `.nirs` or `.snirf`.
+- [ ] **M8.3 Recorder.** Spec: Recording.
+  - `formats/snirf.py` writer (incremental) and `recorder.py` (sidecars, `predictions.csv`).
+  - The recording time shows in the transport row.
+  - Test: record a `FileSource` replay, read it back, replay it, and get identical predictions.
+- [ ] **M8.4 Retire Textual.**
+  - Delete `realtime/`, `monitor/`, `stream_monitor.py`, `live_plot.py` and their tests
+    (`test_realtime.py`, `test_stream_monitor.py`, `test_fnirs_analyses.py`).
+  - Remove `textual` and `textual-plotext`, drop the legacy exemption from the layer test, and
+    update the README.
+
+### M9 Batch and evaluation
+
+- [ ] **M9.1 Evaluation and batch.** Spec: Training, evaluation and batch.
+  - `classify/evaluation.py` (`ts_style`), `batch.py` and the `batch_run.py` launcher, with all
+    output files.
+  - Run on S01–S03.
+  - Test: a batch test-run's predictions equal a live replay of the same bundle, exactly.
+- [ ] **M9.2 Comparison report.** `summary.md` with per-subject paired differences and chance
+  levels; a full run over S01–S24 (excluding S25, S15, S23 where per-subject).
+
+### M10 Pipeline tab and TS presets (needs TS facts)
+
+- [ ] **M10.1** MA high-pass, EMA high-pass and causal linear detrend (standard methods); chunk
+  invariance tests.
+- [ ] **M10.2** `TS_INSPIRED` with the user's answers; `ts` methods implemented as far as known,
+  each marked verified or unverified.
+- [ ] **M10.3** Pipeline tab: the preset list (built-in, saved), the stage editor with a method per
+  stage, Revert, Save, Save as, "Apply and recompute", and the frequency response plot. The view
+  preset dropdown lists saved presets.
+
+### M11 GRU, leave-one-run-out, TS comparison
+
+- [ ] **M11.1** Raw-window input spec, resampling to the bundle rate, GRU adapter (`torch` imported
+  lazily), architecture registry.
+- [ ] **M11.2** `leave_one_run_out`; scoring against `ts_predictions.csv`.
+
+### M12 Response tab
+
+- [ ] **M12.1** HRF, design matrix and GLM (spec: Response); synthetic AR(1) validation.
+- [ ] **M12.2** Event average; the Response tab with an empty state when events or a protocol are
+  missing.
+- [ ] **M12.3** Single-trial GLM betas as features.
+
+## Definition of done
+
+For every task:
+
+1. Code and tests; `uv run ruff check .` and `uv run pytest` pass. Run the `data` tests locally;
+   CI skips them.
+2. Every public module, class and function has a docstring; units are in names or docstrings.
+3. Behaviour or format changed → spec.md updated in the same commit. New launcher or user-visible
+   change → README updated.
+4. The task is ticked here, with a one-line note if something was decided or deferred.
+5. Ready as one commit (made when the user asks), message in the repo's style: imperative,
+   sentence case, no prefix, no period ("Add the window grid and feature extraction").

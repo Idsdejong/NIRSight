@@ -1,0 +1,282 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>fNIRS analyses · Classify</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap">
+<style>
+body{margin:0;background:#121211}
+a{color:#c3c2b7}a:hover{color:#f0efec}
+</style>
+</helmet>
+<div style="min-height: 1240px; background: #121211; color: #f0efec; font-family: Inter, 'Segoe UI', system-ui, sans-serif; font-size: 13px; line-height: 1.4; display: flex; flex-direction: column;">
+
+<header style="display: flex; flex-wrap: wrap; align-items: center; gap: 10px 20px; padding: 10px 16px; background: #1a1a19; border-bottom: 1px solid #2e2e2b;">
+  <div style="display: flex; align-items: center; gap: 10px;">
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#f0efec" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12h3l2-5 3 10 3-14 3 12 2-3h4"></path></svg>
+    <span style="font-weight: 600; font-size: 15px;">fNIRS analyses</span>
+  </div>
+  <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 6px 10px; background: #222220; border: 1px solid #2e2e2b; border-radius: 6px;">
+    <span style="color: #9a998f;">Source</span>
+    <span style="font-family: 'JetBrains Mono', monospace; font-size: 12px;">File · S01R2_TRIM.nirs</span>
+    <span style="color: #9a998f;">96 channels · 3.91 Hz · triggers from file</span>
+  </div>
+  <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 6px 10px; background: #222220; border: 1px solid #2e2e2b; border-radius: 6px;">
+    <span style="color: #9a998f;">Protocol</span>
+    <span>Finger tapping 2025</span>
+  </div>
+  <div style="flex: 1 1 auto;"></div>
+  <label style="display: flex; align-items: center; gap: 8px; color: #9a998f;">View preset
+    <select style="height: 36px; padding: 0 10px; background: #222220; color: #f0efec; border: 1px solid #2e2e2b; border-radius: 6px; font: inherit;"><optgroup label="Built in"><option>Reference</option><option>TS-inspired</option></optgroup><optgroup label="Saved"><option>[your preset name]</option></optgroup></select>
+  </label>
+</header>
+
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; padding: 8px 16px; border-bottom: 1px solid #2e2e2b;">
+  <button type="button" aria-label="Pause playback" style="width: 36px; height: 36px; display: flex; align-items: center; justify-content: center; background: #222220; border: 1px solid #2e2e2b; border-radius: 6px; cursor: pointer;">
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#f0efec" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M8 5v14M16 5v14"></path></svg>
+  </button>
+  <div role="group" aria-label="Playback speed" style="display: flex; border: 1px solid #2e2e2b; border-radius: 6px; overflow: hidden;">
+    <button type="button" aria-pressed="false" style="height: 36px; min-width: 44px; padding: 0 10px; border: 0; background: #1a1a19; color: #c3c2b7; font: inherit; cursor: pointer;">1×</button>
+    <button type="button" aria-pressed="true" style="height: 36px; min-width: 44px; padding: 0 10px; border: 0; background: #3a3a37; color: #f0efec; font: inherit; font-weight: 500; cursor: pointer;">2×</button>
+    <button type="button" aria-pressed="false" style="height: 36px; min-width: 44px; padding: 0 10px; border: 0; background: #1a1a19; color: #c3c2b7; font: inherit; cursor: pointer;">10×</button>
+    <button type="button" aria-pressed="false" style="height: 36px; min-width: 44px; padding: 0 10px; border: 0; background: #1a1a19; color: #c3c2b7; font: inherit; cursor: pointer;">Max</button>
+  </div>
+  <div style="flex: 1 1 320px; display: flex; align-items: center; gap: 12px; min-width: 0;">
+    <div role="progressbar" aria-label="Position in file" aria-valuemin="0" aria-valuemax="349.7" aria-valuenow="215" style="flex: 1 1 auto; height: 6px; background: #2e2e2b; border-radius: 3px; overflow: hidden;">
+      <div style="width: 61.5%; height: 6px; background: #c3c2b7;"></div>
+    </div>
+    <span style="font-family: 'JetBrains Mono', monospace; font-size: 12px; white-space: nowrap;">215.0 / 349.7 s</span>
+  </div>
+  <span style="color: #9a998f; white-space: nowrap;">Playing · backlog 0.0 s</span>
+</div>
+
+<nav aria-label="Views" style="display: flex; gap: 2px; padding: 0 12px; border-bottom: 1px solid #2e2e2b; overflow-x: auto;">
+  <a href="Session.dc.html" style="display: block; padding: 12px 14px; color: #c3c2b7; text-decoration: none; border-bottom: 2px solid transparent; white-space: nowrap;">Session</a>
+  <a href="Main.dc.html" style="display: block; padding: 12px 14px; color: #c3c2b7; text-decoration: none; border-bottom: 2px solid transparent; white-space: nowrap;">Signals</a>
+  <a href="Pipeline.dc.html" style="display: block; padding: 12px 14px; color: #c3c2b7; text-decoration: none; border-bottom: 2px solid transparent; white-space: nowrap;">Pipeline</a>
+  <a href="Quality.dc.html" style="display: block; padding: 12px 14px; color: #c3c2b7; text-decoration: none; border-bottom: 2px solid transparent; white-space: nowrap;">Quality</a>
+  <a href="Response.dc.html" style="display: block; padding: 12px 14px; color: #c3c2b7; text-decoration: none; border-bottom: 2px solid transparent; white-space: nowrap;">Response</a>
+  <a href="Classify.dc.html" aria-current="page" style="display: block; padding: 12px 14px; color: #f0efec; font-weight: 500; text-decoration: none; border-bottom: 2px solid #f0efec; white-space: nowrap;">Classify</a>
+</nav>
+
+<div style="flex: 1 1 auto; display: flex; flex-wrap: wrap; align-items: stretch;">
+
+  <aside aria-label="Model" style="flex: 1 1 240px; max-width: 100%; box-sizing: border-box; padding: 16px; background: #161615; border-right: 1px solid #2e2e2b; display: flex; flex-direction: column; gap: 20px;">
+    <div style="display: flex; flex-direction: column; gap: 10px;">
+      <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px;">
+        <span style="color: #9a998f; font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase;">Model</span>
+        <button type="button" style="height: 32px; padding: 0 12px; background: #222220; color: #f0efec; border: 1px solid #2e2e2b; border-radius: 6px; font: inherit; cursor: pointer;">Load bundle…</button>
+      </div>
+      <span style="font-size: 14px; font-weight: 600;">S01 · rest vs tapping · LDA</span>
+      <dl style="margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 6px 12px; font-size: 12px;">
+        <dt style="color: #9a998f;">Classes</dt><dd style="margin: 0;">rest ← 2 · rest<br>tapping ← 3 · thumb, 4 · index, 5 · middle, 6 · ring, 7 · little</dd>
+        <dt style="color: #9a998f;">Trained on</dt><dd style="margin: 0;">S01R1</dd>
+        <dt style="color: #9a998f;">Window</dt><dd style="margin: 0;">10 s, step 1 s</dd>
+        <dt style="color: #9a998f;">Label delay</dt><dd style="margin: 0;">5 s</dd>
+        <dt style="color: #9a998f;">Preset</dt><dd style="margin: 0;">Reference</dd>
+      </dl>
+      <div style="display: flex; align-items: center; gap: 10px;">
+        <button type="button" style="height: 36px; padding: 0 14px; background: #222220; color: #f0efec; border: 1px solid #2e2e2b; border-radius: 6px; font: inherit; cursor: pointer;">Stop</button>
+        <span style="color: #c3c2b7;">Running</span>
+      </div>
+      <span style="color: #9a998f; font-size: 12px;">One model at a time. Load another bundle to switch task. Bundles are trained in Python.</span>
+    </div>
+
+    <div style="display: flex; flex-direction: column; gap: 8px;">
+      <span style="color: #9a998f; font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase;">Scoring</span>
+      <span style="color: #c3c2b7; font-size: 12px;">Uses the triggers and protocol Finger tapping 2025. The expected class is the class whose labels include the protocol label 5 s earlier (the label delay).</span>
+      <span style="color: #9a998f; font-size: 12px;">Triggers are never model input.</span>
+    </div>
+  </aside>
+
+  <main style="flex: 999 1 560px; min-width: 0; box-sizing: border-box; padding: 16px; display: flex; flex-direction: column; gap: 16px;">
+    <div style="display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 14px;">
+      <h1 style="margin: 0; font-size: 16px; font-weight: 600;">Live classification</h1>
+      <span style="color: #9a998f;">S01R2 at 215.0 s · model trained on S01R1</span>
+    </div>
+
+    <div style="display: flex; flex-wrap: wrap; gap: 16px; align-items: stretch;">
+      <section aria-labelledby="now-h" style="flex: 1 1 380px; min-width: 0; box-sizing: border-box; background: #1a1a19; border: 1px solid #2e2e2b; border-radius: 8px; padding: 14px; display: flex; flex-direction: column; gap: 12px;">
+        <div style="display: flex; justify-content: space-between; align-items: baseline; gap: 8px;">
+          <h2 id="now-h" style="margin: 0; font-size: 13px; font-weight: 600;">Now</h2>
+          <span style="color: #9a998f; font-size: 12px; font-family: 'JetBrains Mono', monospace;">215.0 s</span>
+        </div>
+        <div style="display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 16px;">
+          <span style="display: flex; align-items: center; gap: 10px;"><span style="width: 14px; height: 14px; border-radius: 3px; background: #3987e5;"></span><span style="font-size: 30px; font-weight: 600; line-height: 1.1;">tapping</span></span>
+          <span style="font-size: 18px; font-family: 'JetBrains Mono', monospace;">P 1.00</span>
+          <span style="color: #c3c2b7;">since 214.0 s</span>
+        </div>
+        <dl style="margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 8px 14px; font-size: 12px;">
+          <dt style="color: #9a998f;">Expected</dt>
+          <dd style="margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px;">
+            <span>tapping</span>
+            <span style="color: #9a998f;">trigger 7 · little at 209.9 s + 5 s delay</span>
+            <span style="display: inline-flex; align-items: center; gap: 4px;"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#0ca30c" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="m8 12 3 3 5-6"></path></svg>matches</span>
+          </dd>
+          <dt style="color: #9a998f;">Predicting</dt>
+          <dd style="margin: 0;">every 1 s since 30.0 s <span style="color: #9a998f;">· after the baseline (0.0–20.0 s) and the first 10 s window</span></dd>
+        </dl>
+      </section>
+
+      <section aria-labelledby="checks-h" style="flex: 1 1 380px; min-width: 0; box-sizing: border-box; background: #1a1a19; border: 1px solid #2e2e2b; border-radius: 8px; padding: 14px; display: flex; flex-direction: column; gap: 10px;">
+        <h2 id="checks-h" style="margin: 0; font-size: 13px; font-weight: 600;">Checks</h2>
+        <ul style="list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: 18px auto 1fr; gap: 7px 10px; align-items: center; font-size: 12px;">
+          <li style="display: contents;"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#0ca30c" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="m8 12 3 3 5-6"></path></svg><span style="color: #9a998f;">Channels</span><span>48 of 48 matched</span></li>
+          <li style="display: contents;"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#0ca30c" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="m8 12 3 3 5-6"></path></svg><span style="color: #9a998f;">Rate</span><span>3.91 Hz, as trained</span></li>
+          <li style="display: contents;"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#0ca30c" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="m8 12 3 3 5-6"></path></svg><span style="color: #9a998f;">Baseline rule</span><span>protocol baseline, as trained</span></li>
+          <li style="display: contents;"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#0ca30c" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="m8 12 3 3 5-6"></path></svg><span style="color: #9a998f;">Preset</span><span>Reference, as trained</span></li>
+          <li style="display: contents;"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#0ca30c" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="m8 12 3 3 5-6"></path></svg><span style="color: #9a998f;">Bad channels</span><span>none in use · flags from the baseline</span></li>
+          <li style="display: contents;"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#fab219" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 2 21h20L12 3zM12 10v5M12 18h.01"></path></svg><span style="color: #9a998f;">To check</span><span><span style="font-family: 'JetBrains Mono', monospace;">S3_D3</span> · SCI 0.80, kept</span></li>
+          <li style="display: contents;"><span></span><span style="color: #9a998f;">Lag</span><span><span style="font-family: 'JetBrains Mono', monospace;">[ms]</span> from sample to prediction</span></li>
+          <li style="display: contents;"><span></span><span style="color: #9a998f;">Backlog</span><span style="font-family: 'JetBrains Mono', monospace;">0.0 s</span></li>
+        </ul>
+        <span style="color: #9a998f; font-size: 12px;">A failed bundle check stops the run. A bad channel is filled from training statistics, which weakens the result.</span>
+      </section>
+    </div>
+
+    <section aria-labelledby="strip-h" style="background: #1a1a19; border: 1px solid #2e2e2b; border-radius: 8px; padding: 14px; display: flex; flex-direction: column; gap: 8px;">
+      <div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 6px 16px;">
+        <h2 id="strip-h" style="margin: 0; font-size: 13px; font-weight: 600;">Last 2 minutes <span style="color: #9a998f; font-weight: 400; font-size: 12px;">· one cell per second · names from protocol Finger tapping 2025</span></h2>
+        <div aria-label="Legend" style="display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 12px; color: #c3c2b7;">
+          <span style="display: flex; align-items: center; gap: 6px;"><span style="width: 12px; height: 12px; border-radius: 2px; background: #3987e5;"></span>tapping</span>
+          <span style="display: flex; align-items: center; gap: 6px;"><span style="width: 12px; height: 12px; border-radius: 2px; background: #6b6a64;"></span>rest</span>
+          <span style="display: flex; align-items: center; gap: 6px;"><span style="width: 12px; height: 4px; border-radius: 1px; background: #d95926;"></span>differs from expected</span>
+        </div>
+      </div>
+      <svg viewBox="0 0 1020 120" width="100%" role="img" aria-label="Predicted and expected class for each second from 95 to 215 seconds. The prediction changed 6 times and differs from the expected class in 35 of 120 seconds, mostly a missed ring block and a rest block predicted as tapping." style="display: block; font-size: 11px; font-variant-numeric: tabular-nums;">
+        <defs>
+          <pattern id="second-gaps" patternUnits="userSpaceOnUse" x="96" y="0" width="7.5" height="120"><rect x="0" y="0" width="1" height="120" fill="#1a1a19"></rect></pattern>
+        </defs>
+        <g fill="#9a998f" text-anchor="end">
+          <text x="86" y="13">Triggers</text>
+          <text x="86" y="39">Predicted</text>
+          <text x="86" y="61">Differs</text>
+          <text x="86" y="83">Expected</text>
+        </g>
+        <g stroke="#6b6a64" stroke-width="1">
+          <line x1="134.2" x2="134.2" y1="3" y2="17"></line><line x1="209.1" x2="209.1" y1="3" y2="17"></line><line x1="284" x2="284" y1="3" y2="17"></line><line x1="358.9" x2="358.9" y1="3" y2="17"></line><line x1="433.7" x2="433.7" y1="3" y2="17"></line><line x1="508.6" x2="508.6" y1="3" y2="17"></line><line x1="583.5" x2="583.5" y1="3" y2="17"></line><line x1="658.4" x2="658.4" y1="3" y2="17"></line><line x1="733.3" x2="733.3" y1="3" y2="17"></line><line x1="808.1" x2="808.1" y1="3" y2="17"></line><line x1="883" x2="883" y1="3" y2="17"></line><line x1="957.9" x2="957.9" y1="3" y2="17"></line>
+        </g>
+        <g fill="#c3c2b7">
+          <text x="138" y="13">2 · rest</text><text x="213" y="13">7 · little</text><text x="288" y="13">2 · rest</text><text x="363" y="13">3 · thumb</text><text x="438" y="13">2 · rest</text><text x="513" y="13">4 · index</text><text x="588" y="13">2 · rest</text><text x="662" y="13">5 · middle</text><text x="737" y="13">2 · rest</text><text x="812" y="13">6 · ring</text><text x="887" y="13">2 · rest</text><text x="962" y="13">7 · little</text>
+        </g>
+        <rect x="96" y="22" width="900" height="26" fill="#232321"></rect>
+        <rect x="96" y="54" width="900" height="6" fill="#232321"></rect>
+        <rect x="96" y="66" width="900" height="26" fill="#232321"></rect>
+        <rect x="96" y="22" width="67.5" height="26" fill="#3987e5"></rect><rect x="246" y="22" width="67.5" height="26" fill="#3987e5"></rect><rect x="546" y="22" width="240" height="26" fill="#3987e5"></rect><rect x="981" y="22" width="15" height="26" fill="#3987e5"></rect>
+        <rect x="163.5" y="22" width="82.5" height="26" fill="#6b6a64"></rect><rect x="313.5" y="22" width="232.5" height="26" fill="#6b6a64"></rect><rect x="786" y="22" width="195" height="26" fill="#6b6a64"></rect>
+        <rect x="163.5" y="54" width="7.5" height="6" fill="#d95926"></rect><rect x="313.5" y="54" width="7.5" height="6" fill="#d95926"></rect><rect x="396" y="54" width="75" height="6" fill="#d95926"></rect><rect x="621" y="54" width="75" height="6" fill="#d95926"></rect><rect x="771" y="54" width="15" height="6" fill="#d95926"></rect><rect x="838.5" y="54" width="75" height="6" fill="#d95926"></rect><rect x="981" y="54" width="7.5" height="6" fill="#d95926"></rect>
+        <rect x="96" y="66" width="75" height="26" fill="#3987e5"></rect><rect x="246" y="66" width="75" height="26" fill="#3987e5"></rect><rect x="396" y="66" width="75" height="26" fill="#3987e5"></rect><rect x="546" y="66" width="75" height="26" fill="#3987e5"></rect><rect x="696" y="66" width="75" height="26" fill="#3987e5"></rect><rect x="838.5" y="66" width="75" height="26" fill="#3987e5"></rect><rect x="988.5" y="66" width="7.5" height="26" fill="#3987e5"></rect>
+        <rect x="171" y="66" width="75" height="26" fill="#6b6a64"></rect><rect x="321" y="66" width="75" height="26" fill="#6b6a64"></rect><rect x="471" y="66" width="75" height="26" fill="#6b6a64"></rect><rect x="621" y="66" width="75" height="26" fill="#6b6a64"></rect><rect x="771" y="66" width="67.5" height="26" fill="#6b6a64"></rect><rect x="913.5" y="66" width="75" height="26" fill="#6b6a64"></rect>
+        <rect x="96" y="22" width="900" height="26" fill="url(#second-gaps)"></rect>
+        <rect x="96" y="54" width="900" height="6" fill="url(#second-gaps)"></rect>
+        <rect x="96" y="66" width="900" height="26" fill="url(#second-gaps)"></rect>
+        <line x1="996.5" x2="996.5" y1="18" y2="96" stroke="#f0efec" stroke-width="1.5"></line>
+        <g fill="#9a998f" text-anchor="middle">
+          <text x="133.5" y="112">100</text><text x="283.5" y="112">120</text><text x="433.5" y="112">140</text><text x="583.5" y="112">160</text><text x="733.5" y="112">180</text><text x="883.5" y="112">200</text>
+        </g>
+        <text x="1000" y="112" fill="#f0efec" text-anchor="end">now 215 s</text>
+      </svg>
+      <div style="display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px 16px; font-size: 12px;">
+        <span style="color: #c3c2b7;">Prediction changed 6 times · differs from expected in 35 of 120 s</span>
+        <span style="color: #9a998f;">Expected switches 5 s after each trigger (the label delay)</span>
+      </div>
+    </section>
+
+    <section aria-labelledby="scores-h" style="background: #1a1a19; border: 1px solid #2e2e2b; border-radius: 8px; padding: 14px; display: flex; flex-direction: column; gap: 14px;">
+      <div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 6px;">
+        <h2 id="scores-h" style="margin: 0; font-size: 13px; font-weight: 600;">Scores so far</h2>
+        <span style="color: #9a998f; font-size: 12px;">up to 215.0 s</span>
+      </div>
+
+      <div style="display: flex; flex-wrap: wrap; gap: 12px;">
+        <div style="flex: 1 1 200px; display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; background: #222220; border-radius: 6px;">
+          <span style="font-size: 24px; font-weight: 600; line-height: 1.15;">0.75 <span style="font-size: 13px; font-weight: 400; color: #9a998f;">chance 0.50</span></span>
+          <span style="color: #c3c2b7;">balanced accuracy</span>
+          <span style="color: #9a998f; font-size: 12px;">over 186 scored seconds</span>
+        </div>
+        <div style="flex: 1 1 200px; display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; background: #222220; border-radius: 6px;">
+          <span style="font-size: 24px; font-weight: 600; line-height: 1.15;">16 of 19</span>
+          <span style="color: #c3c2b7;">blocks right</span>
+          <span style="color: #9a998f; font-size: 12px;">mean P(expected) over the block &gt; 0.5</span>
+        </div>
+        <div style="flex: 1 1 200px; display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; background: #222220; border-radius: 6px;">
+          <span style="font-size: 24px; font-weight: 600; line-height: 1.15;">5.0 s</span>
+          <span style="color: #c3c2b7;">median switch delay</span>
+          <span style="color: #9a998f; font-size: 12px;">from trigger, over the 13 blocks that switched</span>
+        </div>
+      </div>
+
+      <div style="display: flex; flex-wrap: wrap; gap: 20px; align-items: flex-start;">
+        <div style="flex: 1 1 280px; min-width: 0; display: flex; flex-direction: column; gap: 6px;">
+          <div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 6px;">
+            <h3 style="margin: 0; font-size: 13px; font-weight: 500;">Per second</h3>
+            <span style="color: #9a998f; font-size: 12px;">rows = expected class</span>
+          </div>
+          <table style="width: 100%; border-collapse: collapse; font-size: 12px; font-variant-numeric: tabular-nums;">
+            <thead>
+              <tr style="color: #9a998f; text-align: right;">
+                <th scope="col" style="text-align: left; font-weight: 500; padding: 5px 8px; border-bottom: 1px solid #2e2e2b;">Expected</th>
+                <th scope="col" style="font-weight: 500; padding: 5px 8px; border-bottom: 1px solid #2e2e2b;">Predicted rest</th>
+                <th scope="col" style="font-weight: 500; padding: 5px 8px; border-bottom: 1px solid #2e2e2b;">Predicted tapping</th>
+                <th scope="col" style="font-weight: 500; padding: 5px 8px; border-bottom: 1px solid #2e2e2b;">Recall</th>
+              </tr>
+            </thead>
+            <tbody style="text-align: right;">
+              <tr><th scope="row" style="text-align: left; font-weight: 400; padding: 6px 8px;">rest</th><td style="padding: 6px 8px; font-weight: 600;">75</td><td style="padding: 6px 8px;">19</td><td style="padding: 6px 8px;">0.80</td></tr>
+              <tr><th scope="row" style="text-align: left; font-weight: 400; padding: 6px 8px;">tapping</th><td style="padding: 6px 8px;">27</td><td style="padding: 6px 8px; font-weight: 600;">65</td><td style="padding: 6px 8px;">0.71</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div style="flex: 2 1 480px; min-width: 0; display: flex; flex-direction: column; gap: 6px;">
+          <div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 6px;">
+            <h3 style="margin: 0; font-size: 13px; font-weight: 500;">Completed blocks</h3>
+            <span style="color: #9a998f; font-size: 12px;">newest first · names from protocol Finger tapping 2025</span>
+          </div>
+          <div style="overflow-x: auto;">
+            <table style="width: 100%; border-collapse: collapse; font-size: 12px; font-variant-numeric: tabular-nums;">
+              <thead>
+                <tr style="color: #9a998f; text-align: left;">
+                  <th scope="col" style="font-weight: 500; padding: 5px 8px; border-bottom: 1px solid #2e2e2b;">Onset</th>
+                  <th scope="col" style="font-weight: 500; padding: 5px 8px; border-bottom: 1px solid #2e2e2b;">Trigger</th>
+                  <th scope="col" style="font-weight: 500; padding: 5px 8px; border-bottom: 1px solid #2e2e2b;">Expected</th>
+                  <th scope="col" style="font-weight: 500; padding: 5px 8px; border-bottom: 1px solid #2e2e2b;">Predicted</th>
+                  <th scope="col" style="font-weight: 500; padding: 5px 8px; border-bottom: 1px solid #2e2e2b; text-align: right;">Mean P(expected)</th>
+                  <th scope="col" style="font-weight: 500; padding: 5px 8px; border-bottom: 1px solid #2e2e2b;">Switched after</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr><td style="padding: 6px 8px; font-family: 'JetBrains Mono', monospace;">199.9 s</td><td style="padding: 6px 8px;"><span style="color: #9a998f;">2 ·</span> rest</td><td style="padding: 6px 8px;">rest</td><td style="padding: 6px 8px;">rest</td><td style="padding: 6px 8px; text-align: right;">0.82</td><td style="padding: 6px 8px;">already rest</td></tr>
+                <tr style="background: #262624;"><td style="padding: 6px 8px; font-family: 'JetBrains Mono', monospace;">190.0 s</td><td style="padding: 6px 8px;"><span style="color: #9a998f;">6 ·</span> ring</td><td style="padding: 6px 8px;">tapping</td><td style="padding: 6px 8px; font-weight: 600;">rest</td><td style="padding: 6px 8px; text-align: right;">0.02</td><td style="padding: 6px 8px;">never</td></tr>
+                <tr><td style="padding: 6px 8px; font-family: 'JetBrains Mono', monospace;">180.0 s</td><td style="padding: 6px 8px;"><span style="color: #9a998f;">2 ·</span> rest</td><td style="padding: 6px 8px;">rest</td><td style="padding: 6px 8px;">rest</td><td style="padding: 6px 8px; text-align: right;">0.78</td><td style="padding: 6px 8px;">8.0 s</td></tr>
+                <tr><td style="padding: 6px 8px; font-family: 'JetBrains Mono', monospace;">170.0 s</td><td style="padding: 6px 8px;"><span style="color: #9a998f;">5 ·</span> middle</td><td style="padding: 6px 8px;">tapping</td><td style="padding: 6px 8px;">tapping</td><td style="padding: 6px 8px; text-align: right;">0.98</td><td style="padding: 6px 8px;">already tapping</td></tr>
+                <tr style="background: #262624;"><td style="padding: 6px 8px; font-family: 'JetBrains Mono', monospace;">160.0 s</td><td style="padding: 6px 8px;"><span style="color: #9a998f;">2 ·</span> rest</td><td style="padding: 6px 8px;">rest</td><td style="padding: 6px 8px; font-weight: 600;">tapping</td><td style="padding: 6px 8px; text-align: right;">0.00</td><td style="padding: 6px 8px;">never</td></tr>
+                <tr><td style="padding: 6px 8px; font-family: 'JetBrains Mono', monospace;">150.0 s</td><td style="padding: 6px 8px;"><span style="color: #9a998f;">4 ·</span> index</td><td style="padding: 6px 8px;">tapping</td><td style="padding: 6px 8px;">tapping</td><td style="padding: 6px 8px; text-align: right;">0.99</td><td style="padding: 6px 8px;">6.0 s</td></tr>
+                <tr><td colspan="6" style="padding: 6px 8px; color: #9a998f;">13 earlier blocks · wrong blocks are highlighted</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <p style="margin: 0; padding-top: 10px; border-top: 1px solid #2e2e2b; color: #c3c2b7; font-size: 12px;">Batch replay of this bundle on all of S01R2: 25 of 31 blocks. The live run must end on the same numbers.</p>
+    </section>
+  </main>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1240}}'>
+class Component extends DCLogic {
+  renderVals() {
+    return {};
+  }
+}
+</script>
+</body>
+</html>

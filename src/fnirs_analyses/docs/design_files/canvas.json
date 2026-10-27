@@ -1,0 +1,28 @@
+{
+  "v": 3,
+  "createdOnFiles": {"v": 1, "at": "2026-10-27T12:00:00Z"},
+  "title": "fNIRS Analyses App",
+  "launch": {"view": "canvas"},
+  "pages": [],
+  "boards": {
+    "Session.dc.html": {"x": 0, "y": 0, "w": 1440, "h": 960, "title": "Session (file)", "expand": "fill", "is_interactive": true},
+    "Session-LSL.dc.html": {"x": 1520, "y": 0, "w": 1440, "h": 960, "title": "Session (LSL)", "expand": "fill", "is_interactive": true},
+    "Main.dc.html": {"x": 3040, "y": 0, "w": 1440, "h": 960, "title": "Signals", "expand": "fill", "is_interactive": true},
+    "Pipeline.dc.html": {"x": 0, "y": 1080, "w": 1440, "h": 960, "title": "Pipeline", "expand": "fill", "is_interactive": true},
+    "Quality.dc.html": {"x": 1520, "y": 1080, "w": 1440, "h": 960, "title": "Quality", "expand": "fill", "is_interactive": true},
+    "Response.dc.html": {"x": 3040, "y": 1080, "w": 1440, "h": 1040, "title": "Response", "expand": "fill", "is_interactive": true},
+    "Classify.dc.html": {"x": 0, "y": 2240, "w": 1440, "h": 1240, "title": "Classify", "expand": "fill", "is_interactive": true},
+    "Classify-warmup.dc.html": {"x": 1520, "y": 2240, "w": 560, "h": 250, "title": "Classify · warm-up at 12 s"}
+  },
+  "order": ["Session.dc.html", "Session-LSL.dc.html", "Main.dc.html", "Pipeline.dc.html", "Quality.dc.html", "Response.dc.html", "Classify.dc.html", "Classify-warmup.dc.html"],
+  "notes": {
+    "heading": {"x": 0, "y": -300, "text": "fNIRS analyses · Qt window, one artboard per tab", "kind": "title1", "maxW": 4480},
+    "data": {"x": 4560, "y": 0, "w": 420, "size": "m", "fill": "gray", "text": "Plots and numbers come from real data. Session (file) and Signals to Response use S01 R1, replayed from its .nirs file; Classify uses S01 R2, with models trained on S01 R1. Values in [square brackets] are placeholders.\n\nReference preset: Prahl coefficients, DPF 6, causal 0.01–0.2 Hz band-pass, OD baseline = protocol baseline 0–20 s.\n\nThe montage map is a side view per patch from the file's optode positions.\n\nTabs are links: press Play on an artboard to click through. In Session, the File | LSL switch moves between the two Session artboards."},
+    "convention": {"x": 4560, "y": 560, "w": 420, "size": "m", "fill": "purple", "text": "Dataset-specific names. The app only knows trigger values. Names, roles and groups ('thumb', 'rest', 'tapping') come from the session's protocol, here Finger tapping 2025. Model class names come from each bundle and are matched to those names.\n\nWherever a protocol name appears, its raw value sits next to it ('3 · thumb'), and the panel says where the names come from: 'names from protocol Finger tapping 2025'. Without a protocol, the same places show values only."},
+    "freq": {"x": 4560, "y": 1080, "w": 420, "size": "m", "fill": "orange", "text": "Pipeline tab: the frequency responses of the TS-inspired stages assume what TS means by 'order', 'centre' and 'bandwidth'. Every stage has a method (TS placeholder or standard), so steps can later be implemented exactly as TS does them."},
+    "era": {"x": 4560, "y": 1480, "w": 420, "size": "m", "fill": "teal", "text": "Response tab (was GLM): where and how strongly does the task show up? It needs triggers and a protocol; without them, the tab says which is missing.\n\nThe event average is a diagnostic, not a classifier input: it shows the selected channel. Its window comes from the protocol's block duration (5 s before onset to 10 s after the block ends)."},
+    "classify": {"x": 2160, "y": 2240, "w": 420, "size": "m", "fill": "blue", "text": "Classify tab: one bundle at a time; load another bundle to switch task. Training happens in Python; the app only loads bundles. A second is scored when the protocol label 5 s earlier (the label delay) belongs to one of the model's classes.\n\nAll numbers are real: LDA rest vs tapping from the S01 prototype (trained on R1, replayed on R2, shown at 215 s). Switched after = time from the trigger until the prediction shows the expected class for 2 s in a row. Lag is a placeholder.\n\nThe view without triggers (share of time per class, switches per minute) is designed during implementation."},
+    "states": {"x": 2660, "y": 2240, "w": 420, "size": "m", "fill": "green", "text": "When information is missing:\n\nNo positions (e.g. LSL): a named montage from code is chosen in Session. Quality: the montage map appears only when positions are known.\n\nNo protocol: triggers show as raw values, Response is off, Classify's scores say 'Add a protocol in Session to score', and the baseline can only be the first N s.\n\nNo marker stream (a real live run): no triggers at all. Classify shows predictions only, and its scores say 'No marker stream: scoring off'."}
+  },
+  "designSystems": []
+}

@@ -1,0 +1,311 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>fNIRS analyses · Pipeline</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap">
+<style>
+body{margin:0;background:#121211}
+a{color:#c3c2b7}a:hover{color:#f0efec}
+</style>
+</helmet>
+<div style="min-height: 960px; background: #121211; color: #f0efec; font-family: Inter, 'Segoe UI', system-ui, sans-serif; font-size: 13px; line-height: 1.4; display: flex; flex-direction: column;">
+
+<header style="display: flex; flex-wrap: wrap; align-items: center; gap: 10px 20px; padding: 10px 16px; background: #1a1a19; border-bottom: 1px solid #2e2e2b;">
+  <div style="display: flex; align-items: center; gap: 10px;">
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#f0efec" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12h3l2-5 3 10 3-14 3 12 2-3h4"></path></svg>
+    <span style="font-weight: 600; font-size: 15px;">fNIRS analyses</span>
+  </div>
+  <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 6px 10px; background: #222220; border: 1px solid #2e2e2b; border-radius: 6px;">
+    <span style="color: #9a998f;">Source</span>
+    <span style="font-family: 'JetBrains Mono', monospace; font-size: 12px;">File · S01R1_TRIM.nirs</span>
+    <span style="color: #9a998f;">96 channels · 3.91 Hz · triggers from file</span>
+  </div>
+  <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 6px 10px; background: #222220; border: 1px solid #2e2e2b; border-radius: 6px;">
+    <span style="color: #9a998f;">Protocol</span>
+    <span>Finger tapping 2025</span>
+  </div>
+  <div style="flex: 1 1 auto;"></div>
+  <label style="display: flex; align-items: center; gap: 8px; color: #9a998f;">View preset
+    <select style="height: 36px; padding: 0 10px; background: #222220; color: #f0efec; border: 1px solid #2e2e2b; border-radius: 6px; font: inherit;"><optgroup label="Built in"><option>Reference</option><option>TS-inspired</option></optgroup><optgroup label="Saved"><option>[your preset name]</option></optgroup></select>
+  </label>
+</header>
+
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; padding: 8px 16px; border-bottom: 1px solid #2e2e2b;">
+  <button type="button" aria-label="Pause playback" style="width: 36px; height: 36px; display: flex; align-items: center; justify-content: center; background: #222220; border: 1px solid #2e2e2b; border-radius: 6px; cursor: pointer;">
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#f0efec" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M8 5v14M16 5v14"></path></svg>
+  </button>
+  <div role="group" aria-label="Playback speed" style="display: flex; border: 1px solid #2e2e2b; border-radius: 6px; overflow: hidden;">
+    <button type="button" aria-pressed="false" style="height: 36px; min-width: 44px; padding: 0 10px; border: 0; background: #1a1a19; color: #c3c2b7; font: inherit; cursor: pointer;">1×</button>
+    <button type="button" aria-pressed="true" style="height: 36px; min-width: 44px; padding: 0 10px; border: 0; background: #3a3a37; color: #f0efec; font: inherit; font-weight: 500; cursor: pointer;">2×</button>
+    <button type="button" aria-pressed="false" style="height: 36px; min-width: 44px; padding: 0 10px; border: 0; background: #1a1a19; color: #c3c2b7; font: inherit; cursor: pointer;">10×</button>
+    <button type="button" aria-pressed="false" style="height: 36px; min-width: 44px; padding: 0 10px; border: 0; background: #1a1a19; color: #c3c2b7; font: inherit; cursor: pointer;">Max</button>
+  </div>
+  <div style="flex: 1 1 320px; display: flex; align-items: center; gap: 12px; min-width: 0;">
+    <div role="progressbar" aria-label="Position in file" aria-valuemin="0" aria-valuemax="349.7" aria-valuenow="141" style="flex: 1 1 auto; height: 6px; background: #2e2e2b; border-radius: 3px; overflow: hidden;">
+      <div style="width: 40.3%; height: 6px; background: #c3c2b7;"></div>
+    </div>
+    <span style="font-family: 'JetBrains Mono', monospace; font-size: 12px; white-space: nowrap;">141.0 / 349.7 s</span>
+  </div>
+  <span style="color: #9a998f; white-space: nowrap;">Playing · backlog 0.0 s</span>
+</div>
+
+<nav aria-label="Views" style="display: flex; gap: 2px; padding: 0 12px; border-bottom: 1px solid #2e2e2b; overflow-x: auto;">
+  <a href="Session.dc.html" style="display: block; padding: 12px 14px; color: #c3c2b7; text-decoration: none; border-bottom: 2px solid transparent; white-space: nowrap;">Session</a>
+  <a href="Main.dc.html" style="display: block; padding: 12px 14px; color: #c3c2b7; text-decoration: none; border-bottom: 2px solid transparent; white-space: nowrap;">Signals</a>
+  <a href="Pipeline.dc.html" aria-current="page" style="display: block; padding: 12px 14px; color: #f0efec; font-weight: 500; text-decoration: none; border-bottom: 2px solid #f0efec; white-space: nowrap;">Pipeline</a>
+  <a href="Quality.dc.html" style="display: block; padding: 12px 14px; color: #c3c2b7; text-decoration: none; border-bottom: 2px solid transparent; white-space: nowrap;">Quality</a>
+  <a href="Response.dc.html" style="display: block; padding: 12px 14px; color: #c3c2b7; text-decoration: none; border-bottom: 2px solid transparent; white-space: nowrap;">Response</a>
+  <a href="Classify.dc.html" style="display: block; padding: 12px 14px; color: #c3c2b7; text-decoration: none; border-bottom: 2px solid transparent; white-space: nowrap;">Classify</a>
+</nav>
+
+<div style="flex: 1 1 auto; display: flex; flex-wrap: wrap; align-items: stretch;">
+
+  <aside aria-label="Presets" style="flex: 1 1 240px; max-width: 100%; box-sizing: border-box; padding: 16px; background: #161615; border-right: 1px solid #2e2e2b; display: flex; flex-direction: column; gap: 16px;">
+    <div style="display: flex; align-items: center; justify-content: space-between;">
+      <span style="color: #9a998f; font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase;">Presets</span>
+      <button type="button" style="height: 32px; padding: 0 12px; background: #222220; color: #f0efec; border: 1px solid #2e2e2b; border-radius: 6px; font: inherit; cursor: pointer;">+ New preset</button>
+    </div>
+    <span style="color: #9a998f; font-size: 12px;">Built in · read-only</span>
+    <div style="display: flex; flex-direction: column; gap: 6px;">
+      <button type="button" aria-pressed="false" style="display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 10px 12px; background: #1a1a19; color: #f0efec; border: 1px solid #2e2e2b; border-radius: 6px; font: inherit; text-align: left; cursor: pointer;">
+        <span style="font-weight: 500;">TS-inspired</span>
+        <span style="color: #c3c2b7; font-size: 12px;">From the S02R1 TSI log · 4 stages unverified</span>
+      </button>
+      <button type="button" aria-pressed="false" style="display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 10px 12px; background: #1a1a19; color: #f0efec; border: 1px solid #2e2e2b; border-radius: 6px; font: inherit; text-align: left; cursor: pointer;">
+        <span style="font-weight: 500;">Reference</span>
+        <span style="color: #c3c2b7; font-size: 12px;">Textbook defaults · view preset</span>
+      </button>
+    </div>
+    <span style="color: #9a998f; font-size: 12px;">Saved · presets/*.json</span>
+    <div style="display: flex; flex-direction: column; gap: 6px;">
+      <button type="button" aria-pressed="true" style="display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 10px 12px; background: #262624; color: #f0efec; border: 1px solid #c3c2b7; border-radius: 6px; font: inherit; text-align: left; cursor: pointer;">
+        <span style="font-weight: 500;">[your preset name]</span>
+        <span style="color: #c3c2b7; font-size: 12px;">Copied from TS-inspired · unsaved edits</span>
+      </button>
+    </div>
+    <div style="display: flex; flex-wrap: wrap; gap: 6px;">
+      <button type="button" style="flex: 1 1 0; height: 36px; background: #222220; color: #f0efec; border: 1px solid #2e2e2b; border-radius: 6px; font: inherit; cursor: pointer;">Rename</button>
+      <button type="button" style="flex: 1 1 0; height: 36px; background: #222220; color: #f0efec; border: 1px solid #2e2e2b; border-radius: 6px; font: inherit; cursor: pointer;">Delete</button>
+      <button type="button" style="flex: 1 1 100%; height: 36px; background: #222220; color: #f0efec; border: 1px solid #2e2e2b; border-radius: 6px; font: inherit; cursor: pointer;">Use as view preset</button>
+    </div>
+    <p style="margin: 0; color: #c3c2b7; font-size: 12px;">Editing a built-in preset makes a copy. Saved presets are files that the app and batch runs load by name. Apply rebuilds the pipeline and recomputes the whole history (141 s) as a live run with these settings would have.</p>
+    <div style="display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; background: #1a1a19; border: 1px solid #2e2e2b; border-radius: 6px; font-size: 12px;">
+      <span style="font-weight: 600;">Open in TS</span>
+      <span style="color: #c3c2b7;">DPF per wavelength and the extinction table</span>
+      <span style="color: #c3c2b7;">What "order" means for the MA and EMA filters</span>
+      <span style="color: #c3c2b7;">How centre and bandwidth define the band-pass</span>
+      <span style="color: #c3c2b7;">Whether the listed filters stack</span>
+    </div>
+  </aside>
+
+  <main style="flex: 999 1 560px; min-width: 0; box-sizing: border-box; padding: 16px; display: flex; flex-wrap: wrap; gap: 16px; align-content: flex-start;">
+
+    <section aria-label="Stages" style="flex: 1 1 420px; min-width: 0; display: flex; flex-direction: column; gap: 10px;">
+      <div style="display: flex; align-items: baseline; gap: 10px;">
+        <h1 style="margin: 0; font-size: 16px; font-weight: 600;">[your preset name]</h1>
+        <span style="color: #9a998f;">stages run top to bottom on every chunk · each stage picks a method</span>
+      </div>
+
+      <div style="background: #1a1a19; border: 1px solid #2e2e2b; border-radius: 8px; padding: 12px; display: flex; flex-direction: column; gap: 10px;">
+        <div style="display: flex; align-items: center; gap: 10px;">
+          <input type="checkbox" checked disabled aria-label="Optical density always on" style="accent-color: #c3c2b7; margin: 0;">
+          <span style="font-weight: 500;">Optical density</span>
+          <span style="color: #9a998f; font-size: 12px;">−ln(I / I₀)</span>
+        </div>
+        <span style="color: #c3c2b7; font-size: 12px;">Baseline is set in <a href="Session.dc.html">Session</a> (protocol baseline, 0–20 s).</span>
+      </div>
+
+      <div style="background: #1a1a19; border: 1px solid #2e2e2b; border-radius: 8px; padding: 12px; display: flex; flex-direction: column; gap: 10px;">
+        <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 10px;">
+          <input type="checkbox" checked aria-label="Beer–Lambert on" style="accent-color: #c3c2b7; margin: 0;">
+          <span style="font-weight: 500;">Beer–Lambert</span>
+          <span style="color: #9a998f; font-size: 12px;">HbO, HbR, HbT in µM</span>
+          <span style="margin-left: auto; display: flex; align-items: center; gap: 6px; padding: 2px 8px; border: 1px solid #fab219; border-radius: 10px; font-size: 11px;"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#fab219" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 2 21h20L12 3zM12 10v5M12 18h.01"></path></svg>needs TS values</span>
+        </div>
+        <label style="display: flex; flex-direction: column; gap: 4px; color: #c3c2b7; font-size: 12px;">Method
+          <select style="height: 34px; padding: 0 8px; background: #222220; color: #f0efec; border: 1px solid #2e2e2b; border-radius: 6px; font: inherit;"><option>TS (placeholder until implemented)</option><option>Standard MBLL</option></select>
+        </label>
+        <div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px;">
+          <label style="display: flex; flex-direction: column; gap: 4px; color: #c3c2b7; font-size: 12px;">DPF 760 nm
+            <input type="text" placeholder="[TS value]" style="height: 34px; box-sizing: border-box; padding: 0 8px; background: #222220; color: #f0efec; border: 1px dashed #6b6a64; border-radius: 6px; font-family: 'JetBrains Mono', monospace; font-size: 12px;">
+          </label>
+          <label style="display: flex; flex-direction: column; gap: 4px; color: #c3c2b7; font-size: 12px;">DPF 850 nm
+            <input type="text" placeholder="[TS value]" style="height: 34px; box-sizing: border-box; padding: 0 8px; background: #222220; color: #f0efec; border: 1px dashed #6b6a64; border-radius: 6px; font-family: 'JetBrains Mono', monospace; font-size: 12px;">
+          </label>
+          <label style="display: flex; flex-direction: column; gap: 4px; color: #c3c2b7; font-size: 12px;">Extinction table
+            <select style="height: 34px; padding: 0 8px; background: #222220; color: #f0efec; border: 1px dashed #6b6a64; border-radius: 6px; font: inherit;"><option>[TS table]</option><option>Prahl</option></select>
+          </label>
+        </div>
+        <span style="color: #9a998f; font-size: 12px;">Distances from the session montage (from the file): 25.9–40.2 mm.</span>
+      </div>
+
+      <div style="background: #1a1a19; border: 1px solid #2e2e2b; border-radius: 8px; padding: 12px; display: flex; flex-direction: column; gap: 10px;">
+        <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 10px;">
+          <input type="checkbox" checked aria-label="Moving-average high-pass on" style="accent-color: #c3c2b7; margin: 0;">
+          <span style="width: 12px; height: 3px; border-radius: 2px; background: #3987e5;"></span>
+          <span style="font-weight: 500;">Moving-average high-pass</span>
+          <span style="margin-left: auto; display: flex; align-items: center; gap: 6px; padding: 2px 8px; border: 1px solid #fab219; border-radius: 10px; font-size: 11px;"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#fab219" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 2 21h20L12 3zM12 10v5M12 18h.01"></path></svg>unverified</span>
+        </div>
+        <div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px;">
+          <label style="display: flex; flex-direction: column; gap: 4px; color: #c3c2b7; font-size: 12px;">Method
+            <select style="height: 34px; padding: 0 8px; background: #222220; color: #f0efec; border: 1px solid #2e2e2b; border-radius: 6px; font: inherit;"><option>TS (placeholder)</option><option>Standard</option></select>
+          </label>
+          <label style="display: flex; flex-direction: column; gap: 4px; color: #c3c2b7; font-size: 12px;">Order
+            <input type="text" value="2" style="height: 34px; box-sizing: border-box; padding: 0 8px; background: #222220; color: #f0efec; border: 1px solid #2e2e2b; border-radius: 6px; font-family: 'JetBrains Mono', monospace; font-size: 12px;">
+          </label>
+          <label style="display: flex; flex-direction: column; gap: 4px; color: #c3c2b7; font-size: 12px;">Cutoff (Hz)
+            <input type="text" value="0.03" style="height: 34px; box-sizing: border-box; padding: 0 8px; background: #222220; color: #f0efec; border: 1px solid #2e2e2b; border-radius: 6px; font-family: 'JetBrains Mono', monospace; font-size: 12px;">
+          </label>
+        </div>
+        <span style="color: #9a998f; font-size: 12px;">Placeholder: signal minus its mean over the last 58 samples (14.8 s).</span>
+      </div>
+
+      <div style="background: #1a1a19; border: 1px solid #2e2e2b; border-radius: 8px; padding: 12px; display: flex; flex-direction: column; gap: 10px;">
+        <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 10px;">
+          <input type="checkbox" checked aria-label="Exponential moving-average high-pass on" style="accent-color: #c3c2b7; margin: 0;">
+          <span style="width: 12px; height: 3px; border-radius: 2px; background: #d95926;"></span>
+          <span style="font-weight: 500;">Exponential moving-average high-pass</span>
+          <span style="margin-left: auto; display: flex; align-items: center; gap: 6px; padding: 2px 8px; border: 1px solid #fab219; border-radius: 10px; font-size: 11px;"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#fab219" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 2 21h20L12 3zM12 10v5M12 18h.01"></path></svg>unverified</span>
+        </div>
+        <div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px;">
+          <label style="display: flex; flex-direction: column; gap: 4px; color: #c3c2b7; font-size: 12px;">Method
+            <select style="height: 34px; padding: 0 8px; background: #222220; color: #f0efec; border: 1px solid #2e2e2b; border-radius: 6px; font: inherit;"><option>TS (placeholder)</option><option>Standard</option></select>
+          </label>
+          <label style="display: flex; flex-direction: column; gap: 4px; color: #c3c2b7; font-size: 12px;">Order
+            <input type="text" value="2" style="height: 34px; box-sizing: border-box; padding: 0 8px; background: #222220; color: #f0efec; border: 1px solid #2e2e2b; border-radius: 6px; font-family: 'JetBrains Mono', monospace; font-size: 12px;">
+          </label>
+          <label style="display: flex; flex-direction: column; gap: 4px; color: #c3c2b7; font-size: 12px;">Cutoff (Hz)
+            <input type="text" value="0.03" style="height: 34px; box-sizing: border-box; padding: 0 8px; background: #222220; color: #f0efec; border: 1px solid #2e2e2b; border-radius: 6px; font-family: 'JetBrains Mono', monospace; font-size: 12px;">
+          </label>
+        </div>
+      </div>
+
+      <div style="background: #1a1a19; border: 1px solid #2e2e2b; border-radius: 8px; padding: 12px; display: flex; flex-direction: column; gap: 10px;">
+        <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 10px;">
+          <input type="checkbox" checked aria-label="Butterworth band-pass on" style="accent-color: #c3c2b7; margin: 0;">
+          <span style="width: 12px; height: 3px; border-radius: 2px; background: #199e70;"></span>
+          <span style="font-weight: 500;">Butterworth band-pass</span>
+          <span style="margin-left: auto; display: flex; align-items: center; gap: 6px; padding: 2px 8px; border: 1px solid #fab219; border-radius: 10px; font-size: 11px;"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#fab219" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 2 21h20L12 3zM12 10v5M12 18h.01"></path></svg>unverified</span>
+        </div>
+        <label style="display: flex; flex-direction: column; gap: 4px; color: #c3c2b7; font-size: 12px;">Method
+          <select style="height: 34px; padding: 0 8px; background: #222220; color: #f0efec; border: 1px solid #2e2e2b; border-radius: 6px; font: inherit;"><option>TS (placeholder)</option><option>Standard Butterworth</option></select>
+        </label>
+        <div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px;">
+          <label style="display: flex; flex-direction: column; gap: 4px; color: #c3c2b7; font-size: 12px;">Order
+            <input type="text" value="4" style="height: 34px; box-sizing: border-box; padding: 0 8px; background: #222220; color: #f0efec; border: 1px solid #2e2e2b; border-radius: 6px; font-family: 'JetBrains Mono', monospace; font-size: 12px;">
+          </label>
+          <label style="display: flex; flex-direction: column; gap: 4px; color: #c3c2b7; font-size: 12px;">Centre (Hz)
+            <input type="text" value="0.001" style="height: 34px; box-sizing: border-box; padding: 0 8px; background: #222220; color: #f0efec; border: 1px solid #2e2e2b; border-radius: 6px; font-family: 'JetBrains Mono', monospace; font-size: 12px;">
+          </label>
+          <label style="display: flex; flex-direction: column; gap: 4px; color: #c3c2b7; font-size: 12px;">Bandwidth (Hz)
+            <input type="text" value="0.001" style="height: 34px; box-sizing: border-box; padding: 0 8px; background: #222220; color: #f0efec; border: 1px solid #2e2e2b; border-radius: 6px; font-family: 'JetBrains Mono', monospace; font-size: 12px;">
+          </label>
+        </div>
+        <span style="color: #9a998f; font-size: 12px;">Assumed pass band: 0.0005–0.0015 Hz.</span>
+      </div>
+
+      <div style="background: #1a1a19; border: 1px solid #2e2e2b; border-radius: 8px; padding: 12px; display: flex; flex-wrap: wrap; align-items: center; gap: 10px;">
+        <input type="checkbox" aria-label="Linear detrend on" style="accent-color: #c3c2b7; margin: 0;">
+        <span style="font-weight: 500; color: #c3c2b7;">Linear detrend</span>
+        <span style="color: #9a998f; font-size: 12px;">off · causal: subtracts the trend fitted on data up to each sample</span>
+      </div>
+
+      <button type="button" style="align-self: flex-start; height: 36px; padding: 0 14px; background: transparent; color: #c3c2b7; border: 1px dashed #45443f; border-radius: 6px; font: inherit; cursor: pointer;">+ Add stage</button>
+    </section>
+
+    <section aria-label="Frequency response and Response settings" style="flex: 1 1 520px; min-width: 0; display: flex; flex-direction: column; gap: 16px;">
+      <figure style="margin: 0; background: #1a1a19; border: 1px solid #2e2e2b; border-radius: 8px; padding: 12px 10px 8px;">
+        <figcaption style="display: flex; flex-direction: column; gap: 4px; padding: 0 6px 8px;">
+          <span style="font-weight: 600;">Frequency response</span>
+          <span style="color: #c3c2b7; font-size: 12px;">Gain at the task frequency (0.05 Hz): <span style="color: #f0efec; font-weight: 600;">0.00</span> for TS-inspired, <span style="color: #f0efec; font-weight: 600;">1.00</span> for Reference</span>
+        </figcaption>
+        <div aria-label="Legend" style="display: flex; flex-wrap: wrap; gap: 6px 16px; padding: 0 6px 6px; font-size: 12px; color: #c3c2b7;">
+          <span style="display: flex; align-items: center; gap: 6px;"><span style="width: 14px; height: 3px; border-radius: 2px; background: #3987e5;"></span>MA high-pass</span>
+          <span style="display: flex; align-items: center; gap: 6px;"><span style="width: 14px; height: 3px; border-radius: 2px; background: #d95926;"></span>EMA high-pass</span>
+          <span style="display: flex; align-items: center; gap: 6px;"><span style="width: 14px; height: 3px; border-radius: 2px; background: #199e70;"></span>Butterworth band-pass</span>
+          <span style="display: flex; align-items: center; gap: 6px;"><span style="width: 14px; height: 4px; border-radius: 2px; background: #f0efec;"></span>TS-inspired, all stages</span>
+          <span style="display: flex; align-items: center; gap: 6px;"><span style="width: 14px; height: 0; border-top: 2px dashed #9a998f;"></span>Reference, all stages</span>
+        </div>
+        <svg viewBox="0 0 700 250" width="100%" role="img" aria-label="Gain against frequency on a log axis. The TS-inspired chain passes nothing; the Reference band-pass passes 0.01 to 0.2 Hz, including the 0.05 Hz task frequency." style="display: block; font-size: 11px; font-variant-numeric: tabular-nums;">
+          <rect x="617.7" y="12" width="48.2" height="208" fill="#232321"></rect>
+          <text x="641.8" y="24" fill="#9a998f" text-anchor="middle">cardiac</text>
+          <g stroke="#2a2a27" stroke-width="1">
+            <line x1="52" x2="684" y1="125.5" y2="125.5"></line>
+            <line x1="52" x2="684" y1="30.9" y2="30.9"></line>
+            <line x1="105.1" x2="105.1" y1="12" y2="220"></line>
+            <line x1="281.7" x2="281.7" y1="12" y2="220"></line>
+            <line x1="458.2" x2="458.2" y1="12" y2="220"></line>
+            <line x1="634.8" x2="634.8" y1="12" y2="220"></line>
+          </g>
+          <line x1="52" x2="684" y1="220" y2="220" stroke="#45443f" stroke-width="1"></line>
+          <line x1="405.1" x2="405.1" y1="12" y2="220" stroke="#c3c2b7" stroke-width="1" stroke-dasharray="3 3"></line>
+          <text x="409" y="24" fill="#c3c2b7">task 0.05 Hz</text>
+          <g fill="#9a998f" text-anchor="end">
+            <text x="44" y="224">0</text>
+            <text x="44" y="129">0.5</text>
+            <text x="44" y="35">1.0</text>
+          </g>
+          <g fill="#9a998f" text-anchor="middle">
+            <text x="105.1" y="238">0.001</text>
+            <text x="281.7" y="238">0.01</text>
+            <text x="458.2" y="238">0.1</text>
+            <text x="634.8" y="238">1</text>
+          </g>
+          <g fill="none" stroke-width="2" stroke-linejoin="round" stroke-linecap="round">
+            <path stroke="#9a998f" stroke-dasharray="6 4" d="M52,220 60,220 68,219 76,219 84,219 92,219 100,218 108,218 116,218 123,217 131,217 139,216 147,215 155,214 163,212 171,210 179,208 187,206 195,202 203,198 211,193 219,187 226,180 234,170 242,160 250,147 258,133 266,118 274,101 282,86 290,71 298,59 306,50 314,43 322,38 330,35 338,33 346,32 354,32 361,31 369,31 377,31 385,31 393,31 401,31 409,31 417,31 425,31 433,31 441,32 449,32 457,33 464,35 472,39 480,44 488,51 496,60 504,73 512,88 520,104 528,120 536,136 544,151 552,163 560,174 568,183 576,190 584,196 591,201 599,205 607,209 615,211 623,213 631,215 639,216 647,218 655,218 663,219 671,220 679,220 684,220"></path>
+            <path stroke="#3987e5" d="M52,216 60,215 68,215 76,214 84,213 92,213 100,212 108,211 116,210 123,209 131,208 139,206 147,205 155,203 163,202 171,200 179,197 187,195 195,192 203,189 211,186 219,182 226,178 234,174 242,168 250,163 258,157 266,150 274,143 282,135 290,126 298,117 306,106 314,95 322,84 330,71 338,58 346,44 354,31 361,18 369,12 377,12 385,12 393,12 401,12 409,12 417,12 425,23 433,42 441,54 449,52 457,36 464,19 472,15 480,29 488,45 496,37 504,22 512,31 520,41 528,25 536,35 544,32 552,32 560,31 568,36 576,28 584,31 591,35 599,36 607,36 615,34 623,30 631,33 639,32 647,34 655,34 663,34 671,32 679,34 684,32"></path>
+            <path stroke="#d95926" d="M52,217 60,217 68,216 76,216 84,215 92,215 100,214 108,214 116,213 123,212 131,211 139,210 147,209 155,208 163,207 171,206 179,204 187,202 195,200 203,198 211,196 219,193 226,190 234,187 242,184 250,180 258,176 266,172 274,167 282,161 290,156 298,150 306,143 314,137 322,130 330,122 338,115 346,108 354,100 361,93 369,87 377,80 385,74 393,69 401,64 409,60 417,56 425,53 433,50 441,47 449,45 457,44 464,42 472,41 480,40 488,39 496,38 504,38 512,37 520,37 528,37 536,36 544,36 552,36 560,36 568,36 576,36 584,36 591,36 599,36 607,36 615,36 623,36 631,36 639,36 647,36 655,36 663,36 671,36 679,36 684,36"></path>
+            <path stroke="#199e70" d="M52,86 60,45 68,33 76,31 84,31 92,31 100,31 108,31 116,31 123,35 131,57 139,108 147,157 155,186 163,201 171,209 179,214 187,216 195,218 203,218 211,219 219,219 226,220 234,220 242,220 250,220 258,220 266,220 274,220 282,220 290,220 298,220 306,220 314,220 322,220 330,220 338,220 346,220 354,220 361,220 369,220 377,220 385,220 393,220 401,220 409,220 417,220 425,220 433,220 441,220 449,220 457,220 464,220 472,220 480,220 488,220 496,220 504,220 512,220 520,220 528,220 536,220 544,220 552,220 560,220 568,220 576,220 584,220 591,220 599,220 607,220 615,220 623,220 631,220 639,220 647,220 655,220 663,220 671,220 679,220 684,220"></path>
+            <path stroke="#f0efec" stroke-width="3.5" d="M52,219 684,219"></path>
+          </g>
+          <text x="160" y="210" fill="#f0efec">TS-inspired, all stages: gain ≈ 0 everywhere</text>
+        </svg>
+        <div style="padding: 0 6px; color: #9a998f; font-size: 12px; text-align: center;">Frequency (Hz, log scale)</div>
+      </figure>
+
+      <div style="background: #1a1a19; border: 1px solid #2e2e2b; border-radius: 8px; padding: 12px; display: flex; flex-direction: column; gap: 10px;">
+        <span style="font-weight: 600;">Response (GLM)</span>
+        <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px;">
+          <label style="display: flex; flex-direction: column; gap: 4px; color: #c3c2b7; font-size: 12px;">HRF
+            <select style="height: 34px; padding: 0 8px; background: #222220; color: #f0efec; border: 1px solid #2e2e2b; border-radius: 6px; font: inherit;"><option>Two-gamma, peak-normalised</option></select>
+          </label>
+          <label style="display: flex; flex-direction: column; gap: 4px; color: #c3c2b7; font-size: 12px;">High-pass confound cutoff (Hz)
+            <input type="text" value="0.006" style="height: 34px; box-sizing: border-box; padding: 0 8px; background: #222220; color: #f0efec; border: 1px solid #2e2e2b; border-radius: 6px; font-family: 'JetBrains Mono', monospace; font-size: 12px;">
+          </label>
+        </div>
+        <div style="display: flex; flex-wrap: wrap; gap: 6px 18px;">
+          <label style="display: flex; align-items: center; gap: 8px; min-height: 28px;"><input type="checkbox" checked style="accent-color: #c3c2b7; margin: 0;"> Linear confound</label>
+          <label style="display: flex; align-items: center; gap: 8px; min-height: 28px;"><input type="checkbox" checked style="accent-color: #c3c2b7; margin: 0;"> AR(1) correction</label>
+          <label style="display: flex; align-items: center; gap: 8px; min-height: 28px;"><input type="checkbox" checked style="accent-color: #c3c2b7; margin: 0;"> Fit on the filtered signal (filters the design too)</label>
+        </div>
+      </div>
+
+      <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 12px; background: #1a1a19; border: 1px solid #2e2e2b; border-radius: 8px;">
+        <span style="color: #c3c2b7;">Unsaved preset · not applied</span>
+        <div style="flex: 1 1 auto;"></div>
+        <button type="button" style="height: 36px; padding: 0 14px; background: #222220; color: #f0efec; border: 1px solid #2e2e2b; border-radius: 6px; font: inherit; cursor: pointer;">Revert</button>
+        <button type="button" style="height: 36px; padding: 0 14px; background: #222220; color: #f0efec; border: 1px solid #2e2e2b; border-radius: 6px; font: inherit; cursor: pointer;">Save as…</button>
+        <button type="button" style="height: 36px; padding: 0 14px; background: #222220; color: #f0efec; border: 1px solid #2e2e2b; border-radius: 6px; font: inherit; cursor: pointer;">Save</button>
+        <button type="button" style="height: 36px; padding: 0 14px; background: #f0efec; color: #121211; border: 0; border-radius: 6px; font: inherit; font-weight: 600; cursor: pointer;">Apply and recompute</button>
+      </div>
+    </section>
+  </main>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":960}}'>
+class Component extends DCLogic {
+  renderVals() {
+    return {};
+  }
+}
+</script>
+</body>
+</html>

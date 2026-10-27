@@ -1,0 +1,130 @@
+"""Tests for the shared helpers: they are the oracles of later tests, so they are tested too."""
+
+from __future__ import annotations
+
+import math
+from collections.abc import Callable
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+from tests.fnirs_analyses import helpers
+
+
+class RunningMax:
+    """A causal step: each output row is the maximum of all rows so far."""
+
+    def __init__(self, n_channels: int) -> None:
+        self.maximum = np.full(n_channels, -np.inf)
+
+    def process(self, times: np.ndarray, values: np.ndarray) -> np.ndarray:
+        out = np.maximum.accumulate(np.vstack([self.maximum, values]), axis=0)[1:]
+        if len(out):
+            self.maximum = out[-1]
+        return out
+
+
+def chunk_mean_removed(times: np.ndarray, values: np.ndarray) -> np.ndarray:
+    """A non-causal step: it subtracts the mean of whatever chunk it gets."""
+    return values - values.mean(axis=0)
+
+
+def doubled_in_place(times: np.ndarray, values: np.ndarray) -> np.ndarray:
+    values *= 2
+    return values
+
+
+# ---------------------------------------------------------------------------
+# synthetic_recording
+# ---------------------------------------------------------------------------
+
+
+def test_synthetic_recording_layout() -> None:
+    recording = helpers.synthetic_recording(n_pairs=3, sfreq=4.0)
+
+    assert recording.intensities.shape == (480, 6)
+    assert recording.times[-1] == pytest.approx(119.75)
+    assert recording.channel_names[:3] == ("S1_D1 760", "S2_D2 760", "S3_D3 760")
+    assert recording.channel_names[3] == "S1_D1 850"
+    assert recording.trigger_values.tolist() == [1, 3, 2, 3, 2, 3, 2, 3, 2]
+    assert recording.trigger_times[:3].tolist() == [0.0, 20.0, 30.0]
+
+
+def test_synthetic_truth_is_zero_before_the_first_task_and_follows_the_tasks() -> None:
+    recording = helpers.synthetic_recording()
+    end_of_first_task = np.searchsorted(recording.times, 30.0) - 1
+
+    assert np.all(recording.hbo_um[recording.times < 20] == 0)
+    assert recording.hbo_um[end_of_first_task, 0] == pytest.approx(1 - math.exp(-10 / 3), 0.02)
+    assert recording.hbo_um[end_of_first_task, -1] < recording.hbo_um[end_of_first_task, 0]
+    np.testing.assert_allclose(recording.hbr_um, -recording.hbo_um / 3)
+
+
+def test_synthetic_intensities_invert_to_the_truth() -> None:
+    recording = helpers.synthetic_recording()
+    n_pairs = len(recording.pair_names)
+    baseline = recording.times < 20
+
+    od = -np.log(recording.intensities / recording.intensities[baseline].mean(axis=0))
+    od_by_pair = np.stack([od[:, :n_pairs], od[:, n_pairs:]], axis=-1)
+    extinction = math.log(10) * np.array([helpers.PRAHL[nm] for nm in recording.wavelengths_nm])
+    path_cm = recording.distances_mm / 10 * recording.dpf
+    hb_um = od_by_pair @ np.linalg.inv(extinction).T / path_cm[:, None] * 1e6
+
+    np.testing.assert_allclose(hb_um[..., 0], recording.hbo_um, atol=1e-9)
+    np.testing.assert_allclose(hb_um[..., 1], recording.hbr_um, atol=1e-9)
+
+
+def test_synthetic_noise_needs_a_generator(rng: np.random.Generator) -> None:
+    with pytest.raises(ValueError, match="rng"):
+        helpers.synthetic_recording(noise=0.01)
+
+    noisy = helpers.synthetic_recording(noise=0.01, rng=rng)
+    clean = helpers.synthetic_recording()
+    assert 0 < np.std(noisy.intensities / clean.intensities - 1) < 0.02
+
+
+# ---------------------------------------------------------------------------
+# assert_chunk_invariant
+# ---------------------------------------------------------------------------
+
+
+def test_chunk_invariance_passes_for_a_causal_step(rng: np.random.Generator) -> None:
+    times = np.arange(50) / 4.0
+    values = rng.standard_normal((50, 3))
+
+    whole = helpers.assert_chunk_invariant(lambda: RunningMax(3).process, times, values)
+
+    np.testing.assert_array_equal(whole, np.maximum.accumulate(values, axis=0))
+
+
+@pytest.mark.parametrize(
+    "make", [lambda: chunk_mean_removed, lambda: doubled_in_place], ids=["non-causal", "mutating"]
+)
+def test_chunk_invariance_fails_for_a_bad_step(
+    make: Callable[[], helpers.Step], rng: np.random.Generator
+) -> None:
+    times = np.arange(50) / 4.0
+    values = rng.standard_normal((50, 3))
+
+    with pytest.raises(AssertionError):
+        helpers.assert_chunk_invariant(make, times, values)
+
+
+def test_chunkings_cover_every_sample_once() -> None:
+    for n in [0, 1, 5, 100]:
+        for sizes in helpers._chunkings(n, seed=0).values():
+            assert sum(sizes) == n
+            assert min(sizes, default=0) >= 0
+
+
+# ---------------------------------------------------------------------------
+# fixtures
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.data
+def test_s01_nirs_gives_the_run_file(s01_nirs: Callable[[int], Path]) -> None:
+    assert s01_nirs(1).name == "S01R1_TRIM.nirs"
+    assert s01_nirs(2).is_file()

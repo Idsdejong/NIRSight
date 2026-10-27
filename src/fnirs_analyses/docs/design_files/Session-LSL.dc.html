@@ -1,0 +1,196 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>fNIRS analyses · Session (LSL)</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap">
+<style>
+body{margin:0;background:#121211}
+a{color:#c3c2b7}a:hover{color:#f0efec}
+</style>
+</helmet>
+<div style="min-height: 960px; background: #121211; color: #f0efec; font-family: Inter, 'Segoe UI', system-ui, sans-serif; font-size: 13px; line-height: 1.4; display: flex; flex-direction: column;">
+
+<header style="display: flex; flex-wrap: wrap; align-items: center; gap: 10px 20px; padding: 10px 16px; background: #1a1a19; border-bottom: 1px solid #2e2e2b;">
+  <div style="display: flex; align-items: center; gap: 10px;">
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#f0efec" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12h3l2-5 3 10 3-14 3 12 2-3h4"></path></svg>
+    <span style="font-weight: 600; font-size: 15px;">fNIRS analyses</span>
+  </div>
+  <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 6px 10px; background: #222220; border: 1px solid #2e2e2b; border-radius: 6px;">
+    <span style="color: #9a998f;">Source</span>
+    <span style="font-family: 'JetBrains Mono', monospace; font-size: 12px;">LSL · Aurora</span>
+    <span style="color: #9a998f;">96 channels · 3.91 Hz · triggers from marker stream</span>
+  </div>
+  <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 6px 10px; background: #222220; border: 1px solid #2e2e2b; border-radius: 6px;">
+    <span style="color: #9a998f;">Protocol</span>
+    <span style="color: #c3c2b7;">none</span>
+  </div>
+  <div style="flex: 1 1 auto;"></div>
+  <label style="display: flex; align-items: center; gap: 8px; color: #9a998f;">View preset
+    <select style="height: 36px; padding: 0 10px; background: #222220; color: #f0efec; border: 1px solid #2e2e2b; border-radius: 6px; font: inherit;"><optgroup label="Built in"><option>Reference</option><option>TS-inspired</option></optgroup><optgroup label="Saved"><option>[your preset name]</option></optgroup></select>
+  </label>
+</header>
+
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 10px 24px; min-height: 53px; box-sizing: border-box; padding: 8px 16px; border-bottom: 1px solid #2e2e2b;">
+  <span style="display: flex; align-items: center; gap: 8px;"><span style="width: 8px; height: 8px; border-radius: 50%; background: #0ca30c;"></span>Connected</span>
+  <span style="color: #9a998f;">clock offset <span style="font-family: 'JetBrains Mono', monospace; font-size: 12px; color: #f0efec;">[ms]</span></span>
+  <span style="color: #9a998f;"><span style="font-family: 'JetBrains Mono', monospace; font-size: 12px; color: #f0efec;">3.91 Hz</span> received</span>
+  <span style="color: #9a998f;">backlog <span style="font-family: 'JetBrains Mono', monospace; font-size: 12px; color: #f0efec;">0.0 s</span></span>
+  <div style="flex: 1 1 auto;"></div>
+  <span style="display: flex; align-items: center; gap: 8px;"><span style="width: 10px; height: 10px; border-radius: 50%; background: #d03b3b;"></span>Recording <span style="font-family: 'JetBrains Mono', monospace; font-size: 12px;">[mm:ss]</span></span>
+</div>
+
+<nav aria-label="Views" style="display: flex; gap: 2px; padding: 0 12px; border-bottom: 1px solid #2e2e2b; overflow-x: auto;">
+  <a href="Session-LSL.dc.html" aria-current="page" style="display: block; padding: 12px 14px; color: #f0efec; font-weight: 500; text-decoration: none; border-bottom: 2px solid #f0efec; white-space: nowrap;">Session</a>
+  <a href="Main.dc.html" style="display: block; padding: 12px 14px; color: #c3c2b7; text-decoration: none; border-bottom: 2px solid transparent; white-space: nowrap;">Signals</a>
+  <a href="Pipeline.dc.html" style="display: block; padding: 12px 14px; color: #c3c2b7; text-decoration: none; border-bottom: 2px solid transparent; white-space: nowrap;">Pipeline</a>
+  <a href="Quality.dc.html" style="display: block; padding: 12px 14px; color: #c3c2b7; text-decoration: none; border-bottom: 2px solid transparent; white-space: nowrap;">Quality</a>
+  <a href="Response.dc.html" style="display: block; padding: 12px 14px; color: #c3c2b7; text-decoration: none; border-bottom: 2px solid transparent; white-space: nowrap;">Response</a>
+  <a href="Classify.dc.html" style="display: block; padding: 12px 14px; color: #c3c2b7; text-decoration: none; border-bottom: 2px solid transparent; white-space: nowrap;">Classify</a>
+</nav>
+
+<div style="flex: 1 1 auto; display: flex; flex-wrap: wrap; align-items: stretch;">
+
+  <aside aria-label="Source" style="flex: 1 1 240px; max-width: 100%; box-sizing: border-box; padding: 16px; background: #161615; border-right: 1px solid #2e2e2b; display: flex; flex-direction: column; gap: 20px;">
+    <div style="display: flex; flex-direction: column; gap: 10px;">
+      <span style="color: #9a998f; font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase;">Source</span>
+      <div role="group" aria-label="Source type" style="display: flex; border: 1px solid #2e2e2b; border-radius: 6px; overflow: hidden;">
+        <a href="Session.dc.html" style="flex: 1 1 0; height: 36px; display: flex; align-items: center; justify-content: center; background: #1a1a19; color: #c3c2b7; text-decoration: none;">File</a>
+        <span aria-current="true" style="flex: 1 1 0; height: 36px; display: flex; align-items: center; justify-content: center; background: #3a3a37; color: #f0efec; font-weight: 500;">LSL stream</span>
+      </div>
+    </div>
+
+    <fieldset style="margin: 0; padding: 0; border: 0; display: flex; flex-direction: column; gap: 6px;">
+      <legend style="padding: 0; margin-bottom: 8px; color: #9a998f; font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase;">Marker stream</legend>
+      <label style="display: flex; align-items: center; gap: 8px; min-height: 28px;"><input type="radio" name="markers" checked style="accent-color: #c3c2b7; margin: 0;"> Same host (automatic)</label>
+      <label style="display: flex; align-items: center; gap: 8px; min-height: 28px;"><input type="radio" name="markers" style="accent-color: #c3c2b7; margin: 0;"> Pick from the table</label>
+      <label style="display: flex; align-items: center; gap: 8px; min-height: 28px;"><input type="radio" name="markers" style="accent-color: #c3c2b7; margin: 0;"> None</label>
+      <span style="color: #9a998f; font-size: 12px;">Real live runs may have no triggers at all. Without them the app still runs; scoring is off.</span>
+    </fieldset>
+
+    <div style="display: flex; flex-direction: column; gap: 8px;">
+      <span style="color: #9a998f; font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase;">What the source provides</span>
+      <dl style="margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 6px 12px; font-size: 12px; font-variant-numeric: tabular-nums;">
+        <dt style="color: #9a998f;">Channels</dt><dd style="margin: 0;">96 · names and wavelengths from the stream</dd>
+        <dt style="color: #9a998f;">Rate</dt><dd style="margin: 0;">3.91 Hz</dd>
+        <dt style="color: #9a998f;">Positions</dt><dd style="margin: 0;">none</dd>
+        <dt style="color: #9a998f;">Triggers</dt><dd style="margin: 0;">yes, from the marker stream</dd>
+      </dl>
+    </div>
+  </aside>
+
+  <main style="flex: 999 1 560px; min-width: 0; box-sizing: border-box; padding: 16px; display: flex; flex-wrap: wrap; gap: 16px; align-content: flex-start;">
+    <div style="flex: 1 1 100%; display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 14px;">
+      <h1 style="margin: 0; font-size: 16px; font-weight: 600;">Session</h1>
+      <span style="color: #9a998f;">Where the data comes from, and what the app is told about it</span>
+    </div>
+
+    <section aria-labelledby="streams-h" style="flex: 1 1 100%; min-width: 0; box-sizing: border-box; background: #1a1a19; border: 1px solid #2e2e2b; border-radius: 8px; padding: 12px; display: flex; flex-direction: column; gap: 10px;">
+      <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 10px;">
+        <h2 id="streams-h" style="margin: 0; font-size: 13px; font-weight: 600;">LSL streams</h2>
+        <span style="color: #9a998f; font-size: 12px;">2 found on the network</span>
+        <div style="flex: 1 1 auto;"></div>
+        <button type="button" style="height: 36px; padding: 0 14px; background: #222220; color: #f0efec; border: 1px solid #2e2e2b; border-radius: 6px; font: inherit; cursor: pointer;">Discover</button>
+      </div>
+      <div style="overflow-x: auto;">
+        <table style="width: 100%; border-collapse: collapse; font-size: 12px; font-variant-numeric: tabular-nums;">
+          <thead>
+            <tr style="color: #9a998f; text-align: left;">
+              <th scope="col" style="font-weight: 500; padding: 5px 8px; border-bottom: 1px solid #2e2e2b;">Used as</th>
+              <th scope="col" style="font-weight: 500; padding: 5px 8px; border-bottom: 1px solid #2e2e2b;">Name</th>
+              <th scope="col" style="font-weight: 500; padding: 5px 8px; border-bottom: 1px solid #2e2e2b;">Type</th>
+              <th scope="col" style="font-weight: 500; padding: 5px 8px; border-bottom: 1px solid #2e2e2b;">Host</th>
+              <th scope="col" style="font-weight: 500; padding: 5px 8px; border-bottom: 1px solid #2e2e2b; text-align: right;">Channels</th>
+              <th scope="col" style="font-weight: 500; padding: 5px 8px; border-bottom: 1px solid #2e2e2b; text-align: right;">Rate</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr style="background: #262624;">
+              <td style="padding: 6px 8px;">Data stream</td>
+              <td style="padding: 6px 8px; font-family: 'JetBrains Mono', monospace;">Aurora</td>
+              <td style="padding: 6px 8px; font-family: 'JetBrains Mono', monospace;">NIRS</td>
+              <td style="padding: 6px 8px; color: #c3c2b7;">[host]</td>
+              <td style="padding: 6px 8px; text-align: right;">96</td>
+              <td style="padding: 6px 8px; text-align: right;">3.91 Hz</td>
+            </tr>
+            <tr style="background: #262624;">
+              <td style="padding: 6px 8px;">Marker stream · same host</td>
+              <td style="padding: 6px 8px; font-family: 'JetBrains Mono', monospace;">Aurora Triggers</td>
+              <td style="padding: 6px 8px; font-family: 'JetBrains Mono', monospace;">Markers</td>
+              <td style="padding: 6px 8px; color: #c3c2b7;">[host]</td>
+              <td style="padding: 6px 8px; text-align: right;">1</td>
+              <td style="padding: 6px 8px; text-align: right;">irregular</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <div style="flex: 1 1 420px; min-width: 0; display: flex; flex-direction: column; gap: 16px;">
+      <section aria-labelledby="protocol-h" style="background: #1a1a19; border: 1px solid #2e2e2b; border-radius: 8px; padding: 12px; display: flex; flex-direction: column; gap: 10px;">
+        <h2 id="protocol-h" style="margin: 0; font-size: 13px; font-weight: 600;">Protocol</h2>
+        <div style="display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px;">
+          <label style="flex: 1 1 220px; display: flex; flex-direction: column; gap: 4px; color: #c3c2b7; font-size: 12px;">Protocol file
+            <select style="height: 36px; padding: 0 8px; background: #222220; color: #f0efec; border: 1px solid #2e2e2b; border-radius: 6px; font: inherit;"><option>None</option><option>Finger tapping 2025 · protocols/finger_tapping_2025.json</option></select>
+          </label>
+          <button type="button" style="height: 36px; padding: 0 14px; background: #222220; color: #f0efec; border: 1px solid #2e2e2b; border-radius: 6px; font: inherit; cursor: pointer;">New</button>
+        </div>
+        <span style="color: #c3c2b7;">Triggers show as raw values. Response and scoring stay off until a protocol is chosen.</span>
+      </section>
+
+      <section aria-labelledby="montage-h" style="background: #1a1a19; border: 1px solid #2e2e2b; border-radius: 8px; padding: 12px; display: flex; flex-direction: column; gap: 8px;">
+        <h2 id="montage-h" style="margin: 0; font-size: 13px; font-weight: 600;">Montage</h2>
+        <label style="display: flex; flex-direction: column; gap: 4px; color: #c3c2b7; font-size: 12px;">Named montage from code
+          <select style="height: 36px; padding: 0 8px; background: #222220; color: #f0efec; border: 1px solid #2e2e2b; border-radius: 6px; font: inherit;"><option>Finger tapping, 48 channels</option></select>
+        </label>
+        <span>48 of 48 channel names match</span>
+        <span style="color: #9a998f; font-size: 12px;">The stream has no optode positions, so the montage comes from code and is matched by channel name.</span>
+      </section>
+    </div>
+
+    <div style="flex: 1 1 380px; min-width: 0; display: flex; flex-direction: column; gap: 16px;">
+      <section style="background: #1a1a19; border: 1px solid #2e2e2b; border-radius: 8px; padding: 12px;">
+        <fieldset style="margin: 0; padding: 0; border: 0; display: flex; flex-direction: column; gap: 6px;">
+          <legend style="padding: 0; margin-bottom: 6px; font-size: 13px; font-weight: 600;">Baseline</legend>
+          <label style="display: flex; align-items: center; gap: 8px; min-height: 32px; color: #9a998f;"><input type="radio" name="baseline" disabled style="accent-color: #c3c2b7; margin: 0;"> Protocol baseline trigger · needs a protocol</label>
+          <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-height: 36px;">
+            <label style="display: flex; align-items: center; gap: 8px;"><input type="radio" name="baseline" checked style="accent-color: #c3c2b7; margin: 0;"> First N s after start:</label>
+            <input type="text" value="20" aria-label="N seconds" style="width: 64px; height: 32px; box-sizing: border-box; padding: 0 8px; background: #222220; color: #f0efec; border: 1px solid #2e2e2b; border-radius: 6px; font-family: 'JetBrains Mono', monospace; font-size: 12px;">
+          </div>
+          <span style="color: #9a998f; font-size: 12px;">Sets the optical-density reference and the quality flags.</span>
+        </fieldset>
+      </section>
+
+      <section aria-labelledby="recording-h" style="background: #1a1a19; border: 1px solid #2e2e2b; border-radius: 8px; padding: 12px; display: flex; flex-direction: column; gap: 8px;">
+        <h2 id="recording-h" style="margin: 0; font-size: 13px; font-weight: 600;">Recording</h2>
+        <label style="display: flex; align-items: center; gap: 8px; min-height: 28px;"><input type="checkbox" checked style="accent-color: #c3c2b7; margin: 0;"> Record this session</label>
+        <label style="display: flex; flex-direction: column; gap: 4px; color: #c3c2b7; font-size: 12px;">Folder
+          <input type="text" readonly value="recordings/[date_time]/" style="height: 34px; box-sizing: border-box; padding: 0 8px; background: #222220; color: #f0efec; border: 1px solid #2e2e2b; border-radius: 6px; font-family: 'JetBrains Mono', monospace; font-size: 12px;">
+        </label>
+        <span style="color: #9a998f; font-size: 12px;">Saves raw data and markers as SNIRF, plus the protocol, the presets, the bundles used and every prediction.</span>
+      </section>
+
+      <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 10px;">
+        <button type="button" style="height: 36px; padding: 0 14px; background: #f0efec; color: #121211; border: 0; border-radius: 6px; font: inherit; font-weight: 600; cursor: pointer;">Restart session</button>
+        <span style="color: #9a998f; font-size: 12px;">Source, montage and baseline changes apply on restart.</span>
+      </div>
+    </div>
+  </main>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":960}}'>
+class Component extends DCLogic {
+  renderVals() {
+    return {};
+  }
+}
+</script>
+</body>
+</html>

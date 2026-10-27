@@ -1,0 +1,399 @@
+# fnirs_analyses: specification
+
+What the app does and the rules it follows. [plan.md](plan.md) says in which order it gets
+built, [ui.md](ui.md) how it looks, and [../CLAUDE.md](../CLAUDE.md) how the code is written.
+This file replaces the planning notes `happy-knitting-catmull.md`. When a decision changes,
+change it here first.
+
+## Purpose
+
+`fnirs_analyses` is a Qt desktop app and a set of headless tools for fNIRS data. It is used to:
+
+- look at the signals and their quality, live or replayed from a file;
+- run a trained classifier continuously and see how it behaves, second by second;
+- train and compare classifiers offline, on exactly the windows the live app sees.
+
+It is comparable to Turbo-Satori (TS) but does not copy it. We want to test whether other
+classifiers beat TS's built-in SVM without depending on TS's features.
+
+## Decisions
+
+| Topic | Decision |
+|---|---|
+| Independence | Nothing in `fnirs_analyses` imports or copies code from `fnirs_offline` or `fnirs_streaming`, models included. Channel-name parsing, stream discovery, file reading and the SNIRF writer are written here. The legacy modules `realtime/`, `monitor/`, `stream_monitor.py` and `live_plot.py` still import `fnirs_streaming`; they are deleted when the Qt app reaches parity (plan M8). |
+| Data-agnostic | The app knows only what the source provides and what the user supplies (protocol, montage, bundle). Dataset knowledge lives in `protocols/*.json`, `montages/*.json` and `datasets/`, never in the engine or the app. |
+| Sources | A file (`.nirs` or `.snirf`, replayed) or an LSL data stream with an optional marker stream. Real live runs may have no marker stream. |
+| Protocol | A JSON file that maps each trigger value to a name, a role (`baseline`, `rest`, `task`, `ignore`) and an optional duration, and defines groups. Without one, triggers are raw values. |
+| Baseline | A session setting, not part of a preset: the first N s (default 20 s, works without triggers) or the block started by the protocol's `baseline` trigger. It sets the OD reference and the quality flags. |
+| Montage | From the file when it has optode positions; otherwise a montage file from `montages/`, matched to the stream by channel name. Needed for distances (Beer–Lambert) and positions (maps). |
+| Presets | Built-in presets in code (`REFERENCE`, `TS_INSPIRED`), read-only. Saved presets are JSON files in `presets/`. Every stage has a method, `standard` or `ts`; `ts` methods are placeholders until checked in TS. The header's view preset drives Signals, Quality and Response. A model always runs on the preset stored in its bundle. |
+| Classification | Training happens in Python (scripts and batch). The app loads **one bundle at a time** and predicts every step. Loading another bundle replaces it. The engine keeps one `LiveModel` per bundle, so several can run at once later. |
+| Bundle checks | Any mismatch between bundle and session blocks the model: channels, wavelengths, rate, baseline rule, an unimplemented preset stage. Channels flagged bad at baseline do not block: they are filled from training statistics and listed. |
+| Scoring | Only with triggers and a protocol. Without them Classify shows predictions only. |
+| Recording | Live LSL sessions are recorded by default: raw data and markers to SNIRF (own writer), plus the protocol, presets and bundle used and every issued prediction. A recording replays as a file. |
+| Live and offline | One set of causal processing code. File, LSL, training and batch go through the same path. |
+| Speed | A test tool, not hard real time. Input is buffered; when processing lags, the app shows by how much. |
+| UI | PySide6 and pyqtgraph. Tabs: Session, Signals, Pipeline, Quality, Response, Classify. It replaces the Textual monitor. |
+
+## Where information comes from
+
+| Information | Comes from | Without it |
+|---|---|---|
+| Channel names, wavelengths, sample rate | The source (file or LSL stream info) | Required |
+| Optode positions, distances | The file, else a montage file | Raw and OD only; no Hb, no maps |
+| Trigger values and times | File stim data or the marker stream | No events: Response off, Classify predicts only |
+| Trigger names, roles, durations, groups | The protocol (dataset-specific) | Raw values; Response and scoring off |
+| Baseline window | Session setting | First 20 s |
+| Processing | View preset (views), the bundle's preset (model) | Required |
+| Classes, window, step, label delay, channel schema | The bundle | Required for Classify |
+
+## Program flow
+
+1. **Session tab, pick a source.** File: open a `.nirs` or `.snirf`. LSL: discover streams, pick
+   the data stream and a marker stream (default: the one on the same host; or none). The tab lists
+   what the source provides: channels, wavelengths, rate, positions, triggers.
+2. **Set up.** Montage (skipped when the file has positions), protocol (optional), baseline rule.
+   Trigger values without a protocol entry are listed.
+3. **Start.** LSL sessions start recording unless recording is off.
+4. **Views fill in.** Until the baseline is complete, OD and Hb are NaN and the quality flags are
+   pending; the header says so.
+5. **Changes while running.** A protocol change relabels and rescores, without reprocessing. A
+   baseline-rule or view-preset change recomputes the history (rule 5). A new source starts a new
+   session.
+
+| Situation | Signals | Quality | Response | Classify |
+|---|---|---|---|---|
+| Triggers + protocol | Named triggers | Flags at baseline end | On | Predictions and scores |
+| Triggers, no protocol | Raw values | Same | Off: "add a protocol" | Predictions; "Add a protocol in Session to score" |
+| No marker stream | No trigger list | Same (first N s baseline) | Off: "needs events" | Predictions only; "No marker stream: scoring off" |
+
+## Causality and recomputation rules
+
+1. **Causal.** Output for sample *t* depends only on input up to *t*, whatever the chunking. Tested
+   per stage and end to end (predictions included): one chunk, many chunks and a prefix give
+   identical overlapping output.
+2. **Baselines.** Output that needs a baseline is NaN until the baseline is complete, regardless of
+   chunking. Samples inside the baseline stay NaN.
+3. **Filters** start at their first finite input sample, with their state set to that sample's
+   steady state.
+4. **Linear detrend** subtracts from each sample the trend fitted on data up to that sample, never
+   on the whole recording.
+5. **Recomputation.** A preset or baseline-rule change, or a late marker that changes the baseline,
+   rebuilds the pipeline and replays the raw history. The result equals what a live run with those
+   settings from the start would have produced. A protocol change only relabels.
+6. **Issued predictions** are logged with their settings and never revised.
+
+## Engine
+
+### Time
+
+- The session time axis is seconds since the session's first sample: file time for files, LSL
+  timestamp minus the first sample's timestamp for LSL.
+- Markers are placed on that axis by timestamp. A marker that arrives late is inserted in time
+  order (rule 5).
+- Both LSL inlets use clock synchronisation, since triggers may come from another computer.
+
+### Input and buffering
+
+- `Source` gives non-blocking `poll() -> Chunk` (samples and markers since the last call) and
+  `info` (name, kind, channels, rate, montage if known, marker stream if any, length for files).
+- `SourceReader` polls a source in its own thread into an unbounded queue, stamping each chunk with
+  its arrival time. The status shows timestamp gaps, reader errors, the backlog (newest received
+  sample time minus newest processed sample time) and the queue length.
+- `FileSource` paces chunks by sample time × speed (1×, 2×, 10×, max). Pause stops its clock. At
+  max speed it does not pace; batch and tests use it this way, without threads.
+- `LslSource` with `discover()` for the Session tab.
+
+### History
+
+- The full raw history is kept (about 11 MB per hour for 96 channels at 3.91 Hz), so any setting
+  change can be recomputed. Processed outputs of the view pipeline are kept the same way.
+- Histories are append-only: rows below the published length are never written again; a recompute
+  builds new arrays. This makes snapshots cheap and safe to read from the GUI thread (they hold
+  views, not copies).
+
+### Processing
+
+A pipeline is: optical density → Beer–Lambert → the preset's filters, in order. It exposes four
+taps: `raw`, `od`, `hb` (HbO, HbR, HbT) and `filtered`.
+
+- **Stage interface:** `output_channels(inputs)`, `output_unit(input_unit)`,
+  `process(times, values) -> values`, with state kept between chunks.
+- **Optical density:** `-ln(I / I0)`, `I0` the mean intensity over the session's baseline window.
+- **Beer–Lambert (standard):**
+  - OD uses the natural log; the extinction coefficients (cm⁻¹/M, decadic) are multiplied by ln 10.
+  - Wavelengths are paired per source–detector pair by channel name.
+  - Distances come from the montage, in mm, converted to cm in one place.
+  - `ΔHb = E⁻¹ · OD / (d · DPF)`, output in µM. HbT = HbO + HbR.
+  - Prahl's table, stored for the wavelengths we meet (760 nm: HbO 1486.5865, HbR 3843.707;
+    850 nm: HbO 2526.391, HbR 1798.643). An unknown wavelength raises an error naming it.
+- **Filters:** Butterworth band-pass (standard: `scipy` SOS, causal, rule 3); moving-average
+  high-pass, exponential moving-average high-pass and linear detrend, each with `standard` and `ts`
+  methods.
+- **Presets:**
+  - `REFERENCE`: Prahl, DPF 6 at both wavelengths, Butterworth band-pass 0.01–0.2 Hz, SOS order 2
+    (`butter(2, [0.01, 0.2], "bandpass")`).
+  - `TS_INSPIRED`: TS's settings as far as known (see "TS facts"); stages are marked unverified
+    until checked.
+- Adding a stage kind or a method is one class plus a registry entry.
+
+### Quality
+
+- Per pair: CV of raw intensity per wavelength (%), the scalp-coupling index (SCI: correlation of
+  both wavelengths' OD band-passed 0.5–1.5 Hz), and cardiac power.
+- Flags, from the baseline: **bad** if SCI < 0.6 or max CV > 15 %; **check** if SCI < 0.8 or max
+  CV > 7.5 %; else **good**. Thresholds are settings.
+- Flags are computed when the baseline ends and frozen for the session, so a model sees the same
+  channels throughout. Quality after the baseline ("now", last 60 s) is shown, never used.
+
+### Response (built later)
+
+Answers "where and how strongly does the task show up?", to check that a preset keeps the
+response, to choose channels and to compare with TS's map by eye. Needs events and a protocol.
+
+- **GLM:** each channel regressed on the expected response to each task label, plus drift terms;
+  refit on all data so far every N seconds.
+  - Intercept included. One predictor per protocol label with role `task`: the boxcar (duration
+    from the protocol, else until the next trigger) convolved with a two-gamma HRF normalised to
+    peak 1, so a beta is the response amplitude in µM. Labels with role `rest` are the implicit
+    baseline.
+  - Confounds: linear trend and DCT high-pass; optional AR(1) correction.
+  - Early in a run only labels with an onset get a predictor; a beta is NaN until estimable (no
+    rank-deficient fits).
+  - On the filtered signal (TS's "use fully preprocessed signal") the same causal filter is
+    applied to the design columns.
+  - Contrasts: each task label vs rest, and each protocol group vs rest.
+  - t-values are trusted only after validation on synthetic data with autocorrelated noise.
+- **Event average** for the selected channel, per label: from 5 s before onset to 10 s after the
+  block ends, baseline-corrected on the pre-onset mean, mean ± SE, updated as blocks complete.
+
+### Classification
+
+**Task and classes.** A task names classes, each a list of protocol labels or groups, e.g.
+rest vs tapping = {rest: [rest], tapping: [tapping]}. Training resolves them to trigger values
+through the protocol. The bundle stores both names and values.
+
+**Windows** (one function for training, batch and live):
+
+- Window ends lie on a grid `e_k = b + W + k·S`, where `b` is the baseline end, `W` the window
+  length and `S` the step.
+- The window for end `e` holds the samples with `e − W ≤ t < e`. It is complete once a processed
+  sample with `t ≥ e` exists; the prediction is issued then.
+- The label at time `u` is the value of the latest trigger with time ≤ `u` (none before the first
+  trigger). A window's label is the label at `e − D`, `D` being the label delay.
+- Windows whose label is in none of the task's classes are not used for training and not scored.
+  For a finger model that means rest windows.
+
+**Features.** Registry of per-window functions: mean, slope (µM/s, least squares over the window),
+peak, variance; per pair × chromophore. Names like `S1_D1 hbo mean`. Later: single-trial GLM
+betas, raw windows for the GRU.
+
+**Models.** Fixed, documented settings. Feature models are sklearn pipelines:
+`SimpleImputer(keep_empty_features=True) → StandardScaler → model`, so a NaN feature is filled
+with the training mean.
+
+| Kind | Model |
+|---|---|
+| `lda` | `LinearDiscriminantAnalysis(solver="lsqr", shrinkage="auto")` |
+| `svm` | `SVC(kernel="linear", probability=True)`, the TS-like baseline |
+| `logreg` | `LogisticRegression` |
+| `xgboost` | `XGBClassifier` |
+| `gru` | GRU on the raw window (PyTorch, optional extra; later) |
+
+**Bundle** (a folder):
+
+- `bundle.json`: name, task, model kind, classes with their labels (names and values), input spec
+  (features and channel schema, or raw window spec), window, step, label delay, sample rate,
+  wavelengths, full preset snapshot, baseline rule, training files with hashes, protocol name,
+  training metrics, git commit, creation time, format version.
+- The model next to it: `model.joblib` (whole sklearn pipeline) or `model.pt` (`state_dict` plus
+  an architecture name; loaded with `weights_only=True`).
+- joblib files can run code when loaded: load only bundles you made.
+
+**Checks when a bundle is loaded** (any failure blocks the model and says why):
+
+| Check | Passes when |
+|---|---|
+| Channels | Every pair in the bundle's schema exists in the source, by name ("48 of 48 matched") |
+| Wavelengths | Same set as in training |
+| Rate | Within 1 % of the training rate |
+| Baseline rule | Same rule as in training (same N for first N s) |
+| Preset | Every enabled stage has an implemented method |
+
+Not blocking: channels used by the model that were flagged **bad** at baseline are set to NaN and
+filled by the imputer ("weakens the result"); **check** channels are kept; both are listed.
+
+**Live model.** A `LiveModel` holds the bundle, its own pipeline built from the bundle's preset
+(reading the shared raw history), and the processed samples its windows need. It issues a
+prediction per grid end, logs it (end time, probabilities, class, issued wall time, lag), and never
+revises it. Lag is the wall time from the arrival of the sample that completed the window to the
+prediction.
+
+**Warm-up.** No prediction until the baseline is complete and the first window is full: the first
+prediction is at `b + W` (30.0 s for a 20 s baseline and a 10 s window).
+
+**Scoring** (pure functions of the predictions, triggers, protocol and bundle; recomputed for
+every snapshot, so a protocol change rescoring needs no reprocessing):
+
+- **Expected class** at end `e`: the class whose labels contain the label at `e − D`. If none, the
+  second is not scored.
+- **Per second:** confusion matrix (rows expected), recall per class, balanced accuracy (mean
+  recall over classes present), chance level (1 / number of classes), number of scored seconds.
+- **Blocks:** every trigger whose label is in a class starts a block that lasts until the next
+  trigger. Its ends are `(onset + D, next onset + D]`; it is complete when the newest end reaches
+  `next onset + D`. Its predicted class is the class with the highest mean probability over those
+  ends; it is right when that is the expected class (for two classes: mean P(expected) > 0.5).
+- **Switched after:** the first end `e` after the onset, within the block, where the predicted
+  class equals the expected class at `e` and at the next end; the value is `e − onset`. "already
+  ⟨class⟩" when the prediction at the last end before the onset was already the expected class and
+  the switch is found within one step. "never" when no such end exists. The median switch delay
+  uses numeric values only.
+
+**Without triggers** Classify shows the share of time per class and switches per minute. The user
+designs this view during implementation.
+
+### Recording
+
+- Raw samples and markers go to SNIRF incrementally (h5py resizable datasets), so long sessions do
+  not fill memory. Trigger value *k* is stored as `stim<k>`, onsets on the data clock.
+- Next to it: `protocol.json`, `preset.json` (view preset), `bundle.json` copy and
+  `predictions.csv`.
+- A recording opened as a file source replays to identical predictions.
+
+### Training, evaluation and batch
+
+- **Training** processes each training run in one chunk through the causal pipeline (identical to
+  live by rule 1), cuts windows on the grid, extracts features and fits. Everything learned
+  (scaling, imputation, selection) is fit on training runs only.
+- **Evaluation:**
+  - `ts_style` (primary): per subject, train on earlier runs, test on the last run.
+  - `leave_one_run_out` (secondary): also trains on runs recorded after the test run.
+  - Test runs are replayed through `LiveModel`, so batch numbers equal what the app shows for the
+    same file and bundle.
+  - Tuning, if any, uses nested run-level validation, never the reported test results.
+  - Report per second (accuracy, balanced accuracy, confusion matrix, chance), per block (blocks
+    right, switch delay), counts, and per-subject paired differences between models.
+- **Against TS's SVM:** TS predicts per trial, so comparison uses block-level scores on the same
+  trials. TS's predictions are typed into `ts_predictions.csv` (subject, run, trial onset,
+  predicted label); there is no TS importer.
+- **Batch** writes to `outputs/analyses/<timestamp>_<name>/` (git-ignored):
+
+| File | Contents |
+|---|---|
+| `settings.json` | Protocol, preset, baseline rule, features, windows, tasks, models, schemes, seeds, exclusions, input file hashes, Python and package versions, git commit and dirty flag |
+| `features.csv` | One row per window: ID, subject, run, end time, label, class, features |
+| `folds.csv` | Train and test window IDs per fold |
+| `predictions.csv` | One row per test window: end time, expected, predicted, probabilities |
+| `results.csv` | One row per model × scheme × subject × fold, per-second and per-block scores |
+| `summary.md` | Per model: mean ± SD, paired differences vs linear SVM and vs TS, chance level |
+| `models/<model>_<scheme>/` | Bundle folders |
+
+## File formats
+
+All JSON files carry `"format"` and `"version"`; loaders reject unknown versions with a message.
+
+**Protocol** (`protocols/<name>.json`):
+
+```json
+{
+  "format": "fnirs-analyses/protocol",
+  "version": 1,
+  "name": "Finger tapping 2025",
+  "triggers": [
+    {"value": 1, "name": "initial rest", "role": "baseline", "duration_s": 20},
+    {"value": 2, "name": "rest", "role": "rest", "duration_s": 10},
+    {"value": 3, "name": "thumb", "role": "task", "duration_s": 10},
+    {"value": 8, "name": "final rest", "role": "ignore", "duration_s": 20}
+  ],
+  "groups": {"tapping": [3, 4, 5, 6, 7]}
+}
+```
+
+(Values 4–7 omitted here: index, middle, ring, little.)
+
+**Preset** (`presets/<name>.json`): name, `copied_from`, Beer–Lambert settings (method, DPF per
+wavelength, extinction table) and an ordered list of filter stages (`kind`, `enabled`, `method`,
+`params`). OD is always first and has no settings.
+
+**Montage** (`montages/<name>.json`): name, units (`mm`), source and detector positions, and the
+channel pairs. Can be exported from a `.nirs` or `.snirf` that has positions.
+
+**Bundle:** see Classification.
+
+## Dataset: finger tapping 2025
+
+Used by `datasets/finger_tapping.py`, `protocols/finger_tapping_2025.json` and the training
+scripts only.
+
+- 96 channels: 48 pairs at 760 and 850 nm; 3.91 Hz. Files in
+  `data/NIRS-FingerTappingDataset_Published2025/Sxx/SxxRy_TRIM.nirs` (SNIRF copies in
+  `data/FingerTappingDataset_Published2025/`).
+- Conditions: 1 initial rest 20 s (`baseline`), 2 rest 10 s ×16 (`rest`), 3–7 thumb, index,
+  middle, ring, little 10 s ×3 each (`task`, group `tapping`), 8 final rest 20 s (`ignore`).
+- Exceptions (`Experimental notes.txt`):
+  - S18: initial rest 120 s, final rest 5 s.
+  - S02R4–R6 and S20: condition 1 is both initial and final rest (30 s each), no condition 8,
+    condition 2 occurs 15 times.
+  - S25 uses different labels (0–5) and is excluded. Never use S25 for development or replay.
+  - S15 and S23 have a single run and are dropped from per-subject schemes.
+- File-name quirks such as `S07S2_TRIM.nirs` are handled by run discovery.
+- Development and replay data: S01R1 (and S01R2 to test a model trained on R1).
+
+## Reference numbers
+
+From the earlier prototype (not in the repo): LDA rest vs tapping, mean and slope of HbO and HbR
+per pair, 10 s window, 1 s step, 5 s delay, REFERENCE chain, OD baseline from trigger 1 to the
+next trigger. Trained on S01R1, replayed on S01R2:
+
+| At | Number |
+|---|---|
+| 215.0 s | balanced accuracy 0.75 (chance 0.50) over 186 scored seconds |
+| 215.0 s | confusion (rows expected rest, tapping): [[75, 19], [27, 65]], recall 0.80 / 0.71 |
+| 215.0 s | 16 of 19 blocks right, median switch delay 5.0 s over 13 blocks |
+| 215.0 s | prediction tapping, P 1.00, since 214.0 s; first prediction at 30.0 s |
+| Whole run | 25 of 31 blocks right |
+| S01R2 baseline | quality: S3_D3 "check", no bad channels |
+| S01R1 baseline | quality: 47 good, 1 check (S3_D3), 0 bad |
+
+The prototype differs from this spec in two ways: its OD had values during the baseline (rule 2
+makes them NaN, so its filters started earlier), and its slope was per window, not per second. Our
+numbers should land close (balanced accuracy within ±0.05, blocks within ±2). Once our pipeline
+produces its own numbers, they become the regression test.
+
+## TS facts
+
+Known, from the S02R1 TSI log: MA and EMA high-pass at order 2 and 0.03 Hz; Butterworth
+band-pass order 4; linear and high-pass confounds; serial correlation on; baseline 0–20 s
+(maps to "first 20 s"); GLM high-pass for an expected run length of 600 with cutoff 0.006.
+
+Ask the user (they can check TS); record each answer here:
+
+| Question | Needed for |
+|---|---|
+| MBLL: DPF per wavelength, which extinction table, units, how distances are obtained | `TS_INSPIRED` (M10) |
+| What "order" means for the MA and EMA high-pass | M10 |
+| How centre and bandwidth define the Butterworth band-pass (if it really passes 0.0005–0.0015 Hz, it removes the task band at ~0.05 Hz) | M10 |
+| Whether the listed filters stack; what "Scale factor 200" means | M10 |
+| GLM: HRF parameters, the high-pass confound, the serial-correlation method | Response (M12) |
+| SVM: input features (single-trial betas?), window, normalisation, kernel and C, classes, training runs | TS comparison (M11) |
+| Per-trial TS predictions for `ts_predictions.csv` | M11 |
+| Aurora: channel names, montage, marker stream name, type and value format (first lab check) | LSL (M8) |
+
+## Risks
+
+- Only 3 trials per finger per run: 5-class results are noisy. Always report chance level, counts
+  and the spread across subjects. A GRU will overfit at this size; compare it with LDA.
+- **Rest decay inflates tapping-vs-rest accuracy.** Every rest block follows a tapping block; in
+  S01R1 (S2_D2) mean rest-trial HbO over 3–12 s is −0.20 µM, the previous block's decay. A
+  tapping-vs-rest classifier partly learns "rising vs decaying". The prototype gave 0.82–0.86
+  balanced accuracy across 22 subjects (ts_style) and 0.23–0.27 for which finger (chance 0.20).
+  Consider rest windows that start later, or a label scheme that accounts for it.
+- LDA probabilities saturate at 0 and 1, so they read as overconfident.
+- A model trained on one device or montage needs the same channel names on another; a mismatch
+  blocks it.
+
+## Later
+
+- Quality flags from an earlier run.
+- [Timestral](https://mistral.ai/news/timestral/) as another model kind behind the adapter (compare
+  forecasts under each class), or as an artifact detector via forecast error. Exploratory.

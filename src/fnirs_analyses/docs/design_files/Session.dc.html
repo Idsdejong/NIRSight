@@ -1,0 +1,231 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>fNIRS analyses · Session (file)</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap">
+<style>
+body{margin:0;background:#121211}
+a{color:#c3c2b7}a:hover{color:#f0efec}
+</style>
+</helmet>
+<div style="min-height: 960px; background: #121211; color: #f0efec; font-family: Inter, 'Segoe UI', system-ui, sans-serif; font-size: 13px; line-height: 1.4; display: flex; flex-direction: column;">
+
+<header style="display: flex; flex-wrap: wrap; align-items: center; gap: 10px 20px; padding: 10px 16px; background: #1a1a19; border-bottom: 1px solid #2e2e2b;">
+  <div style="display: flex; align-items: center; gap: 10px;">
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#f0efec" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12h3l2-5 3 10 3-14 3 12 2-3h4"></path></svg>
+    <span style="font-weight: 600; font-size: 15px;">fNIRS analyses</span>
+  </div>
+  <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 6px 10px; background: #222220; border: 1px solid #2e2e2b; border-radius: 6px;">
+    <span style="color: #9a998f;">Source</span>
+    <span style="font-family: 'JetBrains Mono', monospace; font-size: 12px;">File · S01R1_TRIM.nirs</span>
+    <span style="color: #9a998f;">96 channels · 3.91 Hz · triggers from file</span>
+  </div>
+  <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 6px 10px; background: #222220; border: 1px solid #2e2e2b; border-radius: 6px;">
+    <span style="color: #9a998f;">Protocol</span>
+    <span>Finger tapping 2025</span>
+  </div>
+  <div style="flex: 1 1 auto;"></div>
+  <label style="display: flex; align-items: center; gap: 8px; color: #9a998f;">View preset
+    <select style="height: 36px; padding: 0 10px; background: #222220; color: #f0efec; border: 1px solid #2e2e2b; border-radius: 6px; font: inherit;"><optgroup label="Built in"><option>Reference</option><option>TS-inspired</option></optgroup><optgroup label="Saved"><option>[your preset name]</option></optgroup></select>
+  </label>
+</header>
+
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; padding: 8px 16px; border-bottom: 1px solid #2e2e2b;">
+  <button type="button" aria-label="Pause playback" style="width: 36px; height: 36px; display: flex; align-items: center; justify-content: center; background: #222220; border: 1px solid #2e2e2b; border-radius: 6px; cursor: pointer;">
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#f0efec" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M8 5v14M16 5v14"></path></svg>
+  </button>
+  <div role="group" aria-label="Playback speed" style="display: flex; border: 1px solid #2e2e2b; border-radius: 6px; overflow: hidden;">
+    <button type="button" aria-pressed="false" style="height: 36px; min-width: 44px; padding: 0 10px; border: 0; background: #1a1a19; color: #c3c2b7; font: inherit; cursor: pointer;">1×</button>
+    <button type="button" aria-pressed="true" style="height: 36px; min-width: 44px; padding: 0 10px; border: 0; background: #3a3a37; color: #f0efec; font: inherit; font-weight: 500; cursor: pointer;">2×</button>
+    <button type="button" aria-pressed="false" style="height: 36px; min-width: 44px; padding: 0 10px; border: 0; background: #1a1a19; color: #c3c2b7; font: inherit; cursor: pointer;">10×</button>
+    <button type="button" aria-pressed="false" style="height: 36px; min-width: 44px; padding: 0 10px; border: 0; background: #1a1a19; color: #c3c2b7; font: inherit; cursor: pointer;">Max</button>
+  </div>
+  <div style="flex: 1 1 320px; display: flex; align-items: center; gap: 12px; min-width: 0;">
+    <div role="progressbar" aria-label="Position in file" aria-valuemin="0" aria-valuemax="349.7" aria-valuenow="141" style="flex: 1 1 auto; height: 6px; background: #2e2e2b; border-radius: 3px; overflow: hidden;">
+      <div style="width: 40.3%; height: 6px; background: #c3c2b7;"></div>
+    </div>
+    <span style="font-family: 'JetBrains Mono', monospace; font-size: 12px; white-space: nowrap;">141.0 / 349.7 s</span>
+  </div>
+  <span style="color: #9a998f; white-space: nowrap;">Playing · backlog 0.0 s</span>
+</div>
+
+<nav aria-label="Views" style="display: flex; gap: 2px; padding: 0 12px; border-bottom: 1px solid #2e2e2b; overflow-x: auto;">
+  <a href="Session.dc.html" aria-current="page" style="display: block; padding: 12px 14px; color: #f0efec; font-weight: 500; text-decoration: none; border-bottom: 2px solid #f0efec; white-space: nowrap;">Session</a>
+  <a href="Main.dc.html" style="display: block; padding: 12px 14px; color: #c3c2b7; text-decoration: none; border-bottom: 2px solid transparent; white-space: nowrap;">Signals</a>
+  <a href="Pipeline.dc.html" style="display: block; padding: 12px 14px; color: #c3c2b7; text-decoration: none; border-bottom: 2px solid transparent; white-space: nowrap;">Pipeline</a>
+  <a href="Quality.dc.html" style="display: block; padding: 12px 14px; color: #c3c2b7; text-decoration: none; border-bottom: 2px solid transparent; white-space: nowrap;">Quality</a>
+  <a href="Response.dc.html" style="display: block; padding: 12px 14px; color: #c3c2b7; text-decoration: none; border-bottom: 2px solid transparent; white-space: nowrap;">Response</a>
+  <a href="Classify.dc.html" style="display: block; padding: 12px 14px; color: #c3c2b7; text-decoration: none; border-bottom: 2px solid transparent; white-space: nowrap;">Classify</a>
+</nav>
+
+<div style="flex: 1 1 auto; display: flex; flex-wrap: wrap; align-items: stretch;">
+
+  <aside aria-label="Source" style="flex: 1 1 240px; max-width: 100%; box-sizing: border-box; padding: 16px; background: #161615; border-right: 1px solid #2e2e2b; display: flex; flex-direction: column; gap: 20px;">
+    <div style="display: flex; flex-direction: column; gap: 10px;">
+      <span style="color: #9a998f; font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase;">Source</span>
+      <div role="group" aria-label="Source type" style="display: flex; border: 1px solid #2e2e2b; border-radius: 6px; overflow: hidden;">
+        <span aria-current="true" style="flex: 1 1 0; height: 36px; display: flex; align-items: center; justify-content: center; background: #3a3a37; color: #f0efec; font-weight: 500;">File</span>
+        <a href="Session-LSL.dc.html" style="flex: 1 1 0; height: 36px; display: flex; align-items: center; justify-content: center; background: #1a1a19; color: #c3c2b7; text-decoration: none;">LSL stream</a>
+      </div>
+      <label style="display: flex; flex-direction: column; gap: 4px; color: #c3c2b7; font-size: 12px;">File
+        <input type="text" readonly value="data/NIRS-FingerTappingDataset_Published2025/S01/S01R1_TRIM.nirs" style="height: 34px; box-sizing: border-box; padding: 0 8px; background: #222220; color: #f0efec; border: 1px solid #2e2e2b; border-radius: 6px; font-family: 'JetBrains Mono', monospace; font-size: 12px;">
+      </label>
+      <button type="button" style="height: 36px; padding: 0 14px; background: #222220; color: #f0efec; border: 1px solid #2e2e2b; border-radius: 6px; font: inherit; cursor: pointer;">Open…</button>
+      <span style="color: #9a998f; font-size: 12px;">A .nirs or .snirf file, replayed at the speed set in the transport row.</span>
+    </div>
+
+    <div style="display: flex; flex-direction: column; gap: 8px;">
+      <span style="color: #9a998f; font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase;">What the source provides</span>
+      <dl style="margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 6px 12px; font-size: 12px; font-variant-numeric: tabular-nums;">
+        <dt style="color: #9a998f;">Channels</dt><dd style="margin: 0;">96 · 48 pairs at 760 and 850 nm</dd>
+        <dt style="color: #9a998f;">Rate</dt><dd style="margin: 0;">3.91 Hz</dd>
+        <dt style="color: #9a998f;">Length</dt><dd style="margin: 0;">349.7 s</dd>
+        <dt style="color: #9a998f;">Positions</dt><dd style="margin: 0;">yes</dd>
+        <dt style="color: #9a998f;">Triggers</dt><dd style="margin: 0;">33 marks, values 1–8</dd>
+      </dl>
+    </div>
+  </aside>
+
+  <main style="flex: 999 1 560px; min-width: 0; box-sizing: border-box; padding: 16px; display: flex; flex-wrap: wrap; gap: 16px; align-content: flex-start;">
+    <div style="flex: 1 1 100%; display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 14px;">
+      <h1 style="margin: 0; font-size: 16px; font-weight: 600;">Session</h1>
+      <span style="color: #9a998f;">Where the data comes from, and what the app is told about it</span>
+    </div>
+
+    <section aria-labelledby="protocol-h" style="flex: 1 1 520px; min-width: 0; box-sizing: border-box; background: #1a1a19; border: 1px solid #2e2e2b; border-radius: 8px; padding: 12px; display: flex; flex-direction: column; gap: 10px;">
+      <div style="display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 6px;">
+        <h2 id="protocol-h" style="margin: 0; font-size: 13px; font-weight: 600;">Protocol</h2>
+        <span style="color: #9a998f; font-size: 12px;">Names, roles and groups for trigger values · dataset-specific</span>
+      </div>
+      <div style="display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px;">
+        <label style="flex: 1 1 260px; display: flex; flex-direction: column; gap: 4px; color: #c3c2b7; font-size: 12px;">Protocol file
+          <select style="height: 36px; padding: 0 8px; background: #222220; color: #f0efec; border: 1px solid #2e2e2b; border-radius: 6px; font: inherit;"><option>Finger tapping 2025 · protocols/finger_tapping_2025.json</option><option>None</option></select>
+        </label>
+        <button type="button" style="height: 36px; padding: 0 14px; background: #222220; color: #f0efec; border: 1px solid #2e2e2b; border-radius: 6px; font: inherit; cursor: pointer;">New</button>
+        <button type="button" style="height: 36px; padding: 0 14px; background: #222220; color: #f0efec; border: 1px solid #2e2e2b; border-radius: 6px; font: inherit; cursor: pointer;">Save</button>
+        <button type="button" style="height: 36px; padding: 0 14px; background: #222220; color: #f0efec; border: 1px solid #2e2e2b; border-radius: 6px; font: inherit; cursor: pointer;">Save as…</button>
+      </div>
+      <div style="overflow-x: auto;">
+        <table style="width: 100%; border-collapse: collapse; font-size: 12px; font-variant-numeric: tabular-nums;">
+          <thead>
+            <tr style="color: #9a998f; text-align: left;">
+              <th scope="col" style="width: 56px; font-weight: 500; padding: 5px 8px; border-bottom: 1px solid #2e2e2b;">Value</th>
+              <th scope="col" style="font-weight: 500; padding: 5px 4px; border-bottom: 1px solid #2e2e2b;">Name</th>
+              <th scope="col" style="width: 120px; font-weight: 500; padding: 5px 4px; border-bottom: 1px solid #2e2e2b;">Role</th>
+              <th scope="col" style="width: 96px; font-weight: 500; padding: 5px 4px; border-bottom: 1px solid #2e2e2b;">Duration (s)</th>
+              <th scope="col" style="font-weight: 500; padding: 5px 4px; border-bottom: 1px solid #2e2e2b;">Group</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td style="padding: 4px 8px; font-family: 'JetBrains Mono', monospace;">1</td>
+              <td style="padding: 4px;"><input type="text" value="initial rest" aria-label="Name for value 1" style="width: 100%; height: 30px; box-sizing: border-box; padding: 0 8px; background: #222220; color: #f0efec; border: 1px solid #2e2e2b; border-radius: 6px; font: inherit;"></td>
+              <td style="padding: 4px;"><select aria-label="Role for value 1" style="width: 100%; height: 30px; padding: 0 6px; background: #222220; color: #f0efec; border: 1px solid #2e2e2b; border-radius: 6px; font: inherit;"><option>baseline</option><option>rest</option><option>task</option><option>ignore</option></select></td>
+              <td style="padding: 4px;"><input type="text" value="20" aria-label="Duration in seconds for value 1" style="width: 100%; height: 30px; box-sizing: border-box; padding: 0 8px; background: #222220; color: #f0efec; border: 1px solid #2e2e2b; border-radius: 6px; font-family: 'JetBrains Mono', monospace; font-size: 12px;"></td>
+              <td style="padding: 4px;"><input type="text" value="" aria-label="Group for value 1" style="width: 100%; height: 30px; box-sizing: border-box; padding: 0 8px; background: #222220; color: #f0efec; border: 1px solid #2e2e2b; border-radius: 6px; font: inherit;"></td>
+            </tr>
+            <tr>
+              <td style="padding: 4px 8px; font-family: 'JetBrains Mono', monospace;">2</td>
+              <td style="padding: 4px;"><input type="text" value="rest" aria-label="Name for value 2" style="width: 100%; height: 30px; box-sizing: border-box; padding: 0 8px; background: #222220; color: #f0efec; border: 1px solid #2e2e2b; border-radius: 6px; font: inherit;"></td>
+              <td style="padding: 4px;"><select aria-label="Role for value 2" style="width: 100%; height: 30px; padding: 0 6px; background: #222220; color: #f0efec; border: 1px solid #2e2e2b; border-radius: 6px; font: inherit;"><option>rest</option><option>baseline</option><option>task</option><option>ignore</option></select></td>
+              <td style="padding: 4px;"><input type="text" value="10" aria-label="Duration in seconds for value 2" style="width: 100%; height: 30px; box-sizing: border-box; padding: 0 8px; background: #222220; color: #f0efec; border: 1px solid #2e2e2b; border-radius: 6px; font-family: 'JetBrains Mono', monospace; font-size: 12px;"></td>
+              <td style="padding: 4px;"><input type="text" value="" aria-label="Group for value 2" style="width: 100%; height: 30px; box-sizing: border-box; padding: 0 8px; background: #222220; color: #f0efec; border: 1px solid #2e2e2b; border-radius: 6px; font: inherit;"></td>
+            </tr>
+            <tr>
+              <td style="padding: 4px 8px; font-family: 'JetBrains Mono', monospace;">3</td>
+              <td style="padding: 4px;"><input type="text" value="thumb" aria-label="Name for value 3" style="width: 100%; height: 30px; box-sizing: border-box; padding: 0 8px; background: #222220; color: #f0efec; border: 1px solid #2e2e2b; border-radius: 6px; font: inherit;"></td>
+              <td style="padding: 4px;"><select aria-label="Role for value 3" style="width: 100%; height: 30px; padding: 0 6px; background: #222220; color: #f0efec; border: 1px solid #2e2e2b; border-radius: 6px; font: inherit;"><option>task</option><option>baseline</option><option>rest</option><option>ignore</option></select></td>
+              <td style="padding: 4px;"><input type="text" value="10" aria-label="Duration in seconds for value 3" style="width: 100%; height: 30px; box-sizing: border-box; padding: 0 8px; background: #222220; color: #f0efec; border: 1px solid #2e2e2b; border-radius: 6px; font-family: 'JetBrains Mono', monospace; font-size: 12px;"></td>
+              <td style="padding: 4px;"><input type="text" value="tapping" aria-label="Group for value 3" style="width: 100%; height: 30px; box-sizing: border-box; padding: 0 8px; background: #222220; color: #f0efec; border: 1px solid #2e2e2b; border-radius: 6px; font: inherit;"></td>
+            </tr>
+            <tr>
+              <td style="padding: 4px 8px; font-family: 'JetBrains Mono', monospace;">4</td>
+              <td style="padding: 4px;"><input type="text" value="index" aria-label="Name for value 4" style="width: 100%; height: 30px; box-sizing: border-box; padding: 0 8px; background: #222220; color: #f0efec; border: 1px solid #2e2e2b; border-radius: 6px; font: inherit;"></td>
+              <td style="padding: 4px;"><select aria-label="Role for value 4" style="width: 100%; height: 30px; padding: 0 6px; background: #222220; color: #f0efec; border: 1px solid #2e2e2b; border-radius: 6px; font: inherit;"><option>task</option><option>baseline</option><option>rest</option><option>ignore</option></select></td>
+              <td style="padding: 4px;"><input type="text" value="10" aria-label="Duration in seconds for value 4" style="width: 100%; height: 30px; box-sizing: border-box; padding: 0 8px; background: #222220; color: #f0efec; border: 1px solid #2e2e2b; border-radius: 6px; font-family: 'JetBrains Mono', monospace; font-size: 12px;"></td>
+              <td style="padding: 4px;"><input type="text" value="tapping" aria-label="Group for value 4" style="width: 100%; height: 30px; box-sizing: border-box; padding: 0 8px; background: #222220; color: #f0efec; border: 1px solid #2e2e2b; border-radius: 6px; font: inherit;"></td>
+            </tr>
+            <tr>
+              <td style="padding: 4px 8px; font-family: 'JetBrains Mono', monospace;">5</td>
+              <td style="padding: 4px;"><input type="text" value="middle" aria-label="Name for value 5" style="width: 100%; height: 30px; box-sizing: border-box; padding: 0 8px; background: #222220; color: #f0efec; border: 1px solid #2e2e2b; border-radius: 6px; font: inherit;"></td>
+              <td style="padding: 4px;"><select aria-label="Role for value 5" style="width: 100%; height: 30px; padding: 0 6px; background: #222220; color: #f0efec; border: 1px solid #2e2e2b; border-radius: 6px; font: inherit;"><option>task</option><option>baseline</option><option>rest</option><option>ignore</option></select></td>
+              <td style="padding: 4px;"><input type="text" value="10" aria-label="Duration in seconds for value 5" style="width: 100%; height: 30px; box-sizing: border-box; padding: 0 8px; background: #222220; color: #f0efec; border: 1px solid #2e2e2b; border-radius: 6px; font-family: 'JetBrains Mono', monospace; font-size: 12px;"></td>
+              <td style="padding: 4px;"><input type="text" value="tapping" aria-label="Group for value 5" style="width: 100%; height: 30px; box-sizing: border-box; padding: 0 8px; background: #222220; color: #f0efec; border: 1px solid #2e2e2b; border-radius: 6px; font: inherit;"></td>
+            </tr>
+            <tr>
+              <td style="padding: 4px 8px; font-family: 'JetBrains Mono', monospace;">6</td>
+              <td style="padding: 4px;"><input type="text" value="ring" aria-label="Name for value 6" style="width: 100%; height: 30px; box-sizing: border-box; padding: 0 8px; background: #222220; color: #f0efec; border: 1px solid #2e2e2b; border-radius: 6px; font: inherit;"></td>
+              <td style="padding: 4px;"><select aria-label="Role for value 6" style="width: 100%; height: 30px; padding: 0 6px; background: #222220; color: #f0efec; border: 1px solid #2e2e2b; border-radius: 6px; font: inherit;"><option>task</option><option>baseline</option><option>rest</option><option>ignore</option></select></td>
+              <td style="padding: 4px;"><input type="text" value="10" aria-label="Duration in seconds for value 6" style="width: 100%; height: 30px; box-sizing: border-box; padding: 0 8px; background: #222220; color: #f0efec; border: 1px solid #2e2e2b; border-radius: 6px; font-family: 'JetBrains Mono', monospace; font-size: 12px;"></td>
+              <td style="padding: 4px;"><input type="text" value="tapping" aria-label="Group for value 6" style="width: 100%; height: 30px; box-sizing: border-box; padding: 0 8px; background: #222220; color: #f0efec; border: 1px solid #2e2e2b; border-radius: 6px; font: inherit;"></td>
+            </tr>
+            <tr>
+              <td style="padding: 4px 8px; font-family: 'JetBrains Mono', monospace;">7</td>
+              <td style="padding: 4px;"><input type="text" value="little" aria-label="Name for value 7" style="width: 100%; height: 30px; box-sizing: border-box; padding: 0 8px; background: #222220; color: #f0efec; border: 1px solid #2e2e2b; border-radius: 6px; font: inherit;"></td>
+              <td style="padding: 4px;"><select aria-label="Role for value 7" style="width: 100%; height: 30px; padding: 0 6px; background: #222220; color: #f0efec; border: 1px solid #2e2e2b; border-radius: 6px; font: inherit;"><option>task</option><option>baseline</option><option>rest</option><option>ignore</option></select></td>
+              <td style="padding: 4px;"><input type="text" value="10" aria-label="Duration in seconds for value 7" style="width: 100%; height: 30px; box-sizing: border-box; padding: 0 8px; background: #222220; color: #f0efec; border: 1px solid #2e2e2b; border-radius: 6px; font-family: 'JetBrains Mono', monospace; font-size: 12px;"></td>
+              <td style="padding: 4px;"><input type="text" value="tapping" aria-label="Group for value 7" style="width: 100%; height: 30px; box-sizing: border-box; padding: 0 8px; background: #222220; color: #f0efec; border: 1px solid #2e2e2b; border-radius: 6px; font: inherit;"></td>
+            </tr>
+            <tr>
+              <td style="padding: 4px 8px; font-family: 'JetBrains Mono', monospace;">8</td>
+              <td style="padding: 4px;"><input type="text" value="final rest" aria-label="Name for value 8" style="width: 100%; height: 30px; box-sizing: border-box; padding: 0 8px; background: #222220; color: #f0efec; border: 1px solid #2e2e2b; border-radius: 6px; font: inherit;"></td>
+              <td style="padding: 4px;"><select aria-label="Role for value 8" style="width: 100%; height: 30px; padding: 0 6px; background: #222220; color: #f0efec; border: 1px solid #2e2e2b; border-radius: 6px; font: inherit;"><option>ignore</option><option>baseline</option><option>rest</option><option>task</option></select></td>
+              <td style="padding: 4px;"><input type="text" value="20" aria-label="Duration in seconds for value 8" style="width: 100%; height: 30px; box-sizing: border-box; padding: 0 8px; background: #222220; color: #f0efec; border: 1px solid #2e2e2b; border-radius: 6px; font-family: 'JetBrains Mono', monospace; font-size: 12px;"></td>
+              <td style="padding: 4px;"><input type="text" value="" aria-label="Group for value 8" style="width: 100%; height: 30px; box-sizing: border-box; padding: 0 8px; background: #222220; color: #f0efec; border: 1px solid #2e2e2b; border-radius: 6px; font: inherit;"></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <span style="color: #c3c2b7; font-size: 12px;">Unlabelled values: none</span>
+      <span style="color: #9a998f; font-size: 12px;">A group gives several task values one name, for contrasts and model classes. A protocol change relabels at once; nothing is recomputed.</span>
+    </section>
+
+    <div style="flex: 1 1 380px; min-width: 0; display: flex; flex-direction: column; gap: 16px;">
+      <section aria-labelledby="montage-h" style="background: #1a1a19; border: 1px solid #2e2e2b; border-radius: 8px; padding: 12px; display: flex; flex-direction: column; gap: 6px;">
+        <h2 id="montage-h" style="margin: 0; font-size: 13px; font-weight: 600;">Montage</h2>
+        <span>From the file</span>
+        <span style="color: #9a998f; font-size: 12px;">A named montage from code is only needed when the source has no positions.</span>
+      </section>
+
+      <section style="background: #1a1a19; border: 1px solid #2e2e2b; border-radius: 8px; padding: 12px;">
+        <fieldset style="margin: 0; padding: 0; border: 0; display: flex; flex-direction: column; gap: 6px;">
+          <legend style="padding: 0; margin-bottom: 6px; font-size: 13px; font-weight: 600;">Baseline</legend>
+          <label style="display: flex; align-items: center; gap: 8px; min-height: 32px;"><input type="radio" name="baseline" checked style="accent-color: #c3c2b7; margin: 0;"> Protocol baseline trigger (1 · initial rest): 0.0–20.0 s</label>
+          <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-height: 36px;">
+            <label style="display: flex; align-items: center; gap: 8px;"><input type="radio" name="baseline" style="accent-color: #c3c2b7; margin: 0;"> First N s after start:</label>
+            <input type="text" value="20" aria-label="N seconds" style="width: 64px; height: 32px; box-sizing: border-box; padding: 0 8px; background: #222220; color: #f0efec; border: 1px solid #2e2e2b; border-radius: 6px; font-family: 'JetBrains Mono', monospace; font-size: 12px;">
+          </div>
+          <span style="color: #9a998f; font-size: 12px;">Sets the optical-density reference and the quality flags.</span>
+        </fieldset>
+      </section>
+
+      <section aria-labelledby="recording-h" style="background: #1a1a19; border: 1px solid #2e2e2b; border-radius: 8px; padding: 12px; display: flex; flex-direction: column; gap: 6px;">
+        <h2 id="recording-h" style="margin: 0; font-size: 13px; font-weight: 600;">Recording</h2>
+        <span style="color: #c3c2b7;">Not needed when replaying a file.</span>
+      </section>
+
+      <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 10px;">
+        <button type="button" style="height: 36px; padding: 0 14px; background: #f0efec; color: #121211; border: 0; border-radius: 6px; font: inherit; font-weight: 600; cursor: pointer;">Restart session</button>
+        <span style="color: #9a998f; font-size: 12px;">Source, montage and baseline changes apply on restart.</span>
+      </div>
+    </div>
+  </main>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":960}}'>
+class Component extends DCLogic {
+  renderVals() {
+    return {};
+  }
+}
+</script>
+</body>
+</html>

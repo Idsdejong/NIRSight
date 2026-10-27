@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>fNIRS analyses · Classify warm-up</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap">
+<style>
+body{margin:0;background:#121211}
+a{color:#c3c2b7}a:hover{color:#f0efec}
+</style>
+</helmet>
+<div style="width: 560px; height: 250px; box-sizing: border-box; padding: 16px; background: #121211; color: #f0efec; font-family: Inter, 'Segoe UI', system-ui, sans-serif; font-size: 13px; line-height: 1.4;">
+  <section aria-labelledby="now-h" style="box-sizing: border-box; height: 100%; background: #1a1a19; border: 1px solid #2e2e2b; border-radius: 8px; padding: 14px; display: flex; flex-direction: column; gap: 12px;">
+    <div style="display: flex; justify-content: space-between; align-items: baseline; gap: 8px;">
+      <h2 id="now-h" style="margin: 0; font-size: 13px; font-weight: 600;">Now</h2>
+      <span style="color: #9a998f; font-size: 12px; font-family: 'JetBrains Mono', monospace;">12.0 s</span>
+    </div>
+    <div style="display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 16px;">
+      <span style="font-size: 26px; font-weight: 600; line-height: 1.1; color: #c3c2b7;">Warming up</span>
+      <span>first prediction at 30.0 s</span>
+    </div>
+    <div role="progressbar" aria-label="Warm-up" aria-valuemin="0" aria-valuemax="30" aria-valuenow="12" style="height: 6px; background: #2e2e2b; border-radius: 3px; overflow: hidden;">
+      <div style="width: 40%; height: 6px; background: #c3c2b7;"></div>
+    </div>
+    <dl style="margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; font-size: 12px;">
+      <dt style="color: #9a998f;">Baseline</dt><dd style="margin: 0;">12.0 of 20.0 s <span style="color: #9a998f;">· protocol baseline, 1 · initial rest</span></dd>
+      <dt style="color: #9a998f;">First window</dt><dd style="margin: 0;">fills from 20.0 to 30.0 s</dd>
+    </dl>
+    <span style="color: #9a998f; font-size: 12px;">No prediction until the baseline and the first 10 s window are full.</span>
+  </section>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":560,"height":250}}'>
+class Component extends DCLogic {
+  renderVals() {
+    return {};
+  }
+}
+</script>
+</body>
+</html>

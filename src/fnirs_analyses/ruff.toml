@@ -1,0 +1,7 @@
+# The root config plus bugbear (B) and numpy (NPY) rules for this package.
+extend = "../../pyproject.toml"
+# Resolve first-party imports (fnirs_streaming, tests) as the root config does.
+src = ["..", "../.."]
+
+[lint]
+extend-select = ["B", "NPY"]
