@@ -62,6 +62,28 @@ publicly and is checked in the [first laboratory check](#first-laboratory-check)
 Consumers here find the trigger stream by type, so a different name does not
 break them; string markers holding numbers are read too.
 
+## Session order
+
+LSL keeps no history: a reader receives only what is sent after it connects. A
+reader that connects late misses trigger 1, and Turbo-Satori and the stream
+monitor both take their baseline from it. Start in this order:
+
+1. Aurora acquisition (data streams; no triggers yet).
+2. `record_stream.py`, Turbo-Satori and `stream_monitor.py`; check the signal.
+3. The stimulus script, which sends trigger 1 (rest) first.
+
+Aurora's native recording keeps everything regardless of order.
+
+`replay_stream.py` and `mock_stream.py` follow the same order. They publish
+their streams at once, so readers can connect, print which streams have a reader,
+and send nothing until the session starts. `START` chooses when:
+
+- `"enter"` (default): when you press Enter, after starting the readers.
+- `"consumers"`: as soon as every stream (data and triggers) has a reader. Use
+  it only when one program reads both, such as the monitor alone; Turbo-Satori
+  may not read the trigger stream.
+- `"now"`: at once, the old behaviour.
+
 ## Install
 
 Install [uv](https://docs.astral.sh/uv/) and then run, from the repository root:
@@ -108,8 +130,9 @@ uv run python src/fnirs_streaming/mock_stream.py
 ```
 
 It also sends a trigger stream: 1 (rest) and 2 (task) alternating every
-`TRIGGER_INTERVAL_SECONDS` (20 s; `None` sends none). In a second terminal,
-discover the streams and then monitor ten seconds of raw samples:
+`TRIGGER_INTERVAL_SECONDS` (20 s; `None` sends none). It waits for Enter before
+sending (see [Session order](#session-order)). In a second terminal, discover the
+streams and then monitor ten seconds of raw samples, then press Enter in the first:
 
 ```powershell
 uv run python src/fnirs_streaming/inspect_streams.py
@@ -173,6 +196,8 @@ Edit the constants at the top of the file:
   raw intensity)
 - `STREAM_NAME`: set to match Aurora's stream name so consumers need no change
 - `STREAM_TYPE`: `"NIRS"` (required for Turbo-Satori)
+- `START`: when the session starts (default: on Enter, once the readers are
+  connected; see [Session order](#session-order))
 - `LOOP`: `True` to restart from the beginning when the file ends
 - `SEND_TRIGGERS`: `True` to publish the file's triggers on the stream
   `MARKER_STREAM_NAME` (see [Triggers](#triggers)); they repeat with every loop
@@ -229,8 +254,10 @@ uv run python src/fnirs_analyses/stream_monitor.py
   and positive means more light absorbed. The baseline is the first rest block
   (trigger 1 until the next trigger, as Turbo-Satori does); until one has been
   received it is the first 20 s, as in the dataset paper. When the rest block
-  arrives, the optical density history is recomputed. Triggers in the window are
-  gray vertical lines, labelled at the bottom of the top panel.
+  arrives, the optical density history is recomputed. Until then the plot title
+  says "no rest trigger received" (or "no trigger stream"); a monitor started
+  after trigger 1 keeps the 20 s fallback. Triggers in the window are gray
+  vertical lines, labelled at the bottom of the top panel.
 - **Table**: raw-intensity last value, mean, SD and coefficient of variation for
   every channel, noisiest first; CV above 10 % is flagged. Enter on a row toggles
   that pair.
@@ -240,8 +267,7 @@ uv run python src/fnirs_analyses/stream_monitor.py
 Keys: `p` pause/resume, `+`/`-` window length (10–300 s), `o` next signal,
 `a`/`n` all/no pairs, `/` filter, `q` quit. Stream selection (data and trigger
 stream), defaults and trigger labels are the constants at the top of
-`stream_monitor.py`. The monitor must be running before trigger 1 is sent to use
-the rest block as baseline.
+`stream_monitor.py`.
 
 New signals (HbO/HbR, filtered) are processor classes registered in
 `src/fnirs_analyses/realtime/processing.py`; new views are widgets added to

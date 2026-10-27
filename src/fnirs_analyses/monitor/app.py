@@ -191,7 +191,15 @@ class MonitorApp(App[None]):
             triggers=self.triggers.between(shown_end - seconds, shown_end),
             trigger_history=self.triggers.triggers,
             trigger_labels=self.trigger_labels,
+            baseline_note=self._baseline_note(),
         )
+
+    def _baseline_note(self) -> str | None:
+        if self.pipeline.baseline is not None:
+            return None
+        if self.source.marker_stream is None:
+            return "no trigger stream"
+        return "no rest trigger received"
 
     def _status(self) -> str:
         if self.state.paused:

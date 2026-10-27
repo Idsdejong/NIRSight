@@ -146,25 +146,33 @@ def test_monitor_starts_with_first_pair_and_reports_status() -> None:
         assert "Fake" in status and "10 Hz nominal" in status and "live" in status
         assert "no trigger stream" in status
         assert app.query_one(TriggerList).row_count == 0
+        await pilot.press("o")
+        await pilot.pause(0.1)
+        assert "· no trigger stream" in str(plot.border_title)
 
     _run(scenario)
 
 
 def test_triggers_are_shown_and_the_rest_block_sets_the_baseline() -> None:
-    source = FakeSource(triggers=[(0.0, 1), (2.0, 2), (3.0, 3)])
+    source = FakeSource(triggers=[(0.0, 2), (0.5, 1), (2.0, 2), (3.0, 3)])
 
     async def scenario(app: MonitorApp, pilot: Pilot) -> None:
-        await _until(pilot, lambda: len(app.triggers) == 3)
-        await pilot.press("o")
-        await pilot.pause(0.2)
         plot = app.query_one(SignalPlot)
+        await pilot.press("o")
+        await _until(pilot, lambda: len(app.triggers) >= 1)  # panels refresh in the same tick
+        assert app.pipeline.baseline is None
+        assert "no rest trigger received" in str(plot.border_title)
+        await _until(pilot, lambda: len(app.triggers) == 4)
+        await pilot.pause(0.2)
         trigger_list = app.query_one(TriggerList)
         status = str(app.query_one(StatusBar).render())
-        assert app.pipeline.baseline == Baseline(0.0, 2.0)
+        assert app.pipeline.baseline == Baseline(0.5, 2.0)
         assert "rest block 0–2 s" in str(plot.border_title)
-        assert plot.triggers == (1, 2, 3)
+        assert "no rest trigger" not in str(plot.border_title)
+        assert plot.triggers == (2, 1, 2, 3)
         assert "last trigger 3" in status
-        assert [str(trigger_list.get_row_at(i)[1]) for i in range(3)] == ["3", "2", "1 rest"]
+        rows = [str(trigger_list.get_row_at(i)[1]) for i in range(4)]
+        assert rows == ["3", "2", "1 rest", "2"]
         assert "Fake Triggers" in str(trigger_list.border_title)
 
     _run(scenario, connect=lambda: source, trigger_labels={1: "rest"})

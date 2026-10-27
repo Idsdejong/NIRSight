@@ -4,6 +4,7 @@ from pathlib import Path
 
 import h5py
 import numpy as np
+import pytest
 from mne_lsl.lsl import StreamInfo
 from scipy.io import savemat
 
@@ -12,6 +13,7 @@ from fnirs_streaming.markers import load_triggers, marker_stream_info
 from fnirs_streaming.mock_stream import mock_trigger, synthetic_sample
 from fnirs_streaming.record_stream import _write_stimuli, parse_snirf_channels
 from fnirs_streaming.replay_stream import load_fnirs_data, triggers_by_sample
+from fnirs_streaming.session_start import consumer_summary, wait_for_start
 from fnirs_streaming.stream_info import stream_summary
 from fnirs_streaming.validate_aurora import parse_nirs_channel
 
@@ -219,3 +221,45 @@ def test_write_stimuli_puts_value_k_in_stim_group_k(tmp_path: Path) -> None:
         np.testing.assert_array_equal(f["nirs1/stim3/data"][()], [[10, 0, 1], [15, 0, 1]])
         np.testing.assert_array_equal(f["nirs1/stim1/data"][()], [[12, 0, 1]])
         assert f["nirs1/stim2/data"].shape == (0, 3)
+
+
+# ---------------------------------------------------------------------------
+# session_start
+# ---------------------------------------------------------------------------
+
+
+class _FakeOutlet:
+    """Reports a consumer from the ``connect_after``-th check on."""
+
+    def __init__(self, connect_after: int) -> None:
+        self.checks = 0
+        self.connect_after = connect_after
+
+    @property
+    def has_consumers(self) -> bool:  # a property, as on mne_lsl's StreamOutlet
+        self.checks += 1
+        return self.checks >= self.connect_after
+
+
+def test_consumer_summary() -> None:
+    outlets = {"data": _FakeOutlet(0), "triggers": _FakeOutlet(99)}
+
+    assert consumer_summary(outlets) == "data: connected · triggers: waiting"
+
+
+def test_wait_for_start_consumers_waits_for_every_stream() -> None:
+    data, triggers = _FakeOutlet(1), _FakeOutlet(4)
+
+    wait_for_start({"data": data, "triggers": triggers}, "consumers", poll_seconds=0.0)
+
+    assert triggers.checks >= 4
+
+
+def test_wait_for_start_enter_and_now() -> None:
+    never = _FakeOutlet(10**9)
+
+    wait_for_start({"data": never}, "enter", poll_seconds=0.01, read_line=lambda: "")
+    wait_for_start({"data": never}, "now")
+
+    with pytest.raises(SystemExit):
+        wait_for_start({"data": never}, "later")

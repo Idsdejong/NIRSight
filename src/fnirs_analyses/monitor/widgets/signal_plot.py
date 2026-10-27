@@ -9,6 +9,7 @@ from textual_plotext import PlotextPlot
 
 from fnirs_analyses.monitor.state import PALETTE, MonitorView, trigger_text
 from fnirs_analyses.realtime.channels import ChannelInfo, measure_label, measures
+from fnirs_analyses.realtime.processing import RAW
 
 MAX_PAIRS = len(PALETTE)
 X_LABEL = "seconds since the monitor's first sample"
@@ -136,6 +137,8 @@ class SignalPlot(PlotextPlot):
 
 def _title(view: MonitorView, drawn: list[ChannelInfo], series: list[str]) -> str:
     title = f"{view.state.signal} ({view.unit}) · last {view.state.window_seconds:g} s"
+    if view.state.signal != RAW and view.baseline_note:
+        title = f"{title} · {view.baseline_note}"
     if not view.visible:
         return f"{title} · no channels selected: pick pairs on the left"
     if not series:

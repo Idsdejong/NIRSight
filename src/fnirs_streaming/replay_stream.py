@@ -17,6 +17,7 @@ from mne_lsl.lsl import StreamInfo, StreamOutlet, local_clock
 from scipy.io import loadmat
 
 from fnirs_streaming.markers import load_triggers, marker_stream_info
+from fnirs_streaming.session_start import wait_for_start
 from fnirs_streaming.stream_info import stream_summary
 
 # EDIT THESE CONSTANTS
@@ -24,6 +25,10 @@ from fnirs_streaming.stream_info import stream_summary
 INPUT_FILE = "data/NIRS-FingerTappingDataset_Published2025/S01/S01R1_TRIM.nirs"
 STREAM_NAME = "Aurora"  # match Aurora's name so consumers need no change
 STREAM_TYPE = "NIRS"  # must be "NIRS" for Turbo-Satori
+# "enter": wait for Enter, after Turbo-Satori/monitor/recorder have connected (LSL
+# keeps no history, so a later reader misses trigger 1); "consumers": start once
+# every stream has a reader; "now": start at once.
+START = "enter"
 LOOP = True  # restart from beginning when file ends
 SEND_TRIGGERS = True  # publish the file's triggers on a separate marker stream
 MARKER_STREAM_NAME = f"{STREAM_NAME} Triggers"  # check Aurora's actual name in the lab
@@ -113,6 +118,13 @@ def main() -> int:
             f"values {values}",
             flush=True,
         )
+    outlets = {"data": outlet}
+    if marker_outlet is not None:
+        outlets["triggers"] = marker_outlet
+    try:
+        wait_for_start(outlets, START)
+    except KeyboardInterrupt:
+        return 0
     print(
         f"Replay stream is active (loop={'on' if LOOP else 'off'}). "
         "Press Ctrl+C to stop.",

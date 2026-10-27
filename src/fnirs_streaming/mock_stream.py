@@ -11,6 +11,7 @@ import numpy as np
 from mne_lsl.lsl import StreamInfo, StreamOutlet, local_clock
 
 from fnirs_streaming.markers import REST_TRIGGER, marker_stream_info
+from fnirs_streaming.session_start import wait_for_start
 from fnirs_streaming.stream_info import stream_summary
 
 # EDIT THESE CONSTANTS
@@ -19,6 +20,10 @@ STREAM_TYPE = "NIRS"  # Turbo-Satori filters on this — must be "NIRS"
 N_CHANNELS = 8
 SAMPLE_RATE_HZ = 10.0
 DURATION_SECONDS: float | None = None  # None runs until Ctrl+C
+# "enter": wait for Enter, after Turbo-Satori/monitor/recorder have connected (LSL
+# keeps no history, so a later reader misses trigger 1); "consumers": start once
+# every stream has a reader; "now": start at once.
+START = "enter"
 # Alternating rest (1) / task (2) triggers every interval, from t = 0; None sends none.
 TRIGGER_INTERVAL_SECONDS: float | None = 20.0
 MARKER_STREAM_NAME = f"{STREAM_NAME} Triggers"
@@ -90,6 +95,13 @@ def main() -> int:
             f"{TASK_TRIGGER} (task) every {TRIGGER_INTERVAL_SECONDS:g} s",
             flush=True,
         )
+    outlets = {"data": outlet}
+    if marker_outlet is not None:
+        outlets["triggers"] = marker_outlet
+    try:
+        wait_for_start(outlets, START)
+    except KeyboardInterrupt:
+        return 0
     print("Synthetic transport-test stream is active. Press Ctrl+C to stop.", flush=True)
 
     started = time.perf_counter()

@@ -109,3 +109,5 @@ class MonitorView:
     trigger_history: Sequence[Trigger] = ()
     """Every trigger received, oldest first."""
     trigger_labels: Mapping[int, str] = field(default_factory=dict)
+    baseline_note: str | None = None
+    """Why derived signals use the fallback baseline, if they do."""
