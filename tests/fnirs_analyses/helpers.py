@@ -1,5 +1,5 @@
-"""Shared test helpers: synthetic recordings, the chunk-invariance check, a fake clock and the
-package layout.
+"""Shared test helpers: synthetic recordings, the chunk-invariance check, a fake clock, scripted
+feeds and the package layout.
 
 Import with ``from tests.fnirs_analyses import helpers``.
 """
@@ -16,8 +16,11 @@ from scipy.signal import lfilter
 
 from fnirs_analyses.core.channels import describe_channels
 from fnirs_analyses.core.montage import Montage
+from fnirs_analyses.core.protocol import Protocol, Role, TriggerEntry
 from fnirs_analyses.core.recording import Recording
 from fnirs_analyses.core.triggers import Trigger
+from fnirs_analyses.sources.base import Chunk, FeedStatus, SourceInfo
+from fnirs_analyses.sources.file import FileSource
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 PACKAGE_DIR = REPO_ROOT / "src" / "fnirs_analyses"
@@ -34,6 +37,15 @@ PRAHL = {760: (1486.5865, 3843.707), 850: (2526.391, 1798.643)}
 # A 20 s baseline block (value 1), then four 10 s task blocks (3), each followed by 15 s rest (2).
 DEFAULT_BLOCKS = ((1, 20.0), *((3, 10.0), (2, 15.0)) * 4)
 RESPONSE_TIME_CONSTANT_SECONDS = 3.0
+# Names and roles of DEFAULT_BLOCKS' trigger values.
+SYNTHETIC_PROTOCOL = Protocol(
+    "synthetic",
+    (
+        TriggerEntry(1, "baseline", Role.BASELINE),
+        TriggerEntry(2, "rest", Role.REST),
+        TriggerEntry(3, "task", Role.TASK),
+    ),
+)
 
 
 # ---------------------------------------------------------------------------
@@ -243,6 +255,77 @@ class FakeClock:
     def advance(self, seconds: float) -> None:
         """Move the clock forward by ``seconds``."""
         self.now += seconds
+
+
+# ---------------------------------------------------------------------------
+# scripted feeds
+# ---------------------------------------------------------------------------
+
+
+def recording_chunks(recording: Recording, sizes: Sequence[int]) -> list[Chunk]:
+    """Return the recording as chunks of ``sizes`` samples (summing to its length), on its clock.
+
+    A trigger goes with the chunk holding the first sample at or after its time; a trigger after
+    the last sample goes with the last chunk. Chunks may be empty.
+    """
+    if sum(sizes) != len(recording.times) or not sizes:
+        raise ValueError(f"sizes sum to {sum(sizes)}; give at least one, summing to the length")
+    edges = np.cumsum([0, *sizes])
+    marker_times = np.array([trigger.time for trigger in recording.triggers], dtype=float)
+    marker_values = np.array([trigger.value for trigger in recording.triggers], dtype=np.int64)
+    sample_index = np.searchsorted(recording.times, marker_times, side="left")
+    chunk_index = np.searchsorted(edges, sample_index, side="right") - 1
+    chunk_index = np.minimum(chunk_index, len(sizes) - 1)
+    return [
+        Chunk(
+            times=recording.times[start:end],
+            values=recording.intensities[start:end],
+            marker_times=marker_times[chunk_index == k],
+            marker_values=marker_values[chunk_index == k],
+        )
+        for k, (start, end) in enumerate(zip(edges[:-1], edges[1:], strict=True))
+    ]
+
+
+class ScriptedFeed:
+    """A ChunkFeed for session tests, as if a reader had already received every chunk.
+
+    ``drain()`` hands out the next chunk (``[]`` when none are left). ``status()`` reports the
+    chunks left as the queue, the newest sample time over all chunks, ``error`` (set it to fail
+    the feed) and exhaustion once every chunk is drained. ``closed`` turns True on ``close()``.
+    """
+
+    def __init__(self, info: SourceInfo, chunks: Sequence[Chunk]) -> None:
+        self.info = info
+        self.error: str | None = None
+        self.closed = False
+        self._chunks = list(chunks)
+        self._next = 0
+        times = [float(chunk.times[-1]) for chunk in self._chunks if len(chunk.times)]
+        self._newest_time = max(times) if times else None
+
+    def drain(self) -> list[Chunk]:
+        if self._next == len(self._chunks):
+            return []
+        self._next += 1
+        return [self._chunks[self._next - 1]]
+
+    def status(self) -> FeedStatus:
+        left = len(self._chunks) - self._next
+        return FeedStatus(
+            queue_length=left,
+            newest_time=self._newest_time,
+            error=self.error,
+            exhausted=left == 0 and self.error is None,
+        )
+
+    def close(self) -> None:
+        self.closed = True
+
+
+def recording_feed(recording: Recording, sizes: Sequence[int]) -> ScriptedFeed:
+    """Return a ScriptedFeed of the recording in chunks of ``sizes``, with ``FileSource``'s info."""
+    return ScriptedFeed(FileSource(recording).info, recording_chunks(recording, sizes))
 
 
 # ---------------------------------------------------------------------------

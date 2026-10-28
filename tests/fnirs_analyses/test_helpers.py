@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import dataclasses
 import math
 from collections.abc import Callable
 from pathlib import Path
@@ -9,6 +10,8 @@ from pathlib import Path
 import numpy as np
 import pytest
 
+from fnirs_analyses.core.triggers import Trigger
+from fnirs_analyses.sources.base import FeedStatus
 from tests.fnirs_analyses import helpers
 
 
@@ -121,6 +124,59 @@ def test_pulse_recording_couples_only_the_coupled_pairs(rng: np.random.Generator
 
     assert coupled > 0.9
     assert abs(uncoupled) < 0.5
+
+
+# ---------------------------------------------------------------------------
+# scripted feeds
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("sizes", [[480], [0, 100, 0, 380], [1] * 480, [470, 10]])
+def test_recording_chunks_hold_every_sample_and_trigger_once_in_order(sizes: list[int]) -> None:
+    recording = helpers.as_recording(helpers.synthetic_recording())
+
+    chunks = helpers.recording_chunks(recording, sizes)
+
+    assert [len(chunk.times) for chunk in chunks] == sizes
+    np.testing.assert_array_equal(np.concatenate([c.times for c in chunks]), recording.times)
+    np.testing.assert_array_equal(np.concatenate([c.values for c in chunks]), recording.intensities)
+    marker_times = np.concatenate([c.marker_times for c in chunks])
+    assert marker_times.tolist() == [trigger.time for trigger in recording.triggers]
+    for chunk in chunks:
+        if len(chunk.marker_times) and len(chunk.times):
+            assert chunk.marker_times[0] <= chunk.times[-1]
+
+
+def test_recording_chunks_put_a_trigger_after_the_last_sample_in_the_last_chunk() -> None:
+    synthetic = helpers.synthetic_recording(blocks=((1, 20.0), (2, 10.0)))
+    recording = helpers.as_recording(synthetic)
+    late = Trigger(float(recording.times[-1]) + 5.0, 3)
+    recording = dataclasses.replace(recording, triggers=(*recording.triggers, late))
+
+    chunks = helpers.recording_chunks(recording, [60, 60])
+
+    assert chunks[1].marker_times.tolist() == [20.0, late.time]
+
+
+def test_scripted_feed_status() -> None:
+    recording = helpers.as_recording(helpers.synthetic_recording())
+    feed = helpers.recording_feed(recording, [100, 0, 380])
+
+    assert feed.status() == FeedStatus(queue_length=3, newest_time=119.75)
+    assert len(feed.drain()[0].times) == 100
+    assert feed.status().queue_length == 2
+
+    feed.error = "RuntimeError: device lost"
+    feed.drain()
+    feed.drain()
+
+    assert feed.drain() == []
+    assert feed.status() == FeedStatus(0, 119.75, "RuntimeError: device lost", exhausted=False)
+    feed.error = None
+    assert feed.status().exhausted
+    assert feed.info.name == recording.name
+    feed.close()
+    assert feed.closed
 
 
 # ---------------------------------------------------------------------------

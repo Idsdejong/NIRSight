@@ -1,0 +1,98 @@
+"""Intake: chunks onto the session's time axis, as the raw history, the triggers and a gap count.
+
+The session axis is seconds since the session's first sample. Sources keep their own clock, so the
+intake subtracts the first sample's source time (the origin) from every sample and marker time.
+Markers that arrive before the first sample wait for it.
+"""
+
+from __future__ import annotations
+
+import numpy as np
+
+from fnirs_analyses.core.history import History
+from fnirs_analyses.core.triggers import TriggerLog
+from fnirs_analyses.sources.base import Chunk
+
+GAP_FACTOR = 1.5  # a step longer than 1.5 sample periods is a gap
+RATE_WINDOW_SECONDS = 10.0  # the received rate is measured over the newest 10 s
+
+
+class Intake:
+    """Puts chunks on the session's time axis: the raw history, the triggers and the gap count.
+
+    - ``raw``: ``times (n,)`` in session s and ``values (n, n_channels)`` as the source gave them.
+    - ``triggers``: in session s, in time order.
+    """
+
+    def __init__(self, n_channels: int, sfreq: float) -> None:
+        if not sfreq > 0:
+            raise ValueError(f"The intake needs a sample rate > 0 Hz; got {sfreq}")
+        self.raw = History(n_channels)
+        self.triggers = TriggerLog()
+        self._sfreq = sfreq
+        self._origin: float | None = None
+        self._pending: list[tuple[np.ndarray, np.ndarray]] = []
+        self._gaps = 0
+
+    @property
+    def origin(self) -> float | None:
+        """Return the first sample's source time in s; None before the first sample."""
+        return self._origin
+
+    @property
+    def gaps(self) -> int:
+        """Return the number of steps longer than ``GAP_FACTOR`` sample periods so far."""
+        return self._gaps
+
+    def receive(self, chunk: Chunk) -> None:
+        """Append a chunk's samples to ``raw`` and its markers to ``triggers``, on the session axis.
+
+        Raise ``ValueError`` when the sample times don't increase. An empty chunk changes nothing.
+        """
+        if self._origin is None:
+            if len(chunk.times) == 0:
+                if len(chunk.marker_times):
+                    self._pending.append((chunk.marker_times, chunk.marker_values))
+                return
+            self._origin = float(chunk.times[0])
+            for marker_times, marker_values in self._pending:
+                self._add_markers(marker_times, marker_values)
+            self._pending = []
+        self._add_markers(chunk.marker_times, chunk.marker_values)
+        self._add_samples(chunk.times, chunk.values)
+
+    def session_time(self, source_time: float) -> float | None:
+        """Return a source time in session s; None before the first sample."""
+        if self._origin is None:
+            return None
+        return source_time - self._origin
+
+    def received_rate_hz(self) -> float | None:
+        """Return the sample rate over the newest ``RATE_WINDOW_SECONDS`` of sample times.
+
+        None with fewer than two samples in that stretch.
+        """
+        newest = self.raw.last_time
+        if newest is None:
+            return None
+        first = self.raw.index_at(newest - RATE_WINDOW_SECONDS)
+        count = len(self.raw) - first
+        if count < 2:
+            return None
+        return (count - 1) / (newest - float(self.raw.times[first]))
+
+    def _add_markers(self, marker_times: np.ndarray, marker_values: np.ndarray) -> None:
+        if len(marker_times):
+            self.triggers.add(marker_times - self._origin, marker_values)
+
+    def _add_samples(self, times: np.ndarray, values: np.ndarray) -> None:
+        previous = self.raw.last_time
+        session_times = times - self._origin
+        self.raw.append(session_times, values)
+        if len(session_times) == 0:
+            return
+        if previous is None:
+            steps = np.diff(session_times)
+        else:
+            steps = np.diff(session_times, prepend=previous)
+        self._gaps += int(np.count_nonzero(steps > GAP_FACTOR / self._sfreq))

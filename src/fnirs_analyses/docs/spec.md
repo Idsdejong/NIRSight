@@ -93,6 +93,8 @@ classifiers beat TS's built-in SVM without depending on TS's features.
   subtracts its first sample's time, the same way for files and LSL.
 - Markers are placed on that axis by timestamp. A marker that arrives late is inserted in time
   order (rule 5).
+- Markers that arrive before the first sample wait for it, then go on the axis like the rest (at a
+  negative time if they are older).
 - Intervals are half-open, `start <= t < end`: history slices, trigger ranges, the baseline window
   and classifier windows.
 - Both LSL inlets use clock synchronisation, since triggers may come from another computer.
@@ -111,8 +113,10 @@ classifiers beat TS's built-in SVM without depending on TS's features.
 - `FeedStatus` holds the queue length, the newest sample time received, the reader error
   (`"RuntimeError: device lost"`) and whether the source is exhausted and fully drained.
   - The session derives the backlog from it: newest received sample time minus newest processed
-    sample time.
-  - The session counts timestamp gaps from the times it appends.
+    sample time, on the session axis, never below 0.
+  - The session counts timestamp gaps from the times it appends: a step between samples longer
+    than 1.5 sample periods, across chunk boundaries too.
+  - The received rate is measured from the sample times of the newest 10 s: `(count − 1) / span`.
 - `FileSource` paces a recording by sample time × speed (1×, 2×, 10×, max):
   - Samples and markers go out in packets of `chunk_seconds` (0.25 s) of file time, counted from
     the first sample. A packet is released once the replay position has passed its end.

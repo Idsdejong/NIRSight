@@ -69,9 +69,13 @@ src/fnirs_analyses/
   datasets/
     finger_tapping.py            run discovery, exceptions, label schemes
   session/
+    intake.py                    session time axis, raw history, triggers, gaps
+    view_pipeline.py             view pipeline and tap histories
+    settings.py                  SessionSettings
     commands.py                  frozen command dataclasses (GUI → engine)
-    snapshot.py                  frozen snapshot dataclasses (engine → GUI)
+    snapshot.py                  frozen snapshot dataclasses (engine → GUI); re-exports for app/
     session.py                   Session: one synchronous step()
+    status_line.py               one-line summary for headless runs
     runner.py                    SessionRunner: thread around a Session
   recorder.py                  live recording (SNIRF + sidecars + predictions)
   batch.py                     headless evaluation runs
@@ -307,27 +311,38 @@ The milestone is split so the metrics are checked on S01R1 before any streaming 
 
 ### M4 Session engine
 
-- [ ] **M4.1 Session, commands, snapshot.** Spec: Program flow, Causality rules 5. **interface**
-  - `session/`: `Session(feed, info, config, clock)` with `step()` and `snapshot()`.
-  - `step()`: drain the feed, append raw history, insert markers, resolve the baseline (rebuild
-    and replay once it resolves), push to the view pipeline and the quality tracker, update the
-    status.
-  - Commands: `SetProtocol`, `SetBaselineRule`, `SetViewPreset`, `Pause`, `Resume`, `SetSpeed`.
-  - The snapshot holds the source and transport status, a baseline status, views of the
-    histories, triggers, protocol, quality and messages.
-  - Build the `QualityTracker` with the view pipeline, and rebuild it with it. A `StageUnavailable`
-    from it makes quality unavailable with its reason.
-  - Tests:
-    - the end-to-end chunk invariance of every tap;
-    - a protocol change keeps the same pipeline object (no reprocessing);
-    - a source without markers runs;
-    - a late baseline marker recomputes to the same result as on-time delivery.
-- [ ] **M4.2 Runner and headless replay.**
-  - `session/runner.py`: `SessionRunner` with `start`, `stop`, `submit`, `latest` and a
-    sequence number.
+The milestone is split bottom-up, as M2 and M3 were: the intake and the view pipeline are tested
+alone before the session joins them.
+
+- [x] **M4.1 Intake and view pipeline.** Spec: Time, Input and buffering. **interface**
+  - `session/intake.py`: `Intake` puts chunks on the session axis (raw `History`, `TriggerLog`),
+    counts gaps and measures the received rate.
+  - `session/view_pipeline.py`: `ViewPipeline` builds the pipeline, replays the raw history and
+    keeps a `History` per processed tap.
+  - Test helpers: `SYNTHETIC_PROTOCOL`, `recording_chunks`, `ScriptedFeed`, `recording_feed`.
+  - Tests: the session axis; markers before the first sample; late markers; gaps across chunks;
+    the received rate; the view pipeline equals `Pipeline.push`, chunked or not.
+  - Done: Markers before the first sample wait for it. A gap is a step over 1.5 sample periods;
+    the received rate comes from the last 10 s of sample times.
+- [ ] **M4.2 Session, commands, snapshot.** Spec: Program flow, Causality rules 5, Session.
+  **interface**
+  - `session/settings.py` (`SessionSettings`), `commands.py` (`SetProtocol`, `SetBaselineRule`,
+    `SetViewPreset`, `Pause`, `Resume`, `SetSpeed`), `snapshot.py` (`Snapshot` and its parts) and
+    `session.py` (`Session(feed, settings, transport=)` with `step(commands)`, `snapshot()` and
+    `close()`).
+  - Tests: end-to-end chunk invariance under both baseline rules; a protocol change keeps the
+    pipeline; a source without markers runs; a late baseline marker recomputes to the on-time
+    result; preset and rule changes; quality unavailable, flags and "now"; transport; stream
+    status; stable snapshot views; messages. `data` test: S01R1 at max speed gives 47/1/0 and the
+    oracle's taps exactly.
+- [ ] **M4.3 Runner and headless replay.** Spec: Session.
+  - `session/runner.py`: `SessionRunner` with `start`, `stop`, `submit`, `latest`, `sequence`
+    and `error`.
+  - `session/status_line.py`: `status_line(snapshot)`.
   - `replay_headless.py`: replays S01R1 at a set speed and prints one status line per second.
-  - Test: the runner with a `FileSource` at max speed reaches the same final snapshot as direct
-    `step()` calls.
+  - Tests: the runner with a `FileSource` at max speed reaches the same final snapshot as direct
+    `step()` calls; commands; errors; stopping; each status-line part. `data` test: the launcher
+    at max speed ends with the milestone line.
 
 ### M5 Live classification, headless
 
@@ -358,6 +373,7 @@ The milestone is split so the metrics are checked on S01R1 before any streaming 
     scores).
   - Tests: prediction chunk invariance; the first prediction at `b + W`; a blocked bundle never
     predicts; a bad-flagged channel's features are NaN before the imputer.
+  - Lag needs arrival times: the intake keeps them; the session takes a `clock`.
 - [ ] **M5.5 Training and the reference run.** Spec: Dataset, Training, Reference numbers.
   - `datasets/finger_tapping.py`: run discovery with its quirks, exceptions, S25 excluded.
   - `classify/training.py`: `train_bundle(recordings, protocol, task, preset, baseline rule,
@@ -398,6 +414,7 @@ Read [ui.md](ui.md) first.
   - Open a file, show what the source provides, and pick a protocol (read-only table) and the
     baseline rule.
   - Restart the session. A new source builds a new `Session` and runner.
+  - Building a session from a file path lives in `session/`, since app/ can't import sources.
 
 ### M7 Qt: Signals and Quality
 
