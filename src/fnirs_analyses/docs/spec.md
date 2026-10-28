@@ -26,7 +26,7 @@ classifiers beat TS's built-in SVM without depending on TS's features.
 | Protocol | A JSON file that maps each trigger value to a name, a role (`baseline`, `rest`, `task`, `ignore`) and an optional duration, and defines groups. Without one, triggers are raw values. |
 | Baseline | A session setting, not part of a preset: the first N s (default 20 s, works without triggers) or the block started by the protocol's `baseline` trigger. It sets the OD reference and the quality flags. |
 | Montage | From the file when it has optode positions; otherwise a montage file from `montages/`, matched to the stream by channel name. Needed for distances (Beer–Lambert) and positions (maps). |
-| Presets | Built-in presets in code (`REFERENCE`, `TS_INSPIRED`), read-only. Saved presets are JSON files in `presets/`. Every stage has a method, `standard` or `ts`; `ts` methods are placeholders until checked in TS. The header's view preset drives Signals, Quality and Response. A model always runs on the preset stored in its bundle. |
+| Presets | Built-in presets in code (`REFERENCE`, `TS_INSPIRED`), read-only. Saved presets are JSON files in `presets/`. Every stage has a method, `standard` or `ts`; `ts` methods are placeholders until checked in TS. The header's view preset drives Signals and Response; quality uses raw intensities, so its flags don't depend on the preset. A model always runs on the preset stored in its bundle. |
 | Classification | Training happens in Python (scripts and batch). The app loads **one bundle at a time** and predicts every step. Loading another bundle replaces it. The engine keeps one `LiveModel` per bundle, so several can run at once later. |
 | Bundle checks | Any mismatch between bundle and session blocks the model: channels, wavelengths, rate, baseline rule, an unimplemented preset stage. Channels flagged bad at baseline do not block: they are filled from training statistics and listed. |
 | Scoring | Only with triggers and a protocol. Without them Classify shows predictions only. |
@@ -182,12 +182,36 @@ four taps, each with its channels and unit:
 
 ### Quality
 
-- Per pair: CV of raw intensity per wavelength (%), the scalp-coupling index (SCI: correlation of
-  both wavelengths' OD band-passed 0.5–1.5 Hz), and cardiac power.
-- Flags, from the baseline: **bad** if SCI < 0.6 or max CV > 15 %; **check** if SCI < 0.8 or max
-  CV > 7.5 %; else **good**. Thresholds are settings.
-- Flags are computed when the baseline ends and frozen for the session, so a model sees the same
-  channels throughout. Quality after the baseline ("now", last 60 s) is shown, never used.
+- **Metrics,** per pair, from the raw intensities of one window: the baseline window for the
+  flags, the last 60 s (`newest − 60 < t ≤ newest`) for "now".
+  - **CV** per wavelength: `100 · SD / mean` of the raw intensity, SD at ddof 0.
+  - **SCI:** each wavelength's window OD, `−ln(I / mean of I over the window)`, band-passed with
+    `butter(2, [0.5, 1.5], "bandpass", output="sos")` through `sosfiltfilt` (zero phase, default
+    padding); the Pearson correlation between the two wavelengths. With more than two
+    wavelengths, the lowest correlation over all wavelength pairs.
+  - **Cardiac share** per wavelength: a Welch spectrum of the window OD (Hann segments of the
+    shortest power of two covering 16 s, at most the window; half overlap; constant detrend);
+    `100 ·` the power in 0.7–1.5 Hz ÷ the power above 0 Hz. Shown only; flags don't use it.
+  - Zero phase is still causal here: a metric is a statistic of a completed window, so it never
+    uses a sample after the window's end. Quality therefore uses neither the pipeline's OD (NaN
+    inside the baseline) nor its causal filters, and the view preset doesn't change it.
+- **Flags,** from the baseline: **bad** if SCI < 0.6 or max CV > 15 %, or either is NaN; **check**
+  if SCI < 0.8 or max CV > 7.5 %; else **good**. Thresholds are a setting (`QualityThresholds`).
+- **NaN and short windows:**
+  - A channel with a non-finite or non-positive intensity in the window gives NaN metrics, and so
+    does a flat channel (its SCI and cardiac share are 0/0). Other pairs are unaffected.
+  - A window with fewer than 16 samples gives NaN everywhere (`sosfiltfilt` pads 15 samples). A
+    baseline that short flags every pair bad and logs a warning.
+- **Freezing:** flags are computed at the first sample with `t ≥` the baseline end (the moment OD
+  gets its reference) and frozen for the session, so a model sees the same channels throughout.
+  Without a baseline window they stay pending. There is no reset: to recompute, the session builds
+  a new `QualityTracker` and pushes the raw history once. "Now" is shown, never used.
+- **Unavailable:** no wavelength channels; one wavelength; a pair missing a wavelength, or a
+  duplicate channel; a sample rate ≤ 3 Hz (the 1.5 Hz band edge). The tracker raises
+  `StageUnavailable` with the reason.
+- **Our numbers:** S01R1's baseline (78 samples) gives S3_D3 SCI 0.690 (check), and 0.805 over the
+  last 60 s; S01R2's gives 0.796. They match the design's prototype numbers to 0.01 (S4_D2's
+  baseline SCI is 0.875 where the design shows 0.88), and its cardiac % (the 760 nm value) to 0.1.
 
 ### Response (built later)
 

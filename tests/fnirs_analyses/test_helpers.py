@@ -98,6 +98,31 @@ def test_synthetic_noise_needs_a_generator(rng: np.random.Generator) -> None:
     assert 0 < np.std(noisy.intensities / clean.intensities - 1) < 0.02
 
 
+def test_pulse_recording_layout(rng: np.random.Generator) -> None:
+    recording = helpers.pulse_recording([True, False, True], rng=rng, seconds=30.0)
+
+    assert recording.intensities.shape == (120, 6)
+    assert [channel.name for channel in recording.channels][:4] == [
+        "S1_D1 760",
+        "S2_D2 760",
+        "S3_D3 760",
+        "S1_D1 850",
+    ]
+    assert recording.triggers == ()
+    assert recording.montage is None
+
+
+def test_pulse_recording_couples_only_the_coupled_pairs(rng: np.random.Generator) -> None:
+    recording = helpers.pulse_recording([True, False], rng=rng)
+    values = recording.intensities
+
+    coupled = np.corrcoef(values[:, 0], values[:, 2])[0, 1]
+    uncoupled = np.corrcoef(values[:, 1], values[:, 3])[0, 1]
+
+    assert coupled > 0.9
+    assert abs(uncoupled) < 0.5
+
+
 # ---------------------------------------------------------------------------
 # assert_chunk_invariant
 # ---------------------------------------------------------------------------
@@ -127,7 +152,7 @@ def test_chunk_invariance_fails_for_a_bad_step(
 
 def test_chunkings_cover_every_sample_once() -> None:
     for n in [0, 1, 5, 100]:
-        for sizes in helpers._chunkings(n, seed=0).values():
+        for sizes in helpers.chunkings(n, seed=0).values():
             assert sum(sizes) == n
             assert min(sizes, default=0) >= 0
 

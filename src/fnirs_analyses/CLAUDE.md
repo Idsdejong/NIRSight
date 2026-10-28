@@ -137,8 +137,9 @@ reformatted. The last command runs everything, including the `data` tests.
 - **Model kind:** a factory in `MODEL_KINDS` that returns an object with `fit` and
   `predict_proba`; it must keep the imputer so NaN features work. Tests: separable synthetic
   windows; save and load give identical probabilities.
-- **Quality metric:** a pure function in `analysis/quality.py` plus a column in the snapshot and
-  the Quality view.
+- **Quality metric:** a pure function of one window in `analysis/quality.py`, a field in
+  `QualityMetrics` and a line in `measure_quality()`; then a column in the snapshot and the Quality
+  view. Tests: a known signal; a NaN channel gives NaN.
 - **File format:** a reader in `formats/` returning a `Recording`; register its extension in
   `formats/__init__.py`. Tests: a tiny file written in `tmp_path`.
 - **Tab:** a view-model function in `app/views/`, a widget in `app/tabs/`, and an entry in

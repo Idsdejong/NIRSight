@@ -188,6 +188,44 @@ def as_recording(synthetic: SyntheticRecording, name: str = "synthetic") -> Reco
     )
 
 
+def pulse_recording(
+    coupled: Sequence[bool],
+    *,
+    rng: np.random.Generator,
+    sfreq: float = 4.0,
+    seconds: float = 60.0,
+    heart_hz: float = 1.1,
+    wavelengths_nm: Sequence[int] = (760, 850),
+) -> Recording:
+    """Return a recording for quality tests, with one pair per entry of ``coupled``.
+
+    Intensities are ``base · (1 + 0.01 · s)``, with ``base`` from 0.5 to 1.5 over the channels. A
+    coupled pair's ``s`` is the same ``sin(2π · heart_hz · t)`` at every wavelength plus
+    independent noise with SD 0.05 per channel; an uncoupled pair's is independent standard-normal
+    noise per channel. Channels are in Homer order, named ``S{i}_D{i} {nm}``; no triggers, no
+    montage.
+    """
+    times = np.arange(round(seconds * sfreq)) / sfreq
+    pulse = np.sin(2 * np.pi * heart_hz * times)
+    n_pairs = len(coupled)
+    signals = []
+    for _ in wavelengths_nm:
+        noise = rng.standard_normal((len(times), n_pairs))
+        signals.append(np.where(coupled, pulse[:, None] + 0.05 * noise, noise))
+    signal = np.hstack(signals)
+    base = np.linspace(0.5, 1.5, signal.shape[1])
+    pair_names = [f"S{i}_D{i}" for i in range(1, n_pairs + 1)]
+    return Recording(
+        name="pulse",
+        times=times,
+        intensities=base * (1 + 0.01 * signal),
+        channels=describe_channels(
+            [f"{pair} {nm}" for nm in wavelengths_nm for pair in pair_names]
+        ),
+        sfreq=sfreq,
+    )
+
+
 # ---------------------------------------------------------------------------
 # fake clock
 # ---------------------------------------------------------------------------
@@ -233,7 +271,7 @@ def assert_chunk_invariant(
     one-chunk output.
     """
     whole = _run(make(), times, values, [len(times)])
-    for name, sizes in _chunkings(len(times), seed).items():
+    for name, sizes in chunkings(len(times), seed).items():
         chunked = _run(make(), times, values, sizes)
         message = f"output differs when the input comes as {name}"
         if rtol:
@@ -255,7 +293,11 @@ def _run(step: Step, times: np.ndarray, values: np.ndarray, sizes: Sequence[int]
     return np.concatenate(outputs, axis=0)
 
 
-def _chunkings(n: int, seed: int) -> dict[str, list[int]]:
+def chunkings(n: int, seed: int) -> dict[str, list[int]]:
+    """Return named chunk sizes for ``n`` samples.
+
+    Single samples, chunks of 7, random sizes with empty chunks among them, a prefix and the rest.
+    """
     ends = np.minimum(np.cumsum(np.random.default_rng(seed).integers(0, 12, size=n + 1)), n)
     random_sizes = [*np.diff(ends, prepend=0).tolist(), n - int(ends[-1])]
     return {

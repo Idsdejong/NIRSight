@@ -13,7 +13,12 @@ from types import MappingProxyType
 
 import numpy as np
 
-from fnirs_analyses.core.channels import ChannelInfo, describe_channels, pairs, wavelengths
+from fnirs_analyses.core.channels import (
+    ChannelInfo,
+    describe_channels,
+    wavelength_columns,
+    wavelengths,
+)
 from fnirs_analyses.core.montage import Montage
 from fnirs_analyses.processing.base import HB_UNIT, StageUnavailable
 
@@ -60,14 +65,18 @@ class BeerLambert:
                     f"Beer–Lambert takes optical density per wavelength; channel {channel.name!r} "
                     "has no wavelength"
                 )
-        found = wavelengths(channels)
-        _check_wavelengths(found, extinction, dpf)
-        self.pairs = tuple(pairs(channels))
+        _check_wavelengths(wavelengths(channels), extinction, dpf)
+        try:
+            layout = wavelength_columns(channels)
+        except ValueError as error:
+            raise StageUnavailable(str(error)) from error
+        found = layout.wavelengths_nm
+        self.pairs = layout.pairs
         self.output_channels = describe_channels(
             [f"{pair} {measure}" for measure in ("hbo", "hbr", "hbt") for pair in self.pairs]
         )
         self.output_unit = HB_UNIT
-        self._columns = _columns(channels, self.pairs, found)
+        self._columns = list(layout.columns)
         distances_cm = _distances_cm(montage, self.pairs)
         self._path_cm = [distances_cm * dpf[nm] for nm in found]
         coefficients = np.array([extinction[nm] for nm in found], dtype=float)
@@ -102,23 +111,6 @@ def _check_wavelengths(
             raise StageUnavailable(
                 f"No DPF for {nm:g} nm; add it to the preset's Beer–Lambert settings"
             )
-
-
-def _columns(
-    channels: Sequence[ChannelInfo], pair_names: Sequence[str], found: Sequence[float]
-) -> list[np.ndarray]:
-    """Return, per wavelength, the column of each pair's channel: ``(n_pairs,)`` int arrays."""
-    position: dict[tuple[str, float], int] = {}
-    for column, channel in enumerate(channels):
-        key = (channel.pair, channel.wavelength_nm)
-        if key in position:
-            raise StageUnavailable(f"{channel.name} appears twice; keep one channel per name")
-        position[key] = column
-    for pair in pair_names:
-        for nm in found:
-            if (pair, nm) not in position:
-                raise StageUnavailable(f"Pair {pair} has no {nm:g} nm channel")
-    return [np.array([position[pair, nm] for pair in pair_names]) for nm in found]
 
 
 def _distances_cm(montage: Montage, pair_names: Sequence[str]) -> np.ndarray:

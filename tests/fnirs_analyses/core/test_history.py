@@ -5,7 +5,7 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from fnirs_analyses.core.history import History
+from fnirs_analyses.core.history import History, as_chunk
 
 
 def rows(start: int, stop: int, n_channels: int = 2) -> tuple[np.ndarray, np.ndarray]:
@@ -136,3 +136,65 @@ def test_the_input_arrays_are_unchanged_and_not_kept() -> None:
 
     np.testing.assert_array_equal(history.times, times_before)
     np.testing.assert_array_equal(history.values, values_before)
+
+
+# ---------------------------------------------------------------------------
+# as_chunk
+# ---------------------------------------------------------------------------
+
+
+def test_as_chunk_returns_float64_arrays() -> None:
+    times, values = as_chunk([0, 1], [[1, 2], [3, 4]], 2, None, "Test.push")
+
+    assert times.dtype == np.float64
+    assert values.dtype == np.float64
+    np.testing.assert_array_equal(values, [[1.0, 2.0], [3.0, 4.0]])
+
+
+def test_as_chunk_accepts_any_first_time_and_an_empty_chunk() -> None:
+    as_chunk(np.array([-5.0]), np.zeros((1, 2)), 2, None, "Test.push")
+    times, values = as_chunk(np.empty(0), np.empty((0, 2)), 2, 3.0, "Test.push")
+
+    assert times.shape == (0,)
+    assert values.shape == (0, 2)
+
+
+@pytest.mark.parametrize(
+    ("times", "values", "last_time", "hint", "message"),
+    [
+        (
+            [0.0, 1.0],
+            np.zeros((2, 3)),
+            None,
+            "",
+            r"^Test.push: expected times \(k,\) and values \(k, 2\); got \(2,\) and \(2, 3\)$",
+        ),
+        (
+            [0.0, np.nan],
+            np.zeros((2, 2)),
+            None,
+            "",
+            "^Test.push: times must be finite; the chunk holds NaN or inf$",
+        ),
+        (
+            [1.0, 1.0],
+            np.zeros((2, 2)),
+            None,
+            "",
+            "^Test.push: times must increase; got 1.0 after 1.0$",
+        ),
+        (
+            [2.0],
+            np.zeros((1, 2)),
+            2.0,
+            "Build a new one",
+            "^Test.push: times must increase; got 2.0 after 2.0. Build a new one$",
+        ),
+    ],
+    ids=["shape", "not finite", "within the chunk", "after the last time, with a hint"],
+)
+def test_as_chunk_messages(
+    times: list[float], values: np.ndarray, last_time: float | None, hint: str, message: str
+) -> None:
+    with pytest.raises(ValueError, match=message):
+        as_chunk(np.array(times), values, 2, last_time, "Test.push", hint)

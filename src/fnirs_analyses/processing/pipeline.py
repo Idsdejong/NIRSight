@@ -13,6 +13,7 @@ from typing import Literal
 
 import numpy as np
 
+from fnirs_analyses.core.history import as_chunk
 from fnirs_analyses.processing.base import (
     RAW_UNIT,
     PipelineContext,
@@ -125,9 +126,14 @@ class Pipeline:
         strictly increase, within the chunk and after the last push. ``raw`` is a read-only view
         of the input, so the caller's array stays writable.
         """
-        times = np.asarray(times, dtype=np.float64)
-        values = np.asarray(values, dtype=np.float64)
-        self._check_chunk(times, values)
+        times, values = as_chunk(
+            times,
+            values,
+            len(self._context.channels),
+            self._last_time,
+            "Pipeline.push",
+            "To recompute, build a new pipeline",
+        )
         rows: dict[Tap, np.ndarray] = {"raw": _read_only(values.view())}
         current = rows["raw"]
         for tap in self.taps[1:]:
@@ -137,27 +143,6 @@ class Pipeline:
         if len(times):
             self._last_time = float(times[-1])
         return rows
-
-    def _check_chunk(self, times: np.ndarray, values: np.ndarray) -> None:
-        n_channels = len(self._context.channels)
-        if times.ndim != 1 or values.shape != (len(times), n_channels):
-            raise ValueError(
-                f"Pipeline.push: expected times (k,) and values (k, {n_channels}); "
-                f"got {times.shape} and {values.shape}"
-            )
-        if len(times) == 0:
-            return
-        if not np.all(np.isfinite(times)):
-            raise ValueError("Pipeline.push: times must be finite; the chunk holds NaN or inf")
-        previous = -np.inf if self._last_time is None else self._last_time
-        steps = np.diff(times, prepend=previous)
-        if np.any(steps <= 0):
-            bad = int(np.argmax(steps <= 0))
-            before = self._last_time if bad == 0 else float(times[bad - 1])
-            raise ValueError(
-                f"Pipeline.push: times must increase; got {float(times[bad])} after {before}. "
-                "To recompute, build a new pipeline"
-            )
 
 
 def _output_of(stage: Stage) -> TapInfo:

@@ -5,6 +5,9 @@ published length are never written again: appending writes past them, and growin
 a new buffer while the old one stays as it was. A view handed out earlier therefore keeps its
 values, so snapshots can hold views instead of copies and another thread can read them while the
 session thread appends.
+
+``as_chunk()`` holds the checks every consumer of pushed chunks shares (History, the pipeline, the
+quality tracker): shapes, finite times, and times that keep increasing.
 """
 
 from __future__ import annotations
@@ -58,9 +61,7 @@ class History:
         An empty chunk does nothing. Times must be finite and strictly increase, within the chunk
         and after the last stored time. The input arrays are neither kept nor changed.
         """
-        times = np.asarray(times, dtype=np.float64)
-        values = np.asarray(values, dtype=np.float64)
-        self._check_chunk(times, values)
+        times, values = as_chunk(times, values, self._n_channels, self.last_time, "History.append")
         if len(times) == 0:
             return
         end = self._length + len(times)
@@ -79,24 +80,6 @@ class History:
         first, stop = self.index_at(start), self.index_at(end)
         return self.times[first:stop], self.values[first:stop]
 
-    def _check_chunk(self, times: np.ndarray, values: np.ndarray) -> None:
-        if times.ndim != 1 or values.ndim != 2 or values.shape != (len(times), self._n_channels):
-            raise ValueError(
-                f"History.append: expected times (k,) and values (k, {self._n_channels}); "
-                f"got {times.shape} and {values.shape}"
-            )
-        if len(times) == 0:
-            return
-        if not np.all(np.isfinite(times)):
-            raise ValueError("History.append: times must be finite; the chunk holds NaN or inf")
-        steps = np.diff(times, prepend=-np.inf if self.last_time is None else self.last_time)
-        if np.any(steps <= 0):
-            bad = int(np.argmax(steps <= 0))
-            previous = self.last_time if bad == 0 else float(times[bad - 1])
-            raise ValueError(
-                f"History.append: times must increase; got {float(times[bad])} after {previous}"
-            )
-
     def _grow(self, needed: int) -> None:
         capacity = max(2 * len(self._times), needed)
         times = np.empty(capacity)
@@ -104,6 +87,42 @@ class History:
         times[: self._length] = self._times[: self._length]
         values[: self._length] = self._values[: self._length]
         self._times, self._values = times, values
+
+
+def as_chunk(
+    times: np.ndarray,
+    values: np.ndarray,
+    n_channels: int,
+    last_time: float | None,
+    where: str,
+    hint: str = "",
+) -> tuple[np.ndarray, np.ndarray]:
+    """Return times and values as float64 arrays, checked to continue a stream of samples.
+
+    Raise ValueError, starting with ``where`` ("History.append"), unless times are (k,) and values
+    (k, n_channels), times are finite, and they strictly increase within the chunk and after
+    ``last_time``. ``hint`` ends the message about order ("To recompute, build a new pipeline").
+    """
+    times = np.asarray(times, dtype=np.float64)
+    values = np.asarray(values, dtype=np.float64)
+    if times.ndim != 1 or values.ndim != 2 or values.shape != (len(times), n_channels):
+        raise ValueError(
+            f"{where}: expected times (k,) and values (k, {n_channels}); "
+            f"got {times.shape} and {values.shape}"
+        )
+    if len(times) == 0:
+        return times, values
+    if not np.all(np.isfinite(times)):
+        raise ValueError(f"{where}: times must be finite; the chunk holds NaN or inf")
+    steps = np.diff(times, prepend=-np.inf if last_time is None else last_time)
+    if np.any(steps <= 0):
+        bad = int(np.argmax(steps <= 0))
+        previous = last_time if bad == 0 else float(times[bad - 1])
+        ending = f". {hint}" if hint else ""
+        raise ValueError(
+            f"{where}: times must increase; got {float(times[bad])} after {previous}{ending}"
+        )
+    return times, values
 
 
 def _read_only(view: np.ndarray) -> np.ndarray:

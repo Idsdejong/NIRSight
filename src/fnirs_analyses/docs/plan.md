@@ -25,8 +25,10 @@ src/fnirs_analyses/
   CLAUDE.md                    coding rules
   docs/                        spec.md, plan.md, ui.md
   core/                        types and bookkeeping; numpy only
-    channels.py                  ChannelInfo, name parsing, pairs, measures, wavelengths
-    history.py                   History: growable, append-only sample store
+    channels.py                  ChannelInfo, name parsing, pairs, measures, wavelengths, wavelength
+                                 columns per pair
+    history.py                   History: growable, append-only sample store; as_chunk, the shared
+                                 chunk checks
     triggers.py                  Trigger, TriggerLog (time-ordered), label_at
     json_files.py                format/version header, strict key and value checks, read/write JSON
     protocol.py                  Protocol, Role; load/save protocols/*.json
@@ -50,7 +52,8 @@ src/fnirs_analyses/
     presets.py                   settings, STAGES and BEER_LAMBERT_METHODS, built-ins, presets/*.json
     pipeline.py                  Pipeline: taps raw/od/hb/filtered
   analysis/
-    quality.py                   CV, SCI, cardiac power, flags, QualityTracker
+    quality.py                   CV, SCI, cardiac share, thresholds, flags (pure)
+    quality_tracker.py           QualityTracker, BaselineQuality
     response/                    later: hrf, design, glm, era
   classify/
     tasks.py                     Task, classes → protocol labels
@@ -278,12 +281,29 @@ presets (then M2.3) to test the pipeline (then M2.1).
 
 ### M3 Quality
 
-- [ ] **M3.1 Quality metrics and flags.** Spec: Quality.
-  - `analysis/quality.py`: CV, SCI, cardiac power, `flag()` with thresholds.
-  - `QualityTracker` collects the baseline, freezes flags at its end and computes "now" values on
-    request.
-  - Tests: a shared cardiac sine gives SCI ≈ 1 and noise gives a low SCI; flags never change after
-    freezing. `data` test: S01R1 has 47 good, 1 check (S3_D3) and 0 bad.
+The milestone is split so the metrics are checked on S01R1 before any streaming code exists.
+
+- [x] **M3.1 Quality metrics and flags.** Spec: Quality. **interface**
+  - `core/channels.py`: `wavelength_columns()`, each pair's channel per wavelength; Beer–Lambert
+    uses it too.
+  - `analysis/quality.py`: CV, SCI and cardiac share as pure functions of one window;
+    `QualityMetrics`, `measure_quality()`, `QualityThresholds` and `flag_pairs()`.
+  - Tests: CV and cardiac share of known signals; a shared cardiac sine gives SCI ≈ 1 and noise a
+    low SCI; NaN channels and short windows; flag boundaries; threshold validation. `data` tests:
+    S01R1's baseline has 47 good, 1 check (S3_D3) and 0 bad; S01R2's only non-good pair is S3_D3.
+  - Done: Definitions pinned on S01R1, where they reproduce the design's numbers: zero-phase SCI
+    on the window's own OD, cardiac share per wavelength from a Welch spectrum. A NaN metric flags
+    the pair bad. Beer–Lambert pairs channels through `wavelength_columns`.
+- [x] **M3.2 Quality tracker.** Spec: Quality. **interface**
+  - `core/history.py`: `as_chunk()`, the chunk checks History, Pipeline and the tracker share.
+  - `analysis/quality_tracker.py`: `QualityTracker` collects the baseline, freezes the flags
+    (`BaselineQuality`) and computes "now" metrics over the last 60 s on request.
+  - Tests: flags freeze at the baseline end and never change after; "now" and its cache; chunk
+    invariance; rejected input; unavailable quality; short baselines. `data` test: S01R1 streamed
+    gives the pure M3.1 result, chunked or not.
+  - Done: Flags freeze at the first sample at or after the baseline end, with OD's reference. Data
+    quality can't score raises `StageUnavailable`. No reset: to recompute, build a new tracker.
+    History, Pipeline and the tracker share `as_chunk`.
 
 ### M4 Session engine
 
@@ -295,6 +315,8 @@ presets (then M2.3) to test the pipeline (then M2.1).
   - Commands: `SetProtocol`, `SetBaselineRule`, `SetViewPreset`, `Pause`, `Resume`, `SetSpeed`.
   - The snapshot holds the source and transport status, a baseline status, views of the
     histories, triggers, protocol, quality and messages.
+  - Build the `QualityTracker` with the view pipeline, and rebuild it with it. A `StageUnavailable`
+    from it makes quality unavailable with its reason.
   - Tests:
     - the end-to-end chunk invariance of every tap;
     - a protocol change keeps the same pipeline object (no reprocessing);
@@ -384,7 +406,8 @@ Read [ui.md](ui.md) first.
   - A pair picker with stable colors (port the `MonitorState` pair-color logic and `decimate`).
   - Window length, trigger shading and the trigger list, plus the stream panel.
 - [ ] **M7.2 Quality tab.** Summary counts, thresholds (read-only at first) and the channel table
-  sorted by baseline SCI; selecting a row selects the pair in Signals.
+  sorted by baseline SCI; selecting a row selects the pair in Signals. Cardiac % is per wavelength
+  (the design's single column is the 760 nm value).
 
 ### M8 LSL, recording, retire Textual
 

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import numpy as np
 import pytest
 
 from fnirs_analyses.core.channels import (
@@ -12,6 +13,7 @@ from fnirs_analyses.core.channels import (
     pair_name,
     pairs,
     parse_pair,
+    wavelength_columns,
     wavelengths,
 )
 
@@ -74,3 +76,64 @@ def test_pair_name_and_parse_pair_round_trip() -> None:
 )
 def test_measure_label(measure: str, label: str) -> None:
     assert measure_label(measure) == label
+
+
+# ---------------------------------------------------------------------------
+# wavelength_columns
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("names", "columns"),
+    [
+        (["S1_D1 760", "S2_D2 760", "S1_D1 850", "S2_D2 850"], [[0, 1], [2, 3]]),
+        (["S1_D1 760", "S1_D1 850", "S2_D2 760", "S2_D2 850"], [[0, 2], [1, 3]]),
+    ],
+    ids=["homer order", "interleaved"],
+)
+def test_wavelength_columns_find_each_pairs_channel(
+    names: list[str], columns: list[list[int]]
+) -> None:
+    layout = wavelength_columns(describe_channels(names))
+
+    assert layout.pairs == ("S1_D1", "S2_D2")
+    assert layout.wavelengths_nm == (760.0, 850.0)
+    np.testing.assert_array_equal(layout.columns, columns)
+
+
+def test_wavelength_columns_skip_other_channels_but_count_their_positions() -> None:
+    channels = describe_channels(["aux 1", "S1_D1 760", "S1_D1 hbo", "S1_D1 850"])
+
+    layout = wavelength_columns(channels)
+
+    assert layout.pairs == ("S1_D1",)
+    np.testing.assert_array_equal(layout.columns, [[1], [3]])
+
+
+def test_wavelength_columns_reject_a_repeated_channel() -> None:
+    channels = describe_channels(["S1_D1 760", "S1_D1 850", "S1_D1 760"])
+
+    with pytest.raises(ValueError, match="S1_D1 760 appears twice; keep one channel per name"):
+        wavelength_columns(channels)
+
+
+def test_wavelength_columns_reject_a_missing_wavelength() -> None:
+    channels = describe_channels(["S1_D1 760", "S3_D3 760", "S1_D1 850"])
+
+    with pytest.raises(ValueError, match="Pair S3_D3 has no 850 nm channel"):
+        wavelength_columns(channels)
+
+
+def test_wavelength_columns_without_wavelengths_are_empty() -> None:
+    layout = wavelength_columns(describe_channels(["aux 1", "S1_D1 hbo"]))
+
+    assert layout.pairs == ()
+    assert layout.wavelengths_nm == ()
+    assert layout.columns.shape == (0, 0)
+
+
+def test_wavelength_columns_are_read_only() -> None:
+    layout = wavelength_columns(describe_channels(["S1_D1 760", "S1_D1 850"]))
+
+    with pytest.raises(ValueError, match="read-only"):
+        layout.columns[0, 0] = 1
