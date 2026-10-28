@@ -74,8 +74,9 @@ classifiers beat TS's built-in SVM without depending on TS's features.
    identical overlapping output.
 2. **Baselines.** Output that needs a baseline is NaN until the baseline is complete, regardless of
    chunking. Samples inside the baseline stay NaN.
-3. **Filters** start at their first finite input sample, with their state set to that sample's
-   steady state.
+3. **Filters** start per channel at their first finite input sample, with their state set to that
+   sample's steady state. After the start, a non-finite sample gives NaN and leaves the state
+   unchanged.
 4. **Linear detrend** subtracts from each sample the trend fitted on data up to that sample, never
    on the whole recording.
 5. **Recomputation.** A preset or baseline-rule change, or a late marker that changes the baseline,
@@ -131,19 +132,42 @@ classifiers beat TS's built-in SVM without depending on TS's features.
 
 ### Processing
 
-A pipeline is: optical density → Beer–Lambert → the preset's filters, in order. It exposes four
-taps: `raw`, `od`, `hb` (HbO, HbR, HbT) and `filtered`.
+A pipeline is: optical density → Beer–Lambert → the preset's enabled filters, in order. It exposes
+four taps, each with its channels and unit:
 
-- **Stage interface:** `output_channels(inputs)`, `output_unit(input_unit)`,
-  `process(times, values) -> values`, with state kept between chunks.
+| Tap | Channels | Unit |
+|---|---|---|
+| `raw` | the source's | `a.u.` |
+| `od` | the wavelength channels, in input order | `OD` |
+| `hb` | every pair's `hbo`, then every pair's `hbr`, then `hbt` (`S1_D1 hbo`, …) | `µM` |
+| `filtered` | as `hb`; equal to `hb` without enabled filters | `µM` |
+
+- **Stage interface:** a stage is built knowing its input, so `output_channels` and `output_unit`
+  are attributes; `process(times, values) -> values` keeps its state between chunks.
+- **Building:** `Pipeline.build(preset, context)`, where the context holds the raw channels, the
+  rate, the montage and the baseline window. To recompute (rule 5), build a new pipeline and push
+  the raw history in one call; `push` rejects times that don't increase.
+- **Unavailable taps:** data a stage can't handle makes its tap and every later one unavailable,
+  with a reason the UI shows: no positions (raw and OD only), an unknown wavelength, a pair
+  missing a wavelength or a position, a band edge above the Nyquist frequency.
+- **Placeholders:** a preset with an enabled `ts` method can't be built (`NotImplementedError`);
+  `Preset.unimplemented()` lists those stages for the bundle check.
 - **Optical density:** `-ln(I / I0)`, `I0` the mean intensity over the session's baseline window.
+  - Without a baseline window, OD and every later tap stay NaN.
+  - A ratio `I / I0` that isn't finite and > 0 gives NaN; a channel whose `I0` isn't finite and > 0
+    is NaN throughout.
+  - A window that holds no samples gives NaN throughout and logs a warning.
 - **Beer–Lambert (standard):**
   - OD uses the natural log; the extinction coefficients (cm⁻¹/M, decadic) are multiplied by ln 10.
   - Wavelengths are paired per source–detector pair by channel name.
   - Distances come from the montage, in mm, converted to cm in one place.
-  - `ΔHb = E⁻¹ · OD / (d · DPF)`, output in µM. HbT = HbO + HbR.
+  - `ΔHb = E⁻¹ · OD / (d · DPF)`, output in µM, with the pseudo-inverse for more than two
+    wavelengths. HbT = HbO + HbR.
   - Prahl's table, stored for the wavelengths we meet (760 nm: HbO 1486.5865, HbR 3843.707;
-    850 nm: HbO 2526.391, HbR 1798.643). An unknown wavelength raises an error naming it.
+    850 nm: HbO 2526.391, HbR 1798.643). An unknown wavelength makes Hb unavailable, naming it.
+  - MNE's default table isn't Prahl's (760 nm: 586, 1548.52; 850 nm: 1058, 691.32), so our Hb
+    differs from MNE's defaults by design. With MNE's coefficients they agree to 1.8 × 10⁻⁴ (MNE
+    rounds ln 10 / 10 to 0.2303).
 - **Filters:** Butterworth band-pass (standard: `scipy` SOS, causal, rule 3); moving-average
   high-pass, exponential moving-average high-pass and linear detrend, each with `standard` and `ts`
   methods.
@@ -151,8 +175,10 @@ taps: `raw`, `od`, `hb` (HbO, HbR, HbT) and `filtered`.
   - `REFERENCE`: Prahl, DPF 6 at both wavelengths, Butterworth band-pass 0.01–0.2 Hz, SOS order 2
     (`butter(2, [0.01, 0.2], "bandpass")`).
   - `TS_INSPIRED`: TS's settings as far as known (see "TS facts"); stages are marked unverified
-    until checked.
-- Adding a stage kind or a method is one class plus a registry entry.
+    until checked. Until M10 it is a skeleton: `ts` placeholder methods with default parameters,
+    since what TS's "order" means is still unknown.
+- Adding a stage kind or a method is one class plus a registry entry (`STAGES`, or
+  `BEER_LAMBERT_METHODS` for a Beer–Lambert method).
 
 ### Quality
 
@@ -332,9 +358,27 @@ All JSON files carry `"format"` and `"version"`; loaders reject unknown versions
 - Values are unique, and entry and group names are unique together.
 - Every group value needs an entry.
 
-**Preset** (`presets/<name>.json`): name, `copied_from`, Beer–Lambert settings (method, DPF per
-wavelength, extinction table) and an ordered list of filter stages (`kind`, `enabled`, `method`,
-`params`). OD is always first and has no settings.
+**Preset** (`presets/<name>.json`): name, `copied_from` (left out when there is none),
+Beer–Lambert settings (method, extinction table, DPF per wavelength) and an ordered list of filter
+stages (`kind`, `enabled`, `method`, `params`). OD is always first and has no settings.
+
+```json
+{
+  "format": "fnirs-analyses/preset",
+  "version": 1,
+  "name": "Reference",
+  "beer_lambert": {"method": "standard", "extinction": "prahl", "dpf": {"760": 6.0, "850": 6.0}},
+  "filters": [
+    {"kind": "bandpass", "enabled": true, "method": "standard",
+     "params": {"low_hz": 0.01, "high_hz": 0.2, "order": 2}}
+  ]
+}
+```
+
+- Presets are strict: unknown keys anywhere and missing params are errors, and defaults never fill
+  gaps, because a bundle keeps a preset snapshot.
+- `kind` is a key of the `STAGES` registry; `params` are its settings' fields. A `ts` method
+  loads and saves, but a pipeline can't be built from it until it is implemented.
 
 **Montage** (`montages/<name>.json`): name, units (`mm`), source and detector positions, and the
 channel pairs. Can be exported from a `.nirs` or `.snirf` that has positions.

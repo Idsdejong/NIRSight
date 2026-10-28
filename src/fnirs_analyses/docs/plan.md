@@ -28,7 +28,7 @@ src/fnirs_analyses/
     channels.py                  ChannelInfo, name parsing, pairs, measures, wavelengths
     history.py                   History: growable, append-only sample store
     triggers.py                  Trigger, TriggerLog (time-ordered), label_at
-    json_files.py                format/version header, read/write JSON
+    json_files.py                format/version header, strict key and value checks, read/write JSON
     protocol.py                  Protocol, Role; load/save protocols/*.json
     baseline.py                  BaselineRule: FirstSeconds, ProtocolBaseline; resolve()
     montage.py                   Montage: positions, distances (mm); load/save montages/*.json
@@ -43,11 +43,12 @@ src/fnirs_analyses/
     lsl.py                       LslSource, discover()
     reader.py                    SourceReader (thread + queue), SyncFeed (no thread, for tests/batch)
   processing/
-    base.py                      Stage protocol, Pipeline with taps raw/od/hb/filtered
+    base.py                      Stage protocol, TapInfo, PipelineContext, StageUnavailable, units
     optical_density.py
     beer_lambert.py              MBLL, extinction tables
-    filters.py                   Butterworth BP; later MA HP, EMA HP, linear detrend
-    presets.py                   settings dataclasses, STAGES registry, built-ins, presets/*.json
+    filters.py                   SosFilter, Butterworth BP; later MA HP, EMA HP, linear detrend
+    presets.py                   settings, STAGES and BEER_LAMBERT_METHODS, built-ins, presets/*.json
+    pipeline.py                  Pipeline: taps raw/od/hb/filtered
   analysis/
     quality.py                   CV, SCI, cardiac power, flags, QualityTracker
     response/                    later: hrf, design, glm, era
@@ -234,25 +235,46 @@ GUI actions → runner.submit(Command) → applied at the start of the next step
 
 ### M2 Processing
 
-- [ ] **M2.1 Stage protocol and pipeline.** Spec: Processing, Causality rules. **interface**
-  - `processing/base.py`: `Stage` (port the `Processor` protocol) and
-    `Pipeline.build(preset, context)`, where the context holds channels, montage and baseline
-    window.
-  - `push(times, values)` returns the new rows per tap; `replay(history)` rebuilds from scratch.
-  - Tests: the taps' channels and units; replay equals push.
-- [ ] **M2.2 Optical density and Beer–Lambert.**
+The tasks were re-cut bottom-up, so each one stands alone and is testable: the old order needed
+presets (then M2.3) to test the pipeline (then M2.1).
+
+- [x] **M2.1 Stage interface, optical density, Beer–Lambert.** Spec: Processing, Causality rules.
+  **interface**
+  - `processing/base.py`: the `Stage` protocol, `TapInfo`, `PipelineContext` (channels, rate,
+    montage, baseline window), `StageUnavailable` and the tap units.
   - `optical_density.py`: NaN until the baseline window is complete, including the samples inside
     it (rule 2; this changes the old behaviour).
   - `beer_lambert.py`: standard MBLL, Prahl rows for 760 and 850 nm.
-  - Tests: chunk invariance; recover known ΔHbO/ΔHbR in amplitude from `synthetic_recording`;
-    match MNE's `beer_lambert_law` with matched parameters (an oracle in tests only).
-- [ ] **M2.3 Band-pass and presets.** **interface**
-  - `filters.py`: Butterworth band-pass, causal, starting at the first finite sample with its
-    steady state (rule 3).
-  - `presets.py`: settings dataclasses with `enabled`, `method` and `params`; the `STAGES`
-    registry; `REFERENCE`; a `TS_INSPIRED` skeleton whose `ts` methods raise `NotImplementedError`;
-    JSON load/save.
-  - Tests: gain ≈ 1 at 0.05 Hz and ≈ 0 at 1 Hz; chunk invariance; a NaN prefix; preset round-trip.
+  - Tests: chunk invariance; recover known ΔHbO/ΔHbR from `synthetic_recording`; match MNE's
+    `beer_lambert_law` with matched parameters (an oracle in tests only).
+  - Done:
+    - Stage outputs are attributes, since a stage is built knowing its input.
+    - Data gaps (no positions, an unknown wavelength, an uncovered pair) raise `StageUnavailable`,
+      which makes a tap unavailable instead of failing the pipeline.
+    - MNE's extinction table isn't Prahl's, so `BeerLambert` takes the table itself and the
+      oracle passes it MNE's coefficients.
+- [x] **M2.2 Band-pass.**
+  - `filters.py`: `SosFilter` and the Butterworth band-pass, causal, each channel starting at its
+    first finite sample with its steady state (rule 3).
+  - Tests: gain ≈ 1 at 0.05 Hz and ≈ 0 at 1 Hz; no start transient; chunk invariance; NaN prefix
+    and gaps.
+  - Done: after its start, a filter skips non-finite samples and keeps its state, so one glitch
+    doesn't end the channel.
+- [x] **M2.3 Presets and pipeline.** **interface**
+  - `presets.py`: settings dataclasses with `enabled`, `method` and params; the `STAGES` and
+    `BEER_LAMBERT_METHODS` registries; `REFERENCE`; a `TS_INSPIRED` skeleton whose `ts` methods
+    are placeholders; JSON load/save.
+  - `pipeline.py`: `Pipeline.build(preset, context)`; `push(times, values)` returns the new rows
+    per tap.
+  - Tests: the taps' channels and units; wiring; chunk invariance per tap; missing taps; preset
+    round-trip and validation; S01R1 Hb with `REFERENCE`.
+  - Done:
+    - No `replay`: to recompute, build a new pipeline and push the raw history once. `push`
+      rejects times that don't increase, so a reused pipeline fails loudly.
+    - Presets are strict: unknown keys and missing params are errors, since bundles keep a preset
+      snapshot. The checks live in `core/json_files.py` for the other strict files.
+    - A preset with an enabled placeholder method can't be built; `Preset.unimplemented()` lists
+      them for the bundle check (M5.4).
 
 ### M3 Quality
 
