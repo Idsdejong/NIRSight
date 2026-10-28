@@ -28,11 +28,13 @@ src/fnirs_analyses/
     channels.py                  ChannelInfo, name parsing, pairs, measures, wavelengths
     history.py                   History: growable, append-only sample store
     triggers.py                  Trigger, TriggerLog (time-ordered), label_at
+    json_files.py                format/version header, read/write JSON
     protocol.py                  Protocol, Role; load/save protocols/*.json
     baseline.py                  BaselineRule: FirstSeconds, ProtocolBaseline; resolve()
     montage.py                   Montage: positions, distances (mm); load/save montages/*.json
     recording.py                 Recording: a whole run in memory (what a file reader returns)
   formats/                     file formats; no other I/O
+    conditions.py                trigger values from condition numbers and names (all formats)
     nirs.py                      read Homer .nirs
     snirf.py                     read SNIRF; incremental SNIRF writer
   sources/
@@ -181,7 +183,7 @@ GUI actions → runner.submit(Command) → applied at the start of the next step
 
 ### M1 Data in
 
-- [ ] **M1.1 Channels, history, triggers.** Spec: Engine → Time, History. **interface**
+- [x] **M1.1 Channels, history, triggers.** Spec: Engine → Time, History. **interface**
   - `core/channels.py`: port `realtime/channels.py` with its own `S#_D# <measure>` parser (no
     `fnirs_streaming`); add `wavelengths()`.
   - `core/history.py`: `History(n_channels)`: `append`, `times`/`values` as read-only views,
@@ -189,14 +191,22 @@ GUI actions → runner.submit(Command) → applied at the start of the next step
   - `core/triggers.py`: `TriggerLog` keeps time order on insert (late markers), `between`,
     `label_at(t)`.
   - Tests: views stay valid after growth; late insert; `label_at` before the first trigger is None.
-- [ ] **M1.2 Protocol and baseline rules.** Spec: Decisions, File formats. **interface**
+  - Done: no legacy port. The API is new and the legacy tests are untouched. A name with an
+    unknown measure (`S1_D1 dOD`) counts as unparsed. Intervals are half-open everywhere.
+- [x] **M1.2 Protocol and baseline rules.** Spec: Decisions, File formats. **interface**
   - `core/protocol.py`: `Protocol` (entries by value, groups, `display(value)` → `"3 · thumb"` or
     `"3"`, `values_for(label_or_group)`), JSON load/save with version check.
   - `core/baseline.py`: `FirstSeconds(seconds)`, `ProtocolBaseline()`;
     `resolve(rule, first_time, triggers, protocol) -> Window | None` (None while incomplete).
   - Tests: the finger-tapping file round-trips; the protocol baseline resolves only once the next
     trigger exists; without a protocol, `ProtocolBaseline` never resolves.
-- [ ] **M1.3 Montage, recording, file formats.** Spec: Decisions (Montage), File formats.
+  - Done:
+    - The duration key is `duration_seconds`.
+    - Unknown fields in a trigger entry are rejected, so a stale `duration_s` can't vanish
+      silently.
+    - `core/json_files.py` writes and checks the header for every JSON file.
+    - `resolve` returns a `BaselineWindow`.
+- [x] **M1.3 Montage, recording, file formats.** Spec: Decisions (Montage), File formats.
   - `core/montage.py`, `core/recording.py` (times, intensities `(n, channels)`, channels, rate,
     triggers, stim names, montage or None).
   - `formats/nirs.py` (scipy `loadmat`: `d`, `t`, `s`, `SD.MeasList`, `SD.Lambda`, positions and
@@ -204,7 +214,11 @@ GUI actions → runner.submit(Command) → applied at the start of the next step
   - Tests: a small synthetic file of each kind written in `tmp_path`. `data` tests: S01R1 `.nirs`
     gives 96 channels, 3.91 Hz, 33 triggers with values 1–8 and 349.7 s; the `.snirf` copy gives
     the same values and triggers.
-- [ ] **M1.4 Sources and reader.** Spec: Input and buffering. **interface**
+  - Done:
+    - SNIRF onsets are exact, while `.nirs` snaps them to samples (up to 0.128 s apart in S01R1).
+    - `formats/conditions.py` turns condition names into trigger values for both formats.
+    - An unknown length unit reads the file without positions, as a missing one does.
+- [x] **M1.4 Sources and reader.** Spec: Input and buffering. **interface**
   - `sources/base.py`: `Source`, `Chunk` (times, values, marker times, marker values, arrival
     time), `SourceInfo`, `ChunkFeed` (`drain() -> list[Chunk]`).
   - `sources/file.py`: `FileSource(recording, speed, chunk_seconds, clock)`, with pause, resume,
@@ -213,6 +227,10 @@ GUI actions → runner.submit(Command) → applied at the start of the next step
     `SyncFeed`.
   - Tests with a fake clock: pacing at 1× and 2×, pause stops time, max speed ends in one pass,
     every sample delivered exactly once.
+  - Done:
+    - Sources keep their own clock; the session (M4) subtracts the first sample time.
+    - A packet is released once the replay position has passed its end.
+    - Tests inject `helpers.FakeClock`.
 
 ### M2 Processing
 

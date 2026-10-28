@@ -87,21 +87,38 @@ classifiers beat TS's built-in SVM without depending on TS's features.
 
 ### Time
 
-- The session time axis is seconds since the session's first sample: file time for files, LSL
-  timestamp minus the first sample's timestamp for LSL.
+- The session time axis is seconds since the session's first sample.
+- Recordings, sources and chunks keep the source's own clock (file time, or LSL time). The session
+  subtracts its first sample's time, the same way for files and LSL.
 - Markers are placed on that axis by timestamp. A marker that arrives late is inserted in time
   order (rule 5).
+- Intervals are half-open, `start <= t < end`: history slices, trigger ranges, the baseline window
+  and classifier windows.
 - Both LSL inlets use clock synchronisation, since triggers may come from another computer.
 
 ### Input and buffering
 
 - `Source` gives non-blocking `poll() -> Chunk` (samples and markers since the last call) and
   `info` (name, kind, channels, rate, montage if known, marker stream if any, length for files).
-- `SourceReader` polls a source in its own thread into an unbounded queue, stamping each chunk with
-  its arrival time. The status shows timestamp gaps, reader errors, the backlog (newest received
-  sample time minus newest processed sample time) and the queue length.
-- `FileSource` paces chunks by sample time × speed (1×, 2×, 10×, max). Pause stops its clock. At
-  max speed it does not pace; batch and tests use it this way, without threads.
+- A `Chunk` holds sample times `(n,)`, values `(n, channels)`, marker times and int values `(m,)`,
+  and its arrival time. Its arrays are read-only or must be treated as such.
+- A feed (`ChunkFeed`) hands chunks to the session with `drain()` and stamps each with its arrival
+  time on the feed's clock.
+  - `SourceReader` polls a source in its own thread into an unbounded queue. It owns the source
+    and closes it.
+  - `SyncFeed` polls once per `drain()` without a thread, for tests and batch; errors propagate.
+- `FeedStatus` holds the queue length, the newest sample time received, the reader error
+  (`"RuntimeError: device lost"`) and whether the source is exhausted and fully drained.
+  - The session derives the backlog from it: newest received sample time minus newest processed
+    sample time.
+  - The session counts timestamp gaps from the times it appends.
+- `FileSource` paces a recording by sample time × speed (1×, 2×, 10×, max):
+  - Samples and markers go out in packets of `chunk_seconds` (0.25 s) of file time, counted from
+    the first sample. A packet is released once the replay position has passed its end.
+  - The replay clock starts at the first poll; pause stops it.
+  - At max speed one poll returns everything left; batch and tests use it this way, without
+    threads.
+  - Pause and speed are thread-safe setters.
 - `LslSource` with `discover()` for the Session tab.
 
 ### History
@@ -300,10 +317,10 @@ All JSON files carry `"format"` and `"version"`; loaders reject unknown versions
   "version": 1,
   "name": "Finger tapping 2025",
   "triggers": [
-    {"value": 1, "name": "initial rest", "role": "baseline", "duration_s": 20},
-    {"value": 2, "name": "rest", "role": "rest", "duration_s": 10},
-    {"value": 3, "name": "thumb", "role": "task", "duration_s": 10},
-    {"value": 8, "name": "final rest", "role": "ignore", "duration_s": 20}
+    {"value": 1, "name": "initial rest", "role": "baseline", "duration_seconds": 20},
+    {"value": 2, "name": "rest", "role": "rest", "duration_seconds": 10},
+    {"value": 3, "name": "thumb", "role": "task", "duration_seconds": 10},
+    {"value": 8, "name": "final rest", "role": "ignore", "duration_seconds": 20}
   ],
   "groups": {"tapping": [3, 4, 5, 6, 7]}
 }
@@ -311,12 +328,50 @@ All JSON files carry `"format"` and `"version"`; loaders reject unknown versions
 
 (Values 4–7 omitted here: index, middle, ring, little.)
 
+- `duration_seconds` is optional; other entry fields are rejected.
+- Values are unique, and entry and group names are unique together.
+- Every group value needs an entry.
+
 **Preset** (`presets/<name>.json`): name, `copied_from`, Beer–Lambert settings (method, DPF per
 wavelength, extinction table) and an ordered list of filter stages (`kind`, `enabled`, `method`,
 `params`). OD is always first and has no settings.
 
 **Montage** (`montages/<name>.json`): name, units (`mm`), source and detector positions, and the
 channel pairs. Can be exported from a `.nirs` or `.snirf` that has positions.
+
+```json
+{
+  "format": "fnirs-analyses/montage",
+  "version": 1,
+  "name": "positions from S01R1_TRIM.nirs",
+  "units": "mm",
+  "sources": [[x, y, z], ...],
+  "detectors": [[x, y, z], ...],
+  "pairs": ["S1_D1", "S1_D3", ...]
+}
+```
+
+Source *k* in a pair name is `sources[k − 1]`. Only `mm` is accepted; readers convert a file's
+unit (`mm`, `cm`, `m`) on reading.
+
+**Recordings** (`.nirs`, `.snirf`, read only; the SNIRF writer comes in M8.3):
+
+- **Trigger values.** One rule serves both formats (`formats/conditions.py`). A condition's value
+  is its name when the name is an integer (`"3"`). Otherwise it is the condition's number: the
+  column of `s` + 1 in `.nirs`, or *k* of `stim<k>` in SNIRF.
+  - A name that isn't just the value is kept as a stim name, for the Session tab.
+  - Two conditions with the same value are an error.
+  - A stim counts only when its `s` entry or its amplitude is > 0.
+- **`.nirs`:**
+  - channels follow `SD.MeasList`;
+  - positions come from `SD.SrcPos3D`/`DetPos3D` when present, else `SrcPos`/`DetPos`, in
+    `SD.SpatialUnit`.
+- **SNIRF:**
+  - only raw-intensity columns are read: `dataType` 1, or `dataTypeLabel` "RAW";
+  - `measurementList<k>` is ordered by *k* as a number, and `measurementLists` isn't supported;
+  - positions come from `probe/sourcePos3D`/`detectorPos3D` in `metaDataTags/LengthUnit`.
+- **Missing positions.** Without positions or a known unit, the recording has no montage, and a
+  warning is logged.
 
 **Bundle:** see Classification.
 
@@ -328,6 +383,13 @@ scripts only.
 - 96 channels: 48 pairs at 760 and 850 nm; 3.91 Hz. Files in
   `data/NIRS-FingerTappingDataset_Published2025/Sxx/SxxRy_TRIM.nirs` (SNIRF copies in
   `data/FingerTappingDataset_Published2025/`).
+- The SNIRF copies' metadata include `SatoriVersion` 204.
+  - They hold the 96 RAW columns plus dOD, HbO and HbR columns (288 in all; `dataType` 99999 with
+    a label).
+  - Their raw data equal the `.nirs` files exactly.
+  - Their onsets are exact (20.0 s), while `.nirs` snaps them to samples (19.968 s), up to 0.128 s
+    apart.
+- S01R1 has optode distances of 25.9–40.2 mm (S1_D1: 34.2 mm).
 - Conditions: 1 initial rest 20 s (`baseline`), 2 rest 10 s ×16 (`rest`), 3–7 thumb, index,
   middle, ring, little 10 s ×3 each (`task`, group `tapping`), 8 final rest 20 s (`ignore`).
 - Exceptions (`Experimental notes.txt`):
