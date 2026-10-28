@@ -1,4 +1,5 @@
-"""Tests for app/views/classify/strip.py: the cells of the last 2 minutes, and their geometry."""
+"""Tests for app/views/classify/strip.py: the cells of the last 2 minutes, with and without
+scores, and their geometry."""
 
 from __future__ import annotations
 
@@ -7,7 +8,7 @@ import dataclasses
 import numpy as np
 import pytest
 
-from fnirs_analyses.app.theme import DATA_COLORS, NEUTRAL_CLASS
+from fnirs_analyses.app.theme import DATA_COLORS, NEUTRAL_CLASS, TOKENS, mix, time_color
 from fnirs_analyses.app.views.classify.strip import (
     Rect,
     StripCell,
@@ -150,15 +151,108 @@ def test_the_axis_and_ticks_lie_inside_the_window(scored: Snapshot) -> None:
     assert view.subtitle == "· one cell per second · names from protocol synthetic"
 
 
-def test_without_scores_only_the_prediction_shows(snapshot: Snapshot) -> None:
-    ends = np.arange(50.0, 101.0)
-    plain = with_predictions(snapshot, ends, np.full(len(ends), REST), None, 100.0)
+# without scores (delay 5 s, first end 30 s)
 
+
+def unscored(snapshot: Snapshot, probabilities: np.ndarray, newest: float) -> Snapshot:
+    """Return ``snapshot`` with scoring off and predictions ending at ``newest`` − n + 1 … newest,
+    one per second, with the given ``(n, 2)`` probabilities."""
+    n = len(probabilities)
+    ends = newest - n + 1 + np.arange(n, dtype=float)
+    predictions = Predictions(ends, probabilities, np.full(n, np.nan), np.full(n, np.nan))
+    model = dataclasses.replace(
+        snapshot.model, predictions=predictions, scores=None, scoring_off="No marker stream"
+    )
+    stream = dataclasses.replace(snapshot.stream, newest_time=newest)
+    return dataclasses.replace(snapshot, model=model, stream=stream)
+
+
+@pytest.fixture
+def plain(snapshot: Snapshot) -> Snapshot:
+    """Rest with P 1.00 for ends 50–100."""
+    return unscored(snapshot, np.tile([1.0, 0.0], (51, 1)), 100.0)
+
+
+def test_without_scores_the_rows_show_what_each_prediction_refers_to(plain: Snapshot) -> None:
     view = strip_view(plain, plain.model, COLORS)
 
-    assert [row.label for row in view.rows] == ["Predicted"]
-    assert view.summary == "Prediction changed 0 times"
-    assert view.note == ""
+    assert [(row.label, row.height_px) for row in view.rows] == [
+        ("Time", 10),
+        ("Predicted", 26),
+        ("Confidence", 6),
+        ("Refers to", 26),
+    ]
+    assert view.summary == "Prediction changed 0 times · mean P 1.00 · uncertain 0 of 51 s"
+    assert view.note == (
+        "Refers to: each prediction describes the moment 5 s before it (the label delay)"
+    )
+
+
+def test_the_time_row_fills_the_window_from_the_session_start(plain: Snapshot) -> None:
+    time = row(strip_view(plain, plain.model, COLORS), "Time")
+
+    assert [cell.end_seconds for cell in time.cells] == list(np.arange(1.0, 101.0))
+    assert all(cell.color == time_color(cell.end_seconds) for cell in time.cells)
+
+
+def test_the_time_row_follows_the_model_grid(plain: Snapshot) -> None:
+    on_grid = dataclasses.replace(plain.model, first_end_seconds=30.5)
+    unknown = dataclasses.replace(plain.model, first_end_seconds=None)
+
+    grid = row(strip_view(plain, on_grid, COLORS), "Time").cells
+    whole = row(strip_view(plain, unknown, COLORS), "Time").cells
+
+    assert [cell.end_seconds for cell in grid] == list(np.arange(1.5, 100.0))
+    assert [cell.end_seconds for cell in whole] == list(np.arange(1.0, 101.0))
+
+
+def test_a_prediction_refers_to_the_moment_one_delay_before_it(plain: Snapshot) -> None:
+    view = strip_view(plain, plain.model, COLORS)
+    time_colors = {cell.end_seconds: cell.color for cell in row(view, "Time").cells}
+
+    refers_to = row(view, "Refers to").cells
+
+    assert [cell.end_seconds for cell in refers_to] == list(np.arange(50.0, 101.0))
+    assert all(cell.color == time_colors[cell.end_seconds - 5.0] for cell in refers_to)
+
+
+def test_confidence_is_shaded_from_chance_to_one(snapshot: Snapshot) -> None:
+    probabilities = np.array([[0.5, 0.5], [0.25, 0.75], [1.0, 0.0], [0.45, 0.55]])
+    shaded = unscored(snapshot, probabilities, 100.0)
+
+    view = strip_view(shaded, shaded.model, COLORS)
+
+    assert [cell.color for cell in row(view, "Confidence").cells] == [
+        TOKENS.bg_track,
+        mix(TOKENS.bg_track, TOKENS.text_secondary, 0.5),
+        TOKENS.text_secondary,
+        mix(TOKENS.bg_track, TOKENS.text_secondary, 0.1),
+    ]
+    # P 0.50 and P 0.55 are below 0.60; the mean is (0.5 + 0.75 + 1 + 0.55) / 4
+    assert view.summary == "Prediction changed 3 times · mean P 0.70 · uncertain 2 of 4 s"
+
+
+def test_the_legend_has_the_classes_confidence_and_time(plain: Snapshot) -> None:
+    legend = strip_view(plain, plain.model, COLORS).legend
+
+    assert [(item.kind, item.text) for item in legend] == [
+        ("swatch", "rest"),
+        ("swatch", "task"),
+        ("gradient", "confidence, chance → P 1.00"),
+        ("gradient", "time"),
+    ]
+    assert legend[2].colors == (TOKENS.bg_track, TOKENS.text_secondary)
+    assert legend[3].colors[0] == legend[3].colors[-1]  # one whole cycle
+
+
+def test_without_a_protocol_the_ticks_are_raw_values(scored: Snapshot) -> None:
+    settings = dataclasses.replace(scored.settings, protocol=None)
+    raw = dataclasses.replace(scored, settings=settings)
+
+    view = strip_view(raw, raw.model, COLORS)
+
+    assert [tick.label for tick in view.ticks] == ["2", "3", "2"]
+    assert view.subtitle == "· one cell per second"
 
 
 def test_the_running_session_fills_the_strip_from_the_first_prediction(

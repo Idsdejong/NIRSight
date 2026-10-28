@@ -13,6 +13,7 @@ import pytest
 
 from fnirs_analyses.classify.predictions import Predictions
 from fnirs_analyses.classify.scoring import (
+    UNCERTAIN_PROBABILITY,
     BlockScores,
     Switch,
     SwitchKind,
@@ -287,6 +288,50 @@ def test_behaviour() -> None:
     assert found.switches_per_minute == pytest.approx(2 / (6 / 60))
     assert behaviour(Predictions.empty(2), 2) is None
     assert math.isnan(behaviour(predictions_from(0.0, [TASK]), 2).switches_per_minute)
+
+
+def test_holds_end_at_a_switch_and_the_running_one_is_not_counted() -> None:
+    # rest 0–1, task 2–4, rest 5–6, task 7 (running)
+    predictions = predictions_from(0.0, [REST, REST, TASK, TASK, TASK, REST, REST, TASK])
+
+    found = behaviour(predictions, 2)
+
+    assert found.switches == 3
+    assert found.median_hold_seconds == 2.0  # holds of 2, 3 and 2 s
+    np.testing.assert_allclose(found.median_hold_by_class, [2.0, 3.0])
+
+
+def test_a_single_run_has_no_holds() -> None:
+    found = behaviour(predictions_from(0.0, [TASK, TASK, TASK]), 2)
+
+    assert math.isnan(found.median_hold_seconds)
+    assert np.isnan(found.median_hold_by_class).all()
+    assert math.isnan(behaviour(predictions_from(0.0, [TASK]), 2).median_hold_seconds)
+
+
+def test_mean_probability_is_over_the_predictions_of_each_class() -> None:
+    probabilities = np.array([[0.9, 0.1], [0.7, 0.3], [0.2, 0.8]])
+    n = len(probabilities)
+    predictions = Predictions(np.arange(3.0), probabilities, np.full(n, np.nan), np.zeros(n))
+
+    found = behaviour(predictions, 2)
+
+    np.testing.assert_allclose(found.mean_probability, [0.8, 0.8])
+    never = behaviour(predictions_from(0.0, [REST, REST]), 2).mean_probability
+    assert never[REST] == 1.0
+    assert math.isnan(never[TASK])
+
+
+def test_uncertain_predictions_are_strictly_below_the_threshold() -> None:
+    p = UNCERTAIN_PROBABILITY
+    probabilities = np.array([[p, 1 - p], [p - 0.01, 1 - p + 0.01], [0.99, 0.01], [0.5, 0.5]])
+    n = len(probabilities)
+    predictions = Predictions(np.arange(4.0), probabilities, np.full(n, np.nan), np.zeros(n))
+
+    found = behaviour(predictions, 2)
+
+    # P 0.60 is not uncertain; P 0.59 and P 0.50 are
+    assert found.uncertain_share == pytest.approx(2 / 4)
 
 
 def test_held_since() -> None:

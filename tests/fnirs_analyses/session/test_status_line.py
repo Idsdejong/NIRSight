@@ -162,8 +162,16 @@ def test_a_stopped_model_without_predictions(with_model: Snapshot) -> None:
     assert found == ["stopped"]
 
 
+def shares(share: np.ndarray, switches: int, switches_per_minute: float) -> Behaviour:
+    """Return a behaviour with these shares and switches; the rest is unknown."""
+    unknown = np.full(len(share), np.nan)
+    return Behaviour(
+        share, switches, switches_per_minute, unknown, math.nan, unknown.copy(), math.nan
+    )
+
+
 def test_without_scores_the_shares_and_switches_show(with_model: Snapshot) -> None:
-    behaviour = Behaviour(np.array([0.52, 0.48]), switches=5, switches_per_minute=3.06)
+    behaviour = shares(np.array([0.52, 0.48]), switches=5, switches_per_minute=3.06)
 
     found = model_parts(
         with_model, scores=None, scoring_off="No marker stream: scoring off", behaviour=behaviour
@@ -175,7 +183,7 @@ def test_without_scores_the_shares_and_switches_show(with_model: Snapshot) -> No
 def test_unknown_numbers_show_a_dash(with_model: Snapshot) -> None:
     scores = with_model.model.scores
     seconds = replace(scores.seconds, balanced_accuracy=math.nan, n_scored=0)
-    behaviour = Behaviour(np.array([1.0, 0.0]), switches=0, switches_per_minute=math.nan)
+    behaviour = shares(np.array([1.0, 0.0]), switches=0, switches_per_minute=math.nan)
 
     with_nan = model_parts(with_model, scores=replace(scores, seconds=seconds))
     off = model_parts(with_model, scores=None, behaviour=behaviour)

@@ -125,7 +125,7 @@ class NowCard(Card):
         return row
 
     def _build_expected(self) -> None:
-        self._expected_term = label("Expected", tone="muted", px=TOKENS.small_px)
+        self._expected_term = label(tone="muted", px=TOKENS.small_px)
         self._expected = QWidget()
         row = QHBoxLayout(self._expected)
         self._expected_row = row
@@ -155,11 +155,14 @@ class NowCard(Card):
         self._expected.setVisible(expected is not None)
         if expected is None:
             return
+        self._expected_term.setText(expected.term)
         self._expected_class.setText(expected.class_name)
         self._expected_detail.setText(expected.detail)
         # A scored line is short and keeps its verdict next to it; a "scoring off" reason wraps.
-        self._expected_detail.setWordWrap(expected.status is None)
-        self._expected_row.setStretchFactor(self._expected_detail, int(expected.status is None))
+        wraps = expected.status is None
+        self._expected_detail.setWordWrap(wraps)
+        self._expected_row.setStretchFactor(self._expected_detail, int(wraps))
+        self._expected_row.setStretch(self._expected_row.count() - 1, int(not wraps))
         self._expected_icon.set_status(expected.status)
         self._expected_icon.setVisible(expected.status is not None)
         self._expected_verdict.setText(expected.verdict)

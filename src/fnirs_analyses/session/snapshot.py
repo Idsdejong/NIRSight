@@ -23,6 +23,7 @@ from fnirs_analyses.classify.checks import ChannelUse, Check
 from fnirs_analyses.classify.features import FeatureInput
 from fnirs_analyses.classify.predictions import Predictions
 from fnirs_analyses.classify.scoring import (
+    UNCERTAIN_PROBABILITY,
     Behaviour,
     BlockScore,
     BlockScores,
@@ -45,6 +46,7 @@ from fnirs_analyses.sources.file import Progress
 __all__ = [
     "NO_CLASS",
     "TAPS",
+    "UNCERTAIN_PROBABILITY",
     "BaselineQuality",
     "BaselineStatus",
     "Behaviour",

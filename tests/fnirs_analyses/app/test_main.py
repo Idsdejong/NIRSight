@@ -1,5 +1,6 @@
 """Tests for app/main.py: the window shows snapshots, sends commands, updates only the visible tab,
-opens sources with the current settings and bundle, and stops its runner on close."""
+opens sources with the current settings and bundle (also from the Session tab), and stops its
+runner on close."""
 
 from __future__ import annotations
 
@@ -13,6 +14,8 @@ from pytestqt.qtbot import QtBot
 
 from fnirs_analyses.app import main as main_module
 from fnirs_analyses.app.main import MainWindow
+from fnirs_analyses.app.tabs import TABS
+from fnirs_analyses.app.tabs import session as session_tab
 from fnirs_analyses.app.tabs.base import AppFolders, Tab, TabContext
 from fnirs_analyses.app.views.common import Status
 from fnirs_analyses.classify.bundle import save_bundle
@@ -187,3 +190,27 @@ def test_closing_the_window_stops_the_runner(
     window.close()
 
     assert not runner.running
+
+
+@pytest.mark.data
+def test_opening_a_recording_from_the_session_tab_changes_the_source(
+    qtbot: QtBot,
+    themed: QApplication,
+    monkeypatch: pytest.MonkeyPatch,
+    folders: AppFolders,
+    recording: Recording,
+) -> None:
+    run = helpers.REFERENCE_FILES[0]
+    if not run.is_file():
+        pytest.skip("needs S01R1")
+    monkeypatch.setattr(session_tab, "choose_recording", lambda parent, start: str(run))
+    window = open_window(qtbot, file_session(recording, SETTINGS, speed=MAX_SPEED), folders)
+    window.tabs.setCurrentIndex(list(TABS).index("Session"))
+    qtbot.waitUntil(lambda: window.shown >= 1, timeout=TIMEOUT_MS)  # the settings to carry over
+
+    window.tabs.currentWidget().sidebar.open_button.click()
+
+    chip = window.header.source_chip
+    qtbot.waitUntil(lambda: chip.value == "File · S01R1_TRIM.nirs", timeout=TIMEOUT_MS)
+    assert chip.details == "96 channels · 3.91 Hz · triggers from file"
+    assert window.runner.latest.settings == SETTINGS

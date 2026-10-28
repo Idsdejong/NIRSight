@@ -12,10 +12,13 @@ from pathlib import Path
 import numpy as np
 import pytest
 
+from fnirs_analyses.app.theme import DATA_COLORS, NEUTRAL_CLASS
 from fnirs_analyses.app.views.classify import classify_view
 from fnirs_analyses.app.views.classify.now import ExpectedLine, NowKind
 from fnirs_analyses.app.views.common import Definition, Status
 from fnirs_analyses.classify.bundle import save_bundle
+from fnirs_analyses.classify.predictions import Predictions
+from fnirs_analyses.classify.scoring import behaviour
 from fnirs_analyses.core.baseline import BaselineRule, FirstSeconds, ProtocolBaseline
 from fnirs_analyses.core.protocol import Protocol, Role, TriggerEntry
 from fnirs_analyses.core.recording import Recording
@@ -266,9 +269,17 @@ def test_without_a_protocol_scoring_is_off(recording: Recording, first_20_bundle
 
     off = "Add a protocol in Session to score"
     assert view.scores.off == off
-    assert view.now.expected == ExpectedLine("–", off, None, "")
+    assert view.scores.tiles == ()
+    assert view.now.expected == ExpectedLine(
+        "55.0 s", f"5 s label delay · {off}", None, "", "Refers to"
+    )
     assert view.sidebar.scoring == off
-    assert [row.label for row in view.strip.rows] == ["Predicted"]
+    assert [row.label for row in view.strip.rows] == [
+        "Time",
+        "Predicted",
+        "Confidence",
+        "Refers to",
+    ]
 
 
 def test_without_a_marker_stream_scoring_is_off(
@@ -279,8 +290,62 @@ def test_without_a_marker_stream_scoring_is_off(
     view = classify_view(with_bundle(silent, 60.0, FIRST_20, first_20_bundle))
 
     assert view.scores.off == "No marker stream: scoring off"
+    assert view.now.expected.term == "Refers to"
+    assert view.now.expected.detail == "5 s label delay · No marker stream: scoring off"
     assert view.strip.ticks_note == "no marker stream"
     assert view.strip.ticks == ()
+    assert view.scores.behaviour is not None
+
+
+# behaviour
+
+
+def test_the_behaviour_tiles_and_table(running: Snapshot) -> None:
+    behaviour = classify_view(running).scores.behaviour
+
+    tiles = behaviour.tiles
+    assert [tile.caption for tile in tiles] == ["switches per minute", "median hold", "uncertain"]
+    assert (tiles[0].sub_caption, tiles[2].sub_caption) == (
+        "over 31 predictions",
+        "P(predicted) < 0.60",
+    )
+    table = behaviour.per_class
+    assert [cell.text for cell in table.columns] == [
+        "Class",
+        "Share",
+        "Mean P when predicted",
+        "Median hold",
+    ]
+    assert [(row.cells[0].text, row.cells[0].swatch) for row in table.rows] == [
+        ("rest", NEUTRAL_CLASS),
+        ("task", DATA_COLORS[0]),
+    ]
+
+
+def test_behaviour_follows_the_scores_when_scoring_is_on(running: Snapshot) -> None:
+    scores = classify_view(running).scores
+
+    assert scores.off is None
+    assert scores.behaviour is not None
+
+
+def test_a_hand_made_behaviour(running: Snapshot) -> None:
+    # rest 30–31, task 32–34, rest 35 (running): holds of 2 and 3 s, task never below P 0.6
+    ends = np.arange(30.0, 36.0)
+    probabilities = np.array([[0.9, 0.1], [0.55, 0.45], [0.2, 0.8], [0.1, 0.9], [0.0, 1.0], [1, 0]])
+    predictions = Predictions(ends, probabilities, np.full(6, np.nan), np.full(6, np.nan))
+    model = dataclasses.replace(
+        running.model, predictions=predictions, behaviour=behaviour(predictions, 2)
+    )
+
+    view = classify_view(dataclasses.replace(running, model=model)).scores.behaviour
+
+    assert [tile.number for tile in view.tiles] == ["24.0", "2.5 s", "17 %"]
+    assert view.tiles[1].sub_caption == "over 2 completed holds"
+    assert [[cell.text for cell in row.cells[1:]] for row in view.per_class.rows] == [
+        ["50 %", "0.82", "2.0 s"],
+        ["50 %", "0.90", "3.0 s"],
+    ]
 
 
 # channels

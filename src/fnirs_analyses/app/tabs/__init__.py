@@ -11,6 +11,7 @@ from collections.abc import Callable
 
 from fnirs_analyses.app.tabs.base import PlaceholderTab, Tab, TabContext
 from fnirs_analyses.app.tabs.classify import ClassifyTab
+from fnirs_analyses.app.tabs.session import SessionTab
 
 TabFactory = Callable[[TabContext], Tab]
 
@@ -20,12 +21,7 @@ def _placeholder(title: str, text: str, milestone: str) -> TabFactory:
 
 
 TABS: dict[str, TabFactory] = {
-    "Session": _placeholder(
-        "Session",
-        "Open a recording, see what it provides, pick a protocol and the baseline rule, and "
-        "restart the session.",
-        "M6.4",
-    ),
+    "Session": SessionTab,
     "Signals": _placeholder(
         "Signals",
         "Raw intensity, optical density and hemoglobin per pair, with the triggers and the "

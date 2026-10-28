@@ -56,13 +56,15 @@ class Align(StrEnum):
 
 @dataclass(frozen=True, slots=True)
 class TableCell:
-    """A table cell's text; ``muted_prefix`` is drawn muted before it (``"2 ·"``)."""
+    """A table cell's text; ``muted_prefix`` is drawn muted before it (``"2 ·"``), and a
+    ``swatch`` color as a small square before that (``""`` for none)."""
 
     text: str
     align: Align = Align.LEFT
     bold: bool = False
     mono: bool = False
     muted_prefix: str = ""
+    swatch: str = ""
 
 
 @dataclass(frozen=True, slots=True)

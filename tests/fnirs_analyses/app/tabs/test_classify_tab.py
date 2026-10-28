@@ -3,6 +3,7 @@ paints at any width."""
 
 from __future__ import annotations
 
+import dataclasses
 from pathlib import Path
 
 import numpy as np
@@ -51,6 +52,9 @@ def snapshots(recording: Recording, bundle: Path) -> dict[str, Snapshot]:
             recording, 60.0, SessionSettings(helpers.SYNTHETIC_PROTOCOL, ProtocolBaseline()), load
         ),
         "no protocol": helpers.session_at(recording, 60.0, SessionSettings(None), load),
+        "no marker stream": helpers.session_at(
+            dataclasses.replace(recording, triggers=()), 60.0, FIRST_20, load
+        ),
     }
 
 
@@ -68,7 +72,10 @@ def tab(qtbot: QtBot, themed: QApplication, folders: AppFolders, submitted: list
     return tab
 
 
-@pytest.mark.parametrize("state", ["no model", "warming up", "running", "blocked", "no protocol"])
+STATES = ["no model", "warming up", "running", "blocked", "no protocol", "no marker stream"]
+
+
+@pytest.mark.parametrize("state", STATES)
 def test_each_state_renders(
     tab: ClassifyTab, recording: Recording, bundle: Path, state: str
 ) -> None:
@@ -89,6 +96,17 @@ def test_the_running_tab_shows_the_scores(
     assert tab.scores.tiles[0].view.suffix == "chance 0.50"
     assert tab.strip.strip.view.rows[0].label == "Predicted"
     assert tab.checks.lines.view[0].label == "Channels"
+
+
+def test_without_triggers_the_tab_shows_the_behaviour(
+    tab: ClassifyTab, recording: Recording, bundle: Path
+) -> None:
+    tab.update_snapshot(snapshots(recording, bundle)["no marker stream"])
+
+    assert tab.strip.strip.view.rows[0].label == "Time"
+    assert tab.scores.behaviour.isVisibleTo(tab.scores)
+    assert tab.scores.behaviour.tiles[0].view.caption == "switches per minute"
+    assert not tab.scores.tiles[0].isVisibleTo(tab.scores)
 
 
 def test_load_bundle_sends_the_chosen_folder(

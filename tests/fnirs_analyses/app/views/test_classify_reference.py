@@ -77,3 +77,15 @@ def test_the_strip(view: ClassifyView) -> None:
 
     assert strip.summary == "Prediction changed 14 times · differs from expected in 40 of 120 s"
     assert [tick.label for tick in strip.ticks[-2:]] == ["2 · rest", "7 · little"]
+
+
+def test_the_behaviour(view: ClassifyView) -> None:
+    behaviour = view.scores.behaviour
+
+    assert [(tile.number, tile.sub_caption) for tile in behaviour.tiles] == [
+        ("6.8", "over 186 predictions"),
+        ("8.0 s", "over 21 completed holds"),
+        ("3 %", "P(predicted) < 0.60"),
+    ]
+    rows = [[cell.text for cell in row.cells] for row in behaviour.per_class.rows]
+    assert rows == [["rest", "49 %", "0.93", "8.0 s"], ["tapping", "51 %", "0.94", "7.5 s"]]

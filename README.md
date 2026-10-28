@@ -49,6 +49,12 @@ uv run python src/fnirs_analyses/analyses_app.py
 
 The header shows the source and protocol, the view preset, and the replay controls (pause, speed,
 position). The Classify tab shows the prediction now with the expected class, the bundle checks,
-the last 2 minutes as a strip of predicted and expected classes, and the scores so far. Load
-another bundle from its sidebar. The bar at the bottom shows the session's newest message. The
-other tabs say what they will show and in which milestone.
+the last 2 minutes as a strip of predicted and expected classes, and the scores so far. Without
+triggers or a protocol there is nothing to score against, so the strip shows the moment each
+prediction refers to and its confidence, and the Behaviour section gives switches per minute, hold
+times and the uncertain share per class. Load another bundle from its sidebar.
+
+The Session tab shows what the source provides, opens another recording (the protocol, baseline
+rule, view preset and bundle carry over), and restarts the replay; its protocol and baseline rule
+apply at once. The bar at the bottom shows the session's newest message. The other tabs say what
+they will show and in which milestone.

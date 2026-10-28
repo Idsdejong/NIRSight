@@ -1,14 +1,20 @@
 """The Scores card: balanced accuracy, blocks right and the switch delay as tiles, the per-second
-confusion table and the newest completed blocks. Without scores it holds one line saying why."""
+confusion table and the newest completed blocks. Without scores it holds one line saying why.
+
+Then, with or without scores, the Behaviour section: what the predictions alone say (switches per
+minute, the median hold, the uncertain share, and per class). Numbers only: no warnings.
+"""
 
 from __future__ import annotations
 
 from dataclasses import dataclass
 
 from fnirs_analyses.app.views.common import Align, TableCell, TableRow, TableView, TileView
-from fnirs_analyses.app.views.formatting import count, number, seconds
+from fnirs_analyses.app.views.formatting import count, number, percent, seconds
 from fnirs_analyses.core.protocol import Protocol
 from fnirs_analyses.session.snapshot import (
+    UNCERTAIN_PROBABILITY,
+    Behaviour,
     BlockScore,
     BlockScores,
     ModelStatus,
@@ -21,11 +27,21 @@ BLOCK_ROWS = 6
 
 
 @dataclass(frozen=True, slots=True)
+class BehaviourView:
+    """The Behaviour section: three tiles, a row per class, and a muted note."""
+
+    tiles: tuple[TileView, ...]
+    per_class: TableView
+    note: str
+
+
+@dataclass(frozen=True, slots=True)
 class ScoresView:
     """The Scores card.
 
     - ``up_to``: ``"up to 215.0 s"``.
-    - ``off``: why scoring is off; then the card shows only this line and the rest is empty.
+    - ``off``: why scoring is off; then the tiles and tables are empty.
+    - ``behaviour``: None without predictions.
     """
 
     up_to: str
@@ -35,14 +51,20 @@ class ScoresView:
     confusion_note: str = ""
     blocks: TableView | None = None
     blocks_note: str = ""
+    behaviour: BehaviourView | None = None
 
 
-def scores_view(snapshot: Snapshot, model: ModelStatus) -> ScoresView:
-    """Return the Scores card for the loaded ``model``."""
+def scores_view(snapshot: Snapshot, model: ModelStatus, colors: tuple[str, ...]) -> ScoresView:
+    """Return the Scores card for the loaded ``model``; ``colors`` are the class colors."""
     up_to = f"up to {seconds(snapshot.stream.newest_time)}"
-    if model.scores is None:
-        return ScoresView(up_to, model.scoring_off or "Scoring is off")
     names = model.bundle.classes.names
+    behaviour = (
+        None
+        if model.behaviour is None
+        else _behaviour(model.behaviour, len(model.predictions), names, colors)
+    )
+    if model.scores is None:
+        return ScoresView(up_to, model.scoring_off or "Scoring is off", behaviour=behaviour)
     protocol = snapshot.settings.protocol
     seconds_scores, blocks = model.scores.seconds, model.scores.blocks
     names_from = "" if protocol is None else f" · names from protocol {protocol.name}"
@@ -58,6 +80,7 @@ def scores_view(snapshot: Snapshot, model: ModelStatus) -> ScoresView:
         confusion_note="rows = expected class",
         blocks=_blocks(blocks, names, protocol),
         blocks_note=f"newest first{names_from}",
+        behaviour=behaviour,
     )
 
 
@@ -151,6 +174,53 @@ def _block_row(block: BlockScore, names: tuple[str, ...], protocol: Protocol | N
         ),
         highlighted=not block.right,
     )
+
+
+_BEHAVIOUR_COLUMNS = (
+    TableCell("Class"),
+    TableCell("Share", Align.RIGHT),
+    TableCell("Mean P when predicted", Align.RIGHT),
+    TableCell("Median hold", Align.RIGHT),
+)
+
+
+def _behaviour(
+    behaviour: Behaviour, n_predictions: int, names: tuple[str, ...], colors: tuple[str, ...]
+) -> BehaviourView:
+    holds = behaviour.switches
+    hold_caption = (
+        f"over {holds} completed hold{'' if holds == 1 else 's'}"
+        if holds
+        else "no completed hold yet"
+    )
+    tiles = (
+        TileView(
+            number(behaviour.switches_per_minute, ".1f"),
+            "",
+            "switches per minute",
+            f"over {n_predictions} prediction{'' if n_predictions == 1 else 's'}",
+        ),
+        TileView(seconds(behaviour.median_hold_seconds), "", "median hold", hold_caption),
+        TileView(
+            percent(behaviour.uncertain_share),
+            "",
+            "uncertain",
+            f"P(predicted) < {UNCERTAIN_PROBABILITY:.2f}",
+        ),
+    )
+    rows = tuple(
+        TableRow(
+            (
+                TableCell(name, swatch=colors[index]),
+                TableCell(percent(float(behaviour.share[index])), Align.RIGHT),
+                TableCell(number(float(behaviour.mean_probability[index])), Align.RIGHT),
+                TableCell(seconds(float(behaviour.median_hold_by_class[index])), Align.RIGHT),
+            )
+        )
+        for index, name in enumerate(names)
+    )
+    note = "from the predictions alone · a hold ends at a switch"
+    return BehaviourView(tiles, TableView(_BEHAVIOUR_COLUMNS, rows), note)
 
 
 def _switched(block: BlockScore, names: tuple[str, ...]) -> str:

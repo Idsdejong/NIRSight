@@ -32,12 +32,17 @@ class NowKind(StrEnum):
 @dataclass(frozen=True, slots=True)
 class ExpectedLine:
     """The expected class now: its name (``–`` when none), how it was found, and whether the
-    prediction matches it (``status`` None when not scored)."""
+    prediction matches it (``status`` None when not scored).
+
+    While scoring is off, ``term`` is ``"Refers to"`` and ``class_name`` the moment the newest
+    prediction describes, ``end − D``.
+    """
 
     class_name: str
     detail: str
     status: Status | None
     verdict: str
+    term: str = "Expected"
 
 
 @dataclass(frozen=True, slots=True)
@@ -124,10 +129,14 @@ def _predicting(
 
 
 def _expected(snapshot: Snapshot, model: ModelStatus) -> ExpectedLine:
-    if model.scoring_off is not None or model.expected is None:
-        return ExpectedLine("–", model.scoring_off or "", None, "")
-    expected = model.expected
     delay = model.bundle.window.delay_seconds
+    if model.scoring_off is not None:
+        moment = seconds(model.now.end_seconds - delay)
+        detail = f"{delay:g} s label delay · {model.scoring_off}"
+        return ExpectedLine(moment, detail, None, "", term="Refers to")
+    if model.expected is None:
+        return ExpectedLine("–", "", None, "")
+    expected = model.expected
     trigger = expected.trigger
     if trigger is None:
         detail = "no trigger yet"

@@ -132,9 +132,9 @@ Response (M12). Until a tab is built it says what it will show and when.
 
 ### Classify (M6.2)
 
-One model at a time. The view is for a run with triggers; the view without triggers is designed
-in M6.3 (plan.md). Built from `app/views/classify/` (one view module per card) and
-`app/tabs/classify/` (one widget module per card).
+One model at a time. The view below is for a run with triggers; "Classify without triggers"
+follows. Built from `app/views/classify/` (one view module per card) and `app/tabs/classify/` (one
+widget module per card).
 
 **Sidebar "Model":**
 - Load bundle… and the bundle name.
@@ -187,23 +187,61 @@ in M6.3 (plan.md). Built from `app/views/classify/` (one view module per card) a
    - **Completed blocks**, newest first: onset, trigger, expected, predicted, mean P(expected),
      switched after. Wrong blocks are highlighted; six rows, then "13 earlier blocks".
    - Without a protocol or markers the card holds one muted line saying why scoring is off.
+   - **Behaviour** follows, with or without scores (see below).
+
+### Classify without triggers (M6.3)
+
+Designed in planning, no artboard. When scoring is off (no marker stream, no protocol, or a
+protocol that can't score the task) the layout stays the same; what changes:
+
+- **Strip rows:**
+  - **Triggers:** ticks if there are triggers (raw values without a protocol), else "no marker
+    stream".
+  - **Time** (10 px): each cell has the hue of its own second on a 2-minute cycle, so a second
+    keeps its hue while the strip scrolls. The cells follow the model's grid across the whole
+    window, also before the first prediction.
+  - **Predicted** (26 px).
+  - **Confidence** (6 px): P(predicted) shaded from `bg_track` at chance (1/k) to `text_secondary`
+    at 1.00, linear and clipped.
+  - **Refers to** (26 px): each prediction in the hue of `e − D`, the moment it was trained to
+    describe: the Time row shifted right by the label delay.
+- **Hue cycle** (`theme.time_color`): OKLCH at L 0.72 and C 0.09, muted so it never competes with
+  the class colors, and never used for classes. A cyclic rainbow fits here because it encodes a
+  cyclic identity (the second), not an amount.
+- **Legend:** the class swatches, a "confidence, chance → P 1.00" gradient and a "time" rainbow.
+- **Under the strip:** "Prediction changed 6 times · mean P 0.93 · uncertain 4 of 120 s" and
+  "Refers to: each prediction describes the moment 5 s before it (the label delay)".
+- **Now card:** the Expected line becomes "Refers to 210.0 s · 5 s label delay · ⟨why scoring is
+  off⟩".
+- **Scores so far:** the line saying why scoring is off, then **Behaviour** (which also follows the
+  blocks table when scoring is on): three tiles (switches per minute over N predictions, median
+  hold over N completed holds, uncertain share "P(predicted) < 0.60") and a table with a row per
+  class (swatch and name, share, mean P when predicted, median hold). Numbers only: no stuck or
+  flicker warnings.
 
 ### Session (M6.4 file, M8.2 LSL)
 
+Built from `app/views/session.py` and `app/tabs/session/` (sidebar, protocol card, the other
+cards). Protocol files are read by `app/protocol_files.py`.
+
 - **Sidebar:**
-  - Source: File | LSL stream.
-  - For a file: Open… and a note.
+  - Source: File | LSL stream (LSL disabled until M8.2).
+  - For a file: the path, Open… and a note.
   - For LSL: the marker-stream choice (same host, pick from the table, none).
-  - "What the source provides": channels, rate, length, positions, triggers.
-- **Main:**
+  - "What the source provides": channels ("96 · 48 pairs at 760 and 850 nm"), rate, length,
+    positions, triggers ("21 so far, values 1–7", "none yet" or "no marker stream").
+- **Main:** the protocol card beside a column of the other cards from 920 px, stacked below.
   - LSL: a streams table (used as, name, type, host, channels, rate) and Discover.
-  - **Protocol:** a file picker; a table of value, name, role, duration and group; the unlabelled
+  - **Protocol:** a combo of the protocol files ("Finger tapping 2025 ·
+    protocols/finger_tapping_2025.json"), then None and Other file…; the session's protocol is
+    matched by value, or listed as "in use" when no file holds it. A file that can't be read shows
+    why and changes nothing. A table of value, name, role, duration and group; the unlabelled
     values. Read-only until editing is built.
   - **Montage:** "From the file", or a montage-file picker with "48 of 48 channel names match".
-  - **Baseline:** "Protocol baseline trigger (1 · initial rest): 0.0–20.0 s" or "First N s after
-    start".
+  - **Baseline:** "Protocol baseline trigger (1 · initial rest): 0.0–20.0 s" (or why it can't be
+    used) or "First N s after start" with N.
   - **Recording (LSL):** record this session, the folder, and what gets saved.
-  - "Restart session": source, montage and baseline changes apply on restart.
+  - "Restart session": replays the file from the start with the current settings.
 
 ### Signals (M7.1)
 
@@ -252,7 +290,7 @@ Contrasts come from protocol labels and groups. Empty state: "Needs events" or "
 |---|---|
 | Positions (e.g. LSL) | Session asks for a montage file; Quality hides the map |
 | Protocol | Raw trigger values; Response off; Classify scores: "Add a protocol in Session to score"; baseline can only be first N s |
-| Marker stream | No trigger list; Classify predicts only: "No marker stream: scoring off" |
+| Marker stream | No trigger list; Classify shows what each prediction refers to and its behaviour: "No marker stream: scoring off" |
 | Baseline not complete | OD, Hb and filtered are empty; header and Quality say "flags pending"; Classify shows warm-up |
 | Bundle check failed | Classify: Now card "Blocked", failed check first, no predictions |
 
@@ -268,6 +306,11 @@ Contrasts come from protocol labels and groups. Empty state: "Needs events" or "
   refused command or "Could not load bundle …" would be invisible. A source that can't be opened
   shows there too, and the old session keeps running.
 - The app opens on the Classify tab.
+- Session: the protocol and the baseline rule apply to the running session at once, not on
+  restart. Open… starts a new session at once, carrying the protocol, baseline rule, view preset,
+  speed and bundle; "Restart session" replays the current file.
+- Session: the protocol card's New, Save and Save as… wait for protocol editing; its note says a
+  protocol change can move the protocol baseline (the design said nothing is recomputed).
 - Classify: the Checks card lists six bundle checks, not four (Wavelengths and Processing are real
   checks); the failed ones come first. Lag is measured, in ms.
 - Classify: the batch-replay footer of the Scores card is dropped; the app has no batch result.

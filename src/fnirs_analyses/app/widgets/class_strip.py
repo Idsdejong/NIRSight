@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from PySide6.QtCore import QRectF, Qt
-from PySide6.QtGui import QColor, QFontMetricsF, QPainter, QPaintEvent, QPen
+from PySide6.QtGui import QColor, QFontMetricsF, QLinearGradient, QPainter, QPaintEvent, QPen
 from PySide6.QtWidgets import QHBoxLayout, QSizePolicy, QWidget
 
 from fnirs_analyses.app.theme import TOKENS
@@ -19,6 +19,9 @@ from fnirs_analyses.app.widgets.labels import font, label
 
 STRIP_TEXT_PX = 11
 NOW_LINE_PX = 1.5
+SWATCH_PX = 12
+GRADIENT_WIDTH_PX = 28
+GRADIENT_HEIGHT_PX = 8
 
 _LEFT = Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter
 _RIGHT = Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter
@@ -84,22 +87,32 @@ class ClassStrip(QWidget):
 
 
 class LegendSwatch(QWidget):
-    """A legend mark: a square swatch or a thin bar."""
+    """A legend mark: a square swatch, a thin bar, or a wider bar through a gradient."""
 
     def __init__(self, item: LegendItem, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self._item = item
-        self.setFixedSize(12, 12)
+        width = GRADIENT_WIDTH_PX if item.kind == "gradient" else SWATCH_PX
+        self.setFixedSize(width, SWATCH_PX)
 
     def paintEvent(self, event: QPaintEvent) -> None:
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         painter.setPen(Qt.PenStyle.NoPen)
-        painter.setBrush(QColor(self._item.colors[0]))
-        if self._item.kind == "bar":
-            painter.drawRoundedRect(QRectF(0, 4, 12, 4), 1, 1)
+        colors = self._item.colors
+        if self._item.kind == "gradient":
+            top = (SWATCH_PX - GRADIENT_HEIGHT_PX) / 2
+            gradient = QLinearGradient(0, 0, GRADIENT_WIDTH_PX, 0)
+            for index, color in enumerate(colors):
+                gradient.setColorAt(index / max(len(colors) - 1, 1), QColor(color))
+            painter.setBrush(gradient)
+            painter.drawRoundedRect(QRectF(0, top, GRADIENT_WIDTH_PX, GRADIENT_HEIGHT_PX), 2, 2)
+        elif self._item.kind == "bar":
+            painter.setBrush(QColor(colors[0]))
+            painter.drawRoundedRect(QRectF(0, 4, SWATCH_PX, 4), 1, 1)
         else:
-            painter.drawRoundedRect(QRectF(0, 0, 12, 12), 2, 2)
+            painter.setBrush(QColor(colors[0]))
+            painter.drawRoundedRect(QRectF(0, 0, SWATCH_PX, SWATCH_PX), 2, 2)
         painter.end()
 
 

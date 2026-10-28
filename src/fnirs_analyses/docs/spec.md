@@ -57,9 +57,9 @@ classifiers beat TS's built-in SVM without depending on TS's features.
 3. **Start.** LSL sessions start recording unless recording is off.
 4. **Views fill in.** Until the baseline is complete, OD and Hb are NaN and the quality flags are
    pending; the header says so.
-5. **Changes while running.** A protocol change relabels and rescores, without reprocessing. A
-   baseline-rule or view-preset change recomputes the history (rule 5). A new source starts a new
-   session.
+5. **Changes while running.** A protocol change relabels and rescores, without reprocessing,
+   unless it moves the protocol baseline. A baseline-rule or view-preset change recomputes the
+   history (rule 5). A new source starts a new session.
 
 | Situation | Signals | Quality | Response | Classify |
 |---|---|---|---|---|
@@ -453,10 +453,18 @@ task's labels, scoring is off and says why.
   - "never" when the block is complete and no such end exists; "pending" while it may still come.
   - The median switch delay uses the numeric values of completed blocks only.
 
-**Without triggers** Classify shows the share of time per class and switches per minute
-(`Behaviour`: the share of predictions per class; switches are predictions whose class differs
-from the one before, per minute between the first and the last end). The user designs this view
-during implementation.
+**Without triggers** there is no ground truth, so Classify shows how the prediction behaves
+(`Behaviour`, computed whenever there are predictions, with or without scores; numbers only, no
+warnings):
+
+- `share`: the share of predictions per class.
+- `switches`: predictions whose class differs from the one before; `switches_per_minute` between
+  the first and the last end (NaN with fewer than 2 predictions).
+- Holds: a run of one class ended by a switch, so there are `switches` holds; the running one is
+  not counted. A hold lasts from its first end to the first end of the next run.
+  `median_hold_seconds` over all holds and `median_hold_by_class` (NaN without one).
+- `mean_probability`: mean P(c) over the predictions of class c (NaN for a class never predicted).
+- `uncertain_share`: the share of predictions with P(predicted) < `UNCERTAIN_PROBABILITY` (0.6).
 
 ### Recording
 

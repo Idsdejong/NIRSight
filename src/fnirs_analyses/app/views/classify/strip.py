@@ -1,10 +1,14 @@
 """The class strip of the last 2 minutes: the cells as data, and their geometry as a pure function.
 
-``strip_view`` turns the predictions (and, with scores, the expected class per prediction) into
-rows of cells, one per prediction; a cell spans ``[end − step, end)``. ``strip_geometry`` places
-them, the trigger ticks, the axis and the "now" line in a given width, with a text-width function
-from the widget, so the widget only paints. Rows are generic: a row is a label, a height and
-cells, so a new row needs no geometry change.
+``strip_view`` turns the predictions into rows of cells, one per prediction; a cell spans
+``[end − step, end)``. With scores, the expected class per prediction is the ground truth. Without,
+the strip shows what each prediction is about: the Time row gives every second its own hue, and
+the Refers-to row colors each prediction by the moment it describes, ``end − D``, so it is the
+Time row shifted by the label delay.
+
+``strip_geometry`` places the cells, the trigger ticks, the axis and the "now" line in a given
+width, with a text-width function from the widget, so the widget only paints. Rows are generic: a
+row is a label, a height and cells, so a new row needs no geometry change.
 """
 
 from __future__ import annotations
@@ -16,15 +20,23 @@ from enum import StrEnum
 
 import numpy as np
 
+from fnirs_analyses.app.theme import TOKENS, mix, time_color
 from fnirs_analyses.app.views.colors import differs_color
-from fnirs_analyses.app.views.formatting import trigger_text
+from fnirs_analyses.app.views.formatting import probability, trigger_text
 from fnirs_analyses.core.protocol import Protocol
-from fnirs_analyses.session.snapshot import NO_CLASS, ModelStatus, Snapshot
+from fnirs_analyses.session.snapshot import (
+    NO_CLASS,
+    UNCERTAIN_PROBABILITY,
+    ModelStatus,
+    Snapshot,
+)
 
 STRIP_SECONDS = 120.0
 AXIS_STEP_SECONDS = 20.0
 CLASS_ROW_PX = 26
 THIN_ROW_PX = 6
+TIME_ROW_PX = 10
+TIME_LEGEND_STOPS = 12  # colors in the legend's time gradient, over one cycle
 
 LABEL_COLUMN_PX = 96  # the cells start here
 LABEL_GAP_PX = 10  # between a row label's right edge and the cells
@@ -71,7 +83,8 @@ class StripTick:
 
 @dataclass(frozen=True, slots=True)
 class LegendItem:
-    """A legend entry: ``kind`` is ``"swatch"`` (a square) or ``"bar"`` (a thin bar)."""
+    """A legend entry: ``kind`` is ``"swatch"`` (a square), ``"bar"`` (a thin bar) or
+    ``"gradient"`` (a bar through ``colors``, spread evenly from left to right)."""
 
     kind: str
     colors: tuple[str, ...]
@@ -85,7 +98,8 @@ class StripView:
     - ``start_seconds``, ``end_seconds``: the window; the end is the newest sample.
     - ``ticks_note``: shown in place of the ticks (``"no marker stream"``), or ``""``.
     - ``axis``: the times of the axis labels, multiples of 20 s inside the window.
-    - ``summary``: ``"Prediction changed 6 times · differs from expected in 35 of 120 s"``.
+    - ``summary``: ``"Prediction changed 6 times · differs from expected in 35 of 120 s"``, or
+      without scores ``"Prediction changed 6 times · mean P 0.93 · uncertain 4 of 120 s"``.
     """
 
     title: str
@@ -104,33 +118,50 @@ class StripView:
 
 
 def strip_view(snapshot: Snapshot, model: ModelStatus, colors: tuple[str, ...]) -> StripView:
-    """Return the strip of the last ``STRIP_SECONDS`` for ``model``; ``colors`` per class."""
+    """Return the strip of the last ``STRIP_SECONDS`` for ``model``; ``colors`` per class.
+
+    With scores the rows are Predicted, Differs and Expected; without, Time, Predicted, Confidence
+    and Refers to.
+    """
     end = snapshot.stream.newest_time or 0.0
     start = end - STRIP_SECONDS
     window = model.bundle.window
+    step, delay = window.step_seconds, window.delay_seconds
     protocol = snapshot.settings.protocol
     predictions = model.predictions
     first = int(np.searchsorted(predictions.ends, start, side="right"))
     ends = predictions.ends[first:]
     predicted = predictions.predicted[first:]
-    shown = np.ones(len(ends), dtype=bool)
-    rows = [StripRow("Predicted", CLASS_ROW_PX, _cells(ends, _colors_of(predicted, colors), shown))]
+    predicted_row = StripRow("Predicted", CLASS_ROW_PX, _cells(ends, _colors_of(predicted, colors)))
     names = model.bundle.classes.names
     legend = [
         LegendItem("swatch", (color,), name) for name, color in zip(names, colors, strict=True)
     ]
     changes = int(np.count_nonzero(predicted[1:] != predicted[:-1]))
     summary = f"Prediction changed {changes} time{'' if changes == 1 else 's'}"
-    note = ""
     if model.scores is not None:
         expected = model.scores.seconds.expected[first : len(predictions)]
         scored_rows, differ_legend, differs = _scored_rows(ends, predicted, expected, colors)
-        rows += scored_rows
+        rows = [predicted_row, *scored_rows]
         legend.append(differ_legend)
-        step = window.step_seconds
         scored = np.count_nonzero(expected != NO_CLASS)
         summary += f" · differs from expected in {differs * step:g} of {scored * step:g} s"
-        note = f"Expected switches {window.delay_seconds:g} s after each trigger (the label delay)"
+        note = f"Expected switches {delay:g} s after each trigger (the label delay)"
+    else:
+        chosen = predictions.probabilities[first:][np.arange(len(predicted)), predicted]
+        time_row = StripRow("Time", TIME_ROW_PX, _time_cells(model, start, end))
+        rows = [time_row, predicted_row, *_unscored_rows(ends, chosen, len(names), delay)]
+        legend += _unscored_legend()
+        uncertain = int(np.count_nonzero(chosen < UNCERTAIN_PROBABILITY))
+        mean = float(chosen.mean()) if len(chosen) else None
+        summary += (
+            f" · mean {probability(mean)} · uncertain {uncertain * step:g} of "
+            f"{len(chosen) * step:g} s"
+        )
+        note = (
+            f"Refers to: each prediction describes the moment {delay:g} s before it "
+            "(the label delay)"
+        )
     ticks = tuple(
         StripTick(trigger.time, trigger_text(trigger.value, protocol))
         for trigger in snapshot.triggers
@@ -169,14 +200,60 @@ def _scored_rows(
     return rows, LegendItem("bar", (differs,), "differs from expected"), int(differ.sum())
 
 
+def _unscored_rows(
+    ends: np.ndarray, chosen: np.ndarray, n_classes: int, delay_seconds: float
+) -> list[StripRow]:
+    """Return the Confidence row (P(predicted), shaded from chance to 1.00) and the Refers-to row
+    (the hue of ``end − D``)."""
+    chance = 1.0 / n_classes
+    shades = [
+        mix(TOKENS.bg_track, TOKENS.text_secondary, (p - chance) / (1.0 - chance)) for p in chosen
+    ]
+    refers_to = [time_color(float(end) - delay_seconds) for end in ends]
+    return [
+        StripRow("Confidence", THIN_ROW_PX, _cells(ends, shades)),
+        StripRow("Refers to", CLASS_ROW_PX, _cells(ends, refers_to)),
+    ]
+
+
+def _unscored_legend() -> list[LegendItem]:
+    cycle = tuple(
+        time_color(index * STRIP_SECONDS / TIME_LEGEND_STOPS, STRIP_SECONDS)
+        for index in range(TIME_LEGEND_STOPS + 1)
+    )
+    confidence = (TOKENS.bg_track, TOKENS.text_secondary)
+    return [
+        LegendItem("gradient", confidence, "confidence, chance → P 1.00"),
+        LegendItem("gradient", cycle, "time"),
+    ]
+
+
+def _time_cells(model: ModelStatus, start: float, end: float) -> tuple[StripCell, ...]:
+    """Return a cell per grid end in ``(start, end]``, in the hue of its own second.
+
+    The grid is the model's, ``first end + k · step``, also before the first prediction; whole
+    steps while the first end is unknown. No cell starts before the session.
+    """
+    step = model.bundle.window.step_seconds
+    anchor = model.first_end_seconds or 0.0
+    k = np.arange(math.floor((start - anchor) / step), math.floor((end - anchor) / step) + 1)
+    times = anchor + k * step
+    times = times[(times > start) & (times <= end) & (times >= step)]
+    return tuple(StripCell(float(time), time_color(float(time))) for time in times)
+
+
 def _subtitle(step_seconds: float, protocol: Protocol | None) -> str:
     cell = "second" if step_seconds == 1 else f"{step_seconds:g} s"
     names_from = "" if protocol is None else f" · names from protocol {protocol.name}"
     return f"· one cell per {cell}{names_from}"
 
 
-def _cells(ends: np.ndarray, colors: Sequence[str], shown: np.ndarray) -> tuple[StripCell, ...]:
-    """Return a cell per shown end, in that end's color."""
+def _cells(
+    ends: np.ndarray, colors: Sequence[str], shown: np.ndarray | None = None
+) -> tuple[StripCell, ...]:
+    """Return a cell per shown end (every end when ``shown`` is None), in that end's color."""
+    if shown is None:
+        shown = np.ones(len(ends), dtype=bool)
     return tuple(
         StripCell(float(end), color)
         for end, color, show in zip(ends, colors, shown, strict=True)

@@ -1,7 +1,7 @@
 """Table: a read-only QTableView over a ``TableView``, sized to its rows, with a muted footer.
 
-A delegate paints each cell: the muted prefix, then the text in bold or mono as the cell says,
-aligned per cell, on the highlight color for highlighted rows.
+A delegate paints each cell: the swatch, the muted prefix, then the text in bold or mono as the
+cell says, aligned per cell, on the highlight color for highlighted rows.
 """
 
 from __future__ import annotations
@@ -27,6 +27,8 @@ HIGHLIGHT_ROLE = Qt.ItemDataRole.UserRole + 1
 ROW_HEIGHT_PX = 28
 CELL_PADDING_PX = 8
 PREFIX_GAP_PX = 4
+SWATCH_PX = 10
+SWATCH_GAP_PX = 6
 
 _Index = QModelIndex | QPersistentModelIndex
 _ROOT = QModelIndex()
@@ -86,7 +88,8 @@ class ViewTableModel(QAbstractTableModel):
 
 
 class CellDelegate(QStyledItemDelegate):
-    """Paints a ``TableCell``: muted prefix, text, alignment, bold and mono, row highlight."""
+    """Paints a ``TableCell``: swatch, muted prefix, text, alignment, bold and mono, row
+    highlight."""
 
     def paint(self, painter: QPainter, option: QStyleOptionViewItem, index: _Index) -> None:
         cell: TableCell = index.data(CELL_ROLE)
@@ -100,8 +103,16 @@ class CellDelegate(QStyledItemDelegate):
         prefix_width = QFontMetrics(prefix_font).horizontalAdvance(cell.muted_prefix)
         text_width = QFontMetrics(text_font).horizontalAdvance(cell.text)
         total = text_width + (prefix_width + PREFIX_GAP_PX if cell.muted_prefix else 0)
+        total += SWATCH_PX + SWATCH_GAP_PX if cell.swatch else 0
         x = inner.left() if cell.align is Align.LEFT else inner.right() - total
         vertical = Qt.AlignmentFlag.AlignVCenter
+        if cell.swatch:
+            top = rect.top() + (rect.height() - SWATCH_PX) // 2
+            painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+            painter.setPen(Qt.PenStyle.NoPen)
+            painter.setBrush(QColor(cell.swatch))
+            painter.drawRoundedRect(QRect(x, top, SWATCH_PX, SWATCH_PX), 2, 2)
+            x += SWATCH_PX + SWATCH_GAP_PX
         if cell.muted_prefix:
             painter.setFont(prefix_font)
             painter.setPen(QColor(TOKENS.text_muted))
@@ -123,6 +134,8 @@ class CellDelegate(QStyledItemDelegate):
         if cell.muted_prefix:
             width += QFontMetrics(font(TOKENS.small_px)).horizontalAdvance(cell.muted_prefix)
             width += PREFIX_GAP_PX
+        if cell.swatch:
+            width += SWATCH_PX + SWATCH_GAP_PX
         return QSize(width + 2 * CELL_PADDING_PX, ROW_HEIGHT_PX)
 
 

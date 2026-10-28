@@ -95,8 +95,8 @@ src/fnirs_analyses/
     widgets/                     card, chip, status, tile, segmented, progress, table,
                                  definitions, icons, combo, message_bar, class_strip, responsive
     views/                       pure view models (no Qt): formatting, common, colors, header,
-                                 messages, classify/ (sidebar, now, checks, strip, scores)
-    tabs/                        base (TabContext, Tab, page layout), classify/; TABS registry
+                                 messages, session, classify/ (sidebar, now, checks, strip, scores)
+    tabs/                        base (TabContext, Tab, page layout), classify/, session/; TABS
   analyses_app.py              launcher: the app          (EDIT THESE CONSTANTS)
   replay_headless.py           launcher: headless replay  (EDIT THESE CONSTANTS)
   train_bundle.py              launcher: train a bundle   (EDIT THESE CONSTANTS)
@@ -479,7 +479,7 @@ Read [ui.md](ui.md) first. Rules for every task:
   - Done: the reference run's setup moved to `helpers.reference_run`, shared with
     `test_reference_run.py`. Rendered at 215 s, the tab matches the artboard apart from the changes
     noted in ui.md (six checks, no batch footer, "about" warm-up times, measured lag).
-- [ ] **M6.3 Classify without triggers.** **interface:** `Behaviour` extras. Designed in planning;
+- [x] **M6.3 Classify without triggers.** **interface:** `Behaviour` extras. Designed in planning;
   the layout stays as with triggers. When scoring is off (no marker stream, no protocol, or a
   protocol that can't score the task):
   - Strip rows: Triggers (raw values without a protocol; "no marker stream" without triggers),
@@ -502,7 +502,11 @@ Read [ui.md](ui.md) first. Rules for every task:
   - Tests: hand-made behaviour sequences; `time_color` is cyclic and gives 120 distinct colors;
     the no-scoring rows and the Refers-to shift; the Behaviour tiles; S01R2's Behaviour numbers at
     215 s, frozen once computed; the no-trigger tab renders.
-- [ ] **M6.4 Session tab (file).** ui.md: Session.
+  - Done: no `holds` field, as the holds are the switches. `UNCERTAIN_PROBABILITY` is re-exported
+    from `session/snapshot.py` for the app. Table cells gained a `swatch` color for the per-class
+    table; `ExpectedLine` gained a `term` ("Expected" or "Refers to"). S01R2 at 215 s: 6.8 switches
+    per minute over 186 predictions, median hold 8.0 s over 21 holds, 3 % uncertain.
+- [x] **M6.4 Session tab (file).** ui.md: Session.
   - `app/protocol_files.py`: `ProtocolFile(path, protocol, error)`, `find_protocols(folder)`,
     `read_protocol(path)`.
   - `app/views/session.py`: the sidebar (source kind, file, "What the source provides"), the
@@ -514,6 +518,15 @@ Read [ui.md](ui.md) first. Rules for every task:
     calls `open_source(FileSpec(path, speed))`; Restart calls `open_source(None)`.
   - Tests: protocol files; the session view; `qt`: the commands and `open_source` calls; opening
     S01R1 changes the source chip (`data`).
+  - Done: the tab is a package like Classify's (`app/tabs/session/`: sidebar, protocol card, the
+    other cards). N is sent when editing ends while "First N s" is chosen; the spin box uses the C
+    locale, so it reads "20.0 s" like every other number. Under the protocol baseline a protocol
+    change can move the baseline; spec "Program flow" now says so.
+- [ ] **M6.5 Model state while the baseline is unknown.** Found in M6.4: when the baseline window
+  becomes unknown after predictions began (protocol baseline, then the protocol set to None or to
+  one without a baseline trigger), `ModelSlot.state` stays RUNNING though nothing is predicted, so
+  Classify shows the last prediction as current. Give the model a state for waiting on the
+  baseline, and show it in the Now card and the sidebar.
 
 ### M7 Qt: Signals and Quality
 

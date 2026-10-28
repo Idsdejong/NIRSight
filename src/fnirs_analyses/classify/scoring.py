@@ -7,8 +7,8 @@ protocol change, so a protocol change rescores without reprocessing.
   without one are not scored.
 - **Blocks:** every trigger whose value is in a class starts a block, which lasts until the next
   trigger. Its ends are ``onset + D ≤ e < next onset + D``.
-- **Behaviour:** for runs without ground truth, the share of predictions per class and how often
-  the prediction switches.
+- **Behaviour:** for runs without ground truth, the share of predictions per class, how often
+  the prediction switches, how long it holds a class and how sure it is.
 """
 
 from __future__ import annotations
@@ -24,6 +24,8 @@ from fnirs_analyses.classify.predictions import Predictions
 from fnirs_analyses.classify.tasks import NO_CLASS, Classes
 from fnirs_analyses.classify.windows import expected_classes
 from fnirs_analyses.core.triggers import Trigger
+
+UNCERTAIN_PROBABILITY = 0.6  # a prediction with P(predicted) below this is uncertain
 
 
 @dataclass(frozen=True, slots=True, eq=False)
@@ -134,20 +136,35 @@ class Scores:
 
 @dataclass(frozen=True, slots=True, eq=False)
 class Behaviour:
-    """For runs without ground truth: the share of predictions per class and how often they switch.
+    """For runs without ground truth: the share of predictions per class, how often they switch,
+    how long a class holds and how sure the model is.
+
+    A hold is a run of predictions of one class ended by a switch, so there are ``switches``
+    holds; the running one is not counted. It lasts from its first end to the first end of the
+    next run.
 
     - ``share``: ``(k,)``, sums to 1.
     - ``switches``: the number of predictions whose class differs from the one before.
     - ``switches_per_minute``: over the time from the first to the last end; NaN with fewer than 2
       predictions.
+    - ``mean_probability``: ``(k,)``, mean P(c) over the predictions of class c; NaN for a class
+      never predicted.
+    - ``median_hold_seconds``: over every hold; NaN without one.
+    - ``median_hold_by_class``: ``(k,)``; NaN for a class without a hold.
+    - ``uncertain_share``: the share of predictions with P(predicted) < ``UNCERTAIN_PROBABILITY``.
     """
 
     share: np.ndarray
     switches: int
     switches_per_minute: float
+    mean_probability: np.ndarray
+    median_hold_seconds: float
+    median_hold_by_class: np.ndarray
+    uncertain_share: float
 
     def __post_init__(self) -> None:
-        self.share.flags.writeable = False
+        for name in ("share", "mean_probability", "median_hold_by_class"):
+            getattr(self, name).flags.writeable = False
 
 
 def score_seconds(expected: np.ndarray, predicted: np.ndarray, n_classes: int) -> SecondScores:
@@ -248,15 +265,37 @@ def score(
 
 
 def behaviour(predictions: Predictions, n_classes: int) -> Behaviour | None:
-    """Return the share per class and the switches; None without predictions."""
+    """Return the share per class, the switches, the holds and the uncertain share; None without
+    predictions."""
     if len(predictions) == 0:
         return None
     predicted = predictions.predicted
+    ends = predictions.ends
     share = np.bincount(predicted, minlength=n_classes) / len(predicted)
-    switches = int(np.count_nonzero(predicted[1:] != predicted[:-1]))
-    span_minutes = float(predictions.ends[-1] - predictions.ends[0]) / 60.0
+    starts = np.flatnonzero(predicted[1:] != predicted[:-1]) + 1
+    switches = len(starts)
+    span_minutes = float(ends[-1] - ends[0]) / 60.0
     per_minute = switches / span_minutes if len(predictions) >= 2 else float("nan")
-    return Behaviour(share, switches, per_minute)
+    chosen = predictions.probabilities[np.arange(len(predicted)), predicted]
+    mean_probability = np.full(n_classes, np.nan)
+    by_class = np.full(n_classes, np.nan)
+    run_starts = np.concatenate(([0], starts))
+    holds = np.diff(ends[run_starts])  # every run but the running one
+    held = predicted[run_starts[:-1]]
+    for c in range(n_classes):
+        if share[c] > 0:
+            mean_probability[c] = float(chosen[predicted == c].mean())
+        if np.any(held == c):
+            by_class[c] = float(np.median(holds[held == c]))
+    return Behaviour(
+        share=share,
+        switches=switches,
+        switches_per_minute=per_minute,
+        mean_probability=mean_probability,
+        median_hold_seconds=float(np.median(holds)) if switches else float("nan"),
+        median_hold_by_class=by_class,
+        uncertain_share=float(np.mean(chosen < UNCERTAIN_PROBABILITY)),
+    )
 
 
 def held_since(predictions: Predictions) -> float | None:

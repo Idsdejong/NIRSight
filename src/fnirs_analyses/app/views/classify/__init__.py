@@ -5,7 +5,7 @@ scores, as frozen views built from a snapshot.
 - ``now.py``: the prediction now, the warm-up, or why the model can't run.
 - ``checks.py``: the bundle checks, bad and kept channels, lag and backlog.
 - ``strip.py``: the class strip and its geometry.
-- ``scores.py``: tiles, the confusion table and the completed blocks.
+- ``scores.py``: tiles, the confusion table, the completed blocks and the behaviour.
 
 To add a card: a view module here, a field of ``ClassifyView``, and a card widget in
 ``app/tabs/classify/``.
@@ -65,5 +65,5 @@ def classify_view(snapshot: Snapshot) -> ClassifyView:
         now=now_view(snapshot, colors),
         checks=checks_view(snapshot, model),
         strip=strip_view(snapshot, model, colors),
-        scores=scores_view(snapshot, model),
+        scores=scores_view(snapshot, model, colors),
     )
