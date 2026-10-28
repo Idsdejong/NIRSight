@@ -1,8 +1,10 @@
-"""Tests for session/intake.py: the session axis, waiting markers, gaps and the received rate."""
+"""Tests for session/intake.py: the session axis, waiting markers, gaps, the received rate and
+arrival times."""
 
 from __future__ import annotations
 
 from collections.abc import Sequence
+from dataclasses import replace
 
 import numpy as np
 import pytest
@@ -115,3 +117,41 @@ def test_an_empty_chunk_changes_nothing() -> None:
     assert len(intake.raw) == 2
     assert len(intake.triggers) == 0
     assert intake.gaps == 0
+
+
+def test_each_sample_gets_its_chunks_arrival_time() -> None:
+    intake = Intake(2, 4.0)
+
+    intake.receive(replace(chunk([0.0, 0.25, 0.5]), arrival_time=10.0))
+    intake.receive(replace(chunk([0.75, 1.0]), arrival_time=11.5))
+
+    np.testing.assert_array_equal(intake.arrival_times, [10.0, 10.0, 10.0, 11.5, 11.5])
+    assert not intake.arrival_times.flags.writeable
+
+
+def test_unstamped_chunks_arrive_at_nan() -> None:
+    intake = Intake(2, 4.0)
+
+    intake.receive(chunk([0.0, 0.25]))
+
+    assert np.isnan(intake.arrival_times).all()
+    assert len(intake.arrival_times) == 2
+
+
+def test_a_markers_only_first_chunk_adds_no_arrival_time() -> None:
+    intake = Intake(2, 4.0)
+
+    intake.receive(replace(chunk([], markers=[(999.0, 1)]), arrival_time=5.0))
+    intake.receive(replace(chunk([1000.0, 1000.25]), arrival_time=6.0))
+
+    np.testing.assert_array_equal(intake.arrival_times, [6.0, 6.0])
+
+
+def test_old_arrival_views_keep_their_values() -> None:
+    intake = Intake(2, 4.0)
+    intake.receive(replace(chunk(np.arange(4) / 4), arrival_time=1.0))
+    early = intake.arrival_times
+
+    intake.receive(replace(chunk(1 + np.arange(400) / 4), arrival_time=2.0))
+
+    np.testing.assert_array_equal(early, [1.0] * 4)

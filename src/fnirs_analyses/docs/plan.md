@@ -35,6 +35,7 @@ src/fnirs_analyses/
     baseline.py                  BaselineRule: FirstSeconds, ProtocolBaseline; resolve()
     montage.py                   Montage: positions, distances (mm); load/save montages/*.json
     recording.py                 Recording: a whole run in memory (what a file reader returns)
+    provenance.py                file hashes, git commit
   formats/                     file formats; no other I/O
     conditions.py                trigger values from condition numbers and names (all formats)
     nirs.py                      read Homer .nirs
@@ -58,11 +59,14 @@ src/fnirs_analyses/
   classify/
     tasks.py                     Task, classes → protocol labels
     windows.py                   window grid, window slicing, labels at end − delay
-    features.py                  FEATURES registry, feature names, extraction
+    features.py                  FEATURES registry, FeatureInput, feature names, extraction
+    feature_stream.py            the bundle's pipeline, the window grid and features, shared by
+                                 training and live
     models.py                    MODEL_KINDS registry (sklearn pipelines; torch later)
-    bundle.py                    Bundle; save/load folder
-    checks.py                    bundle checks against a session
-    scoring.py                   per-second and per-block scores, switch delay
+    bundle.py                    BundleInfo, Bundle; save/load folder
+    checks.py                    bundle checks against a session, channel use
+    predictions.py               Predictions, PredictionLog
+    scoring.py                   per-second and per-block scores, switch delay, behaviour
     live.py                      LiveModel
     training.py                  train a bundle from recordings
     evaluation.py                ts_style, leave_one_run_out
@@ -75,6 +79,9 @@ src/fnirs_analyses/
     commands.py                  frozen command dataclasses (GUI → engine)
     snapshot.py                  frozen snapshot dataclasses (engine → GUI); re-exports for app/
     session.py                   Session: one synchronous step()
+    messages.py                  MessageLog
+    stream_status.py             run state and stream status
+    model_slot.py                bundle, checks, LiveModel and log in a session
     status_line.py               one-line summary for headless runs
     runner.py                    SessionRunner: thread around a Session
   recorder.py                  live recording (SNIRF + sidecars + predictions)
@@ -352,41 +359,69 @@ alone before the session joins them.
 
 ### M5 Live classification, headless
 
-- [ ] **M5.1 Tasks, windows, features.** Spec: Classification (Task, Windows, Features).
-  **interface**
-  - `classify/tasks.py`, `windows.py` (grid, slicing, labels) and `features.py` (`FEATURES`:
-    mean, slope, peak, variance; names; `extract`).
+Split bottom-up into six tasks, as M4 was: the classify modules are tested alone before the session
+runs them.
+
+- [x] **M5.1 Tasks, windows, features, feature stream.** Spec: Classification (Task, Windows,
+  Features, Feature stream). **interface**
+  - `classify/tasks.py` (`Task`, `ClassSpec`, `Classes`, `NO_CLASS`), `windows.py` (`WindowSpec`,
+    the grid, window bounds, the class at `e − D`), `features.py` (`FEATURES`: mean, slope, peak,
+    variance; `FeatureInput`; `extract`) and `feature_stream.py` (`FeatureStream`, shared by
+    training and live).
   - Tests: grid start `b + W`; window edges `[e − W, e)`; labels with the delay; excluded labels;
-    feature values on a known ramp.
-- [ ] **M5.2 Models and bundle.** Spec: Models, Bundle. **interface**
+    feature values on a known ramp; feature-stream chunk invariance and equality with the
+    one-chunk oracle.
+  - Done: `extract` works on C-ordered arrays, since numpy sums a Fortran-ordered column
+    pairwise and a C-ordered one row by row; one layout keeps batch and live equal exactly.
+- [x] **M5.2 Models and bundle.** Spec: Models, Bundle. **interface**
   - `classify/models.py` (`MODEL_KINDS` for lda, svm, logreg and xgboost; fixed seeds) and
-    `classify/bundle.py` (`Bundle`; save/load; version check).
+    `classify/bundle.py` (`BundleInfo`, `Bundle`; save/load; version check).
   - Tests: each kind separates synthetic separable windows; NaN features are imputed; save → load
     gives identical probabilities.
-- [ ] **M5.3 Scoring.** Spec: Scoring.
-  - `classify/scoring.py`: pure functions taking predictions, triggers, protocol and bundle
-    classes, and returning per-second and per-block scores.
+  - Done: `svm` is `CalibratedClassifierCV(SVC(linear), cv=5, ensemble=False)`, sklearn 1.9's
+    replacement for the deprecated `SVC(probability=True)`. `Bundle.predict_proba` predicts
+    one window at a time, since BLAS rounds batches differently (found in M5.4).
+- [x] **M5.3 Scoring.** Spec: Scoring. **interface**
+  - `classify/predictions.py` (`Predictions`) and `classify/scoring.py`: pure functions of the
+    predictions, triggers and classes, returning per-second and per-block scores and the
+    behaviour without triggers.
   - Tests on hand-made sequences cover every rule: unscored seconds, block right or wrong,
-    "already", "never", a switch found on the second step, the median over numeric delays only,
-    and multi-class argmax.
-- [ ] **M5.4 Checks and LiveModel.** Spec: Checks, Live model, Warm-up. **interface**
-  - `classify/checks.py` returns a list of `Check(name, ok, text)` plus the imputed and kept
-    channels.
-  - `classify/live.py`: `LiveModel(bundle, session context)`, with its own pipeline, predictions on
-    the grid, lag from arrival times, and a log of issued predictions.
-  - Session: a `LoadBundle` command (a failing check blocks the model; the snapshot says why), a
-    `StopModel` command, and classify data in the snapshot (now, warm-up, checks, predictions,
-    scores).
-  - Tests: prediction chunk invariance; the first prediction at `b + W`; a blocked bundle never
-    predicts; a bad-flagged channel's features are NaN before the imputer.
-  - Lag needs arrival times: the intake keeps them; the session takes a `clock`.
-- [ ] **M5.5 Training and the reference run.** Spec: Dataset, Training, Reference numbers.
-  - `datasets/finger_tapping.py`: run discovery with its quirks, exceptions, S25 excluded.
-  - `classify/training.py`: `train_bundle(recordings, protocol, task, preset, baseline rule,
-    model kind, window, step, delay)`.
-  - Launcher `train_bundle.py`.
-  - `replay_headless.py` gains a `BUNDLE` constant and prints the prediction and scores each
-    second.
+    "already", "never", "pending", a switch found on the second step, the median over numeric
+    delays only, and multi-class argmax.
+  - Done: block ends are `[onset + D, next onset + D)`, matching the per-second rule; the
+    switch search starts at `onset + D`. A running block's switch is "pending".
+- [x] **M5.4 Checks and LiveModel.** Spec: Checks, Live model, Warm-up. **interface**
+  - `core/baseline.py`: `describe()` per rule and window.
+  - `classify/checks.py`: `check_bundle` returns six `Check(name, ok, text)`; `channel_use` gives
+    the imputed and kept pairs.
+  - `classify/predictions.py`: `PredictionLog`, append-only, never revised.
+  - `classify/live.py`: `LiveModel(bundle, context, log=)`, with its own feature stream,
+    predictions on the grid, imputed pairs and lag from arrival times.
+  - Test helpers: a pulse in `synthetic_recording`, `classify_recording`, `synthetic_bundle`.
+  - Tests: prediction chunk invariance; the first prediction at `b + W`; equality with the
+    oracle; a bad-flagged pair's features are NaN before the imputer; lag; a rebuild with a log
+    issues only later ends.
+  - Done: a sixth check, Processing, blocks a bundle whose tap this source can't reach (Hb
+    without positions). The prediction log survives LiveModel rebuilds.
+- [x] **M5.5 Session: model commands, snapshot, lag.** Spec: Session. **interface**
+  - `session/messages.py` and `session/stream_status.py` move out of `session.py`.
+  - `session/intake.py` keeps arrival times; `Session` takes a `clock`.
+  - `LoadBundle` and `StopModel` commands; `session/model_slot.py` (checks, channel use, the
+    LiveModel and its log); `snapshot.model` (`ModelStatus`) with re-exports for app/.
+  - Tests: end-to-end prediction chunk invariance; warm-up; a blocked bundle never predicts and
+    unblocks on a rule change; a window change keeps issued predictions; bad pairs; scoring on
+    and off; stop and load; lag.
+  - Done: `session.py` is 334 lines. The model's messages go through the session's log, so they
+    carry the newest sample time like the others. A build error (rare, since the Processing check
+    runs first) blocks the model until the rule changes.
+- [ ] **M5.6 Training, launchers and the reference run.** Spec: Dataset, Training, Reference
+  numbers.
+  - `core/provenance.py`: file hashes and the git commit.
+  - `datasets/finger_tapping.py`: run discovery with its quirks, exceptions, S25 excluded, label
+    schemes.
+  - `classify/training.py`: `TrainingSettings`, `run_windows`, `train_bundle`.
+  - Launcher `train_bundle.py`; `replay_headless.py` gains a `BUNDLE` constant; the status line
+    shows the prediction and scores.
   - `data` test: train LDA rest vs tapping on S01R1, replay S01R2 through `Session` and compare
     with the reference numbers within tolerance. Then freeze our own numbers as the regression
     test.
@@ -412,6 +447,8 @@ Read [ui.md](ui.md) first.
   - Widgets: Now card (and the warm-up state), Checks card, the 2-minute strip (a `QPainter`
     widget), Scores (tiles, confusion table, completed blocks), and the sidebar (bundle summary,
     Load bundle…, Stop).
+  - The checks come in a fixed order; the view model puts the failed one first. Kept (check)
+    pairs come from `ChannelUse.kept`, joined with the baseline SCI.
   - Tests: the view model for the design's states (warm-up at 12 s, running at 215 s, blocked
     bundle, no protocol, no markers); the strip's cell geometry; a `qt` smoke test.
 - [ ] **M6.3 Classify without triggers.** The user designs it first (spec: Without triggers);

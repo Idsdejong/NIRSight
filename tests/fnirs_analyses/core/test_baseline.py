@@ -84,3 +84,10 @@ def test_rules_round_trip(rule: FirstSeconds | ProtocolBaseline) -> None:
 def test_an_unknown_kind_raises() -> None:
     with pytest.raises(ValueError, match="Unknown baseline rule kind 'last_seconds'"):
         baseline_rule_from_dict({"kind": "last_seconds"})
+
+
+def test_describe() -> None:
+    assert FirstSeconds(20.0).describe() == "first 20 s"
+    assert FirstSeconds(12.5).describe() == "first 12.5 s"
+    assert ProtocolBaseline().describe() == "protocol baseline"
+    assert BaselineWindow(0.0, 20.0).describe() == "0.0–20.0 s"

@@ -7,56 +7,48 @@ resolved again every step, so a late marker, a protocol change under the protoco
 change and the first sample are one code path: a window change rebuilds the view pipeline and the
 quality tracker from the raw history; otherwise only the step's new rows are pushed, which chunk
 invariance makes equal. A view-preset change rebuilds the view pipeline only, since quality uses
-the raw intensities. A protocol change that keeps the window only relabels.
+the raw intensities. A protocol change that keeps the window only relabels, and rescores the model.
+After processing, the model slot checks, builds or pushes the loaded bundle's LiveModel.
 
 The session has no threads; ``SessionRunner`` runs it on one, and tests call ``step()`` directly.
 """
 
 from __future__ import annotations
 
-import logging
-from collections import deque
-from collections.abc import Sequence
+import time
+from collections.abc import Callable, Sequence
 from dataclasses import replace
 from types import MappingProxyType
 
 from fnirs_analyses.analysis.quality import QualityMetrics
 from fnirs_analyses.analysis.quality_tracker import BaselineQuality, QualityTracker
-from fnirs_analyses.core.baseline import BaselineRule, BaselineWindow, FirstSeconds, resolve
+from fnirs_analyses.classify.bundle import load_bundle
+from fnirs_analyses.core.baseline import BaselineWindow, resolve
 from fnirs_analyses.processing.base import PipelineContext, StageUnavailable
 from fnirs_analyses.processing.pipeline import Pipeline, Tap
 from fnirs_analyses.processing.presets import BUILT_IN_PRESETS, Preset
 from fnirs_analyses.session.commands import (
     Command,
+    LoadBundle,
     Pause,
     Resume,
     SetBaselineRule,
     SetProtocol,
     SetSpeed,
     SetViewPreset,
+    StopModel,
 )
 from fnirs_analyses.session.intake import Intake
+from fnirs_analyses.session.messages import MessageLog
+from fnirs_analyses.session.model_slot import ModelSlot
 from fnirs_analyses.session.settings import DEFAULT_SETTINGS, SessionSettings
-from fnirs_analyses.session.snapshot import (
-    BaselineStatus,
-    Level,
-    Message,
-    QualityStatus,
-    RunState,
-    Snapshot,
-    StreamStatus,
-    TapView,
-)
+from fnirs_analyses.session.snapshot import BaselineStatus, Level, QualityStatus, Snapshot, TapView
+from fnirs_analyses.session.stream_status import stream_status
 from fnirs_analyses.session.view_pipeline import ViewPipeline
 from fnirs_analyses.sources.base import ChunkFeed, FeedStatus, SourceInfo
 from fnirs_analyses.sources.file import FileSource
 
-logger = logging.getLogger(__name__)
-
 NOW_REFRESH_SECONDS = 1.0  # "now" quality is refreshed at most once per second of data
-MAX_MESSAGES = 100
-
-_LOG_LEVELS = {Level.INFO: logging.INFO, Level.WARNING: logging.WARNING, Level.ERROR: logging.ERROR}
 
 
 class Session:
@@ -64,7 +56,8 @@ class Session:
 
     Every processed tap always equals the view preset's pipeline, built with the current baseline
     window, run over the whole raw history. ``transport`` is the file source behind the feed, for
-    pause and speed; without it those commands give a warning. Owns the feed and closes it.
+    pause and speed; without it those commands give a warning. ``clock`` is the feed's clock, which
+    stamps chunk arrivals; the model's lag is measured on it. Owns the feed and closes it.
 
     A view preset with placeholder methods raises ``NotImplementedError`` here; later, through
     ``SetViewPreset``, it gives a warning instead.
@@ -76,17 +69,19 @@ class Session:
         settings: SessionSettings = DEFAULT_SETTINGS,
         *,
         transport: FileSource | None = None,
+        clock: Callable[[], float] = time.monotonic,
     ) -> None:
         self._feed = feed
         self._settings = settings
         self._transport = transport
+        self._clock = clock
         info = feed.info
         self._intake = Intake(len(info.channels), info.sfreq)
         self._montage = info.montage if info.montage is not None else settings.montage
         self._window: BaselineWindow | None = None
         self._feed_status = FeedStatus()
-        self._messages: deque[Message] = deque(maxlen=MAX_MESSAGES)
-        self._message_count = 0
+        self._messages = MessageLog()
+        self._model: ModelSlot | None = None
         self._unavailable_taps: dict[Tap, str] = {}
         self._quality_unavailable: str | None = None
         self._reported_flags: BaselineQuality | None = None
@@ -128,6 +123,7 @@ class Session:
             self._change_window(window)
         else:
             self._process(start)
+        self._update_model(start)
         self._note_changes()
 
     def snapshot(self) -> Snapshot:
@@ -135,24 +131,29 @@ class Session:
         pipeline = self._view.pipeline
         last_time = self._intake.raw.last_time
         window = self._window
+        triggers = self._intake.triggers.triggers
+        model = self._model
         return Snapshot(
             source=self.info,
             settings=self._settings,
             presets=tuple(BUILT_IN_PRESETS.values()),
-            stream=self._stream_status(),
+            stream=stream_status(self._intake, self._feed_status, self._transport),
             baseline=BaselineStatus(
                 window=window,
                 complete=window is not None and last_time is not None and last_time >= window.end,
             ),
             taps=self._tap_views(),
             unavailable_taps=pipeline.unavailable,
-            triggers=self._intake.triggers.triggers,
+            triggers=triggers,
             quality=QualityStatus(
                 baseline=None if self._tracker is None else self._tracker.baseline,
                 now=self._now_quality(),
                 unavailable=self._quality_unavailable,
             ),
-            messages=tuple(self._messages),
+            model=None
+            if model is None
+            else model.status(self._settings.protocol, triggers, self.info.marker_source),
+            messages=self._messages.messages,
         )
 
     def close(self) -> None:
@@ -171,7 +172,7 @@ class Session:
                     self._post(Level.INFO, f"Protocol {protocol.name}")
             case SetBaselineRule(rule=rule):
                 self._settings = replace(self._settings, baseline_rule=rule)
-                self._post(Level.INFO, f"Baseline rule: {_describe_rule(rule)}")
+                self._post(Level.INFO, f"Baseline rule: {rule.describe()}")
             case SetViewPreset(preset=preset):
                 self._set_view_preset(preset)
             case Pause() | Resume() | SetSpeed() if self._transport is None:
@@ -182,6 +183,13 @@ class Session:
                 self._transport.resume()
             case SetSpeed(speed=speed):
                 self._transport.set_speed(speed)
+            case LoadBundle(path=path):
+                self._load_bundle(path)
+            case StopModel() if self._model is None:
+                self._post(Level.WARNING, "No model to stop")
+            case StopModel():
+                self._model.stop()
+                self._post(Level.INFO, "Model stopped")
             case _:
                 raise ValueError(f"Unknown command {command!r}; add a case in Session._apply()")
 
@@ -196,6 +204,16 @@ class Session:
         n_samples = len(self._intake.raw)
         self._post(Level.INFO, f"View preset {preset.name}; recomputed {n_samples} samples")
         self._note_unavailable_taps()
+
+    def _load_bundle(self, path: str) -> None:
+        try:
+            bundle = load_bundle(path)
+        except (OSError, ValueError) as error:
+            self._post(Level.ERROR, f"Could not load bundle {path}: {error}")
+            return
+        self._model = ModelSlot(bundle, path, self._post)
+        info = bundle.info
+        self._post(Level.INFO, f"Bundle {info.name} loaded: {info.task.name}, {info.model_kind}")
 
     # processing
 
@@ -226,12 +244,12 @@ class Session:
                 "Baseline unknown again; OD and quality flags stay empty until it resolves",
             )
         elif previous is None:
-            self._post(Level.INFO, f"Baseline {_describe_window(window)}")
+            self._post(Level.INFO, f"Baseline {window.describe()}")
         else:
             n_samples = len(self._intake.raw)
             self._post(
                 Level.INFO,
-                f"Baseline changed to {_describe_window(window)}; recomputed {n_samples} samples",
+                f"Baseline changed to {window.describe()}; recomputed {n_samples} samples",
             )
 
     def _build_tracker(self) -> QualityTracker | None:
@@ -260,12 +278,17 @@ class Session:
         if self._tracker is not None:
             self._tracker.push(times, values)
 
+    def _update_model(self, start: int) -> None:
+        if self._model is None:
+            return
+        flags = None if self._tracker is None else self._tracker.baseline
+        rule = self._settings.baseline_rule
+        self._model.update(self._context(), rule, flags, self._intake, start, self._clock())
+
     # messages
 
     def _post(self, level: Level, text: str) -> None:
-        self._message_count += 1
-        self._messages.append(Message(self._message_count, level, text, self._intake.raw.last_time))
-        logger.log(_LOG_LEVELS[level], "%s", text)
+        self._messages.post(level, text, self._intake.raw.last_time)
 
     def _note_unavailable_taps(self) -> None:
         unavailable = dict(self._view.pipeline.unavailable)
@@ -292,38 +315,6 @@ class Session:
 
     # snapshot parts
 
-    def _run_state(self) -> RunState:
-        if self._feed_status.error is not None:
-            return RunState.FAILED
-        if self._feed_status.exhausted:
-            return RunState.FINISHED
-        if self._transport is not None and self._transport.progress.paused:
-            return RunState.PAUSED
-        if len(self._intake.raw) == 0:
-            return RunState.WAITING
-        return RunState.RUNNING
-
-    def _stream_status(self) -> StreamStatus:
-        intake, status = self._intake, self._feed_status
-        last_time = intake.raw.last_time
-        newest_received = None
-        if status.newest_time is not None:
-            newest_received = intake.session_time(status.newest_time)
-        backlog = None
-        if last_time is not None and newest_received is not None:
-            backlog = max(0.0, newest_received - last_time)
-        return StreamStatus(
-            state=self._run_state(),
-            n_samples=len(intake.raw),
-            newest_time=last_time,
-            received_rate_hz=intake.received_rate_hz(),
-            gaps=intake.gaps,
-            backlog_seconds=backlog,
-            queue_length=status.queue_length,
-            error=status.error,
-            progress=None if self._transport is None else self._transport.progress,
-        )
-
     def _tap_views(self) -> MappingProxyType[Tap, TapView]:
         pipeline = self._view.pipeline
         views = {}
@@ -341,13 +332,3 @@ class Session:
         if self._now is None or last_time - self._now[0] >= NOW_REFRESH_SECONDS:
             self._now = (last_time, self._tracker.now())
         return self._now[1]
-
-
-def _describe_rule(rule: BaselineRule) -> str:
-    if isinstance(rule, FirstSeconds):
-        return f"first {rule.seconds:g} s"
-    return "protocol baseline"
-
-
-def _describe_window(window: BaselineWindow) -> str:
-    return f"{window.start:.1f}–{window.end:.1f} s"

@@ -132,9 +132,9 @@ reformatted. The last command runs everything, including the `data` tests.
   `presets.py`; an entry in `STAGES` (kind → label, settings class and method → factory). A
   Beer–Lambert method is an entry in `BEER_LAMBERT_METHODS`. Data the stage can't handle raises
   `StageUnavailable` from its constructor. Tests: chunk invariance, NaN prefix, known response.
-- **Feature:** a function `(times, values) -> (n_features,)` per window in `classify/features.py`
-  and an entry in `FEATURES`. Tests: a known ramp or constant; the names.
-- **Model kind:** a factory in `MODEL_KINDS` that returns an object with `fit` and
+- **Feature:** a function `(times (n,), values (n, c)) -> (c,)` per window in
+  `classify/features.py` and an entry in `FEATURES`. Tests: a known ramp or constant; the names.
+- **Model kind:** a factory `seed -> model` in `MODEL_KINDS`, returning an object with `fit` and
   `predict_proba`; it must keep the imputer so NaN features work. Tests: separable synthetic
   windows; save and load give identical probabilities.
 - **Quality metric:** a pure function of one window in `analysis/quality.py`, a field in

@@ -10,6 +10,9 @@ from pathlib import Path
 import numpy as np
 import pytest
 
+from fnirs_analyses.analysis.quality import Flag
+from fnirs_analyses.analysis.quality_tracker import QualityTracker
+from fnirs_analyses.core.baseline import BaselineWindow
 from fnirs_analyses.core.triggers import Trigger
 from fnirs_analyses.sources.base import FeedStatus
 from tests.fnirs_analyses import helpers
@@ -222,3 +225,36 @@ def test_chunkings_cover_every_sample_once() -> None:
 def test_s01_nirs_gives_the_run_file(s01_nirs: Callable[[int], Path]) -> None:
     assert s01_nirs(1).name == "S01R1_TRIM.nirs"
     assert s01_nirs(2).is_file()
+
+
+def test_a_pulse_gives_good_flags_and_an_uncoupled_pair_bad(rng: np.random.Generator) -> None:
+    good = helpers.classify_recording(rng)
+    one_bad = helpers.classify_recording(rng, uncoupled_pairs=(2,))
+
+    flags = [baseline_flags(recording) for recording in (good, one_bad)]
+
+    assert flags[0] == (Flag.GOOD,) * 4
+    assert flags[1] == (Flag.GOOD, Flag.BAD, Flag.GOOD, Flag.GOOD)
+
+
+def test_without_a_pulse_the_recording_is_unchanged(rng: np.random.Generator) -> None:
+    plain = helpers.synthetic_recording()
+    pulsed = helpers.synthetic_recording(pulse_amplitude=0.0, uncoupled_pairs=(), rng=rng)
+
+    np.testing.assert_array_equal(pulsed.intensities, plain.intensities)
+
+
+def test_the_synthetic_bundle_separates_rest_and_task(rng: np.random.Generator) -> None:
+    recording = helpers.classify_recording(rng)
+
+    bundle = helpers.synthetic_bundle(recording)
+
+    assert bundle.info.classes.names == ("rest", "task")
+    assert bundle.info.feature_input.names()[:2] == ("S1_D1 hbo mean", "S1_D1 hbo slope")
+    assert bundle.info.training_metrics["windows"] == 90  # ends 30–119 s, all with a class
+
+
+def baseline_flags(recording) -> tuple[Flag, ...]:
+    tracker = QualityTracker(recording.channels, recording.sfreq, BaselineWindow(0.0, 20.0))
+    tracker.push(recording.times, recording.intensities)
+    return tracker.baseline.flags

@@ -1,0 +1,265 @@
+"""Scoring: pure functions of the predictions, triggers and classes.
+
+Nothing here is stored. The session scores again whenever the predictions, the triggers or the
+protocol change, so a protocol change rescores without reprocessing.
+
+- **Per second:** the expected class at end ``e`` is the class of the label at ``e − D``; ends
+  without one are not scored.
+- **Blocks:** every trigger whose value is in a class starts a block, which lasts until the next
+  trigger. Its ends are ``onset + D ≤ e < next onset + D``.
+- **Behaviour:** for runs without ground truth, the share of predictions per class and how often
+  the prediction switches.
+"""
+
+from __future__ import annotations
+
+import statistics
+from collections.abc import Sequence
+from dataclasses import dataclass
+from enum import StrEnum
+
+import numpy as np
+
+from fnirs_analyses.classify.predictions import Predictions
+from fnirs_analyses.classify.tasks import NO_CLASS, Classes
+from fnirs_analyses.classify.windows import expected_classes
+from fnirs_analyses.core.triggers import Trigger
+
+
+@dataclass(frozen=True, slots=True, eq=False)
+class SecondScores:
+    """Scores over the scored seconds (prediction ends).
+
+    - ``confusion``: ``(k, k)`` int, rows expected, columns predicted.
+    - ``recall``: ``(k,)``; NaN for a class never expected.
+    - ``balanced_accuracy``: mean recall over the classes present; NaN with nothing scored.
+    - ``chance``: ``1 / k``.
+    """
+
+    confusion: np.ndarray
+    recall: np.ndarray
+    balanced_accuracy: float
+    chance: float
+    n_scored: int
+
+    def __post_init__(self) -> None:
+        for name in ("confusion", "recall"):
+            getattr(self, name).flags.writeable = False
+
+
+class SwitchKind(StrEnum):
+    """How a block's switch came out: after some seconds, already right, never, or not yet."""
+
+    SECONDS = "seconds"
+    ALREADY = "already"
+    NEVER = "never"
+    PENDING = "pending"
+
+
+@dataclass(frozen=True, slots=True)
+class Switch:
+    """When the prediction switched to the expected class; ``seconds`` is ``e − onset``, set for
+    ``SECONDS`` only."""
+
+    kind: SwitchKind
+    seconds: float | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class BlockScore:
+    """One block: from its trigger to the next.
+
+    - ``next_onset``: the next trigger's time; None while the block runs.
+    - ``predicted``: the class with the highest mean probability over the block's ends; None
+      without ends.
+    - ``mean_probability``: mean P(expected) over the block's ends; NaN without ends.
+    """
+
+    trigger: Trigger
+    next_onset: float | None
+    expected: int
+    predicted: int | None
+    mean_probability: float
+    complete: bool
+    switch: Switch
+
+    @property
+    def right(self) -> bool:
+        """Return True when the block is complete and its predicted class is the expected one."""
+        return self.complete and self.predicted == self.expected
+
+
+@dataclass(frozen=True, slots=True)
+class BlockScores:
+    """Every block in time order, running ones included."""
+
+    blocks: tuple[BlockScore, ...]
+
+    @property
+    def completed(self) -> tuple[BlockScore, ...]:
+        """Return the completed blocks."""
+        return tuple(block for block in self.blocks if block.complete)
+
+    @property
+    def n_right(self) -> int:
+        """Return the number of completed blocks that are right."""
+        return sum(block.right for block in self.blocks)
+
+    @property
+    def switch_seconds(self) -> tuple[float, ...]:
+        """Return the switch delays in s of the completed blocks that have one."""
+        return tuple(
+            block.switch.seconds
+            for block in self.completed
+            if block.switch.kind == SwitchKind.SECONDS
+        )
+
+    @property
+    def median_switch_seconds(self) -> float | None:
+        """Return the median of ``switch_seconds``; None when there are none."""
+        values = self.switch_seconds
+        return statistics.median(values) if values else None
+
+
+@dataclass(frozen=True, slots=True)
+class Scores:
+    """Per-second and per-block scores."""
+
+    seconds: SecondScores
+    blocks: BlockScores
+
+
+@dataclass(frozen=True, slots=True, eq=False)
+class Behaviour:
+    """For runs without ground truth: the share of predictions per class and how often they switch.
+
+    - ``share``: ``(k,)``, sums to 1.
+    - ``switches``: the number of predictions whose class differs from the one before.
+    - ``switches_per_minute``: over the time from the first to the last end; NaN with fewer than 2
+      predictions.
+    """
+
+    share: np.ndarray
+    switches: int
+    switches_per_minute: float
+
+    def __post_init__(self) -> None:
+        self.share.flags.writeable = False
+
+
+def score_seconds(expected: np.ndarray, predicted: np.ndarray, n_classes: int) -> SecondScores:
+    """Return the per-second scores of predicted against expected class indices, both ``(n,)``.
+
+    Ends whose expected class is ``NO_CLASS`` are not scored.
+    """
+    expected = np.asarray(expected)
+    predicted = np.asarray(predicted)
+    scored = expected != NO_CLASS
+    confusion = np.zeros((n_classes, n_classes), dtype=np.int64)
+    np.add.at(confusion, (expected[scored], predicted[scored]), 1)
+    totals = confusion.sum(axis=1)
+    recall = np.full(n_classes, np.nan)
+    present = totals > 0
+    recall[present] = np.diag(confusion)[present] / totals[present]
+    balanced = float(recall[present].mean()) if present.any() else float("nan")
+    return SecondScores(confusion, recall, balanced, 1.0 / n_classes, int(scored.sum()))
+
+
+def score_blocks(
+    predictions: Predictions,
+    classes: Classes,
+    triggers: Sequence[Trigger],
+    delay_seconds: float,
+) -> BlockScores:
+    """Return a score per block; ``triggers`` are in time order.
+
+    A block's ends are ``onset + D ≤ e < next onset + D``; it is complete once the newest end is
+    ``≥ next onset + D``. The switch is the first block end ``i`` where the prediction at ``i`` and
+    at ``i + 1`` (which may lie past the block) are the expected class. It is "already" when that
+    is the block's first end and the last prediction at or before the onset was the expected class
+    too.
+    """
+    blocks = []
+    for index, trigger in enumerate(triggers):
+        expected = classes.index_of(trigger.value)
+        if expected == NO_CLASS:
+            continue
+        later = (other for other in triggers[index + 1 :] if other.time > trigger.time)
+        next_onset = next((other.time for other in later), None)
+        blocks.append(_score_block(predictions, trigger, next_onset, expected, delay_seconds))
+    return BlockScores(tuple(blocks))
+
+
+def _score_block(
+    predictions: Predictions,
+    trigger: Trigger,
+    next_onset: float | None,
+    expected: int,
+    delay_seconds: float,
+) -> BlockScore:
+    ends = predictions.ends
+    first = int(np.searchsorted(ends, trigger.time + delay_seconds, side="left"))
+    stop = (
+        len(ends)
+        if next_onset is None
+        else int(np.searchsorted(ends, next_onset + delay_seconds, side="left"))
+    )
+    complete = next_onset is not None and len(ends) > 0 and ends[-1] >= next_onset + delay_seconds
+    if stop > first:
+        means = predictions.probabilities[first:stop].mean(axis=0)
+        predicted, mean_probability = int(np.argmax(means)), float(means[expected])
+    else:
+        predicted, mean_probability = None, float("nan")
+    switch = _switch(predictions, trigger.time, first, stop, expected, complete)
+    return BlockScore(trigger, next_onset, expected, predicted, mean_probability, complete, switch)
+
+
+def _switch(
+    predictions: Predictions, onset: float, first: int, stop: int, expected: int, complete: bool
+) -> Switch:
+    predicted = predictions.predicted
+    held = (predicted[:-1] == expected) & (predicted[1:] == expected)
+    found = np.flatnonzero(held[first:stop])
+    if found.size == 0:
+        return Switch(SwitchKind.NEVER if complete else SwitchKind.PENDING)
+    end = first + int(found[0])
+    before = int(np.searchsorted(predictions.ends, onset, side="right")) - 1
+    if end == first and before >= 0 and predicted[before] == expected:
+        return Switch(SwitchKind.ALREADY)
+    return Switch(SwitchKind.SECONDS, float(predictions.ends[end] - onset))
+
+
+def score(
+    predictions: Predictions,
+    classes: Classes,
+    triggers: Sequence[Trigger],
+    delay_seconds: float,
+) -> Scores:
+    """Return the per-second and per-block scores of the predictions."""
+    expected = expected_classes(classes, triggers, predictions.ends, delay_seconds)
+    return Scores(
+        score_seconds(expected, predictions.predicted, len(classes)),
+        score_blocks(predictions, classes, triggers, delay_seconds),
+    )
+
+
+def behaviour(predictions: Predictions, n_classes: int) -> Behaviour | None:
+    """Return the share per class and the switches; None without predictions."""
+    if len(predictions) == 0:
+        return None
+    predicted = predictions.predicted
+    share = np.bincount(predicted, minlength=n_classes) / len(predicted)
+    switches = int(np.count_nonzero(predicted[1:] != predicted[:-1]))
+    span_minutes = float(predictions.ends[-1] - predictions.ends[0]) / 60.0
+    per_minute = switches / span_minutes if len(predictions) >= 2 else float("nan")
+    return Behaviour(share, switches, per_minute)
+
+
+def held_since(predictions: Predictions) -> float | None:
+    """Return the end of the first prediction in the newest run of one class; None without any."""
+    if len(predictions) == 0:
+        return None
+    predicted = predictions.predicted
+    changes = np.flatnonzero(predicted[1:] != predicted[:-1])
+    start = int(changes[-1]) + 1 if changes.size else 0
+    return float(predictions.ends[start])

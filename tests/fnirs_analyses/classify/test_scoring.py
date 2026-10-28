@@ -1,0 +1,276 @@
+"""Tests for classify/scoring.py, one hand-made sequence per rule.
+
+Classes: rest (value 2) is 0, task (value 3) is 1; the label delay is 5 s. Blocks: task from 20 s
+(ends 25–34), rest from 30 s (ends 35–49), task from 45 s (ends 50–59), rest from 55 s (running).
+"""
+
+from __future__ import annotations
+
+import math
+
+import numpy as np
+import pytest
+
+from fnirs_analyses.classify.predictions import Predictions
+from fnirs_analyses.classify.scoring import (
+    BlockScores,
+    Switch,
+    SwitchKind,
+    behaviour,
+    held_since,
+    score,
+    score_blocks,
+    score_seconds,
+)
+from fnirs_analyses.classify.tasks import NO_CLASS, Task
+from fnirs_analyses.core.protocol import Protocol, Role, TriggerEntry
+from fnirs_analyses.core.triggers import Trigger
+from tests.fnirs_analyses import helpers
+
+CLASSES = Task.from_scheme("rest vs task", {"rest": ["rest"], "task": ["task"]}).resolve(
+    helpers.SYNTHETIC_PROTOCOL
+)
+TRIGGERS = (Trigger(0.0, 1), Trigger(20.0, 3), Trigger(30.0, 2), Trigger(45.0, 3), Trigger(55.0, 2))
+DELAY = 5.0
+REST, TASK = 0, 1
+
+
+def one_hot(ends: np.ndarray, predicted: np.ndarray, n_classes: int = 2) -> Predictions:
+    probabilities = np.eye(n_classes)[predicted]
+    n = len(ends)
+    return Predictions(ends, probabilities, np.full(n, np.nan), np.full(n, np.nan))
+
+
+def predictions_from(first: float, classes: list[int]) -> Predictions:
+    """Predictions at ends first, first + 1, … with the given classes."""
+    return one_hot(first + np.arange(len(classes), dtype=float), np.array(classes))
+
+
+def perfect(last_end: float) -> Predictions:
+    """From 15 s to ``last_end``, each end predicting the class of the label at e − 5 s."""
+    ends = np.arange(15.0, last_end + 1)
+    labels = np.where(ends - DELAY >= 45, TASK, np.where(ends - DELAY >= 30, REST, TASK))
+    labels = np.where(ends - DELAY >= 55, REST, labels)
+    return one_hot(ends, labels)
+
+
+def block(scores: BlockScores, onset: float):
+    return next(b for b in scores.blocks if b.trigger.time == onset)
+
+
+# ---------------------------------------------------------------------------
+# per second
+# ---------------------------------------------------------------------------
+
+
+def test_seconds_without_a_class_are_not_scored() -> None:
+    predictions = perfect(40.0)
+
+    scores = score(predictions, CLASSES, TRIGGERS, DELAY)
+
+    # Ends 15–24 look at labels before 20 s: the baseline (value 1, no class).
+    assert scores.seconds.n_scored == len(predictions) - 10
+    assert scores.seconds.balanced_accuracy == 1.0
+
+
+def test_confusion_recall_balanced_accuracy_and_chance() -> None:
+    expected = np.array([0, 0, 0, 0, 1, 1, NO_CLASS])
+    predicted = np.array([0, 0, 0, 1, 1, 0, 1])
+
+    scores = score_seconds(expected, predicted, 2)
+
+    np.testing.assert_array_equal(scores.confusion, [[3, 1], [1, 1]])
+    np.testing.assert_allclose(scores.recall, [0.75, 0.5])
+    assert scores.balanced_accuracy == pytest.approx(0.625)
+    assert scores.chance == 0.5
+    assert scores.n_scored == 6
+
+
+def test_a_class_never_expected_has_nan_recall_and_is_left_out() -> None:
+    scores = score_seconds(np.array([0, 0, 2]), np.array([0, 1, 2]), 3)
+
+    assert math.isnan(scores.recall[1])
+    assert scores.balanced_accuracy == pytest.approx(0.75)
+    assert scores.chance == pytest.approx(1 / 3)
+
+
+def test_nothing_scored_gives_nan() -> None:
+    scores = score_seconds(np.array([NO_CLASS]), np.array([0]), 2)
+
+    assert scores.n_scored == 0
+    assert math.isnan(scores.balanced_accuracy)
+
+
+# ---------------------------------------------------------------------------
+# blocks
+# ---------------------------------------------------------------------------
+
+
+def test_blocks_right_and_wrong() -> None:
+    predictions = perfect(62.0)
+    classes = predictions.predicted.copy()
+    classes[(predictions.ends >= 35) & (predictions.ends < 50)] = TASK  # rest block all wrong
+    predictions = one_hot(predictions.ends, classes)
+
+    scores = score_blocks(predictions, CLASSES, TRIGGERS, DELAY)
+
+    assert [b.trigger.time for b in scores.blocks] == [20.0, 30.0, 45.0, 55.0]
+    assert [b.right for b in scores.blocks] == [True, False, True, False]
+    assert block(scores, 30.0).predicted == TASK
+    assert block(scores, 30.0).mean_probability == 0.0
+    assert scores.n_right == 2
+    assert len(scores.completed) == 3
+
+
+def test_block_edges_include_onset_plus_delay_and_exclude_next_onset_plus_delay() -> None:
+    ends = np.array([24.0, 25.0, 34.0, 35.0])
+    predictions = one_hot(ends, np.array([REST, TASK, TASK, REST]))
+
+    scores = score_blocks(predictions, CLASSES, TRIGGERS, DELAY)
+
+    # Task block: ends 25 and 34 only; 24 is before it, 35 belongs to the rest block.
+    assert block(scores, 20.0).mean_probability == 1.0
+    assert block(scores, 30.0).predicted == REST
+
+
+def test_a_block_completes_once_an_end_reaches_next_onset_plus_delay() -> None:
+    assert not block(score_blocks(perfect(34.0), CLASSES, TRIGGERS, DELAY), 20.0).complete
+    assert block(score_blocks(perfect(35.0), CLASSES, TRIGGERS, DELAY), 20.0).complete
+
+
+def test_a_running_block_is_not_counted() -> None:
+    scores = score_blocks(perfect(70.0), CLASSES, TRIGGERS, DELAY)
+
+    last = block(scores, 55.0)
+    assert last.next_onset is None
+    assert not last.complete
+    assert not last.right
+    assert last.predicted == REST
+    assert scores.n_right == 3
+
+
+def test_a_block_without_ends_has_no_prediction() -> None:
+    scores = score_blocks(Predictions.empty(2), CLASSES, TRIGGERS, DELAY)
+
+    first = block(scores, 20.0)
+    assert first.predicted is None
+    assert math.isnan(first.mean_probability)
+    assert first.switch == Switch(SwitchKind.PENDING)
+
+
+# ---------------------------------------------------------------------------
+# switch
+# ---------------------------------------------------------------------------
+
+
+def task_block_switch(first: float, classes: list[int]) -> Switch:
+    return block(
+        score_blocks(predictions_from(first, classes), CLASSES, TRIGGERS, DELAY), 20.0
+    ).switch
+
+
+def test_switched_after_seconds() -> None:
+    # Ends 20–26 rest, then task from 27: the switch is at 27, 7 s after the onset.
+    assert task_block_switch(20.0, [REST] * 7 + [TASK] * 10) == Switch(SwitchKind.SECONDS, 7.0)
+
+
+def test_already_when_the_prediction_before_the_onset_was_right() -> None:
+    # The end at 20 (≤ onset) already says task, and so do 25 and 26.
+    assert task_block_switch(20.0, [TASK] * 17) == Switch(SwitchKind.ALREADY)
+
+
+def test_not_already_when_the_prediction_before_the_onset_was_wrong() -> None:
+    classes = [REST] * 5 + [TASK] * 12  # 20–24 rest, task from 25
+    assert task_block_switch(20.0, classes) == Switch(SwitchKind.SECONDS, 5.0)
+
+
+def test_a_one_end_blip_does_not_count_and_the_switch_is_found_on_the_second_step() -> None:
+    classes = [REST] * 5 + [TASK, REST, TASK, TASK] + [TASK] * 8  # 25 task, 26 rest, 27–28 task
+    assert task_block_switch(20.0, classes) == Switch(SwitchKind.SECONDS, 7.0)
+
+
+def test_the_next_end_may_lie_past_the_block() -> None:
+    classes = [REST] * 14 + [TASK, TASK]  # task only at 34 (last block end) and 35
+    assert task_block_switch(20.0, classes) == Switch(SwitchKind.SECONDS, 14.0)
+
+
+def test_never_when_complete_and_pending_while_it_may_still_come() -> None:
+    assert task_block_switch(20.0, [REST] * 17) == Switch(SwitchKind.NEVER)
+    assert task_block_switch(20.0, [REST] * 10) == Switch(SwitchKind.PENDING)
+    # The last end so far says task, but its successor hasn't come.
+    assert task_block_switch(20.0, [REST] * 9 + [TASK]) == Switch(SwitchKind.PENDING)
+
+
+def test_the_median_switch_uses_numeric_completed_blocks_only() -> None:
+    classes = np.array(
+        [REST] * 7
+        + [TASK] * 8  # 20–34: task block, switch at 27 → 7 s
+        + [REST] * 15  # 35–49: rest block; the end at 30 said task, so 35 → 5 s
+        + [REST] * 3
+        + [TASK] * 7  # 50–59: task block, switch at 53 → 8 s
+        + [TASK] * 3  # 60–62: rest block, running and pending
+    )
+    predictions = one_hot(20.0 + np.arange(len(classes), dtype=float), classes)
+
+    scores = score_blocks(predictions, CLASSES, TRIGGERS, DELAY)
+
+    assert [b.switch.kind for b in scores.blocks] == [
+        SwitchKind.SECONDS,
+        SwitchKind.SECONDS,
+        SwitchKind.SECONDS,
+        SwitchKind.PENDING,
+    ]
+    assert block(scores, 30.0).switch.seconds == 5.0
+    assert scores.switch_seconds == (7.0, 5.0, 8.0)
+    assert scores.median_switch_seconds == 7.0
+    assert BlockScores(()).median_switch_seconds is None
+
+
+# ---------------------------------------------------------------------------
+# multi-class
+# ---------------------------------------------------------------------------
+
+
+def test_the_block_class_is_the_highest_mean_probability_not_the_majority_vote() -> None:
+    protocol = Protocol(
+        "three",
+        (
+            TriggerEntry(1, "a", Role.TASK),
+            TriggerEntry(2, "b", Role.TASK),
+            TriggerEntry(3, "c", Role.TASK),
+        ),
+    )
+    classes = Task.from_scheme("abc", {"a": ["a"], "b": ["b"], "c": ["c"]}).resolve(protocol)
+    triggers = (Trigger(0.0, 2), Trigger(3.0, 1))
+    probabilities = np.array([[0.5, 0.45, 0.05], [0.5, 0.45, 0.05], [0.0, 1.0, 0.0]])
+    ends = np.array([0.0, 1.0, 2.0])
+    predictions = Predictions(ends, probabilities, np.zeros(3), np.zeros(3))
+
+    first = score_blocks(predictions, classes, triggers, 0.0).blocks[0]
+
+    assert np.bincount(predictions.predicted).argmax() == 0  # the majority says a
+    assert first.predicted == 1
+    assert first.mean_probability == pytest.approx(1.9 / 3)
+
+
+# ---------------------------------------------------------------------------
+# behaviour and held since
+# ---------------------------------------------------------------------------
+
+
+def test_behaviour() -> None:
+    predictions = predictions_from(0.0, [REST, REST, TASK, TASK, TASK, REST, REST])
+
+    found = behaviour(predictions, 2)
+
+    np.testing.assert_allclose(found.share, [4 / 7, 3 / 7])
+    assert found.switches == 2
+    assert found.switches_per_minute == pytest.approx(2 / (6 / 60))
+    assert behaviour(Predictions.empty(2), 2) is None
+    assert math.isnan(behaviour(predictions_from(0.0, [TASK]), 2).switches_per_minute)
+
+
+def test_held_since() -> None:
+    assert held_since(predictions_from(10.0, [REST, TASK, TASK, REST, REST])) == 13.0
+    assert held_since(predictions_from(10.0, [TASK, TASK])) == 10.0
+    assert held_since(Predictions.empty(2)) is None

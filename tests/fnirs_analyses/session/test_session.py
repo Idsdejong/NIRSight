@@ -1,5 +1,5 @@
 """Tests for session/session.py: end-to-end chunk invariance, recomputation, commands, quality,
-the stream status, snapshots, messages and S01R1."""
+the stream status, snapshots, messages, the model commands and lag, and S01R1."""
 
 from __future__ import annotations
 
@@ -11,6 +11,7 @@ import numpy as np
 import pytest
 
 from fnirs_analyses.analysis.quality import Flag
+from fnirs_analyses.classify.bundle import save_bundle
 from fnirs_analyses.core.baseline import (
     BaselineRule,
     BaselineWindow,
@@ -26,14 +27,17 @@ from fnirs_analyses.processing.pipeline import Pipeline, Tap
 from fnirs_analyses.processing.presets import REFERENCE, TS_INSPIRED, Preset
 from fnirs_analyses.session.commands import (
     MAX_SPEED,
+    LoadBundle,
     Pause,
     Resume,
     SetBaselineRule,
     SetProtocol,
     SetSpeed,
     SetViewPreset,
+    StopModel,
 )
-from fnirs_analyses.session.session import MAX_MESSAGES, Session
+from fnirs_analyses.session.messages import MAX_MESSAGES
+from fnirs_analyses.session.session import Session
 from fnirs_analyses.session.settings import DEFAULT_SETTINGS, SessionSettings
 from fnirs_analyses.session.snapshot import Level, RunState, Snapshot
 from fnirs_analyses.sources.base import Chunk
@@ -442,16 +446,14 @@ def test_snapshots_are_stable_read_only_views(recording: Recording) -> None:
         early.taps["raw"] = early.taps["od"]
 
 
-def test_messages_are_numbered_and_kept_to_the_newest(recording: Recording) -> None:
+def test_messages_carry_the_newest_sample_time(recording: Recording) -> None:
     session = Session(helpers.recording_feed(recording, [480]))
 
     session.step([Pause()] * 150)
     messages = session.snapshot().messages
 
     assert len(messages) == MAX_MESSAGES
-    numbers = [message.number for message in messages]
-    assert numbers == list(range(numbers[-1] - MAX_MESSAGES + 1, numbers[-1] + 1))
-    assert numbers[-1] > 150
+    assert messages[0].time_seconds is None  # the pauses come before the first chunk
     assert messages[-1].time_seconds == 119.75
 
 
@@ -461,6 +463,98 @@ def test_close_closes_the_feed(recording: Recording) -> None:
     Session(feed).close()
 
     assert feed.closed
+
+
+# ---------------------------------------------------------------------------
+# the model: commands and lag (the slot's behaviour is in test_model_slot.py)
+# ---------------------------------------------------------------------------
+
+
+@pytest.fixture(scope="module")
+def model_recording() -> Recording:
+    return helpers.classify_recording(np.random.default_rng(5))
+
+
+@pytest.fixture(scope="module")
+def bundle_paths(
+    model_recording: Recording, tmp_path_factory: pytest.TempPathFactory
+) -> dict[str, Path]:
+    paths = {}
+    for kind in ("lda", "logreg"):
+        paths[kind] = tmp_path_factory.mktemp("bundles") / kind
+        save_bundle(helpers.synthetic_bundle(model_recording, kind=kind), paths[kind])
+    return paths
+
+
+def test_without_a_bundle_there_is_no_model(recording: Recording) -> None:
+    assert run(recording, [480]).snapshot().model is None
+
+
+def test_a_bundle_that_cannot_be_loaded_gives_an_error(
+    model_recording: Recording, bundle_paths: dict[str, Path], tmp_path: Path
+) -> None:
+    session = Session(helpers.recording_feed(model_recording, [480]), settings_with(RULES[0]))
+    missing = tmp_path / "missing"
+
+    session.step([LoadBundle(missing)])
+
+    assert session.snapshot().model is None
+    [error] = texts(session, Level.ERROR)
+    assert error.startswith(f"Could not load bundle {missing}: ")
+
+    session.step([LoadBundle(bundle_paths["lda"]), LoadBundle(missing)])
+
+    assert session.snapshot().model.path == str(bundle_paths["lda"])
+
+
+def test_a_second_bundle_replaces_the_first_with_a_new_log(
+    model_recording: Recording, bundle_paths: dict[str, Path]
+) -> None:
+    session = Session(helpers.recording_feed(model_recording, [480]), settings_with(RULES[0]))
+    session.step([LoadBundle(bundle_paths["lda"])])
+    first = session.snapshot().model
+
+    session.step([LoadBundle(bundle_paths["logreg"])])
+    second = session.snapshot().model
+
+    assert first.bundle.model_kind == "lda"
+    assert second.bundle.model_kind == "logreg"
+    assert second.path == str(bundle_paths["logreg"])
+    np.testing.assert_array_equal(second.predictions.ends, first.predictions.ends)
+    assert not np.shares_memory(second.predictions.probabilities, first.predictions.probabilities)
+    assert "Bundle synthetic logreg loaded: rest vs task, logreg" in texts(session, Level.INFO)
+    assert texts(session).count("First prediction at 30.0 s") == 2
+
+
+def test_stopping_without_a_model_gives_a_warning(recording: Recording) -> None:
+    session = Session(helpers.recording_feed(recording, [480]))
+
+    session.step([StopModel()])
+
+    assert texts(session, Level.WARNING) == ["No model to stop"]
+
+
+def test_lag_is_measured_on_the_session_clock(
+    model_recording: Recording, bundle_paths: dict[str, Path]
+) -> None:
+    chunks = [
+        dataclasses.replace(chunk, arrival_time=1000.0 + 2 * index + 0.1)
+        for index, chunk in enumerate(helpers.recording_chunks(model_recording, TWO_SECONDS))
+    ]
+    clock = helpers.FakeClock(1000.0)
+    feed = helpers.ScriptedFeed(FileSource(model_recording).info, chunks)
+    session = Session(feed, settings_with(RULES[0]), clock=clock)
+    session.step([LoadBundle(bundle_paths["lda"])])
+
+    for index in range(1, len(chunks)):
+        clock.now = 1000.0 + 2 * index + 0.35
+        session.step()
+        model = session.snapshot().model
+        if index < 15:  # the first window ends at 30.0 s, in chunk 15
+            assert model.now is None
+            continue
+        assert model.now.lag_seconds == clock.now - chunks[index].arrival_time
+        assert model.predictions.issued_times[-1] == clock.now
 
 
 # ---------------------------------------------------------------------------

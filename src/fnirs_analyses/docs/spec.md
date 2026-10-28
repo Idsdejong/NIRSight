@@ -220,14 +220,15 @@ four taps, each with its channels and unit:
 
 ### Session
 
-`Session(feed, settings, transport=)` is the engine. It has no threads: `step(commands)` runs on
-the `SessionRunner` thread (tests and batch call it directly), and `snapshot()` publishes the
-result. It owns the feed and closes it.
+`Session(feed, settings, transport=, clock=)` is the engine. It has no threads: `step(commands)`
+runs on the `SessionRunner` thread (tests and batch call it directly), and `snapshot()` publishes
+the result. It owns the feed and closes it. `clock` (default `time.monotonic`) is the feed's
+clock, which stamps each chunk's arrival; the model's issued times and lag are on it.
 
 - **Step order:** apply the commands; drain the feed onto the session axis (raw history, triggers);
   read the feed status; resolve the baseline window; then either rebuild (the window changed) or
-  push the step's new raw rows to the view pipeline and the quality tracker; post the step's
-  events as messages.
+  push the step's new raw rows to the view pipeline and the quality tracker; update the model slot
+  (checks, channel use, build or push the LiveModel); post the step's events as messages.
 - **Invariant:** after every step each processed tap equals the view preset's pipeline, built with
   the current window, over the whole raw history (rule 5). The window is resolved again every step,
   so a late marker, a protocol change under the protocol rule, a rule change and the first sample
@@ -237,28 +238,49 @@ result. It owns the feed and closes it.
   |---|---|
   | Baseline window (late marker, rule, protocol under the protocol rule) | view pipeline and quality tracker |
   | View preset | view pipeline; the frozen flags stay (quality uses raw intensities) |
-  | Protocol, window unchanged | nothing: relabels only |
+  | Protocol, window unchanged | nothing: relabels and rescores only |
 
 - **Settings:** one frozen `SessionSettings` (protocol, baseline rule, view preset, thresholds,
   montage for a source without positions). Commands replace it; the snapshot carries it.
-- **Commands:** `SetProtocol`, `SetBaselineRule`, `SetViewPreset`, `Pause`, `Resume`, `SetSpeed`.
-  Pause and speed reach the `FileSource` passed as `transport`. A command the session can't carry
-  out never raises; it becomes a warning: a preset with placeholder methods (nothing changes), or
-  a transport command without a file replay.
+- **Commands:** `SetProtocol`, `SetBaselineRule`, `SetViewPreset`, `Pause`, `Resume`, `SetSpeed`,
+  `LoadBundle(path)` and `StopModel()`. Pause and speed reach the `FileSource` passed as
+  `transport`. A command the session can't carry out never raises; it becomes a warning or an
+  error message: a preset with placeholder methods (nothing changes), a transport command without
+  a file replay, a bundle that can't be loaded (the current model stays), a stop without a model.
 - **Snapshot:** the source info, the settings, the presets on offer, the stream status, the
   baseline status (window, complete), read-only views of each available tap's history, the
-  unavailable taps with their reason, the triggers, quality (frozen flags, "now", why unavailable)
-  and the newest 100 messages. It holds views and frozen objects, never engine objects. `app/` may
+  unavailable taps with their reason, the triggers, quality (frozen flags, "now", why unavailable),
+  the model (None without a bundle) and the newest 100 messages. It holds views and frozen objects, never engine objects. `app/` may
   import only `core` and `session`, so `session.snapshot` re-exports every other type it uses.
 - **Run states:** `failed` (the feed reports an error), `finished` (the source is exhausted and
   every chunk processed), `paused` (a paused file replay), `waiting` (no sample yet), `running`;
   checked in that order.
+- **Model:** `LoadBundle` loads the folder on the session thread; the new model slot replaces any
+  earlier one and starts a new prediction log. The slot runs the checks on load and whenever the
+  rule changes, gives the bad pairs to the LiveModel when the flags freeze, and builds the
+  LiveModel from the raw history when it starts, when the window changes and when it is
+  unblocked; otherwise it pushes the step's new rows. `StopModel` stops predicting for good; the
+  predictions and scores stay.
+  - States, checked in this order: `stopped`; `blocked` (a failed check, or the LiveModel could
+    not be built); `warming up` (no prediction yet); `running`.
+  - `snapshot.model` (`ModelStatus`): the `BundleInfo` and folder, the state and why it is
+    blocked (`Baseline rule: protocol baseline; trained with first 20 s`), the checks, the channel
+    use, the first end (`b + W`, None until the window is known), read-only views of every
+    prediction, the newest prediction (class, probability, held since, lag), the expected class
+    at the newest end (the trigger in force at `e − D`), why scoring is off (`No marker stream:
+    scoring off`; `Add a protocol in Session to score`; `Protocol ⟨name⟩ can't score this task:
+    …`), the scores and the behaviour. Scores are cached until the log, the triggers or the
+    protocol change, so a snapshot every 50 ms doesn't recompute them.
 - **"Now" quality** is refreshed at most once per second of data: 60 s of metrics take about 11 ms,
   too much for every step at 10×.
 - **Messages:** an event log, numbered from 1 and logged at their level: the baseline found,
   changed (with the samples recomputed) or lost; protocol, rule and preset changes; refused
   commands; unavailable taps or quality; flags frozen ("Quality flags from the baseline: 47 good,
-  1 check, 0 bad"); the source stopping with an error or finishing.
+  1 check, 0 bad"); the source stopping with an error or finishing. For the model: `Bundle ⟨name⟩
+  loaded: ⟨task⟩, ⟨kind⟩`, `Could not load bundle ⟨path⟩: …`, `Model blocked: ⟨check⟩: ⟨text⟩`,
+  `Bundle checks pass` (first time and after a block), `Model fills bad channels from training
+  statistics: S2_D2`, `Model can't run: …`, `First prediction at 30.0 s`, `Model stopped`, `No
+  model to stop`.
 - **Runner:** `SessionRunner` drains the submitted commands, steps, takes a snapshot and publishes
   it as `latest` (with a sequence number), then waits 0.05 s. It keeps stepping after the source
   finishes, so settings can still change. An exception ends the thread and goes to `error`.
@@ -296,17 +318,30 @@ through the protocol. The bundle stores both names and values.
 **Windows** (one function for training, batch and live):
 
 - Window ends lie on a grid `e_k = b + W + k·S`, where `b` is the baseline end, `W` the window
-  length and `S` the step.
+  length and `S` the step. Every path computes end *k* as `first_end + k * S` with
+  `first_end = b + W`, never as a running sum, so the floats are identical.
 - The window for end `e` holds the samples with `e − W ≤ t < e`. It is complete once a processed
   sample with `t ≥ e` exists; the prediction is issued then.
+- `WindowSpec(window_seconds=10, step_seconds=1, delay_seconds=5)` holds W, S and D.
 - The label at time `u` is the value of the latest trigger with time ≤ `u` (none before the first
   trigger). A window's label is the label at `e − D`, `D` being the label delay.
 - Windows whose label is in none of the task's classes are not used for training and not scored.
   For a finger model that means rest windows.
 
-**Features.** Registry of per-window functions: mean, slope (µM/s, least squares over the window),
-peak, variance; per pair × chromophore. Names like `S1_D1 hbo mean`. Later: single-trial GLM
-betas, raw windows for the GRU.
+**Features.** Registry of per-window functions, one value per channel: mean, slope (µM/s, least
+squares over the window), peak (the largest value), variance (ddof 0). NaN in a channel's window
+gives NaN for that channel; a window with fewer than 2 samples gives a NaN row. Later:
+single-trial GLM betas, raw windows for the GRU.
+
+- **Model input** (`FeatureInput`): a tap (`filtered` by default), its channels by name
+  (`S1_D1 hbo`) and the features per channel. Feature names are channel-major:
+  `S1_D1 hbo mean`, `S1_D1 hbo slope`, `S1_D1 hbr mean`, …
+- **Feature stream.** One class serves training and live: it builds the bundle's preset in the
+  session's context (the baseline window must be known), keeps the input tap's columns for the
+  windows still to come, and returns the ends each chunk completes with their features. Training
+  pushes each run in one chunk, the live model the session's chunks; rule 1 makes the numbers
+  equal exactly. Features are computed on C-ordered arrays, since numpy's column sums round
+  differently in Fortran order.
 
 **Models.** Fixed, documented settings. Feature models are sklearn pipelines:
 `SimpleImputer(keep_empty_features=True) → StandardScaler → model`, so a NaN feature is filled
@@ -315,62 +350,95 @@ with the training mean.
 | Kind | Model |
 |---|---|
 | `lda` | `LinearDiscriminantAnalysis(solver="lsqr", shrinkage="auto")` |
-| `svm` | `SVC(kernel="linear", probability=True)`, the TS-like baseline |
-| `logreg` | `LogisticRegression` |
-| `xgboost` | `XGBClassifier` |
+| `svm` | `CalibratedClassifierCV(SVC(kernel="linear", C=1.0, random_state=seed), method="sigmoid", cv=5, ensemble=False)`, the TS-like baseline |
+| `logreg` | `LogisticRegression(C=1.0, max_iter=1000, random_state=seed)` |
+| `xgboost` | `XGBClassifier(n_estimators=200, max_depth=3, learning_rate=0.1, tree_method="hist", n_jobs=1, random_state=seed)` |
 | `gru` | GRU on the raw window (PyTorch, optional extra; later) |
 
-**Bundle** (a folder):
+- The seed is a bundle setting. Training needs every class in its windows; the probability
+  columns are the classes in task order.
+- `svm`: sklearn 1.9 deprecates `SVC(probability=True)`; the calibrated wrapper is its
+  replacement (Platt scaling over 5 stratified folds, then one SVC on all the data).
+- `xgboost` is imported only when a model of that kind is made. It runs on one thread, which
+  keeps it deterministic and keeps it from starting a thread pool next to the session.
 
-- `bundle.json`: name, task, model kind, classes with their labels (names and values), input spec
-  (features and channel schema, or raw window spec), window, step, label delay, sample rate,
-  wavelengths, full preset snapshot, baseline rule, training files with hashes, protocol name,
-  training metrics, git commit, creation time, format version.
+**Bundle** (a folder; in code `Bundle(info, model)`, and snapshots carry the `BundleInfo` only):
+
+- `bundle.json` (`BundleInfo`), keys in this order: `format`, `version`, `name`, `task`
+  (`{name, classes: [{name, labels}]}`), `classes` (`[{name, labels, values}]`, the model's
+  column order), `model_kind`, `feature_input` (`{tap, channels, features}`), `window`
+  (`{window_seconds, step_seconds, delay_seconds}`), `sfreq`, `wavelengths_nm`, `preset` (the full
+  preset file, header included), `baseline_rule`, `protocol_name`, `training_files`
+  (`[{name, sha256}]`), `training_metrics` (`{name: number}`), `seed`, `git_commit` (or null),
+  `created` (ISO 8601, UTC). Strict: unknown and missing keys are errors.
+- Saving refuses a folder that already holds a bundle unless told to overwrite. Every load
+  problem, a broken `model.joblib` included, is an error naming the folder.
 - The model next to it: `model.joblib` (whole sklearn pipeline) or `model.pt` (`state_dict` plus
   an architecture name; loaded with `weights_only=True`).
 - joblib files can run code when loaded: load only bundles you made.
 
-**Checks when a bundle is loaded** (any failure blocks the model and says why):
+**Checks when a bundle is loaded** and whenever the baseline rule changes (any failure blocks the
+model, so it never predicts, and says why; the checks come in this order):
 
-| Check | Passes when |
-|---|---|
-| Channels | Every pair in the bundle's schema exists in the source, by name ("48 of 48 matched") |
-| Wavelengths | Same set as in training |
-| Rate | Within 1 % of the training rate |
-| Baseline rule | Same rule as in training (same N for first N s) |
-| Preset | Every enabled stage has an implemented method |
+| Check | Passes when | Passed | Failed |
+|---|---|---|---|
+| Channels | Every pair the model reads exists in the source with every training wavelength | `48 of 48 matched` | `47 of 48 matched; missing S3_D3` (at most 5 named, then `and N more`) |
+| Wavelengths | Same set as in training | `760, 850 nm, as trained` | `760 nm; trained with 760, 850 nm` |
+| Rate | Within 1 % of the training rate | `3.91 Hz, as trained` | `7.81 Hz; trained at 3.91 Hz (more than 1 % apart)` |
+| Baseline rule | Same rule as in training (same N for first N s) | `protocol baseline, as trained` | `first 30 s; trained with protocol baseline` |
+| Preset | Every enabled stage has an implemented method | `Reference, as trained` | `TS-inspired uses placeholder methods: …` |
+| Processing | The model's tap can be built from this source (Hb needs positions) | `filtered tap available` | the pipeline's reason, or `not built: the preset uses placeholder methods` |
 
 Not blocking: channels used by the model that were flagged **bad** at baseline are set to NaN and
-filled by the imputer ("weakens the result"); **check** channels are kept; both are listed.
+filled by the imputer ("weakens the result"); **check** channels are kept; both are listed. The
+flags freeze at the first sample with `t ≥ b`, and the first prediction needs a sample with
+`t ≥ b + W`, so the bad pairs are known before any prediction, whatever the chunking.
 
-**Live model.** A `LiveModel` holds the bundle, its own pipeline built from the bundle's preset
-(reading the shared raw history), and the processed samples its windows need. It issues a
-prediction per grid end, logs it (end time, probabilities, class, issued wall time, lag), and never
-revises it. Lag is the wall time from the arrival of the sample that completed the window to the
-prediction.
+**Live model.** A `LiveModel` holds the bundle and a feature stream with its own pipeline built
+from the bundle's preset in the session's context. It issues a prediction per grid end and
+appends it (end time, probabilities, issued time on the session clock, lag) to a prediction log,
+which is never revised (rule 6).
+
+- The log belongs to the session's model slot and survives rebuilds. A rebuild (a new baseline
+  window, the model unblocked) pushes the raw history again but issues only ends after the log's
+  last end.
+- Lag is the time from the arrival of the sample that completed the window (the first sample with
+  `t ≥ e`) to the prediction, on the session clock. Training and batch have no arrival times, so
+  their lag is NaN.
+- A model predicts one window at a time, since BLAS rounds a batch of rows differently from single
+  rows; so a window's probabilities don't depend on the chunking.
 
 **Warm-up.** No prediction until the baseline is complete and the first window is full: the first
 prediction is at `b + W` (30.0 s for a 20 s baseline and a 10 s window).
 
-**Scoring** (pure functions of the predictions, triggers, protocol and bundle; recomputed for
-every snapshot, so a protocol change rescoring needs no reprocessing):
+**Scoring** (pure functions of the predictions, triggers and the task's classes; nothing is
+stored, so a protocol change rescores without reprocessing). The session resolves the bundle's
+task through its current protocol to score; without a protocol, or when the protocol lacks the
+task's labels, scoring is off and says why.
 
 - **Expected class** at end `e`: the class whose labels contain the label at `e − D`. If none, the
   second is not scored.
-- **Per second:** confusion matrix (rows expected), recall per class, balanced accuracy (mean
-  recall over classes present), chance level (1 / number of classes), number of scored seconds.
+- **Per second:** confusion matrix (rows expected), recall per class (NaN for a class never
+  expected), balanced accuracy (mean recall over classes present; NaN with nothing scored), chance
+  level (1 / number of classes), number of scored seconds.
 - **Blocks:** every trigger whose label is in a class starts a block that lasts until the next
-  trigger. Its ends are `(onset + D, next onset + D]`; it is complete when the newest end reaches
-  `next onset + D`. Its predicted class is the class with the highest mean probability over those
-  ends; it is right when that is the expected class (for two classes: mean P(expected) > 0.5).
-- **Switched after:** the first end `e` after the onset, within the block, where the predicted
-  class equals the expected class at `e` and at the next end; the value is `e − onset`. "already
-  ⟨class⟩" when the prediction at the last end before the onset was already the expected class and
-  the switch is found within one step. "never" when no such end exists. The median switch delay
-  uses numeric values only.
+  trigger with a later time, of any value. Its ends are `onset + D ≤ e < next onset + D`, the same
+  ends the per-second rule gives the block's class. It is complete once the newest end is
+  `≥ next onset + D`; a running block isn't counted. Its predicted class is the class with the
+  highest mean probability over those ends (lowest index on ties); it is right when that is the
+  expected class (for two classes: mean P(expected) > 0.5).
+- **Switched after:** the first block end `e_i` where the predicted class is the expected class at
+  `e_i` and at the next end `e_{i+1}` (which may lie past the block); the value is `e_i − onset`.
+  The search starts at the block's first end, `onset + D`.
+  - "already ⟨class⟩" when the switch is found at the block's first end and the prediction at the
+    last end ≤ onset was already the expected class.
+  - "never" when the block is complete and no such end exists; "pending" while it may still come.
+  - The median switch delay uses the numeric values of completed blocks only.
 
-**Without triggers** Classify shows the share of time per class and switches per minute. The user
-designs this view during implementation.
+**Without triggers** Classify shows the share of time per class and switches per minute
+(`Behaviour`: the share of predictions per class; switches are predictions whose class differs
+from the one before, per minute between the first and the last end). The user designs this view
+during implementation.
 
 ### Recording
 

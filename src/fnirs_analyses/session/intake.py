@@ -22,6 +22,7 @@ class Intake:
 
     - ``raw``: ``times (n,)`` in session s and ``values (n, n_channels)`` as the source gave them.
     - ``triggers``: in session s, in time order.
+    - ``arrival_times``: when each sample's chunk arrived, on the feed's clock.
     """
 
     def __init__(self, n_channels: int, sfreq: float) -> None:
@@ -29,6 +30,7 @@ class Intake:
             raise ValueError(f"The intake needs a sample rate > 0 Hz; got {sfreq}")
         self.raw = History(n_channels)
         self.triggers = TriggerLog()
+        self._arrivals = History(1)
         self._sfreq = sfreq
         self._origin: float | None = None
         self._pending: list[tuple[np.ndarray, np.ndarray]] = []
@@ -43,6 +45,12 @@ class Intake:
     def gaps(self) -> int:
         """Return the number of steps longer than ``GAP_FACTOR`` sample periods so far."""
         return self._gaps
+
+    @property
+    def arrival_times(self) -> np.ndarray:
+        """Return a read-only ``(n,)`` view aligned with ``raw``: each sample's chunk
+        ``arrival_time`` on the feed's clock, NaN for unstamped chunks."""
+        return self._arrivals.values[:, 0]
 
     def receive(self, chunk: Chunk) -> None:
         """Append a chunk's samples to ``raw`` and its markers to ``triggers``, on the session axis.
@@ -59,7 +67,7 @@ class Intake:
                 self._add_markers(marker_times, marker_values)
             self._pending = []
         self._add_markers(chunk.marker_times, chunk.marker_values)
-        self._add_samples(chunk.times, chunk.values)
+        self._add_samples(chunk.times, chunk.values, chunk.arrival_time)
 
     def session_time(self, source_time: float) -> float | None:
         """Return a source time in session s; None before the first sample."""
@@ -85,12 +93,13 @@ class Intake:
         if len(marker_times):
             self.triggers.add(marker_times - self._origin, marker_values)
 
-    def _add_samples(self, times: np.ndarray, values: np.ndarray) -> None:
+    def _add_samples(self, times: np.ndarray, values: np.ndarray, arrival_time: float) -> None:
         previous = self.raw.last_time
         session_times = times - self._origin
         self.raw.append(session_times, values)
         if len(session_times) == 0:
             return
+        self._arrivals.append(session_times, np.full((len(session_times), 1), arrival_time))
         if previous is None:
             steps = np.diff(session_times)
         else:

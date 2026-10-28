@@ -1,5 +1,5 @@
 """The engine: Session runs one synchronous step (apply commands, drain the feed, process, analyse,
-and later predict and record) and publishes a frozen snapshot; SessionRunner runs it on its own
+predict, and later record) and publishes a frozen snapshot; SessionRunner runs it on its own
 thread.
 
 - ``intake.py``: chunks onto the session's time axis (raw history, triggers, gaps).
@@ -7,6 +7,9 @@ thread.
 - ``settings.py``: ``SessionSettings``, which commands replace.
 - ``commands.py``: what the GUI asks (GUI → engine).
 - ``snapshot.py``: what the engine publishes (engine → GUI), with re-exports for ``app/``.
+- ``messages.py``: the numbered message log.
+- ``stream_status.py``: the run state and the stream status (pure).
+- ``model_slot.py``: a loaded bundle with its checks, channel use, LiveModel, log and scores.
 - ``session.py``: ``Session`` and its ``step()``.
 - ``runner.py``: ``SessionRunner``, the thread around a session.
 - ``status_line.py``: a one-line summary of a snapshot for headless runs.

@@ -23,6 +23,10 @@ class BaselineWindow:
     start: float
     end: float
 
+    def describe(self) -> str:
+        """Return the window as the user reads it: ``"0.0–20.0 s"``."""
+        return f"{self.start:.1f}–{self.end:.1f} s"
+
 
 @dataclass(frozen=True, slots=True)
 class FirstSeconds:
@@ -34,6 +38,10 @@ class FirstSeconds:
         if not self.seconds > 0:
             raise ValueError(f"A first-seconds baseline needs a length > 0 s; got {self.seconds}")
 
+    def describe(self) -> str:
+        """Return the rule as the user reads it: ``"first 20 s"``."""
+        return f"first {self.seconds:g} s"
+
     def to_dict(self) -> dict[str, object]:
         """Return ``{"kind": "first_seconds", "seconds": ...}``."""
         return {"kind": "first_seconds", "seconds": self.seconds}
@@ -42,6 +50,10 @@ class FirstSeconds:
 @dataclass(frozen=True, slots=True)
 class ProtocolBaseline:
     """The block started by the first trigger whose protocol role is ``baseline``."""
+
+    def describe(self) -> str:
+        """Return the rule as the user reads it: ``"protocol baseline"``."""
+        return "protocol baseline"
 
     def to_dict(self) -> dict[str, object]:
         """Return ``{"kind": "protocol"}``."""

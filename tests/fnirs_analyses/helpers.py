@@ -1,5 +1,5 @@
-"""Shared test helpers: synthetic recordings, the chunk-invariance check, a fake clock, scripted
-feeds and the package layout.
+"""Shared test helpers: synthetic recordings, a synthetic bundle, the chunk-invariance check, a
+fake clock, scripted feeds and the package layout.
 
 Import with ``from tests.fnirs_analyses import helpers``.
 """
@@ -15,11 +15,21 @@ from pathlib import Path
 import numpy as np
 from scipy.signal import lfilter
 
+from fnirs_analyses.classify.bundle import Bundle, BundleInfo
+from fnirs_analyses.classify.feature_stream import FeatureStream
+from fnirs_analyses.classify.features import FeatureInput
+from fnirs_analyses.classify.models import fit_model
+from fnirs_analyses.classify.tasks import NO_CLASS, Task
+from fnirs_analyses.classify.windows import WindowSpec, expected_classes
+from fnirs_analyses.core.baseline import BaselineRule, FirstSeconds, resolve
 from fnirs_analyses.core.channels import describe_channels
 from fnirs_analyses.core.montage import Montage
 from fnirs_analyses.core.protocol import Protocol, Role, TriggerEntry
 from fnirs_analyses.core.recording import Recording
 from fnirs_analyses.core.triggers import Trigger
+from fnirs_analyses.processing.base import PipelineContext
+from fnirs_analyses.processing.pipeline import Pipeline
+from fnirs_analyses.processing.presets import REFERENCE
 from fnirs_analyses.sources.base import Chunk, FeedStatus, SourceInfo
 from fnirs_analyses.sources.file import FileSource
 
@@ -114,6 +124,9 @@ def synthetic_recording(
     dpf: float = 6.0,
     noise: float = 0.0,
     rng: np.random.Generator | None = None,
+    pulse_amplitude: float = 0.0,
+    heart_hz: float = 1.1,
+    uncoupled_pairs: Collection[int] = (),
 ) -> SyntheticRecording:
     """Return a recording whose intensities follow the forward MBLL from known ΔHbO and ΔHbR.
 
@@ -125,8 +138,13 @@ def synthetic_recording(
     The forward model is ``ΔOD = ln 10 · (ε_HbO · ΔHbO + ε_HbR · ΔHbR) · d · DPF`` with Prahl's
     coefficients, concentrations in M and ``d`` in cm; ``I = I0 · exp(−ΔOD)``. ``noise`` is the SD
     of multiplicative Gaussian intensity noise, drawn from ``rng``.
+
+    ``pulse_amplitude`` multiplies the intensities by ``1 + pulse_amplitude · s``: ``s`` is one
+    ``sin(2π · heart_hz · t)`` shared by every channel, so the pairs pass the quality flags, except
+    for the pairs in ``uncoupled_pairs`` (1-based), whose ``s`` is independent standard-normal
+    noise per channel, drawn from ``rng``, so they are flagged bad.
     """
-    if noise and rng is None:
+    if (noise or uncoupled_pairs) and rng is None:
         raise ValueError("noise needs a random generator; pass rng (the rng fixture)")
     values = np.array([value for value, _ in blocks])
     durations = np.array([duration for _, duration in blocks])
@@ -153,6 +171,12 @@ def synthetic_recording(
     intensities = baseline_intensity * np.exp(-optical_density)
     if noise:
         intensities = intensities * (1 + noise * rng.standard_normal(intensities.shape))
+    if pulse_amplitude:
+        pulse = np.repeat(np.sin(2 * np.pi * heart_hz * times)[:, None], 2 * n_pairs, axis=1)
+        for pair in uncoupled_pairs:
+            columns = [pair - 1, n_pairs + pair - 1]
+            pulse[:, columns] = rng.standard_normal((len(times), 2))
+        intensities = intensities * (1 + pulse_amplitude * pulse)
 
     return SyntheticRecording(
         times=times,
@@ -237,6 +261,70 @@ def pulse_recording(
         ),
         sfreq=sfreq,
     )
+
+
+# ---------------------------------------------------------------------------
+# classification
+# ---------------------------------------------------------------------------
+
+REST_VS_TASK = Task.from_scheme("rest vs task", {"rest": ["rest"], "task": ["task"]})
+
+
+def classify_recording(
+    rng: np.random.Generator, *, uncoupled_pairs: Collection[int] = ()
+) -> Recording:
+    """Return the standard input of model tests: the default blocks with a little noise and a
+    pulse, so the quality flags are good except for ``uncoupled_pairs`` (1-based), which are bad."""
+    synthetic = synthetic_recording(
+        noise=0.002, pulse_amplitude=0.01, rng=rng, uncoupled_pairs=uncoupled_pairs
+    )
+    return as_recording(synthetic)
+
+
+def synthetic_bundle(
+    recording: Recording,
+    *,
+    kind: str = "lda",
+    rule: BaselineRule = FirstSeconds(20.0),
+    window: WindowSpec = WindowSpec(),
+    seed: int = 0,
+) -> Bundle:
+    """Return a rest vs task bundle trained on ``recording`` with ``SYNTHETIC_PROTOCOL``.
+
+    The model reads the mean and slope of every HbO and HbR channel of the Reference preset's
+    filtered tap.
+    """
+    protocol = SYNTHETIC_PROTOCOL
+    times = recording.times - recording.times[0]
+    triggers = tuple(Trigger(t.time - recording.times[0], t.value) for t in recording.triggers)
+    baseline = resolve(rule, 0.0, triggers, protocol)
+    context = PipelineContext(recording.channels, recording.sfreq, recording.montage, baseline)
+    info = Pipeline.build(REFERENCE, context).tap("filtered")
+    feature_input = FeatureInput.from_tap("filtered", info, ("hbo", "hbr"), ("mean", "slope"))
+    ends, features = FeatureStream(REFERENCE, feature_input, window, context).push(
+        times, recording.intensities
+    )
+    classes = REST_VS_TASK.resolve(protocol)
+    expected = expected_classes(classes, triggers, ends, window.delay_seconds)
+    used = expected != NO_CLASS
+    model = fit_model(kind, features[used], expected[used], len(classes), seed)
+    bundle_info = BundleInfo(
+        name=f"{recording.name} {kind}",
+        task=REST_VS_TASK,
+        classes=classes,
+        model_kind=kind,
+        feature_input=feature_input,
+        window=window,
+        sfreq=recording.sfreq,
+        wavelengths_nm=tuple(recording.wavelengths),
+        preset=REFERENCE,
+        baseline_rule=rule,
+        protocol_name=protocol.name,
+        training_metrics={"windows": float(used.sum())},
+        seed=seed,
+        created="2026-01-01T00:00:00+00:00",
+    )
+    return Bundle(bundle_info, model)
 
 
 # ---------------------------------------------------------------------------

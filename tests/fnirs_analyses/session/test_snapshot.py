@@ -15,3 +15,24 @@ def test_the_types_app_needs_are_exported() -> None:
     assert {"SourceInfo", "Progress", "Preset", "Tap", "TAPS", "Flag", "BaselineQuality"} <= set(
         snapshot.__all__
     )
+
+
+def test_the_model_types_app_needs_are_exported() -> None:
+    model_types = {
+        "ModelStatus",
+        "ModelState",
+        "ModelNow",
+        "ExpectedNow",
+        "BundleInfo",
+        "Check",
+        "ChannelUse",
+        "Classes",
+        "Predictions",
+        "Scores",
+        "BlockScore",
+        "SwitchKind",
+        "Behaviour",
+        "NO_CLASS",
+    }
+    assert model_types <= set(snapshot.__all__)
+    assert {"LoadBundle", "StopModel"} <= set(commands.__all__)

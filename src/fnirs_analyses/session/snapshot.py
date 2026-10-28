@@ -18,6 +18,21 @@ import numpy as np
 
 from fnirs_analyses.analysis.quality import Flag, QualityMetrics, QualityThresholds
 from fnirs_analyses.analysis.quality_tracker import BaselineQuality
+from fnirs_analyses.classify.bundle import BundleInfo
+from fnirs_analyses.classify.checks import ChannelUse, Check
+from fnirs_analyses.classify.features import FeatureInput
+from fnirs_analyses.classify.predictions import Predictions
+from fnirs_analyses.classify.scoring import (
+    Behaviour,
+    BlockScore,
+    BlockScores,
+    Scores,
+    SecondScores,
+    Switch,
+    SwitchKind,
+)
+from fnirs_analyses.classify.tasks import NO_CLASS, Classes, Task, TaskClass
+from fnirs_analyses.classify.windows import WindowSpec
 from fnirs_analyses.core.baseline import BaselineWindow
 from fnirs_analyses.core.channels import ChannelInfo
 from fnirs_analyses.core.triggers import Trigger
@@ -28,24 +43,45 @@ from fnirs_analyses.sources.base import SourceInfo
 from fnirs_analyses.sources.file import Progress
 
 __all__ = [
+    "NO_CLASS",
     "TAPS",
     "BaselineQuality",
     "BaselineStatus",
+    "Behaviour",
+    "BlockScore",
+    "BlockScores",
+    "BundleInfo",
+    "ChannelUse",
+    "Check",
+    "Classes",
+    "ExpectedNow",
+    "FeatureInput",
     "Flag",
     "Level",
     "Message",
+    "ModelNow",
+    "ModelState",
+    "ModelStatus",
+    "Predictions",
     "Preset",
     "Progress",
     "QualityMetrics",
     "QualityStatus",
     "QualityThresholds",
     "RunState",
+    "Scores",
+    "SecondScores",
     "SessionSettings",
     "Snapshot",
     "SourceInfo",
     "StreamStatus",
+    "Switch",
+    "SwitchKind",
     "Tap",
     "TapView",
+    "Task",
+    "TaskClass",
+    "WindowSpec",
 ]
 
 
@@ -138,6 +174,75 @@ class QualityStatus:
     unavailable: str | None
 
 
+class ModelState(StrEnum):
+    """Where the loaded model is: blocked, warming up, running or stopped."""
+
+    BLOCKED = "blocked"  # a bundle check failed, or the model could not be built
+    WARMING_UP = "warming up"  # no prediction yet
+    RUNNING = "running"
+    STOPPED = "stopped"  # by StopModel; its predictions stay
+
+
+@dataclass(frozen=True, slots=True)
+class ModelNow:
+    """The newest prediction.
+
+    - ``predicted``: the class index; ``probability`` its probability.
+    - ``since_seconds``: the end of the first prediction in the newest run of this class.
+    - ``lag_seconds``: from the arrival of the sample that completed the window to the prediction;
+      NaN when unknown.
+    """
+
+    end_seconds: float
+    predicted: int
+    probability: float
+    since_seconds: float
+    lag_seconds: float
+
+
+@dataclass(frozen=True, slots=True)
+class ExpectedNow:
+    """The class the protocol expects at the newest end: the label at ``end − D``.
+
+    ``expected`` is ``NO_CLASS`` when that label is in no class or there is none; ``trigger`` is
+    the trigger in force at ``end − D``.
+    """
+
+    end_seconds: float
+    expected: int
+    trigger: Trigger | None
+
+
+@dataclass(frozen=True, slots=True, eq=False)
+class ModelStatus:
+    """The loaded model, its checks and everything it predicted.
+
+    - ``blocked_reason``: the first failed check (``"Baseline rule: …"``) or the build error.
+    - ``channels``: the pairs the model reads, and those it fills in or keeps.
+    - ``first_end_seconds``: the first window end, the baseline end plus W; None until the
+      baseline window is known.
+    - ``predictions``: read-only views of every prediction issued, also by earlier builds.
+    - ``expected``: None while scoring is off or before any prediction.
+    - ``scoring_off``: why there are no scores (no marker stream, no protocol, a protocol that
+      can't score the task).
+    - ``behaviour``: the share per class and the switches; None without predictions.
+    """
+
+    bundle: BundleInfo
+    path: str
+    state: ModelState
+    blocked_reason: str | None
+    checks: tuple[Check, ...]
+    channels: ChannelUse
+    first_end_seconds: float | None
+    predictions: Predictions
+    now: ModelNow | None
+    expected: ExpectedNow | None
+    scoring_off: str | None
+    scores: Scores | None
+    behaviour: Behaviour | None
+
+
 @dataclass(frozen=True, slots=True, eq=False)
 class Snapshot:
     """Everything the GUI shows, as of one step.
@@ -146,6 +251,7 @@ class Snapshot:
     - ``taps``: the available taps in ``TAPS`` order, ``"raw"`` first; a read-only mapping.
     - ``unavailable_taps``: why each missing tap is missing.
     - ``triggers``: in session s, in time order.
+    - ``model``: the loaded model; None without a bundle.
     - ``messages``: the newest messages, oldest first.
     """
 
@@ -158,4 +264,5 @@ class Snapshot:
     unavailable_taps: Mapping[Tap, str]
     triggers: tuple[Trigger, ...]
     quality: QualityStatus
+    model: ModelStatus | None
     messages: tuple[Message, ...]
