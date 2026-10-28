@@ -1,0 +1,107 @@
+"""Tests for session/factory.py: a file session ends like direct steps, its bundle loads before the
+first sample, specs check their input, and a missing file is named."""
+
+from __future__ import annotations
+
+import os
+from collections.abc import Callable
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+from fnirs_analyses.classify.bundle import save_bundle
+from fnirs_analyses.core.baseline import FirstSeconds, ProtocolBaseline
+from fnirs_analyses.core.recording import Recording
+from fnirs_analyses.session.factory import FileSpec, file_session, open_session
+from fnirs_analyses.session.runner import SessionRunner
+from fnirs_analyses.session.session import Session
+from fnirs_analyses.session.settings import DEFAULT_SETTINGS, SessionSettings
+from fnirs_analyses.session.snapshot import ModelState, RunState, Snapshot
+from fnirs_analyses.sources.file import MAX_SPEED, FileSource
+from fnirs_analyses.sources.reader import SyncFeed
+from tests.fnirs_analyses import helpers
+
+SETTINGS = SessionSettings(helpers.SYNTHETIC_PROTOCOL, ProtocolBaseline())
+
+
+@pytest.fixture
+def recording() -> Recording:
+    return helpers.as_recording(helpers.synthetic_recording())
+
+
+def finished(runner: SessionRunner) -> Snapshot:
+    """Wait for the runner's replay to finish and return its last snapshot."""
+
+    def done() -> bool:
+        latest = runner.latest
+        return latest is not None and latest.stream.state is RunState.FINISHED
+
+    helpers.wait_for(done)
+    return runner.latest
+
+
+def test_a_file_session_ends_like_direct_steps(recording: Recording) -> None:
+    direct = Session(SyncFeed(FileSource(recording, speed=MAX_SPEED)), SETTINGS)
+    direct.step()
+    expected = direct.snapshot()
+
+    with file_session(recording, SETTINGS, speed=MAX_SPEED) as runner:
+        found = finished(runner)
+
+    assert found.source == expected.source
+    assert list(found.taps) == list(expected.taps)
+    for tap, view in found.taps.items():
+        np.testing.assert_array_equal(view.values, expected.taps[tap].values, err_msg=tap)
+    assert found.triggers == expected.triggers
+    assert found.stream.progress.speed == MAX_SPEED
+
+
+def test_the_bundle_loads_before_the_first_sample(rng: np.random.Generator, tmp_path: Path) -> None:
+    recording = helpers.classify_recording(rng)
+    save_bundle(helpers.synthetic_bundle(recording), tmp_path / "bundle")
+    settings = SessionSettings(helpers.SYNTHETIC_PROTOCOL, FirstSeconds(20.0))
+
+    with file_session(recording, settings, speed=MAX_SPEED, bundle=tmp_path / "bundle") as runner:
+        snapshot = finished(runner)
+
+    first = snapshot.messages[0]
+    assert first.text.startswith("Bundle synthetic lda loaded")
+    assert first.time_seconds is None
+    assert snapshot.model.path == os.fspath(tmp_path / "bundle")
+    assert snapshot.model.state is ModelState.RUNNING
+    assert snapshot.model.predictions.ends[0] == pytest.approx(30.0)
+
+
+def test_a_file_spec_takes_a_path() -> None:
+    spec = FileSpec(Path("recordings") / "run.nirs", MAX_SPEED)
+
+    assert spec.path == os.fspath(Path("recordings") / "run.nirs")
+    assert spec.speed == MAX_SPEED
+
+
+def test_a_file_spec_needs_a_positive_speed() -> None:
+    with pytest.raises(ValueError, match="speed must be > 0"):
+        FileSpec("run.nirs", 0.0)
+
+
+def test_opening_a_missing_file_names_it(tmp_path: Path) -> None:
+    with pytest.raises(FileNotFoundError, match="missing.nirs"):
+        open_session(FileSpec(tmp_path / "missing.nirs"), DEFAULT_SETTINGS)
+
+
+def test_opening_a_file_of_an_unknown_type_says_so(tmp_path: Path) -> None:
+    path = tmp_path / "notes.txt"
+    path.write_text("not a recording", encoding="utf-8")
+
+    with pytest.raises(ValueError, match="supported file types"):
+        open_session(FileSpec(path), DEFAULT_SETTINGS)
+
+
+@pytest.mark.data
+def test_s01r1_opens_and_replays(s01_nirs: Callable[[int], Path]) -> None:
+    with open_session(FileSpec(s01_nirs(1), MAX_SPEED), DEFAULT_SETTINGS) as runner:
+        snapshot = finished(runner)
+
+    assert snapshot.source.name == "S01R1_TRIM.nirs"
+    assert snapshot.stream.newest_time == pytest.approx(349.7, abs=0.1)

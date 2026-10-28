@@ -1,0 +1,145 @@
+"""The header and the transport row: the source and protocol chips, the view preset, and the
+replay's pause, speed, position and state.
+
+A stream source has no transport yet (``transport`` None); M8 adds a stream transport view.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+from fnirs_analyses.app.views.common import Status
+from fnirs_analyses.app.views.formatting import seconds
+from fnirs_analyses.session.commands import MAX_SPEED
+from fnirs_analyses.session.snapshot import Preset, Progress, RunState, Snapshot, SourceInfo
+
+SPEEDS: tuple[tuple[float, str], ...] = (
+    (1.0, "1×"),
+    (2.0, "2×"),
+    (10.0, "10×"),
+    (MAX_SPEED, "Max"),
+)
+BUILT_IN = "Built in"
+IN_USE = "In use"  # a view preset the session runs that the combo doesn't offer
+
+
+@dataclass(frozen=True, slots=True)
+class PresetChoice:
+    """An entry of the view preset combo, under a group heading (``"Built in"``)."""
+
+    group: str
+    name: str
+    preset: Preset
+
+
+@dataclass(frozen=True, slots=True)
+class FileTransportView:
+    """A file replay's controls.
+
+    - ``can_pause``: False once the replay has finished or failed.
+    - ``speed_index``: into ``SPEEDS``; None for a speed not offered there.
+    - ``fraction``: the position, 0–1; ``position``: ``"215.0 / 349.7 s"``.
+    """
+
+    paused: bool
+    can_pause: bool
+    speed_index: int | None
+    fraction: float
+    position: str
+
+
+@dataclass(frozen=True, slots=True)
+class HeaderView:
+    """The header and transport row.
+
+    - ``source_details``: ``"96 channels · 3.91 Hz · triggers from file"``.
+    - ``protocol``: its name, or ``"none"``.
+    - ``selected_preset``: index into ``presets`` of the view preset in use.
+    - ``state``: ``"Playing · backlog 0.0 s"``, ``"Finished"``, ``"Failed: …"``, …; with
+      ``state_status`` BAD when failed.
+    """
+
+    source_kind: str
+    source_name: str
+    source_details: str
+    protocol: str
+    presets: tuple[PresetChoice, ...]
+    selected_preset: int
+    transport: FileTransportView | None
+    state: str
+    state_status: Status | None
+
+
+def header_view(snapshot: Snapshot, runner_error: str | None) -> HeaderView:
+    """Return the header for ``snapshot``; ``runner_error`` (the session thread died) wins over
+    the stream's state."""
+    presets, selected = _presets(snapshot)
+    state, status = _state(snapshot, runner_error)
+    protocol = snapshot.settings.protocol
+    return HeaderView(
+        source_kind=_KINDS.get(snapshot.source.kind, snapshot.source.kind),
+        source_name=snapshot.source.name,
+        source_details=_details(snapshot.source),
+        protocol="none" if protocol is None else protocol.name,
+        presets=presets,
+        selected_preset=selected,
+        transport=None if snapshot.stream.progress is None else _transport(snapshot),
+        state=state,
+        state_status=status,
+    )
+
+
+_KINDS = {"file": "File", "lsl": "LSL"}
+
+
+def _details(source: SourceInfo) -> str:
+    if source.marker_source is None:
+        triggers = "no marker stream"
+    elif source.marker_source == "file":
+        triggers = "triggers from file"
+    else:
+        triggers = f"triggers from marker stream {source.marker_source}"
+    return f"{len(source.channels)} channels · {source.sfreq:.2f} Hz · {triggers}"
+
+
+def _presets(snapshot: Snapshot) -> tuple[tuple[PresetChoice, ...], int]:
+    choices = [PresetChoice(BUILT_IN, preset.name, preset) for preset in snapshot.presets]
+    current = snapshot.settings.view_preset
+    for index, choice in enumerate(choices):
+        if choice.preset == current:
+            return tuple(choices), index
+    choices.append(PresetChoice(IN_USE, current.name, current))
+    return tuple(choices), len(choices) - 1
+
+
+def _transport(snapshot: Snapshot) -> FileTransportView:
+    progress: Progress = snapshot.stream.progress
+    length = progress.length_seconds
+    position = progress.position_seconds
+    speeds = [speed for speed, _ in SPEEDS]
+    return FileTransportView(
+        paused=progress.paused,
+        can_pause=snapshot.stream.state not in (RunState.FINISHED, RunState.FAILED),
+        speed_index=speeds.index(progress.speed) if progress.speed in speeds else None,
+        fraction=min(max(position / length, 0.0), 1.0) if length > 0 else 0.0,
+        position=f"{position:.1f} / {length:.1f} s",
+    )
+
+
+def _state(snapshot: Snapshot, runner_error: str | None) -> tuple[str, Status | None]:
+    stream = snapshot.stream
+    if runner_error is not None:
+        return f"Failed: {runner_error}", Status.BAD
+    backlog = f"backlog {seconds(stream.backlog_seconds)}"
+    match stream.state:
+        case RunState.FAILED:
+            return f"Failed: {stream.error}", Status.BAD
+        case RunState.WAITING:
+            return "Waiting for data", None
+        case RunState.FINISHED:
+            return "Finished", None
+        case RunState.PAUSED:
+            return f"Paused · {backlog}", None
+        case _:
+            running = "Playing" if stream.progress is not None else "Receiving"
+            return f"{running} · {backlog}", None

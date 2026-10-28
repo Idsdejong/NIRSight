@@ -6,11 +6,16 @@ A new top-level module or subpackage needs a row in ``ALLOWED`` (and in the plan
 from __future__ import annotations
 
 import ast
-from collections.abc import Iterator
 
 import pytest
 
-from tests.fnirs_analyses.helpers import LAUNCHERS, LEGACY, package_modules, top_level_name
+from tests.fnirs_analyses.helpers import (
+    LAUNCHERS,
+    LEGACY,
+    imported_names,
+    package_modules,
+    top_level_name,
+)
 
 PACKAGE = "fnirs_analyses"
 _BELOW_BATCH = {
@@ -60,24 +65,6 @@ RESTRICTED: dict[str, set[str]] = {
     "fnirs_offline": set(),
     "fnirs_streaming": set(),
 }
-
-
-def imported_names(tree: ast.Module, module: str, is_package: bool) -> Iterator[tuple[int, str]]:
-    """Yield ``(line, dotted name)`` per import; ``from a import b`` gives ``a`` and ``a.b``."""
-    for node in ast.walk(tree):
-        if isinstance(node, ast.Import):
-            for alias in node.names:
-                yield node.lineno, alias.name
-        elif isinstance(node, ast.ImportFrom):
-            if node.level:
-                parts = module.split(".") if is_package else module.split(".")[:-1]
-                parts = parts[: len(parts) - node.level + 1]
-                base = ".".join([*parts, node.module] if node.module else parts)
-            else:
-                base = node.module or ""
-            yield node.lineno, base
-            for alias in node.names:
-                yield node.lineno, f"{base}.{alias.name}"
 
 
 def violations(source: str, module: str, is_package: bool = False) -> list[str]:

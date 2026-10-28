@@ -12,6 +12,8 @@ thread.
 - ``model_slot.py``: a loaded bundle with its checks, channel use, LiveModel, log and scores.
 - ``session.py``: ``Session`` and its ``step()``.
 - ``runner.py``: ``SessionRunner``, the thread around a session.
+- ``factory.py``: source specs (``FileSpec``) and ``open_session``, which wires the reader, the
+  session and its runner; for ``app/``, which can't import sources.
 - ``status_line.py``: a one-line summary of a snapshot for headless runs.
 
 The GUI talks to it only through commands and snapshots. To add a command: a frozen dataclass in

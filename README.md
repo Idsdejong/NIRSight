@@ -38,3 +38,17 @@ quality flags, latest trigger), and exits when the replay ends. With a bundle th
 the model: `warming up, first prediction at 30.0 s` at first, then the prediction
 (`tapping P 1.00 since 213.0 s`), the balanced accuracy against chance with the scored seconds,
 and the blocks right.
+
+To watch the classification live in the Qt app, edit the constants at the top of
+`src/fnirs_analyses/analyses_app.py` (`FILE`, `PROTOCOL`, `BASELINE`, `BUNDLE`, `SPEED`) and run
+it. By default it replays S01R2 at real time with the bundle above and opens on the Classify tab.
+
+```powershell
+uv run python src/fnirs_analyses/analyses_app.py
+```
+
+The header shows the source and protocol, the view preset, and the replay controls (pause, speed,
+position). The Classify tab shows the prediction now with the expected class, the bundle checks,
+the last 2 minutes as a strip of predicted and expected classes, and the scores so far. Load
+another bundle from its sidebar. The bar at the bottom shows the session's newest message. The
+other tabs say what they will show and in which milestone.

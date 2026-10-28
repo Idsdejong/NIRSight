@@ -30,12 +30,15 @@ from fnirs_analyses.core.triggers import Trigger
 class SecondScores:
     """Scores over the scored seconds (prediction ends).
 
+    - ``expected``: ``(n,)`` int, the expected class per prediction; ``NO_CLASS`` where the end
+      is not scored.
     - ``confusion``: ``(k, k)`` int, rows expected, columns predicted.
     - ``recall``: ``(k,)``; NaN for a class never expected.
     - ``balanced_accuracy``: mean recall over the classes present; NaN with nothing scored.
     - ``chance``: ``1 / k``.
     """
 
+    expected: np.ndarray
     confusion: np.ndarray
     recall: np.ndarray
     balanced_accuracy: float
@@ -43,7 +46,7 @@ class SecondScores:
     n_scored: int
 
     def __post_init__(self) -> None:
-        for name in ("confusion", "recall"):
+        for name in ("expected", "confusion", "recall"):
             getattr(self, name).flags.writeable = False
 
 
@@ -150,9 +153,10 @@ class Behaviour:
 def score_seconds(expected: np.ndarray, predicted: np.ndarray, n_classes: int) -> SecondScores:
     """Return the per-second scores of predicted against expected class indices, both ``(n,)``.
 
-    Ends whose expected class is ``NO_CLASS`` are not scored.
+    Ends whose expected class is ``NO_CLASS`` are not scored. The scores keep a copy of
+    ``expected``.
     """
-    expected = np.asarray(expected)
+    expected = np.array(expected, dtype=np.int64)
     predicted = np.asarray(predicted)
     scored = expected != NO_CLASS
     confusion = np.zeros((n_classes, n_classes), dtype=np.int64)
@@ -162,7 +166,7 @@ def score_seconds(expected: np.ndarray, predicted: np.ndarray, n_classes: int) -
     present = totals > 0
     recall[present] = np.diag(confusion)[present] / totals[present]
     balanced = float(recall[present].mean()) if present.any() else float("nan")
-    return SecondScores(confusion, recall, balanced, 1.0 / n_classes, int(scored.sum()))
+    return SecondScores(expected, confusion, recall, balanced, 1.0 / n_classes, int(scored.sum()))
 
 
 def score_blocks(

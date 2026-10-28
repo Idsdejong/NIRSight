@@ -14,15 +14,11 @@ from pathlib import Path
 
 from fnirs_analyses.core.baseline import FirstSeconds, ProtocolBaseline
 from fnirs_analyses.core.protocol import load_protocol
-from fnirs_analyses.formats import read_recording
-from fnirs_analyses.session.commands import LoadBundle
-from fnirs_analyses.session.runner import SessionRunner
-from fnirs_analyses.session.session import Session
+from fnirs_analyses.session.factory import FileSpec, open_session
 from fnirs_analyses.session.settings import SessionSettings
 from fnirs_analyses.session.snapshot import RunState, Snapshot
 from fnirs_analyses.session.status_line import status_line
-from fnirs_analyses.sources.file import MAX_SPEED, FileSource  # noqa: F401 - for SPEED
-from fnirs_analyses.sources.reader import SourceReader
+from fnirs_analyses.sources.file import MAX_SPEED  # noqa: F401 - for SPEED
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
@@ -38,19 +34,10 @@ _ENDED = {RunState.FINISHED: 0, RunState.FAILED: 1}
 
 
 def main() -> int:
-    recording = read_recording(FILE)
     protocol = None if PROTOCOL is None else load_protocol(PROTOCOL)
-    source = FileSource(recording, speed=SPEED)
-    reader = SourceReader(source)
-    session = Session(
-        reader, SessionSettings(protocol=protocol, baseline_rule=BASELINE), transport=source
-    )
-    reader.start()
+    settings = SessionSettings(protocol=protocol, baseline_rule=BASELINE)
     printed = 0
-    runner = SessionRunner(session)
-    if BUNDLE is not None:
-        runner.submit(LoadBundle(BUNDLE))  # before the first step, so even a fast replay runs it
-    with runner:
+    with open_session(FileSpec(FILE, SPEED), settings, bundle=BUNDLE) as runner:
         while True:
             time.sleep(PRINT_INTERVAL_SECONDS)
             snapshot = runner.latest

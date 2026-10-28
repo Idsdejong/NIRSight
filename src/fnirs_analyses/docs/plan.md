@@ -84,15 +84,19 @@ src/fnirs_analyses/
     model_slot.py                bundle, checks, LiveModel and log in a session
     status_line.py               one-line summary for headless runs
     runner.py                    SessionRunner: thread around a Session
+    factory.py                   source specs and open_session: reader, session and runner wired
   recorder.py                  live recording (SNIRF + sidecars + predictions)
   batch.py                     headless evaluation runs
   app/                         Qt only here
-    main.py                      QApplication, MainWindow, snapshot timer
-    theme.py                     tokens, QSS, fonts, data colors
+    main.py                      MainWindow, snapshot timer, run_app
+    theme.py                     tokens, QSS, data colors (pure, no Qt)
     header.py                    source chip, protocol chip, view preset, transport row
-    widgets/                     Card, Chip, StatusLine, Tile, Strip, plots, tables
-    views/                       pure view models per tab (no Qt imports)
-    tabs/                        one module per tab; TABS registry
+    protocol_files.py            protocols/*.json listed and read for the Session tab (M6.4)
+    widgets/                     card, chip, status, tile, segmented, progress, table,
+                                 definitions, icons, combo, message_bar, class_strip, responsive
+    views/                       pure view models (no Qt): formatting, common, colors, header,
+                                 messages, classify/ (sidebar, now, checks, strip, scores)
+    tabs/                        base (TabContext, Tab, page layout), classify/; TABS registry
   analyses_app.py              launcher: the app          (EDIT THESE CONSTANTS)
   replay_headless.py           launcher: headless replay  (EDIT THESE CONSTANTS)
   train_bundle.py              launcher: train a bundle   (EDIT THESE CONSTANTS)
@@ -434,36 +438,82 @@ runs them.
 
 ### M6 Qt: shell, Classify, Session (file)
 
-Read [ui.md](ui.md) first.
+Read [ui.md](ui.md) first. Rules for every task:
 
-- [ ] **M6.1 Shell.** **interface**
-  - `app/theme.py`: tokens, QSS, fonts and data colors.
-  - `app/main.py`: `MainWindow` and a snapshot timer that updates the header and the visible tab
-    only.
-  - `app/header.py`: source chip, protocol chip, view preset (built-ins), and the transport row
-    (pause, speed, progress, status).
-  - `app/tabs/__init__.py`: the `TABS` registry. Tabs not built yet show what they will hold and
-    in which milestone.
-  - Launcher `analyses_app.py` with the constants `FILE`, `PROTOCOL`, `BASELINE`, `BUNDLE`, `SPEED`.
-  - `qt` smoke test: the window opens offscreen and takes three snapshots from a `FileSource` at
-    max speed.
-- [ ] **M6.2 Classify tab.** ui.md: Classify.
-  - `app/views/classify.py` turns a snapshot into a pure view model, with every text and number
-    formatted.
-  - Widgets: Now card (and the warm-up state), Checks card, the 2-minute strip (a `QPainter`
-    widget), Scores (tiles, confusion table, completed blocks), and the sidebar (bundle summary,
-    Load bundle…, Stop).
-  - The checks come in a fixed order; the view model puts the failed one first. Kept (check)
-    pairs come from `ChannelUse.kept`, joined with the baseline SCI.
-  - Tests: the view model for the design's states (warm-up at 12 s, running at 215 s, blocked
-    bundle, no protocol, no markers); the strip's cell geometry; a `qt` smoke test.
-- [ ] **M6.3 Classify without triggers.** The user designs it first (spec: Without triggers);
-  then implement the view-model fields and widgets.
+- View models are pure functions `snapshot (+ inputs) -> frozen view` in `app/views/`: only str,
+  numbers, bools, enums and tuples of views, every text formatted there. A widget's
+  `update_view` returns at once when the view equals the last one.
+- `app/theme.py` and `app/views/` import no Qt (`test_views_pure.py`). Colors come from the theme;
+  geometry that needs a rule (the class strip) is a pure function in `app/views/`.
+- The Session tab applies the protocol and the baseline rule live (`SetProtocol`,
+  `SetBaselineRule`). Open… starts a new session at once, carrying the protocol, baseline rule,
+  view preset, speed and bundle; "Restart session" replays the current file.
+
+- [x] **M6.1 Shell.** **interface**
+  - `session/factory.py`: `FileSpec(path, speed)`, `SourceSpec`, `file_session`, `open_session`
+    (the bundle is loaded before the first step); `replay_headless.py` uses it.
+  - `app/theme.py` (tokens, data colors, QSS); `app/views/` formatting, common, header, messages;
+    `app/widgets/`; `app/header.py`.
+  - `app/main.py`: `MainWindow` with a 100 ms timer that shows a new snapshot in the header, the
+    message bar and the visible tab only; `open_source(spec | None)`; `run_app`.
+  - `app/tabs/`: `AppFolders`, `TabContext`, `Tab`, `page_layout`, placeholders, `TABS`.
+  - Launcher `analyses_app.py` with `FILE`, `PROTOCOL`, `BASELINE`, `BUNDLE`, `SPEED`.
+  - Tests: the factory; the theme; pure views; the header and message views; `qt`: the window
+    shows snapshots from a max-speed file session, a speed click, only the visible tab updates,
+    opening a source (settings and bundle carried, a failure keeps the session), close stops the
+    runner; the tab registry.
+  - Done: a message bar shows the newest session message (ui.md "Changes from the design"). Fonts
+    are set in code and colors in the QSS, on the Fusion style; the combo paints its own chevron.
+    Offscreen Qt has no fonts: set `QT_QPA_FONTDIR=C:/Windows/Fonts` to render screenshots.
+- [x] **M6.2 Classify tab.** ui.md: Classify. **interface:** `SecondScores.expected`.
+  - `classify/scoring.py`: `SecondScores.expected`, the expected class per prediction.
+  - `app/views/colors.py` (rest neutral, other classes take slots, "differs" the first free slot);
+    `app/views/classify/`: sidebar, now (no model, warm-up, blocked, predicting), checks (failed
+    first; bad, kept with SCI; lag; backlog), strip (cells and pure geometry), scores (tiles,
+    confusion, blocks).
+  - Widgets: `class_strip.py` (strip and legend), `responsive.py`; `app/tabs/classify/` with the
+    sidebar (Load bundle…, Stop) and the Now, Checks, strip and Scores cards.
+  - Tests: colors; the view in each state; the strip and its geometry; the reference run's view
+    at 215 s (`data`); `qt`: each state renders, Load bundle… and Stop send commands, the strip
+    paints at 400 and 1400 px.
+  - Done: the reference run's setup moved to `helpers.reference_run`, shared with
+    `test_reference_run.py`. Rendered at 215 s, the tab matches the artboard apart from the changes
+    noted in ui.md (six checks, no batch footer, "about" warm-up times, measured lag).
+- [ ] **M6.3 Classify without triggers.** **interface:** `Behaviour` extras. Designed in planning;
+  the layout stays as with triggers. When scoring is off (no marker stream, no protocol, or a
+  protocol that can't score the task):
+  - Strip rows: Triggers (raw values without a protocol; "no marker stream" without triggers),
+    Time (10 px; each cell's hue is its own second on a 2-minute cycle), Predicted (26 px),
+    Confidence (6 px; P(predicted) shaded from `bg_track` at chance to `text_secondary` at 1.00),
+    Refers to (26 px; the hue of `e − D`, the Time row shifted by the label delay). The hue cycle
+    is OKLCH at L 0.72, C 0.09, never used for classes.
+  - Legend: the classes, a "confidence" gradient ("chance → P 1.00") and a "time" rainbow.
+    Summary: "Prediction changed 6 times · mean P 0.93 · uncertain 4 of 120 s". Note: "Refers to:
+    each prediction describes the moment 5 s before it (the label delay)".
+  - Now card: "Refers to 210.0 s · 5 s label delay · ⟨why scoring is off⟩".
+  - Scores: the off line, then a Behaviour section, which also follows the blocks table when
+    scoring is on: tiles for switches per minute, median hold time and uncertain share
+    (P(predicted) < 0.60), and a per-class table (share, mean P when predicted, median hold).
+    Numbers only, no stuck or flicker warnings.
+  - `classify/scoring.py`: `UNCERTAIN_PROBABILITY = 0.6`; `Behaviour` gains `mean_probability`
+    (k,), `holds`, `median_hold_seconds`, `median_hold_by_class` (k,), `uncertain_share`. A hold
+    is a run of one class ended by a switch; the running one is not counted.
+  - `app/theme.py`: `time_color(seconds, period_seconds=120.0)` and `mix(a, b, fraction)`.
+  - Tests: hand-made behaviour sequences; `time_color` is cyclic and gives 120 distinct colors;
+    the no-scoring rows and the Refers-to shift; the Behaviour tiles; S01R2's Behaviour numbers at
+    215 s, frozen once computed; the no-trigger tab renders.
 - [ ] **M6.4 Session tab (file).** ui.md: Session.
-  - Open a file, show what the source provides, and pick a protocol (read-only table) and the
-    baseline rule.
-  - Restart the session. A new source builds a new `Session` and runner.
-  - Building a session from a file path lives in `session/`, since app/ can't import sources.
+  - `app/protocol_files.py`: `ProtocolFile(path, protocol, error)`, `find_protocols(folder)`,
+    `read_protocol(path)`.
+  - `app/views/session.py`: the sidebar (source kind, file, "What the source provides"), the
+    protocol card (choices matched by value, a read-only table, unlabelled values), montage,
+    baseline (protocol option with its window or why it is off, first N s), recording (not needed
+    for a file) and restart.
+  - `app/tabs/session.py`: choosing a protocol submits `SetProtocol` (a broken file shows its
+    error and changes nothing); the baseline radio and spin box submit `SetBaselineRule`; Open…
+    calls `open_source(FileSpec(path, speed))`; Restart calls `open_source(None)`.
+  - Tests: protocol files; the session view; `qt`: the commands and `open_source` calls; opening
+    S01R1 changes the source chip (`data`).
 
 ### M7 Qt: Signals and Quality
 

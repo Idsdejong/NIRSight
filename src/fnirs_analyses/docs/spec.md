@@ -284,6 +284,13 @@ clock, which stamps each chunk's arrival; the model's issued times and lag are o
 - **Runner:** `SessionRunner` drains the submitted commands, steps, takes a snapshot and publishes
   it as `latest` (with a sequence number), then waits 0.05 s. It keeps stepping after the source
   finishes, so settings can still change. An exception ends the thread and goes to `error`.
+- **Factory** (`session/factory.py`): `app/` can't import formats or sources, so it describes a
+  source as a spec, `FileSpec(path, speed)` (LSL joins in M8.2), and calls
+  `open_session(spec, settings, bundle=)`. That reads the file, wires `FileSource` →
+  `SourceReader` (started) → `Session` (with the source as transport) → `SessionRunner` (not
+  started), and submits `LoadBundle` before the first step, so even a max-speed replay runs the
+  model from the first sample. A missing file raises `FileNotFoundError` naming it; the reader's
+  `OSError` or `ValueError` passes through. `replay_headless.py` and the app both use it.
 - **Headless:** `replay_headless.py` prints new messages and `status_line(snapshot)` once per
   wall-clock second: `141.0 / 349.7 s · running · backlog 0.0 s · baseline 0.0–20.0 s · 47 good,
   1 check, 0 bad · trigger 2 · rest at 140.0 s`. With a bundle (`BUNDLE`, loaded before the first
@@ -429,7 +436,9 @@ task's labels, scoring is off and says why.
   second is not scored.
 - **Per second:** confusion matrix (rows expected), recall per class (NaN for a class never
   expected), balanced accuracy (mean recall over classes present; NaN with nothing scored), chance
-  level (1 / number of classes), number of scored seconds.
+  level (1 / number of classes), number of scored seconds. The scores keep the expected class per
+  prediction (`SecondScores.expected`, `NO_CLASS` where not scored), so the app's strip doesn't
+  recompute it.
 - **Blocks:** every trigger whose label is in a class starts a block that lasts until the next
   trigger with a later time, of any value. Its ends are `onset + D ≤ e < next onset + D`, the same
   ends the per-second rule gives the block's class. It is complete once the newest end is

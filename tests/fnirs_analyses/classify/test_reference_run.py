@@ -8,57 +8,24 @@ from the prototype's. Change them only with a note there saying why.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
-
 import numpy as np
 import pytest
 
-from fnirs_analyses import train_bundle as train_launcher
-from fnirs_analyses.classify.bundle import Bundle, load_bundle
 from fnirs_analyses.classify.training import TrainingSettings, run_windows
-from fnirs_analyses.core.protocol import Protocol, load_protocol
-from fnirs_analyses.core.recording import Recording
-from fnirs_analyses.formats import read_recording
-from fnirs_analyses.session.commands import LoadBundle
-from fnirs_analyses.session.session import Session
-from fnirs_analyses.session.settings import SessionSettings
 from fnirs_analyses.session.snapshot import ModelStatus, Snapshot
 from tests.fnirs_analyses import helpers
+from tests.fnirs_analyses.helpers import ReferenceRun
 
 pytestmark = pytest.mark.data
 
-SPLIT_SECONDS = 215.0
-
-
-@dataclass(frozen=True, slots=True)
-class ReferenceRun:
-    bundle: Bundle
-    protocol: Protocol
-    test_run: Recording
-    at_split: Snapshot
-    at_end: Snapshot
+SPLIT_SECONDS = helpers.REFERENCE_SPLIT_SECONDS
 
 
 @pytest.fixture(scope="module")
 def reference(tmp_path_factory: pytest.TempPathFactory) -> ReferenceRun:
-    files = [helpers.DATASET_DIR / "S01" / f"S01R{run}_TRIM.nirs" for run in (1, 2)]
-    if not all(path.is_file() for path in files):
+    if not all(path.is_file() for path in helpers.REFERENCE_FILES):
         pytest.skip("needs S01R1 and S01R2")
-    folder = tmp_path_factory.mktemp("bundles") / "s01r1_lda"
-    with pytest.MonkeyPatch.context() as patch:
-        patch.setattr(train_launcher, "FILES", files[:1])
-        patch.setattr(train_launcher, "OUTPUT", folder)
-        assert train_launcher.main() == 0
-    protocol = load_protocol(train_launcher.PROTOCOL)
-    test_run = read_recording(files[1])
-    times = test_run.times - test_run.times[0]
-    first_chunk = int(np.searchsorted(times, SPLIT_SECONDS, side="left")) + 1
-    feed = helpers.recording_feed(test_run, [first_chunk, len(times) - first_chunk])
-    session = Session(feed, SessionSettings(protocol, train_launcher.BASELINE))
-    session.step([LoadBundle(folder)])
-    at_split = session.snapshot()
-    session.step()
-    return ReferenceRun(load_bundle(folder), protocol, test_run, at_split, session.snapshot())
+    return helpers.reference_run(tmp_path_factory.mktemp("bundles") / "s01r1_lda")
 
 
 def model(snapshot: Snapshot) -> ModelStatus:

@@ -86,6 +86,25 @@ def test_confusion_recall_balanced_accuracy_and_chance() -> None:
     assert scores.n_scored == 6
 
 
+def test_the_expected_class_per_prediction_is_kept_read_only() -> None:
+    predictions = perfect(40.0)
+
+    seconds = score(predictions, CLASSES, TRIGGERS, DELAY).seconds
+
+    assert seconds.expected.shape == predictions.ends.shape
+    np.testing.assert_array_equal(seconds.expected[:10], NO_CLASS)
+    np.testing.assert_array_equal(seconds.expected[10:], predictions.predicted[10:])
+    assert not seconds.expected.flags.writeable
+
+
+def test_scoring_seconds_leaves_the_expected_array_writeable() -> None:
+    expected = np.array([0, 1, NO_CLASS])
+
+    score_seconds(expected, np.array([0, 0, 1]), 2)
+
+    assert expected.flags.writeable
+
+
 def test_a_class_never_expected_has_nan_recall_and_is_left_out() -> None:
     scores = score_seconds(np.array([0, 0, 2]), np.array([0, 1, 2]), 3)
 

@@ -1,0 +1,192 @@
+"""The main window and the app: header, tabs and message bar, fed by a snapshot timer.
+
+The window owns the session runner. Every ``interval_ms`` it shows the runner's newest snapshot in
+the header, the message bar and the visible tab only, and skips ticks that bring nothing new.
+Opening a source builds a new runner with the current settings and bundle, and stops the old one;
+if the source can't be read the old session keeps running and the message bar says why.
+"""
+
+from __future__ import annotations
+
+import sys
+from collections.abc import Callable
+from dataclasses import replace
+
+from PySide6.QtCore import QTimer
+from PySide6.QtGui import QCloseEvent
+from PySide6.QtWidgets import QApplication, QMainWindow, QTabWidget, QVBoxLayout, QWidget
+
+from fnirs_analyses.app.header import APP_TITLE, Header
+from fnirs_analyses.app.tabs import TABS
+from fnirs_analyses.app.tabs.base import AppFolders, Tab, TabContext
+from fnirs_analyses.app.theme import TOKENS, Tokens, stylesheet
+from fnirs_analyses.app.views.common import Status
+from fnirs_analyses.app.views.header import header_view
+from fnirs_analyses.app.views.messages import MessageView, message_view
+from fnirs_analyses.app.widgets.labels import font
+from fnirs_analyses.app.widgets.message_bar import MessageBar
+from fnirs_analyses.session.commands import Command
+from fnirs_analyses.session.factory import SourceSpec, open_session
+from fnirs_analyses.session.runner import SessionRunner
+from fnirs_analyses.session.settings import DEFAULT_SETTINGS
+from fnirs_analyses.session.snapshot import Snapshot
+
+INITIAL_TAB = "Classify"
+WINDOW_SIZE = (1440, 960)
+
+
+class MainWindow(QMainWindow):
+    """Header, tabs (each a sidebar and a scrolling main column) and message bar.
+
+    A ``interval_ms`` timer shows the newest snapshot in the header, the message bar and the
+    visible tab only. Starts ``runner`` and stops it on close. ``opener`` builds a runner for
+    ``open_source``; tests pass a fake.
+    """
+
+    def __init__(
+        self,
+        runner: SessionRunner,
+        source: SourceSpec,
+        folders: AppFolders,
+        *,
+        opener: Callable[..., SessionRunner] = open_session,
+        interval_ms: int = 100,
+    ) -> None:
+        super().__init__()
+        self.setWindowTitle(APP_TITLE)
+        self._runner = runner
+        self._source = source
+        self._opener = opener
+        self._shown = 0
+        self._seen: tuple[int, int, str | None] | None = None
+        self._app_message: MessageView | None = None
+        self._header = Header(self._submit)
+        self._tabs = QTabWidget()
+        self._tabs.tabBar().setDrawBase(False)
+        context = TabContext(self._submit, self.open_source, lambda: self._source, folders)
+        for name, factory in TABS.items():
+            self._tabs.addTab(factory(context), name)
+        if INITIAL_TAB in TABS:
+            self._tabs.setCurrentIndex(list(TABS).index(INITIAL_TAB))
+        self._tabs.currentChanged.connect(self._show_current_tab)
+        self._message_bar = MessageBar()
+        central = QWidget()
+        central.setObjectName("page")
+        layout = QVBoxLayout(central)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(0)
+        layout.addWidget(self._header)
+        layout.addWidget(self._tabs, 1)
+        layout.addWidget(self._message_bar)
+        self.setCentralWidget(central)
+        self._timer = QTimer(self)
+        self._timer.timeout.connect(self._tick)
+        self._runner.start()
+        self._timer.start(interval_ms)
+
+    @property
+    def runner(self) -> SessionRunner:
+        """Return the current session's runner."""
+        return self._runner
+
+    @property
+    def shown(self) -> int:
+        """Return how many snapshots the window has shown."""
+        return self._shown
+
+    @property
+    def header(self) -> Header:
+        """Return the header."""
+        return self._header
+
+    @property
+    def tabs(self) -> QTabWidget:
+        """Return the tab widget."""
+        return self._tabs
+
+    @property
+    def message_bar(self) -> MessageBar:
+        """Return the message bar."""
+        return self._message_bar
+
+    def open_source(self, source: SourceSpec | None) -> None:
+        """Start a new session on ``source`` (None: the current source again, at the current
+        speed) with the current settings and bundle; the old session stops."""
+        latest = self._runner.latest
+        settings = DEFAULT_SETTINGS if latest is None else latest.settings
+        bundle = None if latest is None or latest.model is None else latest.model.path
+        if source is None:
+            progress = None if latest is None else latest.stream.progress
+            source = (
+                self._source if progress is None else replace(self._source, speed=progress.speed)
+            )
+        try:
+            runner = self._opener(source, settings, bundle=bundle)
+        except (OSError, ValueError) as error:
+            number = 0 if latest is None or not latest.messages else latest.messages[-1].number
+            text = f"Could not open {source.path}: {error}"
+            self._app_message = MessageView(number, Status.BAD, text, "", (text,))
+            self._message_bar.update_view(self._app_message)
+            return
+        old, self._runner, self._source = self._runner, runner, source
+        self._app_message = None
+        self._seen = None
+        old.stop()
+        runner.start()
+
+    def closeEvent(self, event: QCloseEvent) -> None:
+        self._timer.stop()
+        self._runner.stop()
+        super().closeEvent(event)
+
+    def _submit(self, command: Command) -> None:
+        self._runner.submit(command)
+
+    def _tick(self) -> None:
+        runner = self._runner
+        seen = (id(runner), runner.sequence, runner.error)
+        if seen == self._seen:
+            return
+        snapshot = runner.latest
+        if snapshot is None:
+            return
+        self._seen = seen
+        self._header.update_view(header_view(snapshot, runner.error))
+        self._message_bar.update_view(self._message(snapshot))
+        self._current_tab().update_snapshot(snapshot)
+        self._shown += 1
+
+    def _message(self, snapshot: Snapshot) -> MessageView | None:
+        """Return the newest session message, or the app's own until a newer one comes."""
+        message = message_view(snapshot)
+        app = self._app_message
+        if app is not None and (message is None or message.number <= app.number):
+            return app
+        self._app_message = None
+        return message
+
+    def _current_tab(self) -> Tab:
+        return self._tabs.currentWidget()
+
+    def _show_current_tab(self) -> None:
+        snapshot = self._runner.latest
+        if snapshot is not None:
+            self._current_tab().update_snapshot(snapshot)
+
+
+def apply_theme(app: QApplication, tokens: Tokens = TOKENS) -> None:
+    """Give ``app`` the Fusion style, the theme's body font and its stylesheet."""
+    app.setStyle("Fusion")
+    app.setFont(font(tokens.body_px))
+    app.setStyleSheet(stylesheet(tokens))
+
+
+def run_app(runner: SessionRunner, source: SourceSpec, folders: AppFolders) -> int:
+    """Show the main window on ``runner`` (not started) and run the event loop; return its exit
+    code."""
+    app = QApplication.instance() or QApplication(sys.argv)
+    apply_theme(app)
+    window = MainWindow(runner, source, folders)
+    window.resize(*WINDOW_SIZE)
+    window.show()
+    return app.exec()

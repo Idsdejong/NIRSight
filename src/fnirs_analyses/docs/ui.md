@@ -35,11 +35,13 @@ stylesheet is generated from the tokens.
 | `bg_sidebar` | `#161615` | left sidebar of a tab |
 | `bg_input` | `#222220` | inputs, chips, tiles, buttons |
 | `bg_selected` | `#3a3a37` | selected segment of a segmented control |
-| `bg_track` | `#232321` | empty strip track, highlighted table row (`#262624`) |
+| `bg_track` | `#232321` | empty strip track, scroll bar track |
+| `bg_highlight` | `#262624` | highlighted table row, button hover |
 | `border` | `#2e2e2b` | every 1 px border and divider |
 | `text` | `#f0efec` | primary text |
 | `text_secondary` | `#c3c2b7` | secondary text, unselected tabs |
 | `text_muted` | `#9a998f` | labels, captions, axes |
+| `tick` | `#6b6a64` | trigger ticks on the class strip |
 | `good` / `warning` / `bad` | `#0ca30c` / `#fab219` / `#d03b3b` | status only, always with an icon and words |
 
 **Data colors.** Series identity uses the categorical slots in fixed order (from the existing
@@ -130,8 +132,9 @@ Response (M12). Until a tab is built it says what it will show and when.
 
 ### Classify (M6.2)
 
-One model at a time. The view is for a run with triggers. The view without triggers (share of
-time per class, switches per minute) is designed by the user in M6.3.
+One model at a time. The view is for a run with triggers; the view without triggers is designed
+in M6.3 (plan.md). Built from `app/views/classify/` (one view module per card) and
+`app/tabs/classify/` (one widget module per card).
 
 **Sidebar "Model":**
 - Load bundle… and the bundle name.
@@ -260,3 +263,19 @@ Contrasts come from protocol labels and groups. Empty state: "Needs events" or "
 - Quality's montage map and Pipeline's frequency response come later (M7 and M10 do without).
 - The view preset combo lists built-ins only until saved presets exist (M10).
 - Response stays a placeholder tab until M12.
+- A message bar at the bottom of the window shows the session's newest message (an icon for
+  warnings and errors, the text, the session time); its tooltip lists the 20 newest. Without it a
+  refused command or "Could not load bundle …" would be invisible. A source that can't be opened
+  shows there too, and the old session keeps running.
+- The app opens on the Classify tab.
+- Classify: the Checks card lists six bundle checks, not four (Wavelengths and Processing are real
+  checks); the failed ones come first. Lag is measured, in ms.
+- Classify: the batch-replay footer of the Scores card is dropped; the app has no batch result.
+- Classify: under the protocol baseline the window ends only at the next trigger, so until then the
+  warm-up shows "about" times from the protocol's baseline duration (or says it waits for the
+  next trigger). Before the baseline trigger it says which trigger it waits for.
+- Classify: the Now card's subline ("first prediction at 30.0 s", the blocked reason) sits under
+  the headline, not beside it, so a long reason can wrap.
+- Classify: the strip legend lists the classes in class order (rest, then tapping).
+- The bundle name in the Classify sidebar uses the card-title size (13 px), as the type scale has
+  no 14 px.

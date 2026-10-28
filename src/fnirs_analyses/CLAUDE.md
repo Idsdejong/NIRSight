@@ -142,8 +142,10 @@ reformatted. The last command runs everything, including the `data` tests.
   view. Tests: a known signal; a NaN channel gives NaN.
 - **File format:** a reader in `formats/` returning a `Recording`; register its extension in
   `formats/__init__.py`. Tests: a tiny file written in `tmp_path`.
-- **Tab:** a view-model function in `app/views/`, a widget in `app/tabs/`, and an entry in
-  `TABS`. Tests: the view model for its states, plus a `qt` smoke test.
+- **Tab:** a view-model function in `app/views/` (a package with a module per card for a large
+  tab), a `Tab` subclass in `app/tabs/` built from a `TabContext` (`page_layout` gives the
+  sidebar and the scrolling main column), and an entry in `TABS`. Tests: the view model for its
+  states, plus a `qt` smoke test.
 - **Command:** a frozen dataclass in `session/commands.py`, a member of `Command`, and a `case`
   in `Session._apply()`.
 

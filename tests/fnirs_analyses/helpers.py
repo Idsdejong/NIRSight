@@ -1,11 +1,13 @@
 """Shared test helpers: synthetic recordings, a synthetic bundle, the chunk-invariance check, a
-fake clock, scripted feeds and the package layout.
+fake clock, scripted feeds, sessions stepped to a time, the reference run, and the package layout
+and its imports.
 
 Import with ``from tests.fnirs_analyses import helpers``.
 """
 
 from __future__ import annotations
 
+import ast
 import math
 import time
 from collections.abc import Callable, Collection, Iterator, Sequence
@@ -15,16 +17,20 @@ from pathlib import Path
 import numpy as np
 from scipy.signal import lfilter
 
-from fnirs_analyses.classify.bundle import Bundle
+from fnirs_analyses.classify.bundle import Bundle, load_bundle
 from fnirs_analyses.classify.tasks import Task
 from fnirs_analyses.classify.training import TrainingSettings, train_bundle
 from fnirs_analyses.classify.windows import WindowSpec
 from fnirs_analyses.core.baseline import BaselineRule, FirstSeconds
 from fnirs_analyses.core.channels import describe_channels
 from fnirs_analyses.core.montage import Montage
-from fnirs_analyses.core.protocol import Protocol, Role, TriggerEntry
+from fnirs_analyses.core.protocol import Protocol, Role, TriggerEntry, load_protocol
 from fnirs_analyses.core.recording import Recording
 from fnirs_analyses.core.triggers import Trigger
+from fnirs_analyses.session.commands import Command, LoadBundle
+from fnirs_analyses.session.session import Session
+from fnirs_analyses.session.settings import DEFAULT_SETTINGS, SessionSettings
+from fnirs_analyses.session.snapshot import Snapshot
 from fnirs_analyses.sources.base import Chunk, FeedStatus, SourceInfo
 from fnirs_analyses.sources.file import FileSource
 
@@ -37,6 +43,10 @@ DATASET_DIR = REPO_ROOT / "data" / "NIRS-FingerTappingDataset_Published2025"
 LAUNCHERS = frozenset({"analyses_app", "replay_headless", "train_bundle", "batch_run"})
 # The Textual monitor, exempt from the layer rules until it is deleted (plan.md M8.4).
 LEGACY = frozenset({"realtime", "monitor", "stream_monitor", "live_plot"})
+
+# The reference run (spec "Reference numbers"): train on the first, test on the second; never S25.
+REFERENCE_FILES = tuple(DATASET_DIR / "S01" / f"S01R{run}_TRIM.nirs" for run in (1, 2))
+REFERENCE_SPLIT_SECONDS = 215.0
 
 # Prahl's molar extinction coefficients (cm⁻¹/M, decadic) as (HbO, HbR). Kept apart from the
 # package's own table, so the forward model below is an independent oracle for Beer–Lambert.
@@ -77,6 +87,24 @@ def top_level_name(module: str) -> str:
     """
     parts = module.split(".")
     return parts[1] if len(parts) > 1 else ""
+
+
+def imported_names(tree: ast.Module, module: str, is_package: bool) -> Iterator[tuple[int, str]]:
+    """Yield ``(line, dotted name)`` per import; ``from a import b`` gives ``a`` and ``a.b``."""
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            for alias in node.names:
+                yield node.lineno, alias.name
+        elif isinstance(node, ast.ImportFrom):
+            if node.level:
+                parts = module.split(".") if is_package else module.split(".")[:-1]
+                parts = parts[: len(parts) - node.level + 1]
+                base = ".".join([*parts, node.module] if node.module else parts)
+            else:
+                base = node.module or ""
+            yield node.lineno, base
+            for alias in node.names:
+                yield node.lineno, f"{base}.{alias.name}"
 
 
 # ---------------------------------------------------------------------------
@@ -401,6 +429,79 @@ class ScriptedFeed:
 def recording_feed(recording: Recording, sizes: Sequence[int]) -> ScriptedFeed:
     """Return a ScriptedFeed of the recording in chunks of ``sizes``, with ``FileSource``'s info."""
     return ScriptedFeed(FileSource(recording).info, recording_chunks(recording, sizes))
+
+
+def session_at(
+    recording: Recording,
+    until_seconds: float,
+    settings: SessionSettings = DEFAULT_SETTINGS,
+    commands: Sequence[Command] = (),
+) -> Snapshot:
+    """Return the snapshot of a session that has processed the samples up to ``until_seconds``
+    (session time) of ``recording``, after applying ``commands`` in its first step."""
+    session = session_until(recording, until_seconds, settings, commands)
+    return session.snapshot()
+
+
+def session_until(
+    recording: Recording,
+    until_seconds: float,
+    settings: SessionSettings = DEFAULT_SETTINGS,
+    commands: Sequence[Command] = (),
+) -> Session:
+    """Return a session stepped once over the samples up to ``until_seconds`` (session time) of
+    ``recording``, with ``commands`` applied first; the rest of the recording is still queued, so
+    one more ``step()`` processes it."""
+    times = recording.times - recording.times[0]
+    first = int(np.searchsorted(times, until_seconds, side="right"))
+    sizes = [first, len(times) - first] if first < len(times) else [len(times)]
+    session = Session(recording_feed(recording, sizes), settings)
+    session.step(commands)
+    return session
+
+
+# ---------------------------------------------------------------------------
+# the reference run
+# ---------------------------------------------------------------------------
+
+
+@dataclass(frozen=True, slots=True)
+class ReferenceRun:
+    """The reference run: the bundle, the protocol, the test run, and its session's snapshots at
+    ``REFERENCE_SPLIT_SECONDS`` and at the end."""
+
+    bundle: Bundle
+    protocol: Protocol
+    test_run: Recording
+    at_split: Snapshot
+    at_end: Snapshot
+
+
+def reference_run(folder: Path) -> ReferenceRun:
+    """Return the reference run: LDA rest vs tapping trained on ``REFERENCE_FILES[0]`` by
+    train_bundle.py into ``folder``, replayed on ``REFERENCE_FILES[1]`` through a Session in two
+    chunks split just after ``REFERENCE_SPLIT_SECONDS``. Needs the dataset."""
+    import pytest
+
+    from fnirs_analyses import train_bundle as train_launcher
+    from fnirs_analyses.formats import read_recording
+
+    train_file, test_file = REFERENCE_FILES
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(train_launcher, "FILES", [train_file])
+        patch.setattr(train_launcher, "OUTPUT", folder)
+        if train_launcher.main() != 0:
+            raise RuntimeError(f"train_bundle.py failed to save {folder}")
+    protocol = load_protocol(train_launcher.PROTOCOL)
+    test_run = read_recording(test_file)
+    times = test_run.times - test_run.times[0]
+    first_chunk = int(np.searchsorted(times, REFERENCE_SPLIT_SECONDS, side="left")) + 1
+    feed = recording_feed(test_run, [first_chunk, len(times) - first_chunk])
+    session = Session(feed, SessionSettings(protocol, train_launcher.BASELINE))
+    session.step([LoadBundle(folder)])
+    at_split = session.snapshot()
+    session.step()
+    return ReferenceRun(load_bundle(folder), protocol, test_run, at_split, session.snapshot())
 
 
 # ---------------------------------------------------------------------------
