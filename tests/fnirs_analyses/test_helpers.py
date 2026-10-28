@@ -76,6 +76,19 @@ def test_synthetic_intensities_invert_to_the_truth() -> None:
     np.testing.assert_allclose(hb_um[..., 1], recording.hbr_um, atol=1e-9)
 
 
+def test_as_recording_keeps_the_data_and_matches_the_distances() -> None:
+    synthetic = helpers.synthetic_recording(n_pairs=3, distance_mm=27.5)
+
+    recording = helpers.as_recording(synthetic, "run.nirs")
+
+    assert recording.name == "run.nirs"
+    np.testing.assert_array_equal(recording.intensities, synthetic.intensities)
+    assert [channel.name for channel in recording.channels] == list(synthetic.channel_names)
+    assert [trigger.value for trigger in recording.triggers] == synthetic.trigger_values.tolist()
+    distances = recording.montage.distances_mm(synthetic.pair_names)
+    np.testing.assert_allclose(distances, synthetic.distances_mm)
+
+
 def test_synthetic_noise_needs_a_generator(rng: np.random.Generator) -> None:
     with pytest.raises(ValueError, match="rng"):
         helpers.synthetic_recording(noise=0.01)

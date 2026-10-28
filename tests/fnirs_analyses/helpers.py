@@ -1,4 +1,5 @@
-"""Shared test helpers: synthetic recordings, the chunk-invariance check and the package layout.
+"""Shared test helpers: synthetic recordings, the chunk-invariance check, a fake clock and the
+package layout.
 
 Import with ``from tests.fnirs_analyses import helpers``.
 """
@@ -12,6 +13,11 @@ from pathlib import Path
 
 import numpy as np
 from scipy.signal import lfilter
+
+from fnirs_analyses.core.channels import describe_channels
+from fnirs_analyses.core.montage import Montage
+from fnirs_analyses.core.recording import Recording
+from fnirs_analyses.core.triggers import Trigger
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 PACKAGE_DIR = REPO_ROOT / "src" / "fnirs_analyses"
@@ -149,6 +155,56 @@ def synthetic_recording(
         trigger_times=starts,
         trigger_values=values,
     )
+
+
+def as_recording(synthetic: SyntheticRecording, name: str = "synthetic") -> Recording:
+    """Return a synthetic recording as a ``Recording``, with its triggers and a montage.
+
+    Source *i* sits at ``(100·i, 0, 0)`` mm and detector *i* at ``(100·i + d, 0, 0)``, with ``d``
+    the pair's distance, so the montage's distances equal ``synthetic.distances_mm``.
+    """
+    numbers = range(1, len(synthetic.pair_names) + 1)
+    montage = Montage(
+        name=f"{name} montage",
+        sources=tuple((100.0 * i, 0.0, 0.0) for i in numbers),
+        detectors=tuple(
+            (100.0 * i + float(d), 0.0, 0.0)
+            for i, d in zip(numbers, synthetic.distances_mm, strict=True)
+        ),
+        pairs=synthetic.pair_names,
+    )
+    triggers = tuple(
+        Trigger(float(time), int(value))
+        for time, value in zip(synthetic.trigger_times, synthetic.trigger_values, strict=True)
+    )
+    return Recording(
+        name=name,
+        times=synthetic.times,
+        intensities=synthetic.intensities,
+        channels=describe_channels(synthetic.channel_names),
+        sfreq=synthetic.sfreq,
+        triggers=triggers,
+        montage=montage,
+    )
+
+
+# ---------------------------------------------------------------------------
+# fake clock
+# ---------------------------------------------------------------------------
+
+
+class FakeClock:
+    """A clock to inject instead of ``time.monotonic``: it moves only on ``advance()``."""
+
+    def __init__(self, now: float = 0.0) -> None:
+        self.now = now
+
+    def __call__(self) -> float:
+        return self.now
+
+    def advance(self, seconds: float) -> None:
+        """Move the clock forward by ``seconds``."""
+        self.now += seconds
 
 
 # ---------------------------------------------------------------------------

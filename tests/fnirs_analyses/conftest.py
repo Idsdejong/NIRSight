@@ -18,6 +18,7 @@ from tests.fnirs_analyses.helpers import REPO_ROOT
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 DATASET_DIR = REPO_ROOT / "data" / "NIRS-FingerTappingDataset_Published2025"
+SNIRF_DIR = REPO_ROOT / "data" / "FingerTappingDataset_Published2025"
 SEED = 20251027
 
 
@@ -34,12 +35,28 @@ def s01_nirs() -> Callable[[int], Path]:
     """
 
     def path(run: int) -> Path:
-        file = DATASET_DIR / "S01" / f"S01R{run}_TRIM.nirs"
-        if not file.is_file():
-            pytest.skip(f"needs {file}")
-        return file
+        return _existing(DATASET_DIR / "S01" / f"S01R{run}_TRIM.nirs")
 
     return path
+
+
+@pytest.fixture
+def s01_snirf() -> Callable[[int], Path]:
+    """Return a function giving the path of the SNIRF copy of S01's run ``run``.
+
+    The function skips the test when the file is missing.
+    """
+
+    def path(run: int) -> Path:
+        return _existing(SNIRF_DIR / "S01" / f"S01R{run}_TRIM.snirf")
+
+    return path
+
+
+def _existing(file: Path) -> Path:
+    if not file.is_file():
+        pytest.skip(f"needs {file}")
+    return file
 
 
 @pytest.fixture
