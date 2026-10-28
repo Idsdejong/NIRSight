@@ -15,26 +15,23 @@ from pathlib import Path
 import numpy as np
 from scipy.signal import lfilter
 
-from fnirs_analyses.classify.bundle import Bundle, BundleInfo
-from fnirs_analyses.classify.feature_stream import FeatureStream
-from fnirs_analyses.classify.features import FeatureInput
-from fnirs_analyses.classify.models import fit_model
-from fnirs_analyses.classify.tasks import NO_CLASS, Task
-from fnirs_analyses.classify.windows import WindowSpec, expected_classes
-from fnirs_analyses.core.baseline import BaselineRule, FirstSeconds, resolve
+from fnirs_analyses.classify.bundle import Bundle
+from fnirs_analyses.classify.tasks import Task
+from fnirs_analyses.classify.training import TrainingSettings, train_bundle
+from fnirs_analyses.classify.windows import WindowSpec
+from fnirs_analyses.core.baseline import BaselineRule, FirstSeconds
 from fnirs_analyses.core.channels import describe_channels
 from fnirs_analyses.core.montage import Montage
 from fnirs_analyses.core.protocol import Protocol, Role, TriggerEntry
 from fnirs_analyses.core.recording import Recording
 from fnirs_analyses.core.triggers import Trigger
-from fnirs_analyses.processing.base import PipelineContext
-from fnirs_analyses.processing.pipeline import Pipeline
-from fnirs_analyses.processing.presets import REFERENCE
 from fnirs_analyses.sources.base import Chunk, FeedStatus, SourceInfo
 from fnirs_analyses.sources.file import FileSource
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 PACKAGE_DIR = REPO_ROOT / "src" / "fnirs_analyses"
+# The published dataset; tests that need it are marked data.
+DATASET_DIR = REPO_ROOT / "data" / "NIRS-FingerTappingDataset_Published2025"
 
 # Top-level scripts of the package; they may import anything and name dataset conditions.
 LAUNCHERS = frozenset({"analyses_app", "replay_headless", "train_bundle", "batch_run"})
@@ -294,37 +291,17 @@ def synthetic_bundle(
     The model reads the mean and slope of every HbO and HbR channel of the Reference preset's
     filtered tap.
     """
-    protocol = SYNTHETIC_PROTOCOL
-    times = recording.times - recording.times[0]
-    triggers = tuple(Trigger(t.time - recording.times[0], t.value) for t in recording.triggers)
-    baseline = resolve(rule, 0.0, triggers, protocol)
-    context = PipelineContext(recording.channels, recording.sfreq, recording.montage, baseline)
-    info = Pipeline.build(REFERENCE, context).tap("filtered")
-    feature_input = FeatureInput.from_tap("filtered", info, ("hbo", "hbr"), ("mean", "slope"))
-    ends, features = FeatureStream(REFERENCE, feature_input, window, context).push(
-        times, recording.intensities
-    )
-    classes = REST_VS_TASK.resolve(protocol)
-    expected = expected_classes(classes, triggers, ends, window.delay_seconds)
-    used = expected != NO_CLASS
-    model = fit_model(kind, features[used], expected[used], len(classes), seed)
-    bundle_info = BundleInfo(
+    settings = TrainingSettings(
         name=f"{recording.name} {kind}",
         task=REST_VS_TASK,
-        classes=classes,
         model_kind=kind,
-        feature_input=feature_input,
-        window=window,
-        sfreq=recording.sfreq,
-        wavelengths_nm=tuple(recording.wavelengths),
-        preset=REFERENCE,
         baseline_rule=rule,
-        protocol_name=protocol.name,
-        training_metrics={"windows": float(used.sum())},
+        window=window,
         seed=seed,
-        created="2026-01-01T00:00:00+00:00",
     )
-    return Bundle(bundle_info, model)
+    return train_bundle(
+        [recording], SYNTHETIC_PROTOCOL, settings, created="2026-01-01T00:00:00+00:00"
+    )
 
 
 # ---------------------------------------------------------------------------

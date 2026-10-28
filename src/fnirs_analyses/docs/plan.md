@@ -414,7 +414,7 @@ runs them.
   - Done: `session.py` is 334 lines. The model's messages go through the session's log, so they
     carry the newest sample time like the others. A build error (rare, since the Processing check
     runs first) blocks the model until the rule changes.
-- [ ] **M5.6 Training, launchers and the reference run.** Spec: Dataset, Training, Reference
+- [x] **M5.6 Training, launchers and the reference run.** Spec: Dataset, Training, Reference
   numbers.
   - `core/provenance.py`: file hashes and the git commit.
   - `datasets/finger_tapping.py`: run discovery with its quirks, exceptions, S25 excluded, label
@@ -425,6 +425,12 @@ runs them.
   - `data` test: train LDA rest vs tapping on S01R1, replay S01R2 through `Session` and compare
     with the reference numbers within tolerance. Then freeze our own numbers as the regression
     test.
+  - Done: at 215.0 s our run gives balanced accuracy 0.699 and 12 of 19 blocks, outside the
+    prototype's tolerance (0.75 ± 0.05, 16 ± 2); the whole run gives 23 of 31 (25 ± 2). Measured
+    rather than tuned (spec "Reference numbers"): trigger timing has the largest effect, and our
+    numbers are frozen as the regression test. `replay_headless.py` loads the bundle before the
+    first step, so a max-speed replay can't finish first. Training metrics hold window counts
+    and the in-sample balanced accuracy.
 
 ### M6 Qt: shell, Classify, Session (file)
 
@@ -492,6 +498,18 @@ Read [ui.md](ui.md) first.
     update the README.
 
 ### M9 Batch and evaluation
+
+**Planning note (from M5.6): label timing.** Decide this when planning M9, before any reported
+numbers. The window grid starts at a trigger, so a window's label time `e − D` falls exactly on the
+nominal trigger times. Trigger times that are off by part of a sample (`.nirs` snaps onsets up to
+0.128 s; LSL markers jitter) then decide by chance whether a label switches one window early, in
+training and in scoring. On S01R2 that moves balanced accuracy by about 0.1 (spec "Reference
+numbers"), more than most model differences M9 will compare.
+- A likely fix is keeping label times away from trigger times, e.g. a grid offset of half a step,
+  so labels sit 0.5 s from any trigger. It is a spec decision (rule: one grid everywhere).
+- Choose it on all subjects, not one run, and not by the score it gives.
+- Don't switch training to the SNIRF copies' exact onsets: `.nirs` and LSL must behave the same.
+- Changing it changes the frozen reference numbers; update them with a note in spec.md.
 
 - [ ] **M9.1 Evaluation and batch.** Spec: Training, evaluation and batch.
   - `classify/evaluation.py` (`ts_style`), `batch.py` and the `batch_run.py` launcher, with all

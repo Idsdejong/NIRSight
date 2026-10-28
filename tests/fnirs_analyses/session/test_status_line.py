@@ -1,15 +1,26 @@
-"""Tests for session/status_line.py: a finished synthetic run and each part's states."""
+"""Tests for session/status_line.py: a finished synthetic run and each part's states, the model's
+included."""
 
 from __future__ import annotations
 
+import math
 from dataclasses import replace
 
+import numpy as np
 import pytest
 
-from fnirs_analyses.core.baseline import BaselineWindow, ProtocolBaseline
+from fnirs_analyses.classify.bundle import save_bundle
+from fnirs_analyses.core.baseline import BaselineWindow, FirstSeconds, ProtocolBaseline
+from fnirs_analyses.session.commands import LoadBundle
 from fnirs_analyses.session.session import Session
 from fnirs_analyses.session.settings import SessionSettings
-from fnirs_analyses.session.snapshot import BaselineStatus, RunState, Snapshot
+from fnirs_analyses.session.snapshot import (
+    BaselineStatus,
+    Behaviour,
+    ModelState,
+    RunState,
+    Snapshot,
+)
 from fnirs_analyses.session.status_line import status_line
 from tests.fnirs_analyses import helpers
 
@@ -83,3 +94,91 @@ def test_a_trigger_without_a_protocol_shows_its_value(finished: Snapshot) -> Non
     )
 
     assert parts(snapshot)[-1] == "trigger 3 at 20.0 s"
+
+
+# ---------------------------------------------------------------------------
+# the model's parts
+# ---------------------------------------------------------------------------
+
+
+@pytest.fixture(scope="module")
+def with_model(tmp_path_factory: pytest.TempPathFactory) -> Snapshot:
+    recording = helpers.classify_recording(np.random.default_rng(6))
+    path = tmp_path_factory.mktemp("bundles") / "lda"
+    save_bundle(helpers.synthetic_bundle(recording), path)
+    settings = SessionSettings(helpers.SYNTHETIC_PROTOCOL, FirstSeconds(20.0))
+    session = Session(helpers.recording_feed(recording, [480]), settings)
+    session.step([LoadBundle(path)])
+    return session.snapshot()
+
+
+def model_parts(snapshot: Snapshot, **changes: object) -> list[str]:
+    """Return the parts after the trigger, with ``changes`` made to the model's status."""
+    if changes:
+        snapshot = replace(snapshot, model=replace(snapshot.model, **changes))
+    line, without = status_line(snapshot), status_line(replace(snapshot, model=None))
+    assert line.startswith(without)
+    return line[len(without) :].split(" · ")[1:]
+
+
+def test_a_running_model_shows_its_prediction_and_scores(with_model: Snapshot) -> None:
+    assert model_parts(with_model) == [
+        "rest P 1.00 since 110.0 s",
+        "bal. acc 1.00 (chance 0.50, 90 s)",
+        "7 of 7 blocks",
+    ]
+
+
+def test_a_blocked_model_shows_why(with_model: Snapshot) -> None:
+    reason = "Baseline rule: protocol baseline; trained with first 20 s"
+
+    found = model_parts(with_model, state=ModelState.BLOCKED, blocked_reason=reason)
+
+    assert found == [f"model blocked: {reason}"]
+
+
+def test_a_warming_up_model_shows_its_first_prediction(with_model: Snapshot) -> None:
+    found = model_parts(with_model, state=ModelState.WARMING_UP, now=None)
+
+    assert found == ["warming up, first prediction at 30.0 s"]
+
+
+def test_a_warming_up_model_waits_for_the_baseline(with_model: Snapshot) -> None:
+    found = model_parts(with_model, state=ModelState.WARMING_UP, now=None, first_end_seconds=None)
+
+    assert found == ["warming up, waiting for the baseline"]
+
+
+def test_a_stopped_model_says_so(with_model: Snapshot) -> None:
+    found = model_parts(with_model, state=ModelState.STOPPED)
+
+    assert found[0] == "stopped"
+    assert found[1:] == model_parts(with_model)
+
+
+def test_a_stopped_model_without_predictions(with_model: Snapshot) -> None:
+    found = model_parts(with_model, state=ModelState.STOPPED, now=None, scores=None, behaviour=None)
+
+    assert found == ["stopped"]
+
+
+def test_without_scores_the_shares_and_switches_show(with_model: Snapshot) -> None:
+    behaviour = Behaviour(np.array([0.52, 0.48]), switches=5, switches_per_minute=3.06)
+
+    found = model_parts(
+        with_model, scores=None, scoring_off="No marker stream: scoring off", behaviour=behaviour
+    )
+
+    assert found[1:] == ["rest 52 %, task 48 %", "3.1 switches/min"]
+
+
+def test_unknown_numbers_show_a_dash(with_model: Snapshot) -> None:
+    scores = with_model.model.scores
+    seconds = replace(scores.seconds, balanced_accuracy=math.nan, n_scored=0)
+    behaviour = Behaviour(np.array([1.0, 0.0]), switches=0, switches_per_minute=math.nan)
+
+    with_nan = model_parts(with_model, scores=replace(scores, seconds=seconds))
+    off = model_parts(with_model, scores=None, behaviour=behaviour)
+
+    assert with_nan[1] == "bal. acc – (chance 0.50, 0 s)"
+    assert off[2] == "– switches/min"

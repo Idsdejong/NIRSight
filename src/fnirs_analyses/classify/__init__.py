@@ -11,6 +11,7 @@ training and evaluation. Training and live prediction share this code, so their 
 - ``scoring.py``: per-second and per-block scores, switch delay and behaviour (pure).
 - ``checks.py``: the six bundle checks and the channels a model fills in (pure).
 - ``live.py``: ``LiveModel``, a bundle predicting on a session's raw chunks.
+- ``training.py``: ``TrainingSettings``, ``run_windows`` and ``train_bundle``.
 
 May import: core, processing, analysis. Third-party: scikit-learn, xgboost, joblib; torch only
 inside the GRU adapter, imported when a GRU bundle is loaded.

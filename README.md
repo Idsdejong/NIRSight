@@ -15,12 +15,26 @@ uv run pytest
 uv run ruff check .
 ```
 
+To train a classifier bundle, edit the constants at the top of
+`src/fnirs_analyses/train_bundle.py` (`FILES`, `SCHEME`, `MODEL_KIND`, `BASELINE`, `WINDOW`,
+`OUTPUT`) and run it. By default it trains LDA rest vs tapping on S01R1 and saves it to
+`bundles/s01r1_lda_rest_vs_tapping/` (git-ignored). The accuracy it prints is in-sample, not a
+test score.
+
+```powershell
+uv run python src/fnirs_analyses/train_bundle.py
+```
+
 To replay a recording through the `fnirs_analyses` engine without a GUI, edit the constants at the
-top of `src/fnirs_analyses/replay_headless.py` (`FILE`, `PROTOCOL`, `BASELINE`, `SPEED`) and run:
+top of `src/fnirs_analyses/replay_headless.py` (`FILE`, `BUNDLE`, `PROTOCOL`, `BASELINE`, `SPEED`)
+and run it. By default it replays S01R2 with that bundle; set `BUNDLE = None` for no model.
 
 ```powershell
 uv run python src/fnirs_analyses/replay_headless.py
 ```
 
 It prints the session's messages and one status line a second (time, state, backlog, baseline,
-quality flags, latest trigger), and exits when the replay ends.
+quality flags, latest trigger), and exits when the replay ends. With a bundle the line also shows
+the model: `warming up, first prediction at 30.0 s` at first, then the prediction
+(`tapping P 1.00 since 213.0 s`), the balanced accuracy against chance with the scored seconds,
+and the blocks right.

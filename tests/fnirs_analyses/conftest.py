@@ -13,11 +13,10 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from tests.fnirs_analyses.helpers import REPO_ROOT
+from tests.fnirs_analyses.helpers import DATASET_DIR, REPO_ROOT
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-DATASET_DIR = REPO_ROOT / "data" / "NIRS-FingerTappingDataset_Published2025"
 SNIRF_DIR = REPO_ROOT / "data" / "FingerTappingDataset_Published2025"
 SEED = 20251027
 

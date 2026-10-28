@@ -286,7 +286,16 @@ clock, which stamps each chunk's arrival; the model's issued times and lag are o
   finishes, so settings can still change. An exception ends the thread and goes to `error`.
 - **Headless:** `replay_headless.py` prints new messages and `status_line(snapshot)` once per
   wall-clock second: `141.0 / 349.7 s · running · backlog 0.0 s · baseline 0.0–20.0 s · 47 good,
-  1 check, 0 bad · trigger 2 · rest at 140.0 s`.
+  1 check, 0 bad · trigger 2 · rest at 140.0 s`. With a bundle (`BUNDLE`, loaded before the first
+  step) the model's parts follow:
+
+  | Model | Parts |
+  |---|---|
+  | blocked | `model blocked: ⟨reason⟩` |
+  | warming up | `warming up, first prediction at 30.0 s`, or `warming up, waiting for the baseline` |
+  | running, stopped | `tapping P 1.00 since 213.0 s` (stopped: `stopped` first) |
+  | with scores | `bal. acc 0.70 (chance 0.50, 186 s) · 12 of 19 blocks` (`–` for NaN) |
+  | scoring off | `rest 52 %, tapping 48 % · 3.1 switches/min` |
 
 ### Response (built later)
 
@@ -453,6 +462,22 @@ during implementation.
 - **Training** processes each training run in one chunk through the causal pipeline (identical to
   live by rule 1), cuts windows on the grid, extracts features and fits. Everything learned
   (scaling, imputation, selection) is fit on training runs only.
+  - `classify/training.py`: `run_windows(recording, protocol, classes, settings, feature_input)`
+    and `train_bundle(recordings, protocol, settings)`. `TrainingSettings` holds the name, task,
+    model kind, preset, baseline rule, windows, tap, measures (`hbo`, `hbr`), features (`mean`,
+    `slope`), quality thresholds and seed.
+  - Each run is put on the session axis (seconds since its first sample), its baseline resolved
+    from its own triggers (a run whose baseline can't be resolved is an error naming it), and its
+    windows cut by the same `FeatureStream` as live.
+  - **Bad pairs are masked per run:** the run's own baseline flags (as the session freezes them)
+    make the features of its bad pairs NaN before fitting, as live does; the imputer fills them.
+  - The model reads the tap's channels of the chosen measures, in tap order, from the first run.
+    All runs need the same channels and wavelengths, and rates within 1 % of the first.
+  - Training metrics: `windows`, `windows ⟨class⟩` per class, and `training balanced accuracy`
+    (in-sample, never a test score). `bundle.json` also keeps each file's SHA-256 and the git
+    commit (`core/provenance.py`).
+  - Launcher `train_bundle.py`: constants for the files, scheme, model kind, preset, baseline,
+    windows, seed and output folder; it refuses to overwrite a bundle unless `OVERWRITE`.
 - **Evaluation:**
   - `ts_style` (primary): per subject, train on earlier runs, test on the last run.
   - `leave_one_run_out` (secondary): also trains on runs recorded after the test run.
@@ -587,7 +612,14 @@ scripts only.
     condition 2 occurs 15 times.
   - S25 uses different labels (0–5) and is excluded. Never use S25 for development or replay.
   - S15 and S23 have a single run and are dropped from per-subject schemes.
-- File-name quirks such as `S07S2_TRIM.nirs` are handled by run discovery.
+- **Run discovery** (`discover_runs(root)`, `find_run(root, subject, run)`): `Sxx/` folders and
+  the files in them named `SxxRy_TRIM.nirs`, with `S` for `R` accepted (`S07S2_TRIM.nirs` is run 2)
+  and any case. Other files and folders are ignored, S25 is skipped, and a file whose subject
+  differs from its folder's, or a run found twice, is an error. Each `Run` carries the exceptions
+  above that apply to it as notes.
+- **Label schemes** (`LABEL_SCHEMES`, plain data): rest vs tapping = {rest: [rest], tapping:
+  [tapping]}; which finger = {thumb, index, middle, ring, little}, one label each.
+  `Task.from_scheme` turns one into a task.
 - Development and replay data: S01R1 (and S01R2 to test a model trained on R1).
 
 ## Reference numbers
@@ -596,20 +628,38 @@ From the earlier prototype (not in the repo): LDA rest vs tapping, mean and slop
 per pair, 10 s window, 1 s step, 5 s delay, REFERENCE chain, OD baseline from trigger 1 to the
 next trigger. Trained on S01R1, replayed on S01R2:
 
-| At | Number |
-|---|---|
-| 215.0 s | balanced accuracy 0.75 (chance 0.50) over 186 scored seconds |
-| 215.0 s | confusion (rows expected rest, tapping): [[75, 19], [27, 65]], recall 0.80 / 0.71 |
-| 215.0 s | 16 of 19 blocks right, median switch delay 5.0 s over 13 blocks |
-| 215.0 s | prediction tapping, P 1.00, since 214.0 s; first prediction at 30.0 s |
-| Whole run | 25 of 31 blocks right |
-| S01R2 baseline | quality: S3_D3 "check", no bad channels |
-| S01R1 baseline | quality: 47 good, 1 check (S3_D3), 0 bad |
+| At | Prototype | Ours |
+|---|---|---|
+| 215.0 s | balanced accuracy 0.75 (chance 0.50) over 186 scored seconds | 0.699 (chance 0.50) over 186 scored seconds |
+| 215.0 s | confusion (rows expected rest, tapping): [[75, 19], [27, 65]], recall 0.80 / 0.71 | [[65, 29], [27, 65]], recall 0.69 / 0.71 |
+| 215.0 s | 16 of 19 blocks right, median switch delay 5.0 s over 13 blocks | 12 of 19, median 6.968 s over 18 blocks |
+| 215.0 s | prediction tapping, P 1.00, since 214.0 s; first prediction at 30.0 s | tapping, P 1.00, since 212.968 s; first prediction at 29.968 s (shown as 30.0 s) |
+| Whole run | 25 of 31 blocks right | 23 of 31 (balanced accuracy 0.774 over 306 s) |
+| S01R2 baseline | quality: S3_D3 "check", no bad channels | the same |
+| S01R1 baseline | quality: 47 good, 1 check (S3_D3), 0 bad | the same |
 
 The prototype differs from this spec in two ways: its OD had values during the baseline (rule 2
 makes them NaN, so its filters started earlier), and its slope was per window, not per second. Our
-numbers should land close (balanced accuracy within ±0.05, blocks within ±2). Once our pipeline
-produces its own numbers, they become the regression test.
+numbers were to land within ±0.05 balanced accuracy and ±2 blocks. At 215.0 s they don't, so we
+measured why (batch runs, which equal the session exactly; one change at a time from ours):
+
+| Variant | Balanced accuracy at 215.0 s | Blocks at 215.0 s | Whole run |
+|---|---|---|---|
+| Ours | 0.699 | 12 of 19 | 23 of 31 |
+| Exact trigger times (SNIRF copies) for labels and scoring | 0.795 | 16 of 18 | 29 of 31 |
+| Window ends on whole seconds (30.0 s, …) | 0.715 | 13 of 19 | 24 of 31 |
+| OD with values during the baseline | 0.742 | 14 of 19 | 25 of 31 |
+| Slope in units per window (×10) | 0.699 (identical) | 12 of 19 | 23 of 31 |
+| Slope as last minus first sample | 0.752 | 16 of 19 | 28 of 31 |
+
+No single difference explains the gap; each moves the numbers by about the tolerance, so the
+comparison can't tell a correct pipeline from a slightly different one. The largest effect is
+trigger timing: the grid starts at a trigger, so a window's label time `e − D` falls on the nominal
+trigger times, and `.nirs` onsets snapped to samples (up to 0.128 s) decide by chance whether a
+label switches one window early. We changed nothing to match the prototype (OD during the baseline
+would break rule 2, and "last minus first" is only a guess at its slope). Our numbers are the
+regression test (`classify/test_reference_run.py`); the trigger-timing question is a planning note
+for M9.
 
 ## TS facts
 

@@ -1,19 +1,23 @@
 """A one-line summary of a snapshot, for headless runs.
 
 ``141.0 / 349.7 s · running · backlog 0.0 s · baseline 0.0–20.0 s · 47 good, 1 check, 0 bad ·
-trigger 3 · task at 140.0 s``. To show more (a prediction, later), add a part to ``status_line``.
+trigger 3 · task at 140.0 s``, followed by the model's parts when a bundle is loaded:
+``task P 1.00 since 134.0 s · bal. acc 0.75 (chance 0.50, 111 s) · 8 of 9 blocks``. To show more,
+add a part to ``status_line``.
 """
 
 from __future__ import annotations
 
-from fnirs_analyses.session.snapshot import RunState, Snapshot
+import math
+
+from fnirs_analyses.session.snapshot import ModelState, ModelStatus, RunState, Snapshot
 
 SEPARATOR = " · "
 
 
 def status_line(snapshot: Snapshot) -> str:
     """Return a one-line summary of a snapshot for headless runs: time, state, backlog, baseline,
-    quality flags and the latest trigger, joined by " · "."""
+    quality flags, the latest trigger and the model's parts, joined by " · "."""
     return SEPARATOR.join(
         [
             _time(snapshot),
@@ -22,6 +26,7 @@ def status_line(snapshot: Snapshot) -> str:
             _baseline(snapshot),
             _quality(snapshot),
             _trigger(snapshot),
+            *([] if snapshot.model is None else _model(snapshot.model)),
         ]
     )
 
@@ -73,3 +78,38 @@ def _trigger(snapshot: Snapshot) -> str:
     protocol = snapshot.settings.protocol
     value = str(trigger.value) if protocol is None else protocol.display(trigger.value)
     return f"trigger {value} at {trigger.time:.1f} s"
+
+
+def _model(model: ModelStatus) -> list[str]:
+    """Return the model's parts: why it can't run, its warm-up, or its prediction and scores."""
+    if model.state is ModelState.BLOCKED:
+        return [f"model blocked: {model.blocked_reason}"]
+    if model.state is ModelState.WARMING_UP:
+        if model.first_end_seconds is None:
+            return ["warming up, waiting for the baseline"]
+        return [f"warming up, first prediction at {model.first_end_seconds:.1f} s"]
+    parts = ["stopped"] if model.state is ModelState.STOPPED else []
+    names = model.bundle.classes.names
+    if model.now is not None:
+        now = model.now
+        parts.append(
+            f"{names[now.predicted]} P {now.probability:.2f} since {now.since_seconds:.1f} s"
+        )
+    if model.scores is not None:
+        seconds, blocks = model.scores.seconds, model.scores.blocks
+        accuracy = _number(seconds.balanced_accuracy)
+        parts.append(f"bal. acc {accuracy} (chance {seconds.chance:.2f}, {seconds.n_scored} s)")
+        parts.append(f"{blocks.n_right} of {len(blocks.completed)} blocks")
+    elif model.behaviour is not None:
+        behaviour = model.behaviour
+        shares = (
+            f"{name} {100 * share:.0f} %"
+            for name, share in zip(names, behaviour.share, strict=True)
+        )
+        parts.append(", ".join(shares))
+        parts.append(f"{_number(behaviour.switches_per_minute, '.1f')} switches/min")
+    return parts
+
+
+def _number(value: float, spec: str = ".2f") -> str:
+    return "–" if math.isnan(value) else format(value, spec)
