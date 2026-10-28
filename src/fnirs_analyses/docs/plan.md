@@ -83,6 +83,7 @@ src/fnirs_analyses/
     stream_status.py             run state and stream status
     model_slot.py                bundle, checks, LiveModel and log in a session
     status_line.py               one-line summary for headless runs
+    pending.py                   drained chunks, received at most MAX_STEP_SECONDS per step
     runner.py                    SessionRunner: thread around a Session
     factory.py                   source specs and open_session: reader, session and runner wired
   recorder.py                  live recording (SNIRF + sidecars + predictions)
@@ -91,12 +92,14 @@ src/fnirs_analyses/
     main.py                      MainWindow, snapshot timer, run_app
     theme.py                     tokens, QSS, data colors (pure, no Qt)
     header.py                    source chip, protocol chip, view preset, transport row
-    protocol_files.py            protocols/*.json listed and read for the Session tab (M6.4)
-    widgets/                     card, chip, status, tile, segmented, progress, table,
+    protocol_files.py            protocols/*.json listed, read, saved and deleted (M6.4, M6.8)
+    widgets/                     card, chip, status, tile, segmented, progress, seek_bar, table,
                                  definitions, icons, combo, message_bar, class_strip, responsive
     views/                       pure view models (no Qt): formatting, common, colors, header,
-                                 messages, session, classify/ (sidebar, now, checks, strip, scores)
-    tabs/                        base (TabContext, Tab, page layout), classify/, session/; TABS
+                                 messages, session/ (sidebar, protocol, draft, baseline),
+                                 classify/ (sidebar, now, checks, strip, scores)
+    tabs/                        base (TabContext, Tab, page layout), classify/, session/
+                                 (protocol_card, protocol_editor, protocol_editing, cards); TABS
   analyses_app.py              launcher: the app          (EDIT THESE CONSTANTS)
   replay_headless.py           launcher: headless replay  (EDIT THESE CONSTANTS)
   train_bundle.py              launcher: train a bundle   (EDIT THESE CONSTANTS)
@@ -446,8 +449,10 @@ Read [ui.md](ui.md) first. Rules for every task:
 - `app/theme.py` and `app/views/` import no Qt (`test_views_pure.py`). Colors come from the theme;
   geometry that needs a rule (the class strip) is a pure function in `app/views/`.
 - The Session tab applies the protocol and the baseline rule live (`SetProtocol`,
-  `SetBaselineRule`). Open… starts a new session at once, carrying the protocol, baseline rule,
-  view preset, speed and bundle; "Restart session" replays the current file.
+  `SetBaselineRule`), and edits the protocol (JSON files only store and load protocols). Open…
+  starts a new session at once, carrying the protocol, baseline rule, view preset, speed and
+  bundle. Restart in the transport row replays the current file; the seek bar moves in time:
+  forward processes every sample fast, back starts a new session that replays up to the position.
 
 - [x] **M6.1 Shell.** **interface**
   - `session/factory.py`: `FileSpec(path, speed)`, `SourceSpec`, `file_session`, `open_session`
@@ -522,11 +527,59 @@ Read [ui.md](ui.md) first. Rules for every task:
     other cards). N is sent when editing ends while "First N s" is chosen; the spin box uses the C
     locale, so it reads "20.0 s" like every other number. Under the protocol baseline a protocol
     change can move the baseline; spec "Program flow" now says so.
-- [ ] **M6.5 Model state while the baseline is unknown.** Found in M6.4: when the baseline window
+- [x] **M6.5 Model state while the baseline is unknown.** Found in M6.4: when the baseline window
   becomes unknown after predictions began (protocol baseline, then the protocol set to None or to
   one without a baseline trigger), `ModelSlot.state` stays RUNNING though nothing is predicted, so
   Classify shows the last prediction as current. Give the model a state for waiting on the
   baseline, and show it in the Now card and the sidebar.
+  - Done: `ModelState.WAITING` ("waiting for the baseline") comes after blocked and before warming
+    up; entering it posts one warning. The Now card reuses the warm-up layout without the bar and
+    shows the last prediction; the status line gives `waiting for the baseline · last …`.
+- [x] **M6.6 Restart in the transport row.** ui.md: Transport row.
+  - `Header(submit, *, restart, seek)`: a restart icon button (`Icon.RESTART`, a circular arrow)
+    8 px from pause, in its style, shown with a file transport; `MainWindow` passes
+    `open_source(None)`. The Session tab loses "Restart session" and its note.
+  - Tests: `qt`: the header's restart reopens the source at the current speed; it hides without a
+    file transport.
+  - Done: `open_source` shows the wait cursor for every new session (Open…, Restart, a seek
+    back), so the Session tab no longer sets it.
+- [x] **M6.7 Seek bar.** **interface:** `Seek`, `FileSource.seek`, `FileSpec.start_seconds`.
+  - `sources/file.py`: `FileSource.seek(position_seconds)` catches up at most
+    `SEEK_SECONDS_PER_POLL` (10 s) of file time per poll, whatever the speed or pause, with the
+    clock waiting; forward only; `Progress.seek_to_seconds`.
+  - `session/`: the `Seek` command; a step receives at most `MAX_STEP_SECONDS` (30 s), the rest
+    waits in `PendingChunks` (`session/pending.py`); `Session.behind`; `RunState.SEEKING`; the
+    runner skips its wait while behind; `FileSpec(path, speed, start_seconds, paused)` and
+    `file_session(..., start_seconds, paused)` set both before the reader starts.
+  - `app/`: `widgets/seek_bar.py` (drag previews, release seeks, Esc cancels, ←/→ 10 s, a tick at
+    the target); `views/header.py` `seek_seconds`, `step_seconds`, `seek_text` and the SEEKING
+    state; `MainWindow.seek()`: forward submits `Seek`, back (or after the session thread died)
+    opens a new session at the position with the speed and pause state. Only a `FileSpec` seeks;
+    a live stream has no seek bar (decided with the user: look back at a live run by opening its
+    recording).
+  - Tests: the source's catch-up; a seek equals playing through (synthetic, with a bundle); the
+    step limit; the run state's order; the runner without waits; a factory session starting
+    paused at a position; the views; `qt`: the seek bar, forward and back seeks, a dead runner, a
+    non-file source; `data`: a seek to the 215 s split gives the frozen reference numbers.
+  - Done: `FileTransportView` has no `can_seek` (the bar shows with a transport). A seek at or
+    before the replay position posts a warning instead of doing nothing silently. The app drive
+    on S01R2 caught up 213 s in about 0.5 s with the GUI's event loop never stalled over 31 ms.
+    `session.py` is at about 360 lines.
+- [x] **M6.8 Protocol editor.** ui.md: Session. **interface:** the draft and the protocol card's
+  view.
+  - `app/views/session/` (a package now): `draft.py` (`ProtocolDraft`, the edits, `check()` through
+    core's constructors, `unsaved`), `protocol.py` (choices, `EditorView`, `ProtocolActions`, the
+    state line), `baseline.py`; `session_view(snapshot, source, protocols, draft, error)`.
+  - `app/protocol_files.py`: `save_protocol_file`, `delete_protocol_file`, `suggested_path`.
+  - `app/tabs/session/`: `protocol_editor.py` (the grid), `protocol_card.py` (buttons, state,
+    name, editor, add buttons, problems), `protocol_editing.py` (`ProtocolEditing` and the
+    dialogs). `Tab.unsaved_changes()`; `MainWindow` asks before closing with unsaved changes.
+  - Tests: the draft; the file helpers; the card's view in each state; `qt`: edits apply live, an
+    invalid cell is marked and not sent, add, remove, add unlabelled, New, Save, Save as…, a failed
+    save, Delete, Revert, discarding asks, the draft follows the session; closing asks.
+  - Done: a choice of the protocol the session already has sends nothing. The combo lists a
+    protocol in no file as "· not saved" (was "· in use"). The group column keeps the design's
+    "Group" title and takes comma-separated names.
 
 ### M7 Qt: Signals and Quality
 

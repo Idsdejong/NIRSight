@@ -13,6 +13,7 @@ import pytest
 from fnirs_analyses.classify.bundle import save_bundle
 from fnirs_analyses.core.baseline import FirstSeconds, ProtocolBaseline
 from fnirs_analyses.core.recording import Recording
+from fnirs_analyses.session.commands import LoadBundle
 from fnirs_analyses.session.factory import FileSpec, file_session, open_session
 from fnirs_analyses.session.runner import SessionRunner
 from fnirs_analyses.session.session import Session
@@ -71,6 +72,57 @@ def test_the_bundle_loads_before_the_first_sample(rng: np.random.Generator, tmp_
     assert snapshot.model.path == os.fspath(tmp_path / "bundle")
     assert snapshot.model.state is ModelState.RUNNING
     assert snapshot.model.predictions.ends[0] == pytest.approx(30.0)
+
+
+def caught_up(runner: SessionRunner) -> Snapshot:
+    """Wait until the runner's source has caught up to its start and return the snapshot."""
+
+    def done() -> bool:
+        latest = runner.latest
+        return (
+            latest is not None
+            and latest.stream.progress.seek_to_seconds is None
+            and latest.stream.backlog_seconds == 0.0
+        )
+
+    helpers.wait_for(done)
+    return runner.latest
+
+
+def test_a_session_can_start_paused_at_a_position(rng: np.random.Generator, tmp_path: Path) -> None:
+    recording = helpers.classify_recording(rng)
+    save_bundle(helpers.synthetic_bundle(recording), tmp_path / "bundle")
+    settings = SessionSettings(helpers.SYNTHETIC_PROTOCOL, FirstSeconds(20.0))
+
+    with file_session(
+        recording,
+        settings,
+        speed=MAX_SPEED,
+        bundle=tmp_path / "bundle",
+        start_seconds=60.0,
+        paused=True,
+    ) as runner:
+        snapshot = caught_up(runner)
+
+    played = helpers.session_at(recording, 59.75, settings, [LoadBundle(tmp_path / "bundle")])
+    assert snapshot.stream.state is RunState.PAUSED
+    assert snapshot.stream.newest_time == 59.75
+    assert snapshot.triggers == played.triggers
+    np.testing.assert_array_equal(snapshot.model.predictions.ends, played.model.predictions.ends)
+    for tap, view in snapshot.taps.items():
+        np.testing.assert_array_equal(view.values, played.taps[tap].values, err_msg=tap)
+
+
+def test_a_file_spec_starts_at_0_and_playing() -> None:
+    spec = FileSpec("run.nirs")
+
+    assert (spec.start_seconds, spec.paused) == (0.0, False)
+
+
+@pytest.mark.parametrize("start", [-1.0, float("nan"), float("inf")])
+def test_a_file_spec_needs_a_finite_start_from_0(start: float) -> None:
+    with pytest.raises(ValueError, match="start_seconds must be finite and ≥ 0"):
+        FileSpec("run.nirs", start_seconds=start)
 
 
 def test_a_file_spec_takes_a_path() -> None:

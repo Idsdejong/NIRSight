@@ -1,4 +1,5 @@
-"""Tests for app/views/header.py: the chips, the view presets, the file transport and the state."""
+"""Tests for app/views/header.py: the chips, the view presets, the file transport, seeking and
+the state."""
 
 from __future__ import annotations
 
@@ -7,7 +8,14 @@ import dataclasses
 import pytest
 
 from fnirs_analyses.app.views.common import Status
-from fnirs_analyses.app.views.header import BUILT_IN, IN_USE, header_view
+from fnirs_analyses.app.views.header import (
+    BUILT_IN,
+    IN_USE,
+    header_view,
+    seek_seconds,
+    seek_text,
+    step_seconds,
+)
 from fnirs_analyses.core.baseline import FirstSeconds
 from fnirs_analyses.core.recording import Recording
 from fnirs_analyses.processing.presets import REFERENCE, TS_INSPIRED
@@ -34,9 +42,13 @@ def with_stream(snapshot: Snapshot, **changes: object) -> Snapshot:
 
 
 def replaying(
-    snapshot: Snapshot, speed: float = 1.0, paused: bool = False, position: float = 50.0
+    snapshot: Snapshot,
+    speed: float = 1.0,
+    paused: bool = False,
+    position: float = 50.0,
+    seek_to: float | None = None,
 ) -> Snapshot:
-    return with_stream(snapshot, progress=Progress(position, 120.0, speed, paused))
+    return with_stream(snapshot, progress=Progress(position, 120.0, speed, paused, seek_to))
 
 
 def test_the_chips_name_the_source_and_protocol(snapshot: Snapshot) -> None:
@@ -108,8 +120,50 @@ def test_the_transport_shows_the_position(snapshot: Snapshot) -> None:
 
     assert transport.fraction == pytest.approx(0.25)
     assert transport.position == "30.0 / 120.0 s"
+    assert transport.length_seconds == 120.0
+    assert transport.seek_to is None
     assert transport.can_pause
     assert not transport.paused
+
+
+def test_a_seek_shows_its_target_and_state(snapshot: Snapshot) -> None:
+    seeking = replaying(
+        with_stream(snapshot, state=RunState.SEEKING, backlog_seconds=3.0), seek_to=90.0
+    )
+
+    view = header_view(seeking, None)
+
+    assert view.transport.seek_to == pytest.approx(0.75)
+    assert view.state == "Seeking to 90.0 s · backlog 3.0 s"
+
+
+@pytest.mark.parametrize(
+    ("fraction", "seconds"), [(0.5, 60.0), (0.123456, 14.8), (-0.2, 0.0), (1.4, 120.0)]
+)
+def test_a_fraction_of_the_bar_is_a_position(
+    snapshot: Snapshot, fraction: float, seconds: float
+) -> None:
+    transport = header_view(replaying(snapshot), None).transport
+
+    assert seek_seconds(transport, fraction) == seconds
+
+
+def test_the_preview_names_the_position(snapshot: Snapshot) -> None:
+    transport = header_view(replaying(snapshot), None).transport
+
+    assert seek_text(transport, 0.25) == "→ 30.0 / 120.0 s"
+
+
+@pytest.mark.parametrize(
+    ("position", "direction", "seconds"),
+    [(50.0, 1, 60.0), (50.0, -1, 40.0), (5.0, -1, 0.0), (115.0, 1, 120.0)],
+)
+def test_a_step_moves_10_s(
+    snapshot: Snapshot, position: float, direction: int, seconds: float
+) -> None:
+    transport = header_view(replaying(snapshot, position=position), None).transport
+
+    assert step_seconds(transport, direction) == seconds
 
 
 def test_a_playing_replay_shows_the_backlog(snapshot: Snapshot) -> None:

@@ -10,12 +10,16 @@ from fnirs_analyses.sources.file import FileSource
 
 
 def run_state(feed_status: FeedStatus, transport: FileSource | None, n_samples: int) -> RunState:
-    """Return the run state: failed, then finished, paused, waiting for a sample, or running."""
+    """Return the run state: failed, then finished, seeking, paused, waiting for a sample, or
+    running."""
     if feed_status.error is not None:
         return RunState.FAILED
     if feed_status.exhausted:
         return RunState.FINISHED
-    if transport is not None and transport.progress.paused:
+    progress = None if transport is None else transport.progress
+    if progress is not None and progress.seek_to_seconds is not None:
+        return RunState.SEEKING
+    if progress is not None and progress.paused:
         return RunState.PAUSED
     if n_samples == 0:
         return RunState.WAITING

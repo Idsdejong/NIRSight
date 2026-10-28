@@ -81,7 +81,8 @@ def _trigger(snapshot: Snapshot) -> str:
 
 
 def _model(model: ModelStatus) -> list[str]:
-    """Return the model's parts: why it can't run, its warm-up, or its prediction and scores."""
+    """Return the model's parts: why it can't run, its warm-up, or its prediction (the last one
+    while it waits for the baseline) and scores."""
     if model.state is ModelState.BLOCKED:
         return [f"model blocked: {model.blocked_reason}"]
     if model.state is ModelState.WARMING_UP:
@@ -90,7 +91,12 @@ def _model(model: ModelStatus) -> list[str]:
         return [f"warming up, first prediction at {model.first_end_seconds:.1f} s"]
     parts = ["stopped"] if model.state is ModelState.STOPPED else []
     names = model.bundle.classes.names
-    if model.now is not None:
+    if model.state is ModelState.WAITING:
+        now = model.now
+        parts.append("waiting for the baseline")
+        name = names[now.predicted]
+        parts.append(f"last {name} P {now.probability:.2f} at {now.end_seconds:.1f} s")
+    elif model.now is not None:
         now = model.now
         parts.append(
             f"{names[now.predicted]} P {now.probability:.2f} since {now.since_seconds:.1f} s"

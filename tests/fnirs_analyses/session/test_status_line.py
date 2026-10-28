@@ -149,6 +149,14 @@ def test_a_warming_up_model_waits_for_the_baseline(with_model: Snapshot) -> None
     assert found == ["warming up, waiting for the baseline"]
 
 
+def test_a_waiting_model_shows_its_last_prediction(with_model: Snapshot) -> None:
+    found = model_parts(with_model, state=ModelState.WAITING, first_end_seconds=None)
+
+    assert found[0] == "waiting for the baseline"
+    assert found[1] == "last rest P 1.00 at 119.0 s"
+    assert found[2:] == model_parts(with_model)[1:]
+
+
 def test_a_stopped_model_says_so(with_model: Snapshot) -> None:
     found = model_parts(with_model, state=ModelState.STOPPED)
 

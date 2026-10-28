@@ -3,7 +3,10 @@
 The window owns the session runner. Every ``interval_ms`` it shows the runner's newest snapshot in
 the header, the message bar and the visible tab only, and skips ticks that bring nothing new.
 Opening a source builds a new runner with the current settings and bundle, and stops the old one;
-if the source can't be read the old session keeps running and the message bar says why.
+if the source can't be read the old session keeps running and the message bar says why. Closing
+asks first when a tab has unsaved changes (a protocol being edited). A seek
+forward goes to the running session; a seek back starts a new session that replays the file up to
+the position, so nothing after it is known.
 """
 
 from __future__ import annotations
@@ -12,9 +15,16 @@ import sys
 from collections.abc import Callable
 from dataclasses import replace
 
-from PySide6.QtCore import QTimer
-from PySide6.QtGui import QCloseEvent
-from PySide6.QtWidgets import QApplication, QMainWindow, QTabWidget, QVBoxLayout, QWidget
+from PySide6.QtCore import Qt, QTimer
+from PySide6.QtGui import QCloseEvent, QCursor
+from PySide6.QtWidgets import (
+    QApplication,
+    QMainWindow,
+    QMessageBox,
+    QTabWidget,
+    QVBoxLayout,
+    QWidget,
+)
 
 from fnirs_analyses.app.header import APP_TITLE, Header
 from fnirs_analyses.app.tabs import TABS
@@ -25,14 +35,23 @@ from fnirs_analyses.app.views.header import header_view
 from fnirs_analyses.app.views.messages import MessageView, message_view
 from fnirs_analyses.app.widgets.labels import font
 from fnirs_analyses.app.widgets.message_bar import MessageBar
-from fnirs_analyses.session.commands import Command
-from fnirs_analyses.session.factory import SourceSpec, open_session
+from fnirs_analyses.session.commands import Command, Seek
+from fnirs_analyses.session.factory import FileSpec, SourceSpec, open_session
 from fnirs_analyses.session.runner import SessionRunner
 from fnirs_analyses.session.settings import DEFAULT_SETTINGS
 from fnirs_analyses.session.snapshot import Snapshot
 
 INITIAL_TAB = "Classify"
 WINDOW_SIZE = (1440, 960)
+
+
+def confirm_close(parent: QWidget, text: str) -> bool:
+    """Return whether the user closes the window anyway after ``text`` (what would be lost)."""
+    box = QMessageBox(QMessageBox.Icon.Warning, APP_TITLE, text, parent=parent)
+    close = box.addButton("Close without saving", QMessageBox.ButtonRole.DestructiveRole)
+    box.addButton(QMessageBox.StandardButton.Cancel)
+    box.exec()
+    return box.clickedButton() is close
 
 
 class MainWindow(QMainWindow):
@@ -60,7 +79,7 @@ class MainWindow(QMainWindow):
         self._shown = 0
         self._seen: tuple[int, int, str | None] | None = None
         self._app_message: MessageView | None = None
-        self._header = Header(self._submit)
+        self._header = Header(self._submit, restart=lambda: self.open_source(None), seek=self.seek)
         self._tabs = QTabWidget()
         self._tabs.tabBar().setDrawBase(False)
         context = TabContext(self._submit, self.open_source, lambda: self._source, folders)
@@ -110,16 +129,19 @@ class MainWindow(QMainWindow):
         return self._message_bar
 
     def open_source(self, source: SourceSpec | None) -> None:
-        """Start a new session on ``source`` (None: the current source again, at the current
-        speed) with the current settings and bundle; the old session stops."""
+        """Start a new session on ``source`` (None: the current source again from the start, at
+        the current speed) with the current settings and bundle; the old session stops."""
         latest = self._runner.latest
         settings = DEFAULT_SETTINGS if latest is None else latest.settings
         bundle = None if latest is None or latest.model is None else latest.model.path
         if source is None:
             progress = None if latest is None else latest.stream.progress
             source = (
-                self._source if progress is None else replace(self._source, speed=progress.speed)
+                self._source
+                if progress is None
+                else replace(self._source, speed=progress.speed, start_seconds=0.0, paused=False)
             )
+        QApplication.setOverrideCursor(QCursor(Qt.CursorShape.WaitCursor))
         try:
             runner = self._opener(source, settings, bundle=bundle)
         except (OSError, ValueError) as error:
@@ -128,13 +150,45 @@ class MainWindow(QMainWindow):
             self._app_message = MessageView(number, Status.BAD, text, "", (text,))
             self._message_bar.update_view(self._app_message)
             return
+        finally:
+            QApplication.restoreOverrideCursor()
         old, self._runner, self._source = self._runner, runner, source
         self._app_message = None
         self._seen = None
         old.stop()
         runner.start()
 
+    def seek(self, position_seconds: float) -> None:
+        """Move the replay to ``position_seconds``.
+
+        Forward: ``Seek``, so the session processes every sample up to it fast. Back (or when the
+        session thread died): a new session replays the file up to it at the current speed and
+        pause state, so nothing after it is known. Only a file replay seeks.
+        """
+        latest = self._runner.latest
+        progress = None if latest is None else latest.stream.progress
+        match self._source:
+            case FileSpec() if progress is not None:
+                if self._runner.running and position_seconds > progress.position_seconds:
+                    self._submit(Seek(position_seconds))
+                    return
+                self.open_source(
+                    replace(
+                        self._source,
+                        speed=progress.speed,
+                        start_seconds=position_seconds,
+                        paused=progress.paused,
+                    )
+                )
+            case _:
+                return
+
     def closeEvent(self, event: QCloseEvent) -> None:
+        tabs = [self._tabs.widget(index) for index in range(self._tabs.count())]
+        lost = " ".join(text for tab in tabs if (text := tab.unsaved_changes()))
+        if lost and not confirm_close(self, lost):
+            event.ignore()
+            return
         self._timer.stop()
         self._runner.stop()
         super().closeEvent(event)

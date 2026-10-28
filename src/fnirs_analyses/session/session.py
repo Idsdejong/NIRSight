@@ -8,7 +8,9 @@ change and the first sample are one code path: a window change rebuilds the view
 quality tracker from the raw history; otherwise only the step's new rows are pushed, which chunk
 invariance makes equal. A view-preset change rebuilds the view pipeline only, since quality uses
 the raw intensities. A protocol change that keeps the window only relabels, and rescores the model.
-After processing, the model slot checks, builds or pushes the loaded bundle's LiveModel.
+After processing, the model slot checks, builds or pushes the loaded bundle's LiveModel. A step
+receives at most ``MAX_STEP_SECONDS`` of data, so a large backlog (after a seek) is processed over
+several short steps.
 
 The session has no threads; ``SessionRunner`` runs it on one, and tests call ``step()`` directly.
 """
@@ -32,6 +34,7 @@ from fnirs_analyses.session.commands import (
     LoadBundle,
     Pause,
     Resume,
+    Seek,
     SetBaselineRule,
     SetProtocol,
     SetSpeed,
@@ -41,6 +44,7 @@ from fnirs_analyses.session.commands import (
 from fnirs_analyses.session.intake import Intake
 from fnirs_analyses.session.messages import MessageLog
 from fnirs_analyses.session.model_slot import ModelSlot
+from fnirs_analyses.session.pending import PendingChunks
 from fnirs_analyses.session.settings import DEFAULT_SETTINGS, SessionSettings
 from fnirs_analyses.session.snapshot import BaselineStatus, Level, QualityStatus, Snapshot, TapView
 from fnirs_analyses.session.stream_status import stream_status
@@ -49,6 +53,7 @@ from fnirs_analyses.sources.base import ChunkFeed, FeedStatus, SourceInfo
 from fnirs_analyses.sources.file import FileSource
 
 NOW_REFRESH_SECONDS = 1.0  # "now" quality is refreshed at most once per second of data
+MAX_STEP_SECONDS = 30.0  # data received per step; keeps steps short while catching up
 
 
 class Session:
@@ -56,8 +61,9 @@ class Session:
 
     Every processed tap always equals the view preset's pipeline, built with the current baseline
     window, run over the whole raw history. ``transport`` is the file source behind the feed, for
-    pause and speed; without it those commands give a warning. ``clock`` is the feed's clock, which
-    stamps chunk arrivals; the model's lag is measured on it. Owns the feed and closes it.
+    pause, speed and seeking; without it those commands give a warning. ``clock`` is the feed's
+    clock, which stamps chunk arrivals; the model's lag is measured on it. Owns the feed and
+    closes it.
 
     A view preset with placeholder methods raises ``NotImplementedError`` here; later, through
     ``SetViewPreset``, it gives a warning instead.
@@ -77,6 +83,7 @@ class Session:
         self._clock = clock
         info = feed.info
         self._intake = Intake(len(info.channels), info.sfreq)
+        self._pending = PendingChunks(max(1, round(MAX_STEP_SECONDS * info.sfreq)))
         self._montage = info.montage if info.montage is not None else settings.montage
         self._window: BaselineWindow | None = None
         self._feed_status = FeedStatus()
@@ -107,17 +114,24 @@ class Session:
         """Return the current view pipeline; a window or view-preset change replaces it."""
         return self._view.pipeline
 
+    @property
+    def behind(self) -> bool:
+        """Return whether drained chunks wait for a later step."""
+        return len(self._pending) > 0
+
     def step(self, commands: Sequence[Command] = ()) -> None:
-        """Apply ``commands``, drain the feed, then process the new samples.
+        """Apply ``commands``, drain the feed, then process the new samples, at most
+        ``MAX_STEP_SECONDS`` of them; the rest waits for the next step.
 
         Raise ``ValueError`` when a source delivers times that don't increase.
         """
         for command in commands:
             self._apply(command)
         start = len(self._intake.raw)
-        for chunk in self._feed.drain():
+        self._pending.add(self._feed.drain())
+        for chunk in self._pending.take():
             self._intake.receive(chunk)
-        self._feed_status = self._feed.status()
+        self._feed_status = self._pending.status(self._feed.status())
         window = self._resolve_window()
         if window != self._window:
             self._change_window(window)
@@ -175,14 +189,16 @@ class Session:
                 self._post(Level.INFO, f"Baseline rule: {rule.describe()}")
             case SetViewPreset(preset=preset):
                 self._set_view_preset(preset)
-            case Pause() | Resume() | SetSpeed() if self._transport is None:
-                self._post(Level.WARNING, "Only a file replay can pause or change speed")
+            case Pause() | Resume() | SetSpeed() | Seek() if self._transport is None:
+                self._post(Level.WARNING, "Only a file replay can pause, seek or change speed")
             case Pause():
                 self._transport.pause()
             case Resume():
                 self._transport.resume()
             case SetSpeed(speed=speed):
                 self._transport.set_speed(speed)
+            case Seek(position_seconds=position):
+                self._seek(position)
             case LoadBundle(path=path):
                 self._load_bundle(path)
             case StopModel() if self._model is None:
@@ -204,6 +220,17 @@ class Session:
         n_samples = len(self._intake.raw)
         self._post(Level.INFO, f"View preset {preset.name}; recomputed {n_samples} samples")
         self._note_unavailable_taps()
+
+    def _seek(self, position: float) -> None:
+        self._transport.seek(position)
+        if self._transport.progress.seek_to_seconds is None:
+            self._post(
+                Level.WARNING,
+                f"Seek to {position:.1f} s: the replay is past it; a new session replays up to an "
+                "earlier time",
+            )
+        else:
+            self._post(Level.INFO, f"Seek to {position:.1f} s: every sample up to it is processed")
 
     def _load_bundle(self, path: str) -> None:
         try:

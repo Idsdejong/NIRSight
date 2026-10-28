@@ -88,10 +88,12 @@ __all__ = [
 
 
 class RunState(StrEnum):
-    """Where the session is: waiting for a first sample, running, paused, finished or failed."""
+    """Where the session is: waiting for a first sample, running, seeking, paused, finished or
+    failed."""
 
     WAITING = "waiting"  # no sample yet
     RUNNING = "running"
+    SEEKING = "seeking"  # a file replay catching up to a later position
     PAUSED = "paused"  # a file replay, paused
     FINISHED = "finished"  # the source is exhausted and every chunk processed
     FAILED = "failed"  # the feed stopped with an error
@@ -177,10 +179,13 @@ class QualityStatus:
 
 
 class ModelState(StrEnum):
-    """Where the loaded model is: blocked, warming up, running or stopped."""
+    """Where the loaded model is: blocked, warming up, running, waiting or stopped."""
 
     BLOCKED = "blocked"  # a bundle check failed, or the model could not be built
     WARMING_UP = "warming up"  # no prediction yet
+    # predictions began, then the baseline window became unknown: nothing is predicted until it
+    # resolves; earlier predictions and scores stay
+    WAITING = "waiting for the baseline"
     RUNNING = "running"
     STOPPED = "stopped"  # by StopModel; its predictions stay
 

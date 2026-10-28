@@ -15,6 +15,7 @@ SCORING_NOTE = "Triggers are never model input."
 _STATES = {
     ModelState.RUNNING: "Running",
     ModelState.WARMING_UP: "Warming up",
+    ModelState.WAITING: "Waiting for the baseline",
     ModelState.STOPPED: "Stopped",
 }
 
@@ -24,8 +25,8 @@ class SidebarView:
     """The sidebar.
 
     - ``definitions``: classes (one line each), trained on, window, label delay, model, preset.
-    - ``state``: ``"Running"``, ``"Warming up"``, ``"Blocked: …"``, ``"Stopped"``; ``""``
-      without a model.
+    - ``state``: ``"Running"``, ``"Warming up"``, ``"Waiting for the baseline"``,
+      ``"Blocked: …"``, ``"Stopped"``; ``""`` without a model.
     - ``scoring``: how the expected class is found, or why scoring is off.
     """
 

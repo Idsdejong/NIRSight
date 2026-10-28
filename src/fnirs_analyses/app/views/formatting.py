@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+from collections.abc import Sequence
 
 from fnirs_analyses.core.protocol import Protocol
 
@@ -36,6 +37,14 @@ def percent(fraction: float | None) -> str:
 def count(n: int, of: int) -> str:
     """Return ``"16 of 19"``."""
     return f"{n} of {of}"
+
+
+def values_text(values: Sequence[int]) -> str:
+    """Return sorted values as ``"1–8"`` when they run without a gap (three or more), else
+    ``"1, 3, 9"``."""
+    if len(values) >= 3 and values[-1] - values[0] == len(values) - 1:
+        return f"{values[0]}–{values[-1]}"
+    return ", ".join(str(value) for value in values)
 
 
 def trigger_text(value: int, protocol: Protocol | None) -> str:

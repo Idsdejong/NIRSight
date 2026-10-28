@@ -1,5 +1,5 @@
 """Line icons drawn with QPainterPath on a 24-unit grid, as in the design: check, warning, cross,
-pause, play, a chevron and the app mark.
+pause, play, restart (a circular arrow), remove (a plain ×), a chevron and the app mark.
 
 To add one: a member of ``Icon`` and its path in ``_path``.
 """
@@ -23,6 +23,8 @@ class Icon(StrEnum):
     CROSS = "cross"
     PAUSE = "pause"
     PLAY = "play"
+    RESTART = "restart"
+    REMOVE = "remove"
     CHEVRON = "chevron"
     MARK = "mark"
 
@@ -55,6 +57,15 @@ def _path(icon: Icon) -> QPainterPath:
             _polyline(path, [(16, 5), (16, 19)])
         case Icon.PLAY:
             _polyline(path, [(8, 5), (19, 12), (8, 19), (8, 5)])
+        case Icon.RESTART:
+            # counter-clockwise from 9 o'clock, round to the upper left, into the arrowhead
+            path.moveTo(3, 12)
+            path.arcTo(QRectF(3, 3, 18, 18), 180, 315)
+            path.lineTo(3, 8)
+            _polyline(path, [(3, 3), (3, 8), (8, 8)])
+        case Icon.REMOVE:
+            _polyline(path, [(7, 7), (17, 17)])
+            _polyline(path, [(17, 7), (7, 17)])
         case Icon.CHEVRON:
             _polyline(path, [(6, 9), (12, 15), (18, 9)])
         case Icon.MARK:

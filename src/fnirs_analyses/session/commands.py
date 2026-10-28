@@ -9,6 +9,7 @@ To add a command: a frozen dataclass here, a member of ``Command``, and a ``case
 
 from __future__ import annotations
 
+import math
 import os
 from dataclasses import dataclass
 
@@ -23,6 +24,7 @@ __all__ = [
     "LoadBundle",
     "Pause",
     "Resume",
+    "Seek",
     "SetBaselineRule",
     "SetProtocol",
     "SetSpeed",
@@ -74,6 +76,21 @@ class SetSpeed:
 
 
 @dataclass(frozen=True, slots=True)
+class Seek:
+    """Move a file replay forward to ``position_seconds`` (from its first sample), processing every
+    sample up to it as fast as the bounded steps allow. A replay never goes back; a new session
+    replays up to an earlier time."""
+
+    position_seconds: float
+
+    def __post_init__(self) -> None:
+        if not (math.isfinite(self.position_seconds) and self.position_seconds >= 0):
+            raise ValueError(
+                f"Seek: position must be finite and ≥ 0 s; got {self.position_seconds}"
+            )
+
+
+@dataclass(frozen=True, slots=True)
 class LoadBundle:
     """Load the bundle folder at ``path`` on the session thread and run it; replaces any model."""
 
@@ -95,6 +112,7 @@ Command = (
     | Pause
     | Resume
     | SetSpeed
+    | Seek
     | LoadBundle
     | StopModel
 )

@@ -3,7 +3,8 @@
 The session calls ``update()`` once per step, after its own processing, and ``status()`` for each
 snapshot. Checks run on load and whenever the baseline rule changes; any failure blocks the model.
 The LiveModel is built from the raw history when the model starts, when the baseline window
-changes and when it is unblocked. The ``PredictionLog`` belongs to the slot and carries over every
+changes and when it is unblocked; while the window is unknown there is none, and the model waits.
+The ``PredictionLog`` belongs to the slot and carries over every
 rebuild, so issued predictions are never revised. Scores are pure and cached until the log, the
 triggers or the protocol change.
 """
@@ -66,6 +67,7 @@ class ModelSlot:
         self._flags: BaselineQuality | None = None
         self._channels = ChannelUse(bundle.info.feature_input.pairs())
         self._first_end: float | None = None
+        self._window_known = False
         self._cache_key: _CacheKey | None = None
         self._cache: tuple[ModelNow | None, Behaviour | None, _Scoring] | None = None
 
@@ -76,11 +78,14 @@ class ModelSlot:
 
     @property
     def state(self) -> ModelState:
-        """Return stopped, then blocked, warming up (no prediction yet) or running."""
+        """Return stopped, then blocked, waiting (the baseline window became unknown after
+        predictions began), warming up (no prediction yet) or running."""
         if self._stopped:
             return ModelState.STOPPED
         if self._blocked_reason() is not None:
             return ModelState.BLOCKED
+        if not self._window_known and len(self._log) > 0:
+            return ModelState.WAITING
         if len(self._log) == 0:
             return ModelState.WARMING_UP
         return ModelState.RUNNING
@@ -111,6 +116,7 @@ class ModelSlot:
             self._check(context, rule)
         if flags is not self._flags:
             self._use_flags(flags)
+        self._note_window(window is not None)
         if self._stopped or self._blocked_reason() is not None or window is None:
             self._live = None
             return
@@ -173,6 +179,14 @@ class ModelSlot:
             self._post(Level.WARNING, f"Model blocked: {self._blocked_reason()}")
         elif was_blocked:
             self._post(Level.INFO, "Bundle checks pass")
+
+    def _note_window(self, known: bool) -> None:
+        was_waiting = self.state is ModelState.WAITING
+        self._window_known = known
+        if not was_waiting and self.state is ModelState.WAITING:
+            self._post(
+                Level.WARNING, "Model waits for the baseline; no predictions until it is found"
+            )
 
     def _use_flags(self, flags: BaselineQuality | None) -> None:
         self._flags = flags

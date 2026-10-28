@@ -12,7 +12,11 @@ import numpy as np
 import pytest
 
 from fnirs_analyses.classify.training import TrainingSettings, run_windows
+from fnirs_analyses.session.commands import LoadBundle, Seek
+from fnirs_analyses.session.session import Session
 from fnirs_analyses.session.snapshot import ModelStatus, Snapshot
+from fnirs_analyses.sources.file import FileSource
+from fnirs_analyses.sources.reader import SyncFeed
 from tests.fnirs_analyses import helpers
 from tests.fnirs_analyses.helpers import ReferenceRun
 
@@ -90,6 +94,33 @@ def test_the_prediction_at_215_s(reference: ReferenceRun) -> None:
     assert reference.bundle.info.classes.names[now.predicted] == "tapping"
     assert now.probability == pytest.approx(0.9991556338874686, abs=1e-12)
     assert now.since_seconds == pytest.approx(212.968, abs=1e-9)
+
+
+def test_a_seek_to_215_s_gives_the_same_result(reference: ReferenceRun) -> None:
+    expected = reference.at_split
+    clock = helpers.FakeClock()
+    source = FileSource(reference.test_run, clock=clock)
+    session = Session(
+        SyncFeed(source, clock=clock), expected.settings, transport=source, clock=clock
+    )
+    session.step([LoadBundle(expected.model.path)])
+
+    # The packet of the split's newest sample ends within 0.25 s of it.
+    session.step([Seek(expected.stream.newest_time + 0.25)])
+    while source.progress.seek_to_seconds is not None or session.behind:
+        session.step()
+    found = session.snapshot()
+
+    assert found.stream.newest_time == expected.stream.newest_time
+    assert found.triggers == expected.triggers
+    np.testing.assert_array_equal(found.model.predictions.ends, model(expected).predictions.ends)
+    np.testing.assert_array_equal(
+        found.model.predictions.probabilities, model(expected).predictions.probabilities
+    )
+    assert found.model.scores.seconds.balanced_accuracy == pytest.approx(
+        0.6990055504162813, abs=1e-12
+    )
+    assert found.model.scores.blocks.n_right == 12
 
 
 def test_the_scores_over_the_whole_run(reference: ReferenceRun) -> None:

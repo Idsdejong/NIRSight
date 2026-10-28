@@ -60,6 +60,27 @@ def test_the_runner_reaches_the_directly_stepped_result(recording: Recording) ->
     assert found.quality.baseline.flags == expected.quality.baseline.flags
 
 
+class BurstFeed(helpers.ScriptedFeed):
+    """A feed whose first drain hands out every chunk, as a reader that caught up fast would."""
+
+    def drain(self) -> list[Chunk]:
+        chunks = []
+        while found := super().drain():
+            chunks.extend(found)
+        return chunks
+
+
+def test_the_runner_does_not_wait_while_the_session_is_behind(recording: Recording) -> None:
+    feed = BurstFeed(FileSource(recording).info, helpers.recording_chunks(recording, [8] * 60))
+    session = Session(feed, SETTINGS)
+
+    # Four steps of 30 s each; with the 60 s interval between them this would take minutes.
+    with SessionRunner(session, step_interval_seconds=60.0) as runner:
+        helpers.wait_for(lambda: finished(runner))
+
+        assert runner.sequence == 4
+
+
 def test_submitted_commands_reach_the_session(recording: Recording) -> None:
     session = Session(helpers.recording_feed(recording, [480]))
 

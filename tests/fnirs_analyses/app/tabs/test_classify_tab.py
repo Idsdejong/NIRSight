@@ -15,11 +15,12 @@ from fnirs_analyses.app.tabs.base import AppFolders, TabContext
 from fnirs_analyses.app.tabs.classify import ClassifyTab
 from fnirs_analyses.app.tabs.classify import sidebar as sidebar_module
 from fnirs_analyses.app.views.classify import classify_view
+from fnirs_analyses.app.views.classify.now import NowKind
 from fnirs_analyses.app.widgets.class_strip import ClassStrip
 from fnirs_analyses.classify.bundle import save_bundle
 from fnirs_analyses.core.baseline import FirstSeconds, ProtocolBaseline
 from fnirs_analyses.core.recording import Recording
-from fnirs_analyses.session.commands import Command, LoadBundle, StopModel
+from fnirs_analyses.session.commands import Command, LoadBundle, SetProtocol, StopModel
 from fnirs_analyses.session.factory import FileSpec
 from fnirs_analyses.session.settings import SessionSettings
 from fnirs_analyses.session.snapshot import Snapshot
@@ -86,6 +87,20 @@ def test_each_state_renders(
     assert tab.view == classify_view(snapshot)
     assert not tab.grab().isNull()
     assert tab.checks.isHidden() == (state == "no model")
+
+
+def test_a_waiting_model_renders(tab: ClassifyTab, tmp_path: Path, recording: Recording) -> None:
+    folder = tmp_path / "protocol_bundle"
+    save_bundle(helpers.synthetic_bundle(recording, rule=ProtocolBaseline()), folder)
+    settings = SessionSettings(helpers.SYNTHETIC_PROTOCOL, ProtocolBaseline())
+    session = helpers.session_until(recording, 60.0, settings, [LoadBundle(folder)])
+    session.step([SetProtocol(None)])
+
+    tab.update_snapshot(session.snapshot())
+
+    assert tab.view.now.kind is NowKind.WAITING
+    assert tab.now.view == tab.view.now
+    assert not tab.grab().isNull()
 
 
 def test_the_running_tab_shows_the_scores(

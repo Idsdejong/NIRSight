@@ -1,5 +1,5 @@
-"""Tests for app/views/session.py: what the source provides, the protocol choices and table, the
-montage and the baseline options, from synthetic sessions.
+"""Tests for app/views/session: what the source provides, the protocol card (choices, editor,
+actions and state), the montage and the baseline options, from synthetic sessions.
 
 The synthetic recording has 8 channels (4 pairs at 760 and 850 nm) at 4 Hz with a montage, and
 triggers 1 (baseline) at 0 s, 3 (task) at 20 s, 2 (rest) at 30 s, 3 at 45 s, …
@@ -15,12 +15,22 @@ import pytest
 
 from fnirs_analyses.app.protocol_files import ProtocolFile
 from fnirs_analyses.app.views.common import Definition, Status, StatusLineView
-from fnirs_analyses.app.views.session import (
-    BaselineChoice,
+from fnirs_analyses.app.views.session import SessionView, session_view
+from fnirs_analyses.app.views.session.baseline import BaselineChoice
+from fnirs_analyses.app.views.session.draft import (
+    Column,
+    EditCell,
+    ProtocolDraft,
+    Rename,
+    apply_edit,
+    draft_of,
+    new_draft,
+)
+from fnirs_analyses.app.views.session.protocol import (
     ChoiceKind,
+    EditorRow,
+    ProtocolActions,
     ProtocolChoice,
-    SessionView,
-    session_view,
 )
 from fnirs_analyses.core.baseline import FirstSeconds, ProtocolBaseline
 from fnirs_analyses.core.protocol import Group, Protocol, Role, TriggerEntry
@@ -60,9 +70,18 @@ def at(
 
 
 def view_of(
-    snapshot: Snapshot, protocols: tuple[ProtocolFile, ...] = (), error: str | None = None
+    snapshot: Snapshot,
+    protocols: tuple[ProtocolFile, ...] = (),
+    error: tuple[str, str] | None = None,
+    draft: ProtocolDraft | None | bool = True,
 ) -> SessionView:
-    return session_view(snapshot, SOURCE, protocols, error)
+    """Return the tab's view; by default the draft mirrors the session's protocol, in the file
+    that holds it."""
+    if draft is True:
+        protocol = snapshot.settings.protocol
+        path = next((str(f.path) for f in protocols if f.protocol == protocol), "")
+        draft = None if protocol is None else draft_of(protocol, path)
+    return session_view(snapshot, SOURCE, protocols, draft, error)
 
 
 # source
@@ -133,46 +152,102 @@ def test_the_session_protocol_is_matched_by_value(recording: Recording) -> None:
     assert protocol.selected == 1
 
 
-def test_a_protocol_in_no_file_shows_as_in_use(recording: Recording) -> None:
+def test_a_protocol_in_no_file_shows_as_not_saved(recording: Recording) -> None:
     broken = ProtocolFile(FOLDER / "broken.json", None, "broken.json: Expecting value")
 
     protocol = view_of(at(recording, 50.0), (broken,)).protocol
 
     assert [(choice.label, choice.kind) for choice in protocol.choices] == [
         ("protocols/broken.json · can't be read", ChoiceKind.FILE),
-        ("synthetic · in use", ChoiceKind.IN_USE),
+        ("synthetic · not saved", ChoiceKind.IN_USE),
         ("None", ChoiceKind.NONE),
         ("Other file…", ChoiceKind.OTHER),
     ]
     assert protocol.selected == 1
 
 
-def test_without_a_protocol_none_is_selected_and_there_is_no_table(recording: Recording) -> None:
+def test_without_a_protocol_none_is_selected_and_there_is_no_editor(
+    recording: Recording,
+) -> None:
     files = (ProtocolFile(FOLDER / "a.json", PROTOCOL, None),)
 
     protocol = view_of(at(recording, 50.0, protocol=None), files).protocol
 
     assert protocol.choices[protocol.selected].kind is ChoiceKind.NONE
-    assert (protocol.table, protocol.unlabelled) == (None, "")
+    assert (protocol.editor, protocol.state, protocol.unlabelled) == (None, None, "")
+    assert protocol.actions == ProtocolActions(False, False, False, False)
     assert protocol.note.startswith("Without a protocol, triggers show as raw values")
 
 
-def test_the_protocol_table(recording: Recording) -> None:
-    table = view_of(at(recording, 50.0, protocol=GROUPED)).protocol.table
+def test_the_editor_shows_the_draft(recording: Recording) -> None:
+    files = (ProtocolFile(FOLDER / "g.json", GROUPED, None),)
 
-    assert [cell.text for cell in table.columns] == [
-        "Value",
-        "Name",
-        "Role",
-        "Duration (s)",
-        "Group",
-    ]
-    assert [[cell.text for cell in row.cells] for row in table.rows] == [
-        ["1", "baseline", "baseline", "20", ""],
-        ["2", "rest", "rest", "–", ""],
-        ["3", "task", "task", "10", "active"],
-    ]
-    assert table.rows[0].cells[0].mono
+    protocol = view_of(at(recording, 50.0, protocol=GROUPED), files).protocol
+    editor = protocol.editor
+
+    assert editor.name == "grouped"
+    assert editor.rows == (
+        EditorRow(("1", "baseline", "baseline", "20", ""), ("",) * 5),
+        EditorRow(("2", "rest", "rest", "", ""), ("",) * 5),
+        EditorRow(("3", "task", "task", "10", "active"), ("",) * 5),
+    )
+    assert editor.roles == ("baseline", "rest", "task", "ignore")
+    assert editor.groups == "Groups: active (3)"
+    assert (editor.problems, editor.add_values) == ((), ())
+    assert protocol.state is None
+    assert protocol.actions == ProtocolActions(
+        can_save=False, can_save_as=True, can_delete=True, can_revert=False
+    )
+
+
+def test_an_edited_draft_is_unsaved_and_in_use(recording: Recording) -> None:
+    files = (ProtocolFile(FOLDER / "a.json", PROTOCOL, None),)
+    draft = apply_edit(draft_of(PROTOCOL, str(FOLDER / "a.json")), Rename("renamed"))
+
+    protocol = view_of(at(recording, 50.0), files, draft=draft).protocol
+
+    assert protocol.choices[protocol.selected].label == "synthetic · protocols/a.json · edited"
+    assert protocol.state == StatusLineView(None, "Unsaved changes", "in use by the session")
+    assert protocol.actions == ProtocolActions(
+        can_save=True, can_save_as=True, can_delete=True, can_revert=True
+    )
+
+
+def test_an_invalid_draft_marks_its_cells_and_is_not_applied(recording: Recording) -> None:
+    draft = draft_of(PROTOCOL, "")
+    draft = apply_edit(draft, EditCell(1, Column.DURATION, "-3"))
+    draft = apply_edit(draft, Rename(" "))
+
+    protocol = view_of(at(recording, 50.0), draft=draft).protocol
+    editor = protocol.editor
+
+    assert protocol.state == StatusLineView(
+        Status.BAD, "Not applied", "2 problems · the session keeps the last valid version"
+    )
+    assert editor.name_problem == "Give the protocol a name"
+    assert editor.rows[1].problems == ("", "", "", "Use a positive number of seconds, or none", "")
+    assert editor.problems == (
+        StatusLineView(Status.BAD, "Protocol", "Give the protocol a name"),
+        StatusLineView(Status.BAD, "Row 2", "Use a positive number of seconds, or none"),
+    )
+    assert protocol.actions == ProtocolActions(
+        can_save=False, can_save_as=False, can_delete=False, can_revert=True
+    )
+
+
+def test_a_new_draft_is_not_saved(recording: Recording) -> None:
+    draft = new_draft([1, 2])
+
+    protocol = view_of(at(recording, 50.0), draft=draft).protocol
+
+    assert protocol.choices[protocol.selected] == ProtocolChoice(
+        "New protocol · not saved", ChoiceKind.IN_USE
+    )
+    assert protocol.editor.add_values == (3,)
+    assert protocol.unlabelled == "Unlabelled values: 3"
+    assert protocol.actions == ProtocolActions(
+        can_save=False, can_save_as=True, can_delete=False, can_revert=False
+    )
 
 
 def test_unlabelled_values(recording: Recording) -> None:
@@ -185,7 +260,9 @@ def test_unlabelled_values(recording: Recording) -> None:
 
 
 def test_a_file_that_cannot_be_used_shows_why(recording: Recording) -> None:
-    error = view_of(at(recording, 50.0), error="broken.json: Expecting value").protocol.error
+    failed = ("Not used", "broken.json: Expecting value")
+
+    error = view_of(at(recording, 50.0), error=failed).protocol.error
 
     assert error == StatusLineView(Status.BAD, "Not used", "broken.json: Expecting value")
     assert view_of(at(recording, 50.0)).protocol.error is None

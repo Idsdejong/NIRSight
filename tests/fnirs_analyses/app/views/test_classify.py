@@ -22,7 +22,7 @@ from fnirs_analyses.classify.scoring import behaviour
 from fnirs_analyses.core.baseline import BaselineRule, FirstSeconds, ProtocolBaseline
 from fnirs_analyses.core.protocol import Protocol, Role, TriggerEntry
 from fnirs_analyses.core.recording import Recording
-from fnirs_analyses.session.commands import LoadBundle, StopModel
+from fnirs_analyses.session.commands import LoadBundle, SetProtocol, StopModel
 from fnirs_analyses.session.settings import SessionSettings
 from fnirs_analyses.session.snapshot import Snapshot
 from tests.fnirs_analyses import helpers
@@ -257,6 +257,30 @@ def test_a_stopped_model_keeps_its_last_prediction(
         Definition("Predicting", "stopped", "· 31 predictions up to 60.0 s"),
     )
     assert (view.sidebar.state, view.sidebar.can_stop) == ("Stopped", False)
+
+
+def test_a_lost_baseline_makes_the_model_wait(recording: Recording, protocol_bundle: Path) -> None:
+    session = helpers.session_until(recording, 60.0, BY_PROTOCOL, [LoadBundle(protocol_bundle)])
+    session.step([SetProtocol(None)])
+    model = session.snapshot().model
+
+    view = classify_view(session.snapshot())
+
+    name = model.bundle.classes.names[model.now.predicted]
+    assert view.now.kind is NowKind.WAITING
+    assert view.now.headline == "Waiting for the baseline"
+    assert view.now.subline == "needs a protocol: add one in Session, or use first N s"
+    assert view.now.progress is None
+    assert view.now.definitions == (
+        Definition("Baseline", "unknown", "· protocol baseline"),
+        Definition(
+            "Last prediction",
+            f"{name} P {model.now.probability:.2f} at 60.0 s",
+            "· 31 predictions",
+        ),
+    )
+    assert view.now.note.startswith("The baseline window is unknown, so nothing is predicted")
+    assert (view.sidebar.state, view.sidebar.can_stop) == ("Waiting for the baseline", True)
 
 
 # scoring off

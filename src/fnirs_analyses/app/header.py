@@ -1,9 +1,10 @@
 """The header and the transport row: app mark, source and protocol chips, the view preset combo,
-then pause, speed, progress, position and state.
+then pause, restart, speed, the seek bar, position and state.
 
 Controls are refreshed with their signals blocked, so a refresh never sends a command; a refused
 command (a placeholder preset) snaps back on the next view, and its warning shows in the message
-bar. A stream source hides the file transport (M8 adds its own row).
+bar. A stream source hides the file transport (M8 adds its own row). While the seek bar is dragged
+the position label previews the target; the seek starts on release.
 """
 
 from __future__ import annotations
@@ -12,29 +13,58 @@ from collections.abc import Callable
 
 from PySide6.QtCore import QSignalBlocker, QSize, Qt
 from PySide6.QtGui import QStandardItem, QStandardItemModel
-from PySide6.QtWidgets import QComboBox, QFrame, QHBoxLayout, QToolButton, QVBoxLayout, QWidget
+from PySide6.QtWidgets import (
+    QComboBox,
+    QFrame,
+    QHBoxLayout,
+    QLabel,
+    QToolButton,
+    QVBoxLayout,
+    QWidget,
+)
 
 from fnirs_analyses.app.theme import TOKENS
-from fnirs_analyses.app.views.header import SPEEDS, HeaderView, PresetChoice
+from fnirs_analyses.app.views.header import (
+    SPEEDS,
+    HeaderView,
+    PresetChoice,
+    seek_seconds,
+    seek_text,
+    step_seconds,
+)
 from fnirs_analyses.app.widgets.chip import Chip
 from fnirs_analyses.app.widgets.combo import ComboBox
 from fnirs_analyses.app.widgets.icons import Icon, IconWidget, icon_image
 from fnirs_analyses.app.widgets.labels import SEMIBOLD, font, label
-from fnirs_analyses.app.widgets.progress import ThinProgress
+from fnirs_analyses.app.widgets.seek_bar import SeekBar
 from fnirs_analyses.app.widgets.segmented import Segmented
 from fnirs_analyses.app.widgets.status import StatusIcon
 from fnirs_analyses.session.commands import Command, Pause, Resume, SetSpeed, SetViewPreset
 
 APP_TITLE = "fNIRS analyses"
 CHOICE_ROLE = Qt.ItemDataRole.UserRole
+ICON_PX = 16
+BUTTON_GAP_PX = 8  # between pause and restart
+RESTART_TIP = "Restart: replay this file from the start with the current settings"
 
 
 class Header(QWidget):
-    """The header and transport row, rendering a ``HeaderView``; user actions go to ``submit``."""
+    """The header and transport row, rendering a ``HeaderView``; user actions go to ``submit``,
+    Restart calls ``restart`` and the seek bar calls ``seek`` with a position in s."""
 
-    def __init__(self, submit: Callable[[Command], None], parent: QWidget | None = None) -> None:
+    def __init__(
+        self,
+        submit: Callable[[Command], None],
+        *,
+        restart: Callable[[], None],
+        seek: Callable[[float], None],
+        parent: QWidget | None = None,
+    ) -> None:
         super().__init__(parent)
         self._submit = submit
+        self._restart_source = restart
+        self._seek = seek
+        self._previewing = False
         self._view: HeaderView | None = None
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
@@ -61,6 +91,21 @@ class Header(QWidget):
     def pause_button(self) -> QToolButton:
         """Return the pause/resume button, for tests."""
         return self._pause
+
+    @property
+    def restart_button(self) -> QToolButton:
+        """Return the restart button, for tests."""
+        return self._restart
+
+    @property
+    def seek_bar(self) -> SeekBar:
+        """Return the seek bar, for tests."""
+        return self._progress
+
+    @property
+    def position_label(self) -> QLabel:
+        """Return the position label, for tests."""
+        return self._position
 
     @property
     def preset_combo(self) -> QComboBox:
@@ -117,19 +162,27 @@ class Header(QWidget):
         row = QHBoxLayout(transport)
         row.setContentsMargins(TOKENS.page_padding, 8, TOKENS.page_padding, 8)
         row.setSpacing(16)
-        self._pause = QToolButton()
-        self._pause.setObjectName("iconButton")
-        self._pause.setFixedSize(TOKENS.control_height, TOKENS.control_height)
-        self._pause.setIconSize(QSize(16, 16))
+        self._pause = _icon_button()
         self._pause.clicked.connect(self._pause_clicked)
+        self._restart = _icon_button()
+        self._restart.setIcon(icon_image(Icon.RESTART, TOKENS.text, ICON_PX))
+        self._restart.setToolTip(RESTART_TIP)
+        self._restart.clicked.connect(self._restart_source)
         self._speeds = Segmented([text for _, text in SPEEDS])
         self._speeds.selected.connect(self._speed_chosen)
-        self._progress = ThinProgress()
+        self._progress = SeekBar()
+        self._progress.previewed.connect(self._preview)
+        self._progress.chosen.connect(self._seek_chosen)
+        self._progress.stepped.connect(self._seek_stepped)
         self._position = label(px=TOKENS.small_px, mono=True)
         self._state_icon = StatusIcon(14)
         self._state = label(tone="muted")
-        for widget in (self._pause, self._speeds):
-            row.addWidget(widget)
+        buttons = QHBoxLayout()
+        buttons.setSpacing(BUTTON_GAP_PX)
+        buttons.addWidget(self._pause)
+        buttons.addWidget(self._restart)
+        row.addLayout(buttons)
+        row.addWidget(self._speeds)
         row.addWidget(self._progress, 1)
         row.addWidget(self._position)
         state = QHBoxLayout()
@@ -165,17 +218,18 @@ class Header(QWidget):
 
     def _show_transport(self, view: HeaderView) -> None:
         transport = view.transport
-        for widget in (self._pause, self._speeds, self._progress, self._position):
+        for widget in (self._pause, self._restart, self._speeds, self._progress, self._position):
             widget.setVisible(transport is not None)
         if transport is None:
             return
         self._pause.setEnabled(transport.can_pause)
         icon, tip = (Icon.PLAY, "Resume") if transport.paused else (Icon.PAUSE, "Pause")
-        self._pause.setIcon(icon_image(icon, TOKENS.text, 16))
+        self._pause.setIcon(icon_image(icon, TOKENS.text, ICON_PX))
         self._pause.setToolTip(tip)
         self._speeds.set_selected(transport.speed_index)
-        self._progress.set_fraction(transport.fraction)
-        self._position.setText(transport.position)
+        self._progress.set_position(transport.fraction, transport.seek_to)
+        if not self._previewing:
+            self._position.setText(transport.position)
 
     # user actions
 
@@ -192,3 +246,28 @@ class Header(QWidget):
 
     def _speed_chosen(self, index: int) -> None:
         self._submit(SetSpeed(SPEEDS[index][0]))
+
+    def _preview(self, fraction: float | None) -> None:
+        transport = None if self._view is None else self._view.transport
+        if transport is None:
+            return
+        self._previewing = fraction is not None
+        text = transport.position if fraction is None else seek_text(transport, fraction)
+        self._position.setText(text)
+
+    def _seek_chosen(self, fraction: float) -> None:
+        if self._view is not None and self._view.transport is not None:
+            self._seek(seek_seconds(self._view.transport, fraction))
+
+    def _seek_stepped(self, direction: int) -> None:
+        if self._view is not None and self._view.transport is not None:
+            self._seek(step_seconds(self._view.transport, direction))
+
+
+def _icon_button() -> QToolButton:
+    """Return a square icon button of the control height, as in the transport row."""
+    button = QToolButton()
+    button.setObjectName("iconButton")
+    button.setFixedSize(TOKENS.control_height, TOKENS.control_height)
+    button.setIconSize(QSize(ICON_PX, ICON_PX))
+    return button

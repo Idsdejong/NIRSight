@@ -30,6 +30,7 @@ from fnirs_analyses.session.commands import (
     LoadBundle,
     Pause,
     Resume,
+    Seek,
     SetBaselineRule,
     SetProtocol,
     SetSpeed,
@@ -37,7 +38,7 @@ from fnirs_analyses.session.commands import (
     StopModel,
 )
 from fnirs_analyses.session.messages import MAX_MESSAGES
-from fnirs_analyses.session.session import Session
+from fnirs_analyses.session.session import MAX_STEP_SECONDS, Session
 from fnirs_analyses.session.settings import DEFAULT_SETTINGS, SessionSettings
 from fnirs_analyses.session.snapshot import Level, RunState, Snapshot
 from fnirs_analyses.sources.base import Chunk
@@ -385,9 +386,88 @@ def test_transport_commands_reach_the_file_source(recording: Recording) -> None:
 def test_transport_commands_without_a_transport_give_a_warning(recording: Recording) -> None:
     session = Session(helpers.recording_feed(recording, [480]))
 
-    session.step([Pause(), Resume(), SetSpeed(2.0)])
+    session.step([Pause(), Resume(), SetSpeed(2.0), Seek(10.0)])
 
-    assert texts(session, Level.WARNING) == ["Only a file replay can pause or change speed"] * 3
+    assert (
+        texts(session, Level.WARNING) == ["Only a file replay can pause, seek or change speed"] * 4
+    )
+
+
+class BurstFeed(helpers.ScriptedFeed):
+    """A feed whose first drain hands out every chunk, as a reader that caught up fast would."""
+
+    def drain(self) -> list[Chunk]:
+        chunks = []
+        while found := super().drain():
+            chunks.extend(found)
+        return chunks
+
+
+def test_a_step_processes_at_most_max_step_seconds(recording: Recording) -> None:
+    chunks = helpers.recording_chunks(recording, TWO_SECONDS)
+    session = Session(BurstFeed(FileSource(recording).info, chunks), settings_with(RULES[0]))
+    per_step = int(MAX_STEP_SECONDS * recording.sfreq)
+
+    session.step()
+    first = session.snapshot().stream
+
+    assert first.n_samples == per_step
+    assert session.behind
+    assert first.queue_length == len(chunks) - per_step // 8
+    assert first.state is RunState.RUNNING
+    assert first.backlog_seconds == 119.75 - (per_step - 1) / 4
+    steps = 1
+    while session.behind:
+        session.step()
+        steps += 1
+    assert steps == 480 // per_step
+    assert session.snapshot().stream.state is RunState.FINISHED
+    expected = run(recording, [480], settings_with(RULES[0])).snapshot()
+    assert_same_result(session.snapshot(), expected)
+
+
+def test_a_seek_gives_the_played_through_result(rng: np.random.Generator, tmp_path: Path) -> None:
+    recording = helpers.classify_recording(rng)
+    save_bundle(helpers.synthetic_bundle(recording), tmp_path / "bundle")
+    settings = settings_with(FirstSeconds(20.0))
+    clock = helpers.FakeClock()
+    source = FileSource(recording, clock=clock)
+    session = Session(SyncFeed(source, clock=clock), settings, transport=source, clock=clock)
+    session.step([LoadBundle(tmp_path / "bundle")])
+    clock.advance(5.0)
+    session.step()
+
+    session.step([Seek(60.0)])
+    assert session.snapshot().stream.state is RunState.SEEKING
+    while source.progress.seek_to_seconds is not None or session.behind:
+        session.step()
+
+    played = helpers.session_at(recording, 59.75, settings, [LoadBundle(tmp_path / "bundle")])
+    found = session.snapshot()
+    assert found.stream.newest_time == 59.75
+    assert found.stream.state is RunState.RUNNING
+    assert_same_result(found, played)
+    np.testing.assert_array_equal(found.model.predictions.ends, played.model.predictions.ends)
+    np.testing.assert_array_equal(
+        found.model.predictions.probabilities, played.model.predictions.probabilities
+    )
+    assert "Seek to 60.0 s: every sample up to it is processed" in texts(session, Level.INFO)
+
+
+def test_a_seek_back_is_refused(recording: Recording) -> None:
+    clock = helpers.FakeClock()
+    source = FileSource(recording, clock=clock)
+    session = Session(SyncFeed(source, clock=clock), transport=source, clock=clock)
+    session.step()
+    clock.advance(20.0)
+    session.step()
+
+    session.step([Seek(10.0)])
+
+    assert texts(session, Level.WARNING)[-1] == (
+        "Seek to 10.0 s: the replay is past it; a new session replays up to an earlier time"
+    )
+    assert session.snapshot().stream.state is RunState.RUNNING
 
 
 def test_stream_status_comes_from_the_feed_and_the_intake(recording: Recording) -> None:

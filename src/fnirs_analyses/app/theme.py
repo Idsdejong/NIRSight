@@ -69,6 +69,7 @@ class Tokens:
     section_gap: int = 20
     control_height: int = 36
     compact_height: int = 32
+    cell_height: int = 30  # the protocol editor's inputs
     control_radius: int = 6
     sidebar_width: int = 240
 
@@ -129,11 +130,13 @@ def stylesheet(tokens: Tokens = TOKENS) -> str:
     Object names: ``header``, ``transport``, ``card``, ``chip``, ``tile``, ``sidebar``,
     ``segmented``, ``messageBar``, ``page``, ``iconButton``. Label property ``tone``:
     ``secondary`` or ``muted``; button properties ``compact`` and ``primary`` (light on dark, for
-    the one main action of a page).
+    the one main action of a page). Inputs and icon buttons with ``cell`` are the protocol editor's
+    compact cells; an input with ``invalid`` has a ``bad`` border.
     """
     t = tokens
     control = t.control_height - 2  # inside the 1 px border
     compact = t.compact_height - 2
+    cell = t.cell_height - 2
     return f"""
 QMainWindow, QWidget#page, QScrollArea, QScrollArea > QWidget > QWidget#page {{
     background: {t.bg_page};
@@ -190,6 +193,11 @@ QComboBox, QLineEdit, QSpinBox, QDoubleSpinBox {{
     padding: 0 10px;
 }}
 QComboBox {{ padding-right: 28px; }}
+QLineEdit[cell="true"], QComboBox[cell="true"], QToolButton#iconButton[cell="true"] {{
+    min-height: {cell}px;
+}}
+QLineEdit[cell="true"] {{ padding: 0 8px; }}
+QLineEdit[invalid="true"] {{ border-color: {t.bad}; }}
 QLineEdit[readOnly="true"] {{ color: {t.text_secondary}; }}
 QAbstractSpinBox QLineEdit {{ background: transparent; border: 0; min-height: 0; padding: 0 9px; }}
 QAbstractSpinBox::up-button, QAbstractSpinBox::down-button {{

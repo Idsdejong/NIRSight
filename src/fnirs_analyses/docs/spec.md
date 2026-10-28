@@ -42,7 +42,7 @@ classifiers beat TS's built-in SVM without depending on TS's features.
 | Channel names, wavelengths, sample rate | The source (file or LSL stream info) | Required |
 | Optode positions, distances | The file, else a montage file | Raw and OD only; no Hb, no maps |
 | Trigger values and times | File stim data or the marker stream | No events: Response off, Classify predicts only |
-| Trigger names, roles, durations, groups | The protocol (dataset-specific) | Raw values; Response and scoring off |
+| Trigger names, roles, durations, groups | The protocol (dataset-specific): edited in the Session tab, stored in `protocols/*.json` | Raw values; Response and scoring off |
 | Baseline window | Session setting | First 20 s |
 | Processing | View preset (views), the bundle's preset (model) | Required |
 | Classes, window, step, label delay, channel schema | The bundle | Required for Classify |
@@ -53,13 +53,19 @@ classifiers beat TS's built-in SVM without depending on TS's features.
    the data stream and a marker stream (default: the one on the same host; or none). The tab lists
    what the source provides: channels, wavelengths, rate, positions, triggers.
 2. **Set up.** Montage (skipped when the file has positions), protocol (optional), baseline rule.
-   Trigger values without a protocol entry are listed.
+   Trigger values without a protocol entry are listed. A protocol is opened from a file, or
+   created and edited in the Session tab; a valid edit applies to the session at once, and Save
+   writes the file. The file format is unchanged.
 3. **Start.** LSL sessions start recording unless recording is off.
 4. **Views fill in.** Until the baseline is complete, OD and Hb are NaN and the quality flags are
    pending; the header says so.
 5. **Changes while running.** A protocol change relabels and rescores, without reprocessing,
    unless it moves the protocol baseline. A baseline-rule or view-preset change recomputes the
    history (rule 5). A new source starts a new session.
+6. **Moving in time (file replays).** A seek forward processes every sample up to the position,
+   fast, so the result equals playing through (rule 1). A seek back starts a new session that
+   replays the file up to the position, so nothing after it is known (rules 5 and 6); the speed
+   and pause state carry over. A live stream can't seek.
 
 | Situation | Signals | Quality | Response | Classify |
 |---|---|---|---|---|
@@ -124,6 +130,12 @@ classifiers beat TS's built-in SVM without depending on TS's features.
   - At max speed one poll returns everything left; batch and tests use it this way, without
     threads.
   - Pause and speed are thread-safe setters.
+  - `seek(position_seconds)` catches up to a later position: the packets up to it go out over
+    the next polls, at most `SEEK_SECONDS_PER_POLL` (10 s) of file time per poll, whatever the
+    speed or pause, and the replay clock waits meanwhile; then the replay goes on at its speed or
+    stays paused. A position at or before the current one changes nothing (a replay never goes
+    back); at or past the length it releases everything. `Progress.seek_to_seconds` is the
+    target while catching up. At max speed the replay runs on to the end once caught up.
 - `LslSource` with `discover()` for the Session tab.
 
 ### History
@@ -225,8 +237,9 @@ runs on the `SessionRunner` thread (tests and batch call it directly), and `snap
 the result. It owns the feed and closes it. `clock` (default `time.monotonic`) is the feed's
 clock, which stamps each chunk's arrival; the model's issued times and lag are on it.
 
-- **Step order:** apply the commands; drain the feed onto the session axis (raw history, triggers);
-  read the feed status; resolve the baseline window; then either rebuild (the window changed) or
+- **Step order:** apply the commands; drain the feed; receive at most `MAX_STEP_SECONDS` (30 s)
+  of the drained chunks onto the session axis (raw history, triggers), always at least one chunk,
+  the rest waiting for the next step; read the feed status; resolve the baseline window; then either rebuild (the window changed) or
   push the step's new raw rows to the view pipeline and the quality tracker; update the model slot
   (checks, channel use, build or push the LiveModel); post the step's events as messages.
 - **Invariant:** after every step each processed tap equals the view preset's pipeline, built with
@@ -242,9 +255,14 @@ clock, which stamps each chunk's arrival; the model's issued times and lag are o
 
 - **Settings:** one frozen `SessionSettings` (protocol, baseline rule, view preset, thresholds,
   montage for a source without positions). Commands replace it; the snapshot carries it.
+- **Bounded steps:** a large backlog (a seek) is processed over several short steps, so
+  snapshots keep coming and commands apply between them; chunk invariance makes the result equal.
+  `behind` is True while drained chunks wait. The feed status counts them in `queue_length`, and
+  `exhausted` only once none wait, so `finished` still means every chunk was processed.
 - **Commands:** `SetProtocol`, `SetBaselineRule`, `SetViewPreset`, `Pause`, `Resume`, `SetSpeed`,
-  `LoadBundle(path)` and `StopModel()`. Pause and speed reach the `FileSource` passed as
-  `transport`. A command the session can't carry out never raises; it becomes a warning or an
+  `Seek(position_seconds)`, `LoadBundle(path)` and `StopModel()`. Pause, speed and seek reach the
+  `FileSource` passed as `transport`; a seek posts "Seek to 215.0 s: every sample up to it is
+  processed", or a warning when the replay is already past it. A command the session can't carry out never raises; it becomes a warning or an
   error message: a preset with placeholder methods (nothing changes), a transport command without
   a file replay, a bundle that can't be loaded (the current model stays), a stop without a model.
 - **Snapshot:** the source info, the settings, the presets on offer, the stream status, the
@@ -253,7 +271,8 @@ clock, which stamps each chunk's arrival; the model's issued times and lag are o
   the model (None without a bundle) and the newest 100 messages. It holds views and frozen objects, never engine objects. `app/` may
   import only `core` and `session`, so `session.snapshot` re-exports every other type it uses.
 - **Run states:** `failed` (the feed reports an error), `finished` (the source is exhausted and
-  every chunk processed), `paused` (a paused file replay), `waiting` (no sample yet), `running`;
+  every chunk processed), `seeking` (a file replay catching up to a later position), `paused` (a
+  paused file replay), `waiting` (no sample yet), `running`;
   checked in that order.
 - **Model:** `LoadBundle` loads the folder on the session thread; the new model slot replaces any
   earlier one and starts a new prediction log. The slot runs the checks on load and whenever the
@@ -262,7 +281,10 @@ clock, which stamps each chunk's arrival; the model's issued times and lag are o
   unblocked; otherwise it pushes the step's new rows. `StopModel` stops predicting for good; the
   predictions and scores stay.
   - States, checked in this order: `stopped`; `blocked` (a failed check, or the LiveModel could
-    not be built); `warming up` (no prediction yet); `running`.
+    not be built); `waiting for the baseline` (predictions began, then the baseline window became
+    unknown, e.g. the protocol set to None under the protocol baseline: nothing is predicted until
+    it resolves, and the earlier predictions and scores stay); `warming up` (no prediction yet);
+    `running`.
   - `snapshot.model` (`ModelStatus`): the `BundleInfo` and folder, the state and why it is
     blocked (`Baseline rule: protocol baseline; trained with first 20 s`), the checks, the channel
     use, the first end (`b + W`, None until the window is known), read-only views of every
@@ -279,17 +301,20 @@ clock, which stamps each chunk's arrival; the model's issued times and lag are o
   1 check, 0 bad"); the source stopping with an error or finishing. For the model: `Bundle ⟨name⟩
   loaded: ⟨task⟩, ⟨kind⟩`, `Could not load bundle ⟨path⟩: …`, `Model blocked: ⟨check⟩: ⟨text⟩`,
   `Bundle checks pass` (first time and after a block), `Model fills bad channels from training
-  statistics: S2_D2`, `Model can't run: …`, `First prediction at 30.0 s`, `Model stopped`, `No
-  model to stop`.
+  statistics: S2_D2`, `Model can't run: …`, `First prediction at 30.0 s`, `Model waits for the
+  baseline; no predictions until it is found`, `Model stopped`, `No model to stop`.
 - **Runner:** `SessionRunner` drains the submitted commands, steps, takes a snapshot and publishes
-  it as `latest` (with a sequence number), then waits 0.05 s. It keeps stepping after the source
-  finishes, so settings can still change. An exception ends the thread and goes to `error`.
+  it as `latest` (with a sequence number), then waits 0.05 s, or not at all while the session is
+  behind. It keeps stepping after the source finishes, so settings can still change. An exception ends the thread and goes to `error`.
 - **Factory** (`session/factory.py`): `app/` can't import formats or sources, so it describes a
-  source as a spec, `FileSpec(path, speed)` (LSL joins in M8.2), and calls
+  source as a spec, `FileSpec(path, speed, start_seconds=0.0, paused=False)` (LSL joins in
+  M8.2), and calls
   `open_session(spec, settings, bundle=)`. That reads the file, wires `FileSource` →
   `SourceReader` (started) → `Session` (with the source as transport) → `SessionRunner` (not
   started), and submits `LoadBundle` before the first step, so even a max-speed replay runs the
-  model from the first sample. A missing file raises `FileNotFoundError` naming it; the reader's
+  model from the first sample. Before the reader starts, the source is paused when `paused` and
+  seeks to `start_seconds` when > 0, so even at max speed nothing past the start comes out early;
+  this is how the app seeks back. A missing file raises `FileNotFoundError` naming it; the reader's
   `OSError` or `ValueError` passes through. `replay_headless.py` and the app both use it.
 - **Headless:** `replay_headless.py` prints new messages and `status_line(snapshot)` once per
   wall-clock second: `141.0 / 349.7 s · running · backlog 0.0 s · baseline 0.0–20.0 s · 47 good,
@@ -300,6 +325,7 @@ clock, which stamps each chunk's arrival; the model's issued times and lag are o
   |---|---|
   | blocked | `model blocked: ⟨reason⟩` |
   | warming up | `warming up, first prediction at 30.0 s`, or `warming up, waiting for the baseline` |
+  | waiting for the baseline | `waiting for the baseline · last tapping P 1.00 at 212.0 s`, then the scores |
   | running, stopped | `tapping P 1.00 since 213.0 s` (stopped: `stopped` first) |
   | with scores | `bal. acc 0.70 (chance 0.50, 186 s) · 12 of 19 blocks` (`–` for NaN) |
   | scoring off | `rest 52 %, tapping 48 % · 3.1 switches/min` |

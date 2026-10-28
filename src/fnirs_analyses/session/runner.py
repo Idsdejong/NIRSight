@@ -2,7 +2,8 @@
 
 The GUI only calls ``submit()`` and reads ``latest``; the session's state changes on the runner
 thread alone. The runner keeps stepping after the source finishes, so a view-preset or baseline
-change can still recompute a finished replay.
+change can still recompute a finished replay. While the session is behind (chunks wait for a later
+step, after a seek) it steps without waiting.
 """
 
 from __future__ import annotations
@@ -92,7 +93,8 @@ class SessionRunner:
         try:
             while not self._stop.is_set():
                 self._step()
-                self._stop.wait(self._step_interval_seconds)
+                # Catching up (a seek): step again at once; the steps themselves are short.
+                self._stop.wait(0.0 if self._session.behind else self._step_interval_seconds)
         except Exception as error:
             logger.exception("The session on %s failed", self._session.info.name)
             with self._lock:

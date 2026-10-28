@@ -25,6 +25,22 @@ def test_finished_comes_before_paused() -> None:
     assert run_state(FeedStatus(exhausted=True), paused_source(), 10) is RunState.FINISHED
 
 
+def seeking_source(paused: bool) -> FileSource:
+    source = FileSource(helpers.as_recording(helpers.synthetic_recording()))
+    if paused:
+        source.pause()
+    source.seek(30.0)
+    return source
+
+
+def test_finished_comes_before_seeking() -> None:
+    assert run_state(FeedStatus(exhausted=True), seeking_source(False), 10) is RunState.FINISHED
+
+
+def test_seeking_comes_before_paused_and_waiting() -> None:
+    assert run_state(FeedStatus(), seeking_source(True), 0) is RunState.SEEKING
+
+
 def test_paused_comes_before_waiting() -> None:
     assert run_state(FeedStatus(), paused_source(), 0) is RunState.PAUSED
 

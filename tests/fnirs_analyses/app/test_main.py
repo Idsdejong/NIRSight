@@ -1,9 +1,10 @@
 """Tests for app/main.py: the window shows snapshots, sends commands, updates only the visible tab,
-opens sources with the current settings and bundle (also from the Session tab), and stops its
-runner on close."""
+opens sources with the current settings and bundle (also from the Session tab), restarts and
+seeks from the transport row, and stops its runner on close."""
 
 from __future__ import annotations
 
+import dataclasses
 import os
 from pathlib import Path
 
@@ -47,6 +48,17 @@ class CountingTab(Tab):
         self.snapshots.append(snapshot)
 
 
+class UnsavedTab(Tab):
+    """A tab with unsaved changes until ``text`` is cleared."""
+
+    def __init__(self, context: TabContext) -> None:
+        super().__init__()
+        self.text = "Protocol mine has unsaved changes."
+
+    def unsaved_changes(self) -> str:
+        return self.text
+
+
 class FakeOpener:
     """An opener that records its calls and returns a runner on ``recording``, or raises."""
 
@@ -61,7 +73,21 @@ class FakeOpener:
         self.calls.append((source, settings, bundle))
         if self.error is not None:
             raise self.error
-        return file_session(self.recording, settings, speed=source.speed, bundle=bundle)
+        return file_session(
+            self.recording,
+            settings,
+            speed=source.speed,
+            bundle=bundle,
+            start_seconds=source.start_seconds,
+            paused=source.paused,
+        )
+
+
+@dataclasses.dataclass(frozen=True)
+class StreamSpec:
+    """A source spec that is not a file, as an LSL stream's will be."""
+
+    name: str
 
 
 @pytest.fixture
@@ -159,6 +185,141 @@ def test_opening_a_source_carries_the_settings_and_bundle(
     assert snapshot.model.path == os.fspath(tmp_path / "bundle")
 
 
+def test_restart_in_the_header_reopens_the_source_at_the_current_speed(
+    qtbot: QtBot,
+    folders: AppFolders,
+    recording: Recording,
+) -> None:
+    old = file_session(recording, SETTINGS, speed=2.0)
+    opener = FakeOpener(recording)
+    window = open_window(qtbot, old, folders, opener)
+    qtbot.waitUntil(lambda: window.header.view is not None, timeout=TIMEOUT_MS)
+    assert window.header.restart_button.isVisibleTo(window)
+
+    window.header.restart_button.click()
+
+    assert opener.calls == [(FileSpec(SOURCE.path, 2.0), SETTINGS, None)]
+    assert window.runner is not old
+
+
+def test_the_restart_button_hides_without_a_file_transport(
+    qtbot: QtBot,
+    folders: AppFolders,
+    recording: Recording,
+) -> None:
+    window = open_window(qtbot, file_session(recording, SETTINGS, speed=MAX_SPEED), folders)
+    qtbot.waitUntil(lambda: window.header.view is not None, timeout=TIMEOUT_MS)
+    window.close()  # stop the timer, so the next view stays
+
+    window.header.update_view(dataclasses.replace(window.header.view, transport=None))
+
+    assert not window.header.restart_button.isVisibleTo(window)
+    assert not window.header.pause_button.isVisibleTo(window)
+
+
+def test_a_seek_forward_goes_to_the_running_session(
+    qtbot: QtBot,
+    folders: AppFolders,
+    recording: Recording,
+) -> None:
+    runner = file_session(recording, SETTINGS, speed=1.0)
+    opener = FakeOpener(recording)
+    window = open_window(qtbot, runner, folders, opener)
+    qtbot.waitUntil(lambda: window.header.view is not None, timeout=TIMEOUT_MS)
+
+    window.header.seek_bar.chosen.emit(0.5)
+
+    qtbot.waitUntil(
+        lambda: (window.runner.latest.stream.newest_time or 0.0) >= 59.5, timeout=TIMEOUT_MS
+    )
+    assert window.runner is runner
+    assert opener.calls == []
+    assert any(m.text.startswith("Seek to 59.9 s") for m in window.runner.latest.messages)
+
+
+def test_a_seek_back_replays_up_to_the_position_in_a_new_session(
+    qtbot: QtBot,
+    folders: AppFolders,
+    recording: Recording,
+) -> None:
+    old = file_session(recording, SETTINGS, speed=2.0, start_seconds=60.0, paused=True)
+    opener = FakeOpener(recording)
+    window = open_window(qtbot, old, folders, opener)
+    qtbot.waitUntil(
+        lambda: (
+            window.runner.latest is not None and window.runner.latest.stream.newest_time == 59.75
+        ),
+        timeout=TIMEOUT_MS,
+    )
+
+    window.seek(30.0)
+
+    assert opener.calls == [(FileSpec(SOURCE.path, 2.0, 30.0, True), SETTINGS, None)]
+    assert not old.running
+    qtbot.waitUntil(
+        lambda: (
+            window.runner.latest is not None
+            and window.runner.latest.stream.state is RunState.PAUSED
+            and window.runner.latest.stream.newest_time == 29.75
+        ),
+        timeout=TIMEOUT_MS,
+    )
+    assert all(trigger.time < 30.0 for trigger in window.runner.latest.triggers)
+
+
+def test_a_seek_after_the_session_thread_died_opens_a_new_session(
+    qtbot: QtBot,
+    folders: AppFolders,
+    recording: Recording,
+) -> None:
+    old = file_session(recording, SETTINGS, speed=1.0)
+    opener = FakeOpener(recording)
+    window = open_window(qtbot, old, folders, opener)
+    qtbot.waitUntil(lambda: window.runner.latest is not None, timeout=TIMEOUT_MS)
+    old.stop()
+
+    window.seek(100.0)
+
+    assert opener.calls == [(FileSpec(SOURCE.path, 1.0, 100.0, False), SETTINGS, None)]
+
+
+def test_only_a_file_replay_seeks(
+    qtbot: QtBot,
+    folders: AppFolders,
+    recording: Recording,
+) -> None:
+    runner = file_session(recording, SETTINGS, speed=1.0)
+    opener = FakeOpener(recording)
+    window = MainWindow(runner, StreamSpec("Aurora"), folders, opener=opener, interval_ms=10)
+    qtbot.addWidget(window)
+    qtbot.waitUntil(lambda: runner.latest is not None, timeout=TIMEOUT_MS)
+
+    window.seek(50.0)
+    window.seek(0.0)
+
+    assert opener.calls == []
+    assert window.runner is runner
+    assert all(not m.text.startswith("Seek") for m in runner.latest.messages)
+
+
+def test_dragging_the_seek_bar_previews_the_position(
+    qtbot: QtBot,
+    folders: AppFolders,
+    recording: Recording,
+) -> None:
+    window = open_window(qtbot, file_session(recording, SETTINGS, speed=1.0), folders)
+    qtbot.waitUntil(lambda: window.header.view is not None, timeout=TIMEOUT_MS)
+    bar, label = window.header.seek_bar, window.header.position_label
+
+    bar.previewed.emit(0.25)
+    shown = window.shown
+    qtbot.waitUntil(lambda: window.shown > shown + 2, timeout=TIMEOUT_MS)
+
+    assert label.text() == "→ 29.9 / 119.8 s"
+    bar.previewed.emit(None)
+    assert label.text() == window.header.view.transport.position
+
+
 def test_a_source_that_cannot_be_opened_keeps_the_session(
     qtbot: QtBot,
     folders: AppFolders,
@@ -190,6 +351,38 @@ def test_closing_the_window_stops_the_runner(
     window.close()
 
     assert not runner.running
+
+
+def test_closing_with_unsaved_changes_asks_first(
+    qtbot: QtBot,
+    monkeypatch: pytest.MonkeyPatch,
+    folders: AppFolders,
+    recording: Recording,
+) -> None:
+    monkeypatch.setattr(main_module, "TABS", {"First": UnsavedTab, "Second": CountingTab})
+    asked: list[str] = []
+    answers = [False, True]
+
+    def confirm_close(parent: object, text: str) -> bool:
+        asked.append(text)
+        return answers[len(asked) - 1]
+
+    monkeypatch.setattr(main_module, "confirm_close", confirm_close)
+    runner = file_session(recording, SETTINGS, speed=MAX_SPEED)
+    window = open_window(qtbot, runner, folders)
+
+    window.close()
+
+    assert asked == ["Protocol mine has unsaved changes."]
+    assert window.isVisible()
+    assert runner.running
+
+    window.close()
+
+    assert len(asked) == 2
+    assert not window.isVisible()
+    assert not runner.running
+    window.tabs.widget(0).text = ""  # nothing left to ask about when the test closes it again
 
 
 @pytest.mark.data

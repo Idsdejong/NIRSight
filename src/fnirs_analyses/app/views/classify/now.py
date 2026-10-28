@@ -1,4 +1,4 @@
-"""The Now card: what the model says now, its warm-up, or why it can't run.
+"""The Now card: what the model says now, its warm-up, why it waits, or why it can't run.
 
 Under the protocol rule the baseline ends only at the next trigger, so until then the warm-up gives
 "about" times from the protocol's baseline duration, when it has one.
@@ -17,6 +17,9 @@ from fnirs_analyses.core.triggers import Trigger
 from fnirs_analyses.session.snapshot import NO_CLASS, ModelState, ModelStatus, Snapshot
 
 BLOCKED_NOTE = "Load another bundle, or change the session to match."
+WAITING_NOTE = (
+    "The baseline window is unknown, so nothing is predicted; earlier predictions and scores stay."
+)
 
 
 class NowKind(StrEnum):
@@ -26,6 +29,7 @@ class NowKind(StrEnum):
     BLOCKED = "blocked"
     STOPPED = "stopped"  # stopped before the first prediction
     WARMING_UP = "warming up"
+    WAITING = "waiting"  # the baseline window became unknown after predictions began
     PREDICTING = "predicting"  # running or stopped, with a prediction
 
 
@@ -50,7 +54,8 @@ class NowView:
     """The Now card; fields a kind doesn't use stay empty.
 
     - ``time``: the newest sample, ``"215.0 s"``.
-    - ``headline``: the predicted class, ``"Warming up"``, ``"Blocked"`` or ``"No model"``.
+    - ``headline``: the predicted class, ``"Warming up"``, ``"Waiting for the baseline"``,
+      ``"Blocked"`` or ``"No model"``.
     - ``color``, ``probability``, ``since``, ``expected``: with a prediction.
     - ``subline``: ``"first prediction at 30.0 s"``, the blocked reason, …
     - ``progress``: towards the first prediction, 0–1; None when unknown.
@@ -84,6 +89,8 @@ def now_view(snapshot: Snapshot, colors: tuple[str, ...]) -> NowView:
     if model.state is ModelState.BLOCKED:
         reason = model.blocked_reason or ""
         return NowView(NowKind.BLOCKED, time, "Blocked", subline=reason, note=BLOCKED_NOTE)
+    if model.state is ModelState.WAITING:
+        return _waiting(snapshot, model, time)
     if model.now is None and model.state is ModelState.STOPPED:
         return NowView(NowKind.STOPPED, time, "Stopped", subline="Stopped before a prediction")
     if model.now is None:
@@ -149,6 +156,28 @@ def _expected(snapshot: Snapshot, model: ModelStatus) -> ExpectedLine:
     if expected.expected == model.now.predicted:
         return ExpectedLine(name, detail, Status.GOOD, "matches")
     return ExpectedLine(name, detail, Status.BAD, "differs")
+
+
+# waiting
+
+
+def _waiting(snapshot: Snapshot, model: ModelStatus, time: str) -> NowView:
+    subline, _, definitions = _unresolved(snapshot, model.bundle.window.window_seconds)
+    now = model.now
+    name = model.bundle.classes.names[now.predicted]
+    last = Definition(
+        "Last prediction",
+        f"{name} {probability(now.probability)} at {seconds(now.end_seconds)}",
+        f"· {len(model.predictions)} predictions",
+    )
+    return NowView(
+        NowKind.WAITING,
+        time,
+        "Waiting for the baseline",
+        subline=subline,
+        definitions=(*definitions[:1], last),
+        note=WAITING_NOTE,
+    )
 
 
 # warm-up

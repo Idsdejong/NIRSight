@@ -336,6 +336,48 @@ def test_a_protocol_change_rescores_without_reprocessing(
     np.testing.assert_array_equal(after.predictions.ends, before.predictions.ends)
 
 
+def test_a_lost_baseline_window_makes_the_model_wait(
+    recording: Recording, protocol_bundle_path: Path
+) -> None:
+    session = loaded(
+        recording, TWO_SECONDS, protocol_bundle_path, settings_with(ProtocolBaseline())
+    )
+    issued = steps(session, 24).predictions.ends.copy()
+
+    session.step([SetProtocol(None)])
+    model = steps(session, 5)
+
+    assert model.state is ModelState.WAITING
+    assert model.first_end_seconds is None
+    np.testing.assert_array_equal(model.predictions.ends, issued)
+    assert (
+        texts(session, Level.WARNING).count(
+            "Model waits for the baseline; no predictions until it is found"
+        )
+        == 1
+    )
+
+    session.step([SetProtocol(PROTOCOL)])
+    model = steps(session, 5)
+
+    assert model.state is ModelState.RUNNING
+    np.testing.assert_array_equal(model.predictions.ends[: len(issued)], issued)
+    assert len(model.predictions) > len(issued)
+    assert np.all(np.diff(model.predictions.ends) > 0)
+
+
+def test_stopped_wins_over_waiting(recording: Recording, protocol_bundle_path: Path) -> None:
+    session = loaded(
+        recording, TWO_SECONDS, protocol_bundle_path, settings_with(ProtocolBaseline())
+    )
+    steps(session, 24)
+
+    session.step([SetProtocol(None)])
+    session.step([StopModel()])
+
+    assert session.snapshot().model.state is ModelState.STOPPED
+
+
 # ---------------------------------------------------------------------------
 # stopping and snapshots
 # ---------------------------------------------------------------------------

@@ -16,7 +16,7 @@ from PySide6.QtWidgets import (
 )
 
 from fnirs_analyses.app.theme import TOKENS
-from fnirs_analyses.app.views.session import BaselineChoice, BaselineView, MontageView
+from fnirs_analyses.app.views.session.baseline import BaselineChoice, BaselineView, MontageView
 from fnirs_analyses.app.widgets.card import Card
 from fnirs_analyses.app.widgets.labels import font, label
 from fnirs_analyses.core.baseline import FirstSeconds, ProtocolBaseline

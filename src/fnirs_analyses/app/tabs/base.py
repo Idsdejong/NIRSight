@@ -47,6 +47,11 @@ class Tab(QWidget):
     def update_snapshot(self, snapshot: Snapshot) -> None:
         """Show ``snapshot``; the base shows nothing."""
 
+    def unsaved_changes(self) -> str:
+        """Return what closing the window would lose (``"Protocol … has unsaved changes."``), or
+        ``""``; the base has nothing to lose."""
+        return ""
+
 
 def page_layout(tab: QWidget, sidebar: QWidget | None = None) -> QVBoxLayout:
     """Lay ``tab`` out as ``sidebar`` (when given) and a scrolling main column; return the main

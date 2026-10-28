@@ -75,7 +75,7 @@ monitor palette): `#3987e5`, `#d95926`, `#199e70`, `#c98500`, `#d55181`, `#00830
 │ ~ fNIRS analyses  [Source File · S01R2_TRIM.nirs  96 channels · 3.91 Hz · …]   │
 │                   [Protocol Finger tapping 2025]            View preset [▾]   │
 ├ transport row ────────────────────────────────────────────────────────────────┤
-│ [❚❚] [1×|2×|10×|Max]  ━━━━━━━━━━━━━━━━━━━━━━━━──────── 215.0 / 349.7 s  Playing · backlog 0.0 s │
+│ [❚❚] [↺] [1×|2×|10×|Max]  ━━━━━━━━━━━━━━━━━━━━━━──────── 215.0 / 349.7 s  Playing · backlog 0.0 s │
 ├ tabs ─────────────────────────────────────────────────────────────────────────┤
 │ Session  Signals  Pipeline  Quality  Response  Classify                       │
 ├ sidebar (240 px) ┬ main (scrolls) ─────────────────────────────────────────────┤
@@ -90,8 +90,19 @@ monitor palette): `#3987e5`, `#d95926`, `#199e70`, `#c98500`, `#d55181`, `#00830
   - The protocol chip shows the name or "none".
   - The view preset is a combo with groups "Built in" and "Saved".
 - **Transport row:**
-  - File: pause, the speed segments, a thin progress bar, "t / length s", and the state with the
-    backlog.
+  - File: pause, restart, the speed segments, the seek bar, "t / length s", and the state with
+    the backlog ("Seeking to 215.0 s · backlog 3.0 s" while a seek catches up).
+  - Restart is an icon button like pause, 8 px from it, with a circular arrow and the tooltip
+    "Restart: replay this file from the start with the current settings". It starts a new session
+    on the same file at the current speed, carrying the protocol, baseline rule, view preset and
+    bundle; it works after the replay has finished or failed too.
+  - The seek bar is the progress bar made draggable (file replays only). On hover the track grows
+    to 8 px and a 12 px handle shows the position. Dragging previews the target in the position
+    label ("→ 120.0 / 349.7 s"); the seek starts on release, Esc cancels. A click seeks to where
+    it lands; with focus, ← and → move 10 s. Forward, the running session processes every sample
+    up to the target fast, and a muted tick marks the target until it is reached. Back, a new
+    session replays the file up to the target at the current speed and pause state, so nothing
+    after it is known; the window shows a wait cursor meanwhile.
   - LSL: connection state, clock offset, received rate, backlog, and recording time.
 - **Tabs:** text tabs; the selected one has primary text, weight 500 and a 2 px underline.
 
@@ -107,6 +118,7 @@ Each is a small class in `app/widgets/`, styled only through theme tokens.
 | Tile | big number + optional muted suffix ("chance 0.50"), caption, muted sub-caption |
 | Segmented control | `QButtonGroup` of checkable `QToolButton`s |
 | Thin progress bar | custom paint, 6 px, `border` track, `text_secondary` fill |
+| Seek bar | the thin progress bar in a 20 px widget, draggable; a `text` handle on hover |
 | Table | `QTableView` + a small `QAbstractTableModel`; mono numbers; highlighted rows use `bg_track` |
 | Time-series plot | pyqtgraph `PlotWidget` themed once: `bg_card` background, `text_muted` axes, faint grid, 2 px lines |
 | Class strip | custom `QWidget.paintEvent` (see Classify) |
@@ -159,6 +171,11 @@ widget module per card).
    - **Warm-up state:** "Warming up", "first prediction at 30.0 s", a progress bar towards it,
      "Baseline 12.0 of 20.0 s · protocol baseline, 1 · initial rest", "First window fills from
      20.0 to 30.0 s".
+   - **Waiting state** (the baseline became unknown after predictions began): "Waiting for the
+     baseline", why ("needs a protocol: add one in Session, or use first N s"), "Last prediction
+     tapping P 1.00 at 212.0 s · 186 predictions", and the note "The baseline window is unknown,
+     so nothing is predicted; earlier predictions and scores stay." The sidebar state reads
+     "Waiting for the baseline".
 3. **Checks** card:
    - One status line per bundle check: "Channels 48 of 48 matched", "Rate 3.91 Hz, as trained",
      "Baseline rule protocol baseline, as trained", "Preset Reference, as trained".
@@ -221,8 +238,9 @@ protocol that can't score the task) the layout stays the same; what changes:
 
 ### Session (M6.4 file, M8.2 LSL)
 
-Built from `app/views/session.py` and `app/tabs/session/` (sidebar, protocol card, the other
-cards). Protocol files are read by `app/protocol_files.py`.
+Built from `app/views/session/` (the sidebar, `protocol` with the `draft`, `baseline`) and
+`app/tabs/session/` (sidebar, protocol card and editor, `ProtocolEditing`, the other cards).
+Protocol files are read, saved and deleted by `app/protocol_files.py`.
 
 - **Sidebar:**
   - Source: File | LSL stream (LSL disabled until M8.2).
@@ -232,16 +250,33 @@ cards). Protocol files are read by `app/protocol_files.py`.
     positions, triggers ("21 so far, values 1–7", "none yet" or "no marker stream").
 - **Main:** the protocol card beside a column of the other cards from 920 px, stacked below.
   - LSL: a streams table (used as, name, type, host, channels, rate) and Discover.
-  - **Protocol:** a combo of the protocol files ("Finger tapping 2025 ·
-    protocols/finger_tapping_2025.json"), then None and Other file…; the session's protocol is
-    matched by value, or listed as "in use" when no file holds it. A file that can't be read shows
-    why and changes nothing. A table of value, name, role, duration and group; the unlabelled
-    values. Read-only until editing is built.
+  - **Protocol:** the protocol is edited here; JSON files only store protocols and load them.
+    - A combo of the protocol files ("Finger tapping 2025 · protocols/finger_tapping_2025.json"),
+      then None and Other file…. The draft's file is selected, "· edited" while the draft differs
+      from it; a draft in no file shows as "Finger tapping 2025 · not saved". A file that can't be
+      read shows why and changes nothing.
+    - Buttons New, Save, Save as…, Revert and Delete (compact). New starts "New protocol" with a
+      row per trigger value seen so far ("trigger 3", role ignore). Save writes the draft's file;
+      Save as… suggests a free `<name>.json` in `protocols/`. Delete asks first and removes the
+      file; the session keeps the protocol, which becomes "not saved". Revert goes back to the
+      saved version. A failed save or delete shows on the error line ("Not saved", "Not
+      deleted").
+    - The state: "Unsaved changes · in use by the session", or, with a cross, "Not applied: 2
+      problems · the session keeps the last valid version".
+    - A Name field, then the editor: Value, Name, Role (a combo), Duration (s) and Group inputs,
+      30 px high (value and duration in mono), and a × per row. A group cell takes several names,
+      separated by commas. "+ Add value" adds the next value; "Add unlabelled values 9, 10" adds
+      the trigger values seen that have no row. Below: one line per problem ("Row 2 Use a positive
+      number of seconds, or none"), "Groups: tapping (3–7)", the unlabelled values and the note.
+    - A finished edit (Enter, leaving the cell, a role chosen, a row added or removed) applies to
+      the session at once when the draft is a valid protocol; a wrong cell gets a `bad` border and
+      its problem as a tooltip, and nothing is sent. While the draft has no unsaved changes it
+      follows the session's protocol. Choosing another protocol, None or New with unsaved changes
+      asks first, and so does closing the window.
   - **Montage:** "From the file", or a montage-file picker with "48 of 48 channel names match".
   - **Baseline:** "Protocol baseline trigger (1 · initial rest): 0.0–20.0 s" (or why it can't be
     used) or "First N s after start" with N.
   - **Recording (LSL):** record this session, the folder, and what gets saved.
-  - "Restart session": replays the file from the start with the current settings.
 
 ### Signals (M7.1)
 
@@ -297,7 +332,6 @@ Contrasts come from protocol labels and groups. Empty state: "Needs events" or "
 ## Changes from the design
 
 - Montages come from `montages/*.json` files, not from code (keeps the app data-agnostic).
-- The protocol table is read-only until editing is built.
 - Quality's montage map and Pipeline's frequency response come later (M7 and M10 do without).
 - The view preset combo lists built-ins only until saved presets exist (M10).
 - Response stays a placeholder tab until M12.
@@ -308,9 +342,16 @@ Contrasts come from protocol labels and groups. Empty state: "Needs events" or "
 - The app opens on the Classify tab.
 - Session: the protocol and the baseline rule apply to the running session at once, not on
   restart. Open… starts a new session at once, carrying the protocol, baseline rule, view preset,
-  speed and bundle; "Restart session" replays the current file.
-- Session: the protocol card's New, Save and Save as… wait for protocol editing; its note says a
-  protocol change can move the protocol baseline (the design said nothing is recomputed).
+  speed and bundle.
+- Restart moved from the Session tab ("Restart session") to the transport row, beside pause.
+- The transport row's progress bar is a seek bar. At Max speed a seek forward runs on to the end
+  once caught up, as Max does; pause first to stay at the target.
+- Session: the protocol card's note says a protocol change can move the protocol baseline (the
+  design said nothing is recomputed).
+- Session: the protocol editor adds a Name field, Revert and Delete next to New, Save and Save
+  as…, "+ Add value", "Add unlabelled values", a × per row and an editable value. The design's
+  Value column was plain text. Edits apply to the session as soon as they are valid, and Save only
+  writes the file.
 - Classify: the Checks card lists six bundle checks, not four (Wavelengths and Processing are real
   checks); the failed ones come first. Lag is measured, in ms.
 - Classify: the batch-replay footer of the Scores card is dropped; the app has no batch result.

@@ -6,6 +6,10 @@ replay position has passed its end, so at 1× a sample at ``t`` comes out about 
 after ``t``, as from a device that sends chunks. At ``MAX_SPEED`` one poll returns everything
 left.
 
+``seek()`` catches up to a later position: the packets up to it go out over the next polls, at
+most ``SEEK_SECONDS_PER_POLL`` of file time per poll whatever the speed or pause, so a reader never
+gets the whole file at once. The replay never goes back; a new source rewinds.
+
 The source lives on the reader thread while the session sets pause and speed, so a lock guards the
 state.
 """
@@ -24,6 +28,7 @@ from fnirs_analyses.core.recording import Recording
 from fnirs_analyses.sources.base import Chunk, SourceInfo
 
 MAX_SPEED = math.inf
+SEEK_SECONDS_PER_POLL = 10.0  # file time released per poll while catching up (~1000× at 10 ms)
 
 
 @dataclass(frozen=True, slots=True)
@@ -31,13 +36,15 @@ class Progress:
     """Where a replay is, as of the last poll or setter.
 
     ``position_seconds`` counts from the recording's first sample and is at most
-    ``length_seconds``.
+    ``length_seconds``; ``seek_to_seconds`` is the position a seek is catching up to, None
+    otherwise.
     """
 
     position_seconds: float
     length_seconds: float
     speed: float
     paused: bool
+    seek_to_seconds: float | None = None
 
 
 class FileSource:
@@ -82,6 +89,7 @@ class FileSource:
         self._speed = speed
         self._paused = False
         self._position = 0.0
+        self._seek_to: float | None = None
         self._last_tick: float | None = None
         self._samples_out = 0
         self._markers_out = 0
@@ -97,12 +105,14 @@ class FileSource:
     @property
     def progress(self) -> Progress:
         """Return the replay position, length, speed and pause state."""
+        length = self.info.length_seconds
         with self._lock:
             return Progress(
-                position_seconds=min(self._position, self.info.length_seconds),
-                length_seconds=self.info.length_seconds,
+                position_seconds=min(self._position, length),
+                length_seconds=length,
                 speed=self._speed,
                 paused=self._paused,
+                seek_to_seconds=None if self._seek_to is None else min(self._seek_to, length),
             )
 
     def poll(self) -> Chunk:
@@ -111,6 +121,7 @@ class FileSource:
             if self._last_tick is None:
                 self._last_tick = self._clock()
             self._advance()
+            self._catch_up()
             packets = self._packets_passed()
             samples = slice(self._samples_out, _count_below(self._sample_packets, packets))
             markers = slice(self._markers_out, _count_below(self._marker_packets, packets))
@@ -141,20 +152,53 @@ class FileSource:
             self._advance()
             self._speed = speed
 
+    def seek(self, position_seconds: float) -> None:
+        """Catch up to ``position_seconds`` (from the first sample; at or past the length, the
+        end).
+
+        The packets up to it go out over the next polls, at most ``SEEK_SECONDS_PER_POLL`` of
+        file time per poll, whatever the speed or pause, and the replay clock waits meanwhile.
+        Then the replay goes on at its speed, or stays paused. A position at or before the
+        current one changes nothing: a replay never goes back. Raise ``ValueError`` for a
+        negative or non-finite position.
+        """
+        if not (math.isfinite(position_seconds) and position_seconds >= 0):
+            raise ValueError(
+                f"FileSource: seek needs a finite position ≥ 0 s; got {position_seconds}"
+            )
+        length = self.info.length_seconds
+        # The last packet is out only once the position has passed its end.
+        target = length + self._chunk_seconds if position_seconds >= length else position_seconds
+        with self._lock:
+            self._advance()
+            if target > self._position:
+                self._seek_to = target
+
     def close(self) -> None:
         """Do nothing: a file source holds no resources."""
 
     def _advance(self) -> None:
-        """Bring the position up to now with the current speed and pause state (under the lock)."""
+        """Bring the position up to now with the current speed and pause state (under the lock).
+
+        While seeking the clock waits: only the last tick moves.
+        """
         if self._last_tick is None:
             return
         now = self._clock()
-        if not self._paused:
+        if not self._paused and self._seek_to is None:
             if math.isinf(self._speed):
                 self._position = math.inf
             else:
                 self._position += (now - self._last_tick) * self._speed
         self._last_tick = now
+
+    def _catch_up(self) -> None:
+        """Move a seek on by at most ``SEEK_SECONDS_PER_POLL`` (under the lock)."""
+        if self._seek_to is None:
+            return
+        self._position = min(self._seek_to, self._position + SEEK_SECONDS_PER_POLL)
+        if self._position >= self._seek_to:
+            self._seek_to = None
 
     def _packets_passed(self) -> float:
         """Return how many packets the position has passed; inf at max speed (under the lock)."""
