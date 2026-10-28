@@ -339,7 +339,7 @@ alone before the session joins them.
     window change rebuilds the pipeline and the tracker, a preset change the pipeline only.
     Commands go in through `step(commands)`; refused ones become warnings. `snapshot.py`
     re-exports the types app/ needs. "Now" quality refreshes per second of data.
-- [ ] **M4.3 Runner and headless replay.** Spec: Session.
+- [x] **M4.3 Runner and headless replay.** Spec: Session.
   - `session/runner.py`: `SessionRunner` with `start`, `stop`, `submit`, `latest`, `sequence`
     and `error`.
   - `session/status_line.py`: `status_line(snapshot)`.
@@ -347,6 +347,8 @@ alone before the session joins them.
   - Tests: the runner with a `FileSource` at max speed reaches the same final snapshot as direct
     `step()` calls; commands; errors; stopping; each status-line part. `data` test: the launcher
     at max speed ends with the milestone line.
+  - Done: The runner keeps stepping after the source finishes, so settings can still change. One
+    status line per wall-clock second.
 
 ### M5 Live classification, headless
 

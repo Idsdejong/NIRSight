@@ -63,20 +63,12 @@ def samples(*times: float) -> Chunk:
     return Chunk(np.array(times), np.ones((len(times), 2)), np.empty(0), np.empty(0, np.int64))
 
 
-def wait_for(condition: Callable[[], bool], timeout_seconds: float = 5.0) -> None:
-    deadline = time.monotonic() + timeout_seconds
-    while not condition():
-        if time.monotonic() > deadline:
-            raise AssertionError("timed out waiting for the reader thread")
-        time.sleep(0.001)
-
-
 def test_all_chunks_arrive_in_order_stamped_by_the_clock() -> None:
     chunks = [samples(0.0, 0.25), Chunk.empty(2), samples(0.5)]
     reader = SourceReader(ScriptedSource(chunks), clock=helpers.FakeClock(42.0))
 
     with reader:
-        wait_for(lambda: reader.status().queue_length == 2)
+        helpers.wait_for(lambda: reader.status().queue_length == 2)
         status = reader.status()
         received = reader.drain()
 
@@ -92,7 +84,7 @@ def test_exhaustion_stops_the_thread_and_shows_after_the_drain() -> None:
     reader = SourceReader(source)
 
     with reader:
-        wait_for(lambda: reader.status().queue_length == 1)
+        helpers.wait_for(lambda: reader.status().queue_length == 1)
         polls = source.polls
         time.sleep(0.05)
         assert source.polls == polls
@@ -106,7 +98,7 @@ def test_an_error_goes_to_the_status_and_earlier_chunks_still_drain() -> None:
     reader = SourceReader(source)
 
     with reader:
-        wait_for(lambda: reader.status().error is not None)
+        helpers.wait_for(lambda: reader.status().error is not None)
         status = reader.status()
         received = reader.drain()
 
@@ -120,7 +112,7 @@ def test_close_stops_polling_and_closes_the_source() -> None:
     source = ScriptedSource([], endless=True)
     reader = SourceReader(source, poll_interval_seconds=0.001)
     reader.start()
-    wait_for(lambda: source.polls > 3)
+    helpers.wait_for(lambda: source.polls > 3)
 
     reader.close()
     polls = source.polls
@@ -149,7 +141,7 @@ def test_a_file_source_at_max_speed_delivers_the_whole_recording() -> None:
         return reader.status().exhausted
 
     with reader:
-        wait_for(drained_everything)
+        helpers.wait_for(drained_everything)
 
     assert reader.info.name == recording.name
     np.testing.assert_array_equal(np.concatenate([c.times for c in received]), recording.times)

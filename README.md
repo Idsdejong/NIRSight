@@ -14,3 +14,13 @@ Set up the environment with `uv sync --locked` (details in [setup.md](setup.md))
 uv run pytest
 uv run ruff check .
 ```
+
+To replay a recording through the `fnirs_analyses` engine without a GUI, edit the constants at the
+top of `src/fnirs_analyses/replay_headless.py` (`FILE`, `PROTOCOL`, `BASELINE`, `SPEED`) and run:
+
+```powershell
+uv run python src/fnirs_analyses/replay_headless.py
+```
+
+It prints the session's messages and one status line a second (time, state, backlog, baseline,
+quality flags, latest trigger), and exits when the replay ends.

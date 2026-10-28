@@ -7,6 +7,7 @@ Import with ``from tests.fnirs_analyses import helpers``.
 from __future__ import annotations
 
 import math
+import time
 from collections.abc import Callable, Collection, Iterator, Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -239,7 +240,7 @@ def pulse_recording(
 
 
 # ---------------------------------------------------------------------------
-# fake clock
+# fake clock and waiting for threads
 # ---------------------------------------------------------------------------
 
 
@@ -255,6 +256,15 @@ class FakeClock:
     def advance(self, seconds: float) -> None:
         """Move the clock forward by ``seconds``."""
         self.now += seconds
+
+
+def wait_for(condition: Callable[[], bool], timeout_seconds: float = 5.0) -> None:
+    """Return once ``condition()`` is true; raise AssertionError after ``timeout_seconds``."""
+    deadline = time.monotonic() + timeout_seconds
+    while not condition():
+        if time.monotonic() > deadline:
+            raise AssertionError(f"timed out after {timeout_seconds} s waiting for a thread")
+        time.sleep(0.001)
 
 
 # ---------------------------------------------------------------------------

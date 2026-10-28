@@ -259,6 +259,12 @@ result. It owns the feed and closes it.
   changed (with the samples recomputed) or lost; protocol, rule and preset changes; refused
   commands; unavailable taps or quality; flags frozen ("Quality flags from the baseline: 47 good,
   1 check, 0 bad"); the source stopping with an error or finishing.
+- **Runner:** `SessionRunner` drains the submitted commands, steps, takes a snapshot and publishes
+  it as `latest` (with a sequence number), then waits 0.05 s. It keeps stepping after the source
+  finishes, so settings can still change. An exception ends the thread and goes to `error`.
+- **Headless:** `replay_headless.py` prints new messages and `status_line(snapshot)` once per
+  wall-clock second: `141.0 / 349.7 s · running · backlog 0.0 s · baseline 0.0–20.0 s · 47 good,
+  1 check, 0 bad · trigger 2 · rest at 140.0 s`.
 
 ### Response (built later)
 

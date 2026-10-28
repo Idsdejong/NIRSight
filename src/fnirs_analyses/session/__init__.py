@@ -8,6 +8,8 @@ thread.
 - ``commands.py``: what the GUI asks (GUI → engine).
 - ``snapshot.py``: what the engine publishes (engine → GUI), with re-exports for ``app/``.
 - ``session.py``: ``Session`` and its ``step()``.
+- ``runner.py``: ``SessionRunner``, the thread around a session.
+- ``status_line.py``: a one-line summary of a snapshot for headless runs.
 
 The GUI talks to it only through commands and snapshots. To add a command: a frozen dataclass in
 ``commands.py``, a member of ``Command``, and a ``case`` in ``Session._apply()``.
