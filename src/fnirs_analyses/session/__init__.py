@@ -1,7 +1,16 @@
-"""The engine: Session runs one synchronous step (drain the feed, process, analyse, predict,
-record) and publishes a frozen snapshot; SessionRunner runs it on its own thread.
+"""The engine: Session runs one synchronous step (apply commands, drain the feed, process, analyse,
+and later predict and record) and publishes a frozen snapshot; SessionRunner runs it on its own
+thread.
 
-The GUI talks to it only through commands (commands.py) and snapshots (snapshot.py).
+- ``intake.py``: chunks onto the session's time axis (raw history, triggers, gaps).
+- ``view_pipeline.py``: the view pipeline and the history of each processed tap.
+- ``settings.py``: ``SessionSettings``, which commands replace.
+- ``commands.py``: what the GUI asks (GUI → engine).
+- ``snapshot.py``: what the engine publishes (engine → GUI), with re-exports for ``app/``.
+- ``session.py``: ``Session`` and its ``step()``.
+
+The GUI talks to it only through commands and snapshots. To add a command: a frozen dataclass in
+``commands.py``, a member of ``Command``, and a ``case`` in ``Session._apply()``.
 
 May import: core, formats, sources, processing, analysis, classify, and recorder. No Qt.
 """

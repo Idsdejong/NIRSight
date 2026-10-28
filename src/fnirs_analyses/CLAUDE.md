@@ -144,7 +144,8 @@ reformatted. The last command runs everything, including the `data` tests.
   `formats/__init__.py`. Tests: a tiny file written in `tmp_path`.
 - **Tab:** a view-model function in `app/views/`, a widget in `app/tabs/`, and an entry in
   `TABS`. Tests: the view model for its states, plus a `qt` smoke test.
-- **Command:** a frozen dataclass in `session/commands.py`, handled in `Session._apply()`.
+- **Command:** a frozen dataclass in `session/commands.py`, a member of `Command`, and a `case`
+  in `Session._apply()`.
 
 ## Working with Claude Code
 

@@ -209,13 +209,56 @@ four taps, each with its channels and unit:
 - **Freezing:** flags are computed at the first sample with `t ≥` the baseline end (the moment OD
   gets its reference) and frozen for the session, so a model sees the same channels throughout.
   Without a baseline window they stay pending. There is no reset: to recompute, the session builds
-  a new `QualityTracker` and pushes the raw history once. "Now" is shown, never used.
+  a new `QualityTracker` and pushes the raw history once; only a new baseline window does that, and
+  a view-preset change keeps it. "Now" is shown, never used.
 - **Unavailable:** no wavelength channels; one wavelength; a pair missing a wavelength, or a
   duplicate channel; a sample rate ≤ 3 Hz (the 1.5 Hz band edge). The tracker raises
   `StageUnavailable` with the reason.
 - **Our numbers:** S01R1's baseline (78 samples) gives S3_D3 SCI 0.690 (check), and 0.805 over the
   last 60 s; S01R2's gives 0.796. They match the design's prototype numbers to 0.01 (S4_D2's
   baseline SCI is 0.875 where the design shows 0.88), and its cardiac % (the 760 nm value) to 0.1.
+
+### Session
+
+`Session(feed, settings, transport=)` is the engine. It has no threads: `step(commands)` runs on
+the `SessionRunner` thread (tests and batch call it directly), and `snapshot()` publishes the
+result. It owns the feed and closes it.
+
+- **Step order:** apply the commands; drain the feed onto the session axis (raw history, triggers);
+  read the feed status; resolve the baseline window; then either rebuild (the window changed) or
+  push the step's new raw rows to the view pipeline and the quality tracker; post the step's
+  events as messages.
+- **Invariant:** after every step each processed tap equals the view preset's pipeline, built with
+  the current window, over the whole raw history (rule 5). The window is resolved again every step,
+  so a late marker, a protocol change under the protocol rule, a rule change and the first sample
+  under `FirstSeconds` are one code path.
+
+  | Change | Rebuilds |
+  |---|---|
+  | Baseline window (late marker, rule, protocol under the protocol rule) | view pipeline and quality tracker |
+  | View preset | view pipeline; the frozen flags stay (quality uses raw intensities) |
+  | Protocol, window unchanged | nothing: relabels only |
+
+- **Settings:** one frozen `SessionSettings` (protocol, baseline rule, view preset, thresholds,
+  montage for a source without positions). Commands replace it; the snapshot carries it.
+- **Commands:** `SetProtocol`, `SetBaselineRule`, `SetViewPreset`, `Pause`, `Resume`, `SetSpeed`.
+  Pause and speed reach the `FileSource` passed as `transport`. A command the session can't carry
+  out never raises; it becomes a warning: a preset with placeholder methods (nothing changes), or
+  a transport command without a file replay.
+- **Snapshot:** the source info, the settings, the presets on offer, the stream status, the
+  baseline status (window, complete), read-only views of each available tap's history, the
+  unavailable taps with their reason, the triggers, quality (frozen flags, "now", why unavailable)
+  and the newest 100 messages. It holds views and frozen objects, never engine objects. `app/` may
+  import only `core` and `session`, so `session.snapshot` re-exports every other type it uses.
+- **Run states:** `failed` (the feed reports an error), `finished` (the source is exhausted and
+  every chunk processed), `paused` (a paused file replay), `waiting` (no sample yet), `running`;
+  checked in that order.
+- **"Now" quality** is refreshed at most once per second of data: 60 s of metrics take about 11 ms,
+  too much for every step at 10×.
+- **Messages:** an event log, numbered from 1 and logged at their level: the baseline found,
+  changed (with the samples recomputed) or lost; protocol, rule and preset changes; refused
+  commands; unavailable taps or quality; flags frozen ("Quality flags from the baseline: 47 good,
+  1 check, 0 bad"); the source stopping with an error or finishing.
 
 ### Response (built later)
 

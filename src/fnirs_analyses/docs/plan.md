@@ -324,7 +324,7 @@ alone before the session joins them.
     the received rate; the view pipeline equals `Pipeline.push`, chunked or not.
   - Done: Markers before the first sample wait for it. A gap is a step over 1.5 sample periods;
     the received rate comes from the last 10 s of sample times.
-- [ ] **M4.2 Session, commands, snapshot.** Spec: Program flow, Causality rules 5, Session.
+- [x] **M4.2 Session, commands, snapshot.** Spec: Program flow, Causality rules 5, Session.
   **interface**
   - `session/settings.py` (`SessionSettings`), `commands.py` (`SetProtocol`, `SetBaselineRule`,
     `SetViewPreset`, `Pause`, `Resume`, `SetSpeed`), `snapshot.py` (`Snapshot` and its parts) and
@@ -335,6 +335,10 @@ alone before the session joins them.
     result; preset and rule changes; quality unavailable, flags and "now"; transport; stream
     status; stable snapshot views; messages. `data` test: S01R1 at max speed gives 47/1/0 and the
     oracle's taps exactly.
+  - Done: Every tap equals the view pipeline with the current window over the raw history: a
+    window change rebuilds the pipeline and the tracker, a preset change the pipeline only.
+    Commands go in through `step(commands)`; refused ones become warnings. `snapshot.py`
+    re-exports the types app/ needs. "Now" quality refreshes per second of data.
 - [ ] **M4.3 Runner and headless replay.** Spec: Session.
   - `session/runner.py`: `SessionRunner` with `start`, `stop`, `submit`, `latest`, `sequence`
     and `error`.
