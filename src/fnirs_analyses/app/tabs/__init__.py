@@ -11,7 +11,9 @@ from collections.abc import Callable
 
 from fnirs_analyses.app.tabs.base import PlaceholderTab, Tab, TabContext
 from fnirs_analyses.app.tabs.classify import ClassifyTab
+from fnirs_analyses.app.tabs.quality import QualityTab
 from fnirs_analyses.app.tabs.session import SessionTab
+from fnirs_analyses.app.tabs.signals import SignalsTab
 
 TabFactory = Callable[[TabContext], Tab]
 
@@ -22,22 +24,13 @@ def _placeholder(title: str, text: str, milestone: str) -> TabFactory:
 
 TABS: dict[str, TabFactory] = {
     "Session": SessionTab,
-    "Signals": _placeholder(
-        "Signals",
-        "Raw intensity, optical density and hemoglobin per pair, with the triggers and the "
-        "stream status.",
-        "M7.1",
-    ),
+    "Signals": SignalsTab,
     "Pipeline": _placeholder(
         "Pipeline",
         "The processing presets: stages, methods and parameters, and saving your own.",
         "M10.3",
     ),
-    "Quality": _placeholder(
-        "Quality",
-        "Per-pair quality from the baseline: flags, SCI, CV and cardiac share, and SCI now.",
-        "M7.2",
-    ),
+    "Quality": QualityTab,
     "Response": _placeholder(
         "Response",
         "The GLM response map with the top channels, the model fit and the event average.",

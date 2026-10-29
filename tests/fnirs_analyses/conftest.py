@@ -22,6 +22,8 @@ SEED = 20251027
 
 
 def pytest_runtest_setup(item: pytest.Item) -> None:
+    if item.get_closest_marker("lsl") is not None and "CI" in os.environ:
+        pytest.skip("LSL multicast tests run locally, outside CI")
     if item.get_closest_marker("data") is not None and not DATASET_DIR.is_dir():
         pytest.skip(f"needs the dataset in {DATASET_DIR}")
 

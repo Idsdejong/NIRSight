@@ -19,6 +19,7 @@ from fnirs_analyses.app.tabs import TABS
 from fnirs_analyses.app.tabs import session as session_tab
 from fnirs_analyses.app.tabs.base import AppFolders, Tab, TabContext
 from fnirs_analyses.app.views.common import Status
+from fnirs_analyses.app.views.pairs import PairSelection, select
 from fnirs_analyses.classify.bundle import save_bundle
 from fnirs_analyses.core.baseline import FirstSeconds
 from fnirs_analyses.core.recording import Recording
@@ -115,6 +116,25 @@ def wait_finished(qtbot: QtBot, window: MainWindow) -> Snapshot:
 
     qtbot.waitUntil(finished, timeout=TIMEOUT_MS)
     return window.runner.latest
+
+
+def test_shared_pairs_follow_sources_and_named_tabs(
+    qtbot: QtBot,
+    themed: QApplication,
+    folders: AppFolders,
+) -> None:
+    recording = helpers.as_recording(helpers.synthetic_recording(n_pairs=8))
+    smaller = helpers.as_recording(helpers.synthetic_recording(n_pairs=3))
+    opener = FakeOpener(smaller)
+    window = open_window(qtbot, file_session(recording, SETTINGS, speed=MAX_SPEED), folders, opener)
+    qtbot.waitUntil(lambda: len(window._pairs.selection.pairs) == 6, timeout=TIMEOUT_MS)
+    window._pairs.set(select(PairSelection(), ("S2_D2", "S6_D6")))
+    window.open_source(FileSpec("smaller.nirs", MAX_SPEED))
+    qtbot.waitUntil(lambda: window._pairs.selection.pairs == ("S2_D2",), timeout=TIMEOUT_MS)
+    window.show_tab("Signals")
+    assert window.tabs.tabText(window.tabs.currentIndex()) == "Signals"
+    window.show_tab("Session")
+    assert window.tabs.tabText(window.tabs.currentIndex()) == "Session"
 
 
 def test_the_window_shows_snapshots(

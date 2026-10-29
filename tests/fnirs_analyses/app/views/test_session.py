@@ -15,7 +15,7 @@ import pytest
 
 from fnirs_analyses.app.protocol_files import ProtocolFile
 from fnirs_analyses.app.views.common import Definition, Status, StatusLineView
-from fnirs_analyses.app.views.session import SessionView, session_view
+from fnirs_analyses.app.views.session import SessionInputs, SessionView, session_view
 from fnirs_analyses.app.views.session.baseline import BaselineChoice
 from fnirs_analyses.app.views.session.draft import (
     Column,
@@ -81,7 +81,7 @@ def view_of(
         protocol = snapshot.settings.protocol
         path = next((str(f.path) for f in protocols if f.protocol == protocol), "")
         draft = None if protocol is None else draft_of(protocol, path)
-    return session_view(snapshot, SOURCE, protocols, draft, error)
+    return session_view(snapshot, SessionInputs(SOURCE, protocols, draft, error))
 
 
 # source
@@ -126,7 +126,7 @@ def test_without_a_montage_there_are_no_positions(recording: Recording) -> None:
 
     view = view_of(dataclasses.replace(snapshot, source=source))
 
-    assert view.source.provides[3] == Definition("Positions", "no: Hb needs a montage (M8.2)")
+    assert view.source.provides[3] == Definition("Positions", "none")
     assert view.montage.text == "None: this source has no optode positions"
     assert view_of(snapshot).montage.text == "From the file"
 

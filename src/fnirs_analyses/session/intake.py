@@ -35,6 +35,7 @@ class Intake:
         self._origin: float | None = None
         self._pending: list[tuple[np.ndarray, np.ndarray]] = []
         self._gaps = 0
+        self.last_arrival: float | None = None
 
     @property
     def origin(self) -> float | None:
@@ -57,6 +58,8 @@ class Intake:
 
         Raise ``ValueError`` when the sample times don't increase. An empty chunk changes nothing.
         """
+        if not chunk.is_empty and np.isfinite(chunk.arrival_time):
+            self.last_arrival = chunk.arrival_time
         if self._origin is None:
             if len(chunk.times) == 0:
                 if len(chunk.marker_times):

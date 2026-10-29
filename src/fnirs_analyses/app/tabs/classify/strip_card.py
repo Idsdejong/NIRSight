@@ -7,8 +7,9 @@ from PySide6.QtWidgets import QHBoxLayout, QWidget
 from fnirs_analyses.app.theme import TOKENS
 from fnirs_analyses.app.views.classify.strip import StripView
 from fnirs_analyses.app.widgets.card import Card
-from fnirs_analyses.app.widgets.class_strip import ClassStrip, Legend
+from fnirs_analyses.app.widgets.class_strip import ClassStrip
 from fnirs_analyses.app.widgets.labels import label
+from fnirs_analyses.app.widgets.legend import Legend
 
 
 class StripCard(Card):

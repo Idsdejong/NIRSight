@@ -5,7 +5,9 @@ from __future__ import annotations
 import math
 from collections.abc import Sequence
 
+from fnirs_analyses.core.baseline import ProtocolBaseline
 from fnirs_analyses.core.protocol import Protocol
+from fnirs_analyses.session.snapshot import Snapshot
 
 UNKNOWN = "–"
 
@@ -51,3 +53,15 @@ def trigger_text(value: int, protocol: Protocol | None) -> str:
     """Return a trigger value with its protocol name: ``"3 · name"``; the value alone without a
     protocol or an entry."""
     return str(value) if protocol is None else protocol.display(value)
+
+
+def baseline_text(snapshot: Snapshot) -> str:
+    """Return the baseline rule and its resolved window, or why it is waiting."""
+    window = snapshot.baseline.window
+    waiting = (
+        "waiting for its trigger"
+        if isinstance(snapshot.settings.baseline_rule, ProtocolBaseline)
+        else "waiting for its first sample"
+    )
+    bounds = waiting if window is None else window.describe()
+    return f"{snapshot.settings.baseline_rule.describe()}, {bounds}"

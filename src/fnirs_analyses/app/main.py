@@ -27,6 +27,7 @@ from PySide6.QtWidgets import (
 )
 
 from fnirs_analyses.app.header import APP_TITLE, Header
+from fnirs_analyses.app.selection import SharedPairs
 from fnirs_analyses.app.tabs import TABS
 from fnirs_analyses.app.tabs.base import AppFolders, Tab, TabContext
 from fnirs_analyses.app.theme import TOKENS, Tokens, stylesheet
@@ -35,8 +36,9 @@ from fnirs_analyses.app.views.header import header_view
 from fnirs_analyses.app.views.messages import MessageView, message_view
 from fnirs_analyses.app.widgets.labels import font
 from fnirs_analyses.app.widgets.message_bar import MessageBar
+from fnirs_analyses.core.channels import pairs
 from fnirs_analyses.session.commands import Command, Seek
-from fnirs_analyses.session.factory import FileSpec, SourceSpec, open_session
+from fnirs_analyses.session.factory import FileSpec, LslSpec, SourceSpec, open_session
 from fnirs_analyses.session.runner import SessionRunner
 from fnirs_analyses.session.settings import DEFAULT_SETTINGS
 from fnirs_analyses.session.snapshot import Snapshot
@@ -79,10 +81,21 @@ class MainWindow(QMainWindow):
         self._shown = 0
         self._seen: tuple[int, int, str | None] | None = None
         self._app_message: MessageView | None = None
-        self._header = Header(self._submit, restart=lambda: self.open_source(None), seek=self.seek)
+        self._frozen: Snapshot | None = None
+        self._header = Header(
+            self._submit, restart=lambda: self.open_source(None), seek=self.seek, freeze=self.freeze
+        )
         self._tabs = QTabWidget()
+        self._pairs = SharedPairs(self)
         self._tabs.tabBar().setDrawBase(False)
-        context = TabContext(self._submit, self.open_source, lambda: self._source, folders)
+        context = TabContext(
+            self._submit,
+            self.open_source,
+            lambda: self._source,
+            folders,
+            pairs=self._pairs,
+            show_tab=self.show_tab,
+        )
         for name, factory in TABS.items():
             self._tabs.addTab(factory(context), name)
         if INITIAL_TAB in TABS:
@@ -141,12 +154,22 @@ class MainWindow(QMainWindow):
                 if progress is None
                 else replace(self._source, speed=progress.speed, start_seconds=0.0, paused=False)
             )
+            if isinstance(source, LslSpec) and latest is not None:
+                recording = latest.recording
+                source = replace(
+                    source,
+                    record_to=(
+                        recording.root
+                        if recording is not None and recording.error is None
+                        else None
+                    ),
+                )
         QApplication.setOverrideCursor(QCursor(Qt.CursorShape.WaitCursor))
         try:
             runner = self._opener(source, settings, bundle=bundle)
         except (OSError, ValueError) as error:
             number = 0 if latest is None or not latest.messages else latest.messages[-1].number
-            text = f"Could not open {source.path}: {error}"
+            text = f"Could not open {source.label}: {error}"
             self._app_message = MessageView(number, Status.BAD, text, "", (text,))
             self._message_bar.update_view(self._app_message)
             return
@@ -155,8 +178,24 @@ class MainWindow(QMainWindow):
         old, self._runner, self._source = self._runner, runner, source
         self._app_message = None
         self._seen = None
+        self._frozen = None
         old.stop()
         runner.start()
+
+    def freeze(self, on: bool) -> None:
+        """Keep the current live snapshot for analysis tabs while acquisition continues."""
+        if not isinstance(self._source, LslSpec):
+            return
+        self._frozen = self._runner.latest if on else None
+        self._seen = None
+        self._tick()
+
+    def show_tab(self, name: str) -> None:
+        """Select the tab named ``name``."""
+        for index in range(self._tabs.count()):
+            if self._tabs.tabText(index) == name:
+                self._tabs.setCurrentIndex(index)
+                return
 
     def seek(self, position_seconds: float) -> None:
         """Move the replay to ``position_seconds``.
@@ -205,9 +244,11 @@ class MainWindow(QMainWindow):
         if snapshot is None:
             return
         self._seen = seen
-        self._header.update_view(header_view(snapshot, runner.error))
+        self._pairs.follow(pairs(snapshot.source.channels))
+        frozen_at = None if self._frozen is None else (self._frozen.stream.newest_time or 0.0)
+        self._header.update_view(header_view(snapshot, runner.error, frozen_at))
         self._message_bar.update_view(self._message(snapshot))
-        self._current_tab().update_snapshot(snapshot)
+        self._current_tab().update_snapshot(self._tab_snapshot(snapshot))
         self._shown += 1
 
     def _message(self, snapshot: Snapshot) -> MessageView | None:
@@ -222,10 +263,14 @@ class MainWindow(QMainWindow):
     def _current_tab(self) -> Tab:
         return self._tabs.currentWidget()
 
+    def _tab_snapshot(self, latest: Snapshot) -> Snapshot:
+        return self._frozen if self._frozen is not None and self._current_tab().freezes else latest
+
     def _show_current_tab(self) -> None:
         snapshot = self._runner.latest
         if snapshot is not None:
-            self._current_tab().update_snapshot(snapshot)
+            self._pairs.follow(pairs(snapshot.source.channels))
+            self._current_tab().update_snapshot(self._tab_snapshot(snapshot))
 
 
 def apply_theme(app: QApplication, tokens: Tokens = TOKENS) -> None:

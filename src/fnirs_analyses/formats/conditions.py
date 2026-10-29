@@ -24,7 +24,8 @@ def condition_values(
     named: dict[int, str] = {}
     for number, name in conditions:
         text = name.strip()
-        value = int(text) if text.isdecimal() else number
+        numeric = text.isdecimal() or (len(text) > 1 and text[0] in "+-" and text[1:].isdecimal())
+        value = int(text) if numeric else number
         if value in named:
             raise ValueError(
                 f"{source}: conditions '{named[value]}' and '{name}' both give trigger value "
@@ -32,6 +33,6 @@ def condition_values(
             )
         named[value] = name
         values.append(value)
-        if text and not text.isdecimal():
+        if text and not numeric:
             names[value] = text
     return values, names

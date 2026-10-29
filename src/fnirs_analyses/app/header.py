@@ -3,7 +3,7 @@ then pause, restart, speed, the seek bar, position and state.
 
 Controls are refreshed with their signals blocked, so a refresh never sends a command; a refused
 command (a placeholder preset) snaps back on the next view, and its warning shows in the message
-bar. A stream source hides the file transport (M8 adds its own row). While the seek bar is dragged
+bar. File and stream transport rows live in app/transport.py. While the seek bar is dragged
 the position label previews the target; the seek starts on release.
 """
 
@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 
-from PySide6.QtCore import QSignalBlocker, QSize, Qt
+from PySide6.QtCore import QSignalBlocker, Qt
 from PySide6.QtGui import QStandardItem, QStandardItemModel
 from PySide6.QtWidgets import (
     QComboBox,
@@ -24,28 +24,23 @@ from PySide6.QtWidgets import (
 )
 
 from fnirs_analyses.app.theme import TOKENS
+from fnirs_analyses.app.transport import FileTransport, StreamTransport
 from fnirs_analyses.app.views.header import (
-    SPEEDS,
+    FileTransportView,
     HeaderView,
     PresetChoice,
-    seek_seconds,
-    seek_text,
-    step_seconds,
+    StreamTransportView,
 )
 from fnirs_analyses.app.widgets.chip import Chip
 from fnirs_analyses.app.widgets.combo import ComboBox
-from fnirs_analyses.app.widgets.icons import Icon, IconWidget, icon_image
+from fnirs_analyses.app.widgets.icons import Icon, IconWidget
 from fnirs_analyses.app.widgets.labels import SEMIBOLD, font, label
 from fnirs_analyses.app.widgets.seek_bar import SeekBar
 from fnirs_analyses.app.widgets.segmented import Segmented
-from fnirs_analyses.app.widgets.status import StatusIcon
-from fnirs_analyses.session.commands import Command, Pause, Resume, SetSpeed, SetViewPreset
+from fnirs_analyses.session.commands import Command, SetViewPreset
 
 APP_TITLE = "fNIRS analyses"
 CHOICE_ROLE = Qt.ItemDataRole.UserRole
-ICON_PX = 16
-BUTTON_GAP_PX = 8  # between pause and restart
-RESTART_TIP = "Restart: replay this file from the start with the current settings"
 
 
 class Header(QWidget):
@@ -58,19 +53,27 @@ class Header(QWidget):
         *,
         restart: Callable[[], None],
         seek: Callable[[float], None],
+        freeze: Callable[[bool], None] = lambda on: None,
         parent: QWidget | None = None,
     ) -> None:
         super().__init__(parent)
         self._submit = submit
-        self._restart_source = restart
-        self._seek = seek
-        self._previewing = False
         self._view: HeaderView | None = None
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(0)
         layout.addWidget(self._build_top())
-        layout.addWidget(self._build_transport())
+        self.file_transport = FileTransport(submit, restart, seek)
+        self.stream_transport = StreamTransport(freeze, restart)
+        layout.addWidget(self.file_transport)
+        layout.addWidget(self.stream_transport)
+        self.file_transport.hide()
+        self.stream_transport.hide()
+        self._pause = self.file_transport._pause
+        self._restart = self.file_transport._restart
+        self._speeds = self.file_transport._speeds
+        self._progress = self.file_transport._progress
+        self._position = self.file_transport._position
 
     @property
     def view(self) -> HeaderView | None:
@@ -123,10 +126,12 @@ class Header(QWidget):
             self._fill_presets(view.presets)
         with QSignalBlocker(self._preset_combo):
             self._preset_combo.setCurrentIndex(self._preset_rows.index(view.selected_preset))
-        self._show_transport(view)
-        self._state_icon.set_status(view.state_status)
-        self._state_icon.setVisible(view.state_status is not None)
-        self._state.setText(view.state)
+        self.file_transport.setVisible(isinstance(view.transport, FileTransportView))
+        self.stream_transport.setVisible(isinstance(view.transport, StreamTransportView))
+        if isinstance(view.transport, FileTransportView):
+            self.file_transport.update_view(view.transport, view.state, view.state_status)
+        elif isinstance(view.transport, StreamTransportView):
+            self.stream_transport.update_view(view.transport)
 
     # building
 
@@ -156,42 +161,6 @@ class Header(QWidget):
         row.addWidget(self._preset_combo)
         return top
 
-    def _build_transport(self) -> QFrame:
-        transport = QFrame()
-        transport.setObjectName("transport")
-        row = QHBoxLayout(transport)
-        row.setContentsMargins(TOKENS.page_padding, 8, TOKENS.page_padding, 8)
-        row.setSpacing(16)
-        self._pause = _icon_button()
-        self._pause.clicked.connect(self._pause_clicked)
-        self._restart = _icon_button()
-        self._restart.setIcon(icon_image(Icon.RESTART, TOKENS.text, ICON_PX))
-        self._restart.setToolTip(RESTART_TIP)
-        self._restart.clicked.connect(self._restart_source)
-        self._speeds = Segmented([text for _, text in SPEEDS])
-        self._speeds.selected.connect(self._speed_chosen)
-        self._progress = SeekBar()
-        self._progress.previewed.connect(self._preview)
-        self._progress.chosen.connect(self._seek_chosen)
-        self._progress.stepped.connect(self._seek_stepped)
-        self._position = label(px=TOKENS.small_px, mono=True)
-        self._state_icon = StatusIcon(14)
-        self._state = label(tone="muted")
-        buttons = QHBoxLayout()
-        buttons.setSpacing(BUTTON_GAP_PX)
-        buttons.addWidget(self._pause)
-        buttons.addWidget(self._restart)
-        row.addLayout(buttons)
-        row.addWidget(self._speeds)
-        row.addWidget(self._progress, 1)
-        row.addWidget(self._position)
-        state = QHBoxLayout()
-        state.setSpacing(6)
-        state.addWidget(self._state_icon)
-        state.addWidget(self._state)
-        row.addLayout(state)
-        return transport
-
     # refreshing
 
     def _fill_presets(self, presets: tuple[PresetChoice, ...]) -> None:
@@ -216,21 +185,6 @@ class Header(QWidget):
             self._preset_combo.setModel(model)
         self._preset_rows = rows
 
-    def _show_transport(self, view: HeaderView) -> None:
-        transport = view.transport
-        for widget in (self._pause, self._restart, self._speeds, self._progress, self._position):
-            widget.setVisible(transport is not None)
-        if transport is None:
-            return
-        self._pause.setEnabled(transport.can_pause)
-        icon, tip = (Icon.PLAY, "Resume") if transport.paused else (Icon.PAUSE, "Pause")
-        self._pause.setIcon(icon_image(icon, TOKENS.text, ICON_PX))
-        self._pause.setToolTip(tip)
-        self._speeds.set_selected(transport.speed_index)
-        self._progress.set_position(transport.fraction, transport.seek_to)
-        if not self._previewing:
-            self._position.setText(transport.position)
-
     # user actions
 
     def _preset_chosen(self, row: int) -> None:
@@ -238,36 +192,3 @@ class Header(QWidget):
         if self._view is None or index is None or index == self._view.selected_preset:
             return
         self._submit(SetViewPreset(self._view.presets[index].preset))
-
-    def _pause_clicked(self) -> None:
-        if self._view is None or self._view.transport is None:
-            return
-        self._submit(Resume() if self._view.transport.paused else Pause())
-
-    def _speed_chosen(self, index: int) -> None:
-        self._submit(SetSpeed(SPEEDS[index][0]))
-
-    def _preview(self, fraction: float | None) -> None:
-        transport = None if self._view is None else self._view.transport
-        if transport is None:
-            return
-        self._previewing = fraction is not None
-        text = transport.position if fraction is None else seek_text(transport, fraction)
-        self._position.setText(text)
-
-    def _seek_chosen(self, fraction: float) -> None:
-        if self._view is not None and self._view.transport is not None:
-            self._seek(seek_seconds(self._view.transport, fraction))
-
-    def _seek_stepped(self, direction: int) -> None:
-        if self._view is not None and self._view.transport is not None:
-            self._seek(step_seconds(self._view.transport, direction))
-
-
-def _icon_button() -> QToolButton:
-    """Return a square icon button of the control height, as in the transport row."""
-    button = QToolButton()
-    button.setObjectName("iconButton")
-    button.setFixedSize(TOKENS.control_height, TOKENS.control_height)
-    button.setIconSize(QSize(ICON_PX, ICON_PX))
-    return button

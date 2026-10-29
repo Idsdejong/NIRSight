@@ -40,9 +40,9 @@ PACKAGE_DIR = REPO_ROOT / "src" / "fnirs_analyses"
 DATASET_DIR = REPO_ROOT / "data" / "NIRS-FingerTappingDataset_Published2025"
 
 # Top-level scripts of the package; they may import anything and name dataset conditions.
-LAUNCHERS = frozenset({"analyses_app", "replay_headless", "train_bundle", "batch_run"})
-# The Textual monitor, exempt from the layer rules until it is deleted (plan.md M8.4).
-LEGACY = frozenset({"realtime", "monitor", "stream_monitor", "live_plot"})
+LAUNCHERS = frozenset(
+    {"analyses_app", "replay_headless", "train_bundle", "batch_run", "export_montage"}
+)
 
 # The reference run (spec "Reference numbers"): train on the first, test on the second; never S25.
 REFERENCE_FILES = tuple(DATASET_DIR / "S01" / f"S01R{run}_TRIM.nirs" for run in (1, 2))
@@ -72,7 +72,7 @@ SYNTHETIC_PROTOCOL = Protocol(
 
 
 def package_modules() -> Iterator[tuple[str, Path]]:
-    """Yield ``(dotted name, path)`` for every module of the package, legacy ones included."""
+    """Yield ``(dotted name, path)`` for every module of the package."""
     for path in sorted(PACKAGE_DIR.rglob("*.py")):
         parts = path.relative_to(PACKAGE_DIR.parent).with_suffix("").parts
         if parts[-1] == "__init__":

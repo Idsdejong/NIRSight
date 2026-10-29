@@ -14,6 +14,7 @@ import os
 from dataclasses import dataclass
 
 from fnirs_analyses.core.baseline import BaselineRule
+from fnirs_analyses.core.montage import Montage
 from fnirs_analyses.core.protocol import Protocol
 from fnirs_analyses.processing.presets import Preset
 from fnirs_analyses.sources.file import MAX_SPEED
@@ -29,6 +30,9 @@ __all__ = [
     "SetProtocol",
     "SetSpeed",
     "SetViewPreset",
+    "SetMontage",
+    "StartRecording",
+    "StopRecording",
     "StopModel",
 ]
 
@@ -52,6 +56,28 @@ class SetViewPreset:
     """Process the views with ``preset``; recomputes the history."""
 
     preset: Preset
+
+
+@dataclass(frozen=True, slots=True)
+class SetMontage:
+    """Use positions for a source without its own; recompute the view and model pipelines."""
+
+    montage: Montage | None
+
+
+@dataclass(frozen=True, slots=True)
+class StartRecording:
+    """Record the whole history and future input in a new folder under root."""
+
+    root: str
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "root", os.fspath(self.root))
+
+
+@dataclass(frozen=True, slots=True)
+class StopRecording:
+    """Finish and close the current recording."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -109,6 +135,9 @@ Command = (
     SetProtocol
     | SetBaselineRule
     | SetViewPreset
+    | SetMontage
+    | StartRecording
+    | StopRecording
     | Pause
     | Resume
     | SetSpeed

@@ -28,6 +28,12 @@ def test_the_pure_modules_are_found() -> None:
 
     assert "fnirs_analyses.app.theme" in names
     assert "fnirs_analyses.app.views.header" in names
+    assert {
+        "fnirs_analyses.app.views.signals",
+        "fnirs_analyses.app.views.quality",
+        "fnirs_analyses.app.views.pairs",
+        "fnirs_analyses.app.views.plot",
+    } <= set(names)
 
 
 def test_view_modules_import_no_qt() -> None:

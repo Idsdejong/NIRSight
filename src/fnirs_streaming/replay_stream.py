@@ -22,7 +22,7 @@ from fnirs_streaming.stream_info import stream_summary
 
 # EDIT THESE CONSTANTS
 # Any format MNE can read, or a Homer .nirs file.
-INPUT_FILE = "data/NIRS-FingerTappingDataset_Published2025/S01/S01R1_TRIM.nirs"
+INPUT_FILE = "data/NIRS-FingerTappingDataset_Published2025/S01/S01R2_TRIM.nirs"
 STREAM_NAME = "Aurora"  # match Aurora's name so consumers need no change
 STREAM_TYPE = "NIRS"  # must be "NIRS" for Turbo-Satori
 # "enter": wait for Enter, after Turbo-Satori/monitor/recorder have connected (LSL

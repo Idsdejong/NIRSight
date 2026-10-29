@@ -1,5 +1,4 @@
-"""The Session tab's montage and baseline cards: where the positions come from, and the baseline
-rule with the protocol option's window or why it can't be used."""
+"""The Session baseline rule and the protocol option's window or why it cannot be used."""
 
 from __future__ import annotations
 
@@ -8,21 +7,13 @@ from enum import StrEnum
 
 from fnirs_analyses.core.baseline import FirstSeconds, ProtocolBaseline, resolve
 from fnirs_analyses.core.protocol import Role
-from fnirs_analyses.session.snapshot import Snapshot, SourceInfo
+from fnirs_analyses.session.snapshot import Snapshot
 
 DEFAULT_FIRST_SECONDS = 20.0
 BASELINE_NOTE = (
     "Sets the optical-density reference and the quality flags. A change recomputes the history "
     "now; a model trained with another rule is blocked."
 )
-
-
-@dataclass(frozen=True, slots=True)
-class MontageView:
-    """The montage card: where the positions come from, and a note."""
-
-    text: str
-    note: str
 
 
 class BaselineChoice(StrEnum):
@@ -46,18 +37,6 @@ class BaselineView:
     first_seconds: float
     selected: BaselineChoice
     note: str
-
-
-def montage_view(info: SourceInfo) -> MontageView:
-    """Return the montage card for a source."""
-    if info.montage is not None:
-        return MontageView(
-            "From the file", "A montage file is only needed when the source has no positions."
-        )
-    return MontageView(
-        "None: this source has no optode positions",
-        "Hb and everything computed from it need positions. Montage files come in M8.2.",
-    )
 
 
 def baseline_view(snapshot: Snapshot) -> BaselineView:

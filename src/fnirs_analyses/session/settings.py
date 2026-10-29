@@ -1,6 +1,6 @@
 """Session settings: what a session runs with. Commands replace them while it runs.
 
-They have no file of their own yet; ``to_dict()`` comes when a recording's sidecar stores them.
+The recorder stores their components in session.json and the protocol/preset/montage sidecars.
 """
 
 from __future__ import annotations

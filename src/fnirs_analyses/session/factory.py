@@ -18,12 +18,27 @@ from dataclasses import dataclass
 
 from fnirs_analyses.core.recording import Recording
 from fnirs_analyses.formats import read_recording
-from fnirs_analyses.session.commands import LoadBundle
+from fnirs_analyses.session.commands import LoadBundle, StartRecording
 from fnirs_analyses.session.runner import SessionRunner
 from fnirs_analyses.session.session import Session
 from fnirs_analyses.session.settings import SessionSettings
 from fnirs_analyses.sources.file import FileSource
+from fnirs_analyses.sources.lsl import LslSource, LslStream, same_host_markers
+from fnirs_analyses.sources.lsl import discover as discover_streams
 from fnirs_analyses.sources.reader import SourceReader
+
+__all__ = [
+    "FileSpec",
+    "LslSpec",
+    "SourceSpec",
+    "LslStream",
+    "discover_streams",
+    "same_host_markers",
+    "find_lsl_spec",
+    "file_session",
+    "lsl_session",
+    "open_session",
+]
 
 
 @dataclass(frozen=True, slots=True)
@@ -39,6 +54,11 @@ class FileSpec:
     start_seconds: float = 0.0
     paused: bool = False
 
+    @property
+    def label(self) -> str:
+        """Return the file path for an opening error."""
+        return self.path
+
     def __post_init__(self) -> None:
         object.__setattr__(self, "path", os.fspath(self.path))
         if not self.speed > 0:
@@ -49,7 +69,51 @@ class FileSpec:
             )
 
 
-SourceSpec = FileSpec
+@dataclass(frozen=True, slots=True)
+class LslSpec:
+    """A live data stream, optional markers and optional recording root."""
+
+    stream: LslStream
+    markers: LslStream | None = None
+    record_to: str | None = None
+
+    @property
+    def label(self) -> str:
+        """Return the stream and host for an opening error."""
+        return f"LSL stream {self.stream.name} on host {self.stream.hostname}"
+
+
+SourceSpec = FileSpec | LslSpec
+
+
+def find_lsl_spec(name: str, timeout_seconds: float = 2.0) -> LslSpec:
+    """Find one regular stream by name and its same-host markers, or explain ambiguity."""
+    streams = discover_streams(timeout_seconds)
+    matches = [stream for stream in streams if stream.name == name and not stream.irregular]
+    if len(matches) != 1:
+        hosts = ", ".join(stream.hostname for stream in matches) or "none"
+        raise ConnectionError(
+            f"Expected one LSL stream {name}; found {len(matches)} "
+            f"(hosts: {hosts}). Discover streams and pick one in Session"
+        )
+    return LslSpec(matches[0], same_host_markers(matches[0], streams))
+
+
+def lsl_session(
+    source: LslSource,
+    settings: SessionSettings,
+    *,
+    bundle: str | os.PathLike[str] | None = None,
+    clock: Callable[[], float] = time.monotonic,
+) -> SessionRunner:
+    """Return a runner (not started) for live input, with its reader started."""
+    reader = SourceReader(source, clock=clock)
+    session = Session(reader, settings, link=source, clock=clock)
+    reader.start()
+    runner = SessionRunner(session)
+    if bundle is not None:
+        runner.submit(LoadBundle(bundle))
+    return runner
 
 
 def file_session(
@@ -107,5 +171,10 @@ def open_session(
                 start_seconds=start,
                 paused=paused,
             )
+        case LslSpec(stream=stream, markers=markers, record_to=root):
+            runner = lsl_session(LslSource.open(stream, markers), settings, bundle=bundle)
+            if root is not None:
+                runner.submit(StartRecording(root))
+            return runner
         case _:
             raise ValueError(f"Unknown source {source!r}; add a case in open_session()")

@@ -39,6 +39,7 @@ from fnirs_analyses.core.channels import ChannelInfo
 from fnirs_analyses.core.triggers import Trigger
 from fnirs_analyses.processing.pipeline import TAPS, Tap
 from fnirs_analyses.processing.presets import Preset
+from fnirs_analyses.recorder import RecordingStatus
 from fnirs_analyses.session.settings import SessionSettings
 from fnirs_analyses.sources.base import SourceInfo
 from fnirs_analyses.sources.file import Progress
@@ -70,6 +71,7 @@ __all__ = [
     "QualityMetrics",
     "QualityStatus",
     "QualityThresholds",
+    "RecordingStatus",
     "RunState",
     "Scores",
     "SecondScores",
@@ -88,11 +90,11 @@ __all__ = [
 
 
 class RunState(StrEnum):
-    """Where the session is: waiting for a first sample, running, seeking, paused, finished or
-    failed."""
+    """Where the session is: waiting, running, stalled, seeking, paused, finished or failed."""
 
     WAITING = "waiting"  # no sample yet
     RUNNING = "running"
+    STALLED = "stalled"  # live input idle after its first sample
     SEEKING = "seeking"  # a file replay catching up to a later position
     PAUSED = "paused"  # a file replay, paused
     FINISHED = "finished"  # the source is exhausted and every chunk processed
@@ -132,6 +134,8 @@ class StreamStatus:
     - ``queue_length``: chunks received but not processed yet.
     - ``error``: why the feed stopped, e.g. ``"RuntimeError: device lost"``.
     - ``progress``: the replay position, for file replays only.
+    - ``idle_seconds``: time since the newest chunk arrived; None before the first sample.
+    - ``clock_offset_seconds``: the data inlet's latest clock correction, or None.
     """
 
     state: RunState
@@ -143,6 +147,8 @@ class StreamStatus:
     queue_length: int
     error: str | None
     progress: Progress | None
+    idle_seconds: float | None = None
+    clock_offset_seconds: float | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -260,6 +266,7 @@ class Snapshot:
     - ``triggers``: in session s, in time order.
     - ``model``: the loaded model; None without a bundle.
     - ``messages``: the newest messages, oldest first.
+    - ``recording``: active progress or the last recording error; None while off.
     """
 
     source: SourceInfo
@@ -273,3 +280,4 @@ class Snapshot:
     quality: QualityStatus
     model: ModelStatus | None
     messages: tuple[Message, ...]
+    recording: RecordingStatus | None = None

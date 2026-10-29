@@ -1,5 +1,5 @@
-"""The Session tab's smaller cards: montage, baseline (which sends ``SetBaselineRule``) and
-recording."""
+"""The Session baseline card, which sends SetBaselineRule. Montage and recording have their
+own card modules."""
 
 from __future__ import annotations
 
@@ -16,7 +16,7 @@ from PySide6.QtWidgets import (
 )
 
 from fnirs_analyses.app.theme import TOKENS
-from fnirs_analyses.app.views.session.baseline import BaselineChoice, BaselineView, MontageView
+from fnirs_analyses.app.views.session.baseline import BaselineChoice, BaselineView
 from fnirs_analyses.app.widgets.card import Card
 from fnirs_analyses.app.widgets.labels import font, label
 from fnirs_analyses.core.baseline import FirstSeconds, ProtocolBaseline
@@ -25,27 +25,6 @@ from fnirs_analyses.session.commands import Command, SetBaselineRule
 MIN_FIRST_SECONDS = 1.0
 MAX_FIRST_SECONDS = 600.0
 SECONDS_FIELD_PX = 80
-
-
-class MontageCard(Card):
-    """Where the optode positions come from."""
-
-    def __init__(self, parent: QWidget | None = None) -> None:
-        super().__init__("Montage", parent=parent)
-        self.body.setSpacing(6)
-        self._text = label(wrap=True)
-        self._note = label(tone="muted", px=TOKENS.small_px, wrap=True)
-        self.body.addWidget(self._text)
-        self.body.addWidget(self._note)
-        self._view: MontageView | None = None
-
-    def update_view(self, view: MontageView) -> None:
-        """Show ``view``."""
-        if view == self._view:
-            return
-        self._view = view
-        self._text.setText(view.text)
-        self._note.setText(view.note)
 
 
 class BaselineCard(Card):
@@ -126,17 +105,3 @@ class BaselineCard(Card):
             return
         if self._seconds.value() != view.first_seconds:
             self._submit(SetBaselineRule(FirstSeconds(self._seconds.value())))
-
-
-class RecordingCard(Card):
-    """Recording: not needed for a file; M8.3 adds recording a stream."""
-
-    def __init__(self, parent: QWidget | None = None) -> None:
-        super().__init__("Recording", parent=parent)
-        self._text = label(tone="secondary", wrap=True)
-        self.body.addWidget(self._text)
-
-    def update_view(self, text: str) -> None:
-        """Show ``text``."""
-        if text != self._text.text():
-            self._text.setText(text)

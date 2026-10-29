@@ -23,9 +23,11 @@ from dataclasses import replace
 from types import MappingProxyType
 
 from fnirs_analyses.analysis.quality import QualityMetrics
-from fnirs_analyses.analysis.quality_tracker import BaselineQuality, QualityTracker
+from fnirs_analyses.analysis.quality_tracker import QualityTracker
 from fnirs_analyses.classify.bundle import load_bundle
 from fnirs_analyses.core.baseline import BaselineWindow, resolve
+from fnirs_analyses.core.channels import pairs
+from fnirs_analyses.core.montage import Montage
 from fnirs_analyses.processing.base import PipelineContext, StageUnavailable
 from fnirs_analyses.processing.pipeline import Pipeline, Tap
 from fnirs_analyses.processing.presets import BUILT_IN_PRESETS, Preset
@@ -36,21 +38,27 @@ from fnirs_analyses.session.commands import (
     Resume,
     Seek,
     SetBaselineRule,
+    SetMontage,
     SetProtocol,
     SetSpeed,
     SetViewPreset,
+    StartRecording,
     StopModel,
+    StopRecording,
 )
 from fnirs_analyses.session.intake import Intake
 from fnirs_analyses.session.messages import MessageLog
 from fnirs_analyses.session.model_slot import ModelSlot
+from fnirs_analyses.session.notes import EventNotes
 from fnirs_analyses.session.pending import PendingChunks
+from fnirs_analyses.session.recording_slot import RecordingSlot
 from fnirs_analyses.session.settings import DEFAULT_SETTINGS, SessionSettings
 from fnirs_analyses.session.snapshot import BaselineStatus, Level, QualityStatus, Snapshot, TapView
 from fnirs_analyses.session.stream_status import stream_status
 from fnirs_analyses.session.view_pipeline import ViewPipeline
 from fnirs_analyses.sources.base import ChunkFeed, FeedStatus, SourceInfo
 from fnirs_analyses.sources.file import FileSource
+from fnirs_analyses.sources.lsl import LslSource
 
 NOW_REFRESH_SECONDS = 1.0  # "now" quality is refreshed at most once per second of data
 MAX_STEP_SECONDS = 30.0  # data received per step; keeps steps short while catching up
@@ -75,11 +83,13 @@ class Session:
         settings: SessionSettings = DEFAULT_SETTINGS,
         *,
         transport: FileSource | None = None,
+        link: LslSource | None = None,
         clock: Callable[[], float] = time.monotonic,
     ) -> None:
         self._feed = feed
         self._settings = settings
         self._transport = transport
+        self._link = link
         self._clock = clock
         info = feed.info
         self._intake = Intake(len(info.channels), info.sfreq)
@@ -89,14 +99,13 @@ class Session:
         self._feed_status = FeedStatus()
         self._messages = MessageLog()
         self._model: ModelSlot | None = None
-        self._unavailable_taps: dict[Tap, str] = {}
+        self._models: list[ModelSlot] = []
+        self._recording = RecordingSlot(self._post, messages=lambda: self._messages.history)
+        self._notes = EventNotes(self._post)
         self._quality_unavailable: str | None = None
-        self._reported_flags: BaselineQuality | None = None
-        self._reported_error: str | None = None
-        self._reported_finished = False
         self._now: tuple[float, QualityMetrics | None] | None = None
         self._view = ViewPipeline(settings.view_preset, self._context(), self._intake.raw)
-        self._note_unavailable_taps()
+        self._notes.unavailable(self._view.pipeline.unavailable)
         self._tracker = self._build_tracker()
 
     @property
@@ -138,7 +147,13 @@ class Session:
         else:
             self._process(start)
         self._update_model(start)
-        self._note_changes()
+        self._notes.changes(
+            None if self._tracker is None else self._tracker.baseline,
+            self._feed_status,
+            len(self._intake.raw),
+        )
+        if self._recording.active:
+            self._recording.update(self._recording_snapshot(), self._intake.origin, self._models)
 
     def snapshot(self) -> Snapshot:
         """Return the state after the last step, as views and frozen objects."""
@@ -151,7 +166,15 @@ class Session:
             source=self.info,
             settings=self._settings,
             presets=tuple(BUILT_IN_PRESETS.values()),
-            stream=stream_status(self._intake, self._feed_status, self._transport),
+            stream=stream_status(
+                self._intake,
+                self._feed_status,
+                self._transport,
+                now=self._clock(),
+                clock_offset_seconds=(
+                    None if self._link is None else self._link.clock_offset_seconds
+                ),
+            ),
             baseline=BaselineStatus(
                 window=window,
                 complete=window is not None and last_time is not None and last_time >= window.end,
@@ -168,10 +191,12 @@ class Session:
             if model is None
             else model.status(self._settings.protocol, triggers, self.info.marker_source),
             messages=self._messages.messages,
+            recording=self._recording.status(),
         )
 
     def close(self) -> None:
         """Close the feed, and with it the source."""
+        self._recording.close()
         self._feed.close()
 
     # commands
@@ -189,6 +214,14 @@ class Session:
                 self._post(Level.INFO, f"Baseline rule: {rule.describe()}")
             case SetViewPreset(preset=preset):
                 self._set_view_preset(preset)
+            case SetMontage(montage=montage):
+                self._set_montage(montage)
+            case StartRecording(root=root):
+                self._recording.start(
+                    root, self._recording_snapshot(), self._intake.origin, self._models
+                )
+            case StopRecording():
+                self._recording.stop()
             case Pause() | Resume() | SetSpeed() | Seek() if self._transport is None:
                 self._post(Level.WARNING, "Only a file replay can pause, seek or change speed")
             case Pause():
@@ -219,7 +252,26 @@ class Session:
         self._settings = replace(self._settings, view_preset=preset)
         n_samples = len(self._intake.raw)
         self._post(Level.INFO, f"View preset {preset.name}; recomputed {n_samples} samples")
-        self._note_unavailable_taps()
+        self._notes.unavailable(self._view.pipeline.unavailable)
+
+    def _set_montage(self, montage: Montage | None) -> None:
+        if self.info.montage is not None:
+            self._post(
+                Level.WARNING, "This source has its own positions; a montage file isn't used"
+            )
+            return
+        self._montage = montage
+        self._settings = replace(self._settings, montage=montage)
+        self._view = ViewPipeline(self._settings.view_preset, self._context(), self._intake.raw)
+        requested = pairs(self.info.channels)
+        matched = 0 if montage is None else len(requested) - len(montage.missing(requested))
+        name = "none" if montage is None else montage.name
+        self._post(
+            Level.INFO,
+            f"Montage {name}: {matched} of {len(requested)} pairs; "
+            f"recomputed {len(self._intake.raw)} samples",
+        )
+        self._notes.unavailable(self._view.pipeline.unavailable)
 
     def _seek(self, position: float) -> None:
         self._transport.seek(position)
@@ -239,6 +291,7 @@ class Session:
             self._post(Level.ERROR, f"Could not load bundle {path}: {error}")
             return
         self._model = ModelSlot(bundle, path, self._post)
+        self._models.append(self._model)
         info = bundle.info
         self._post(Level.INFO, f"Bundle {info.name} loaded: {info.task.name}, {info.model_kind}")
 
@@ -262,7 +315,7 @@ class Session:
         """Rebuild the view pipeline and the quality tracker for ``window`` from the raw history."""
         previous, self._window = self._window, window
         self._view = ViewPipeline(self._settings.view_preset, self._context(), self._intake.raw)
-        self._note_unavailable_taps()
+        self._notes.unavailable(self._view.pipeline.unavailable)
         self._tracker = self._build_tracker()
         self._now = None
         if window is None:
@@ -317,28 +370,8 @@ class Session:
     def _post(self, level: Level, text: str) -> None:
         self._messages.post(level, text, self._intake.raw.last_time)
 
-    def _note_unavailable_taps(self) -> None:
-        unavailable = dict(self._view.pipeline.unavailable)
-        if unavailable and unavailable != self._unavailable_taps:
-            # Pipeline.build gives every tap after the failing stage the same reason.
-            reason = next(iter(unavailable.values()))
-            self._post(Level.WARNING, f"Unavailable taps {', '.join(unavailable)}: {reason}")
-        self._unavailable_taps = unavailable
-
-    def _note_changes(self) -> None:
-        """Post the events of this step: flags frozen, the feed failing, the source finishing."""
-        flags = None if self._tracker is None else self._tracker.baseline
-        if flags is not None and flags is not self._reported_flags:
-            self._reported_flags = flags
-            counts = ", ".join(f"{n} {flag}" for flag, n in flags.counts().items())
-            self._post(Level.INFO, f"Quality flags from the baseline: {counts}")
-        error = self._feed_status.error
-        if error is not None and error != self._reported_error:
-            self._reported_error = error
-            self._post(Level.ERROR, f"Source stopped: {error}")
-        if self._feed_status.exhausted and not self._reported_finished:
-            self._reported_finished = True
-            self._post(Level.INFO, f"Source finished after {len(self._intake.raw)} samples")
+    def _recording_snapshot(self) -> Snapshot:
+        return replace(self.snapshot(), messages=self._messages.history)
 
     # snapshot parts
 

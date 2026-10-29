@@ -103,7 +103,14 @@ monitor palette): `#3987e5`, `#d95926`, `#199e70`, `#c98500`, `#d55181`, `#00830
     up to the target fast, and a muted tick marks the target until it is reached. Back, a new
     session replays the file up to the target at the current speed and pause state, so nothing
     after it is known; the window shows a wait cursor meanwhile.
-  - LSL: connection state, clock offset, received rate, backlog, and recording time.
+  - LSL: freeze/resume and reconnect icon buttons; received rate, clock offset and backlog;
+    "No data for 7.2 s" with a warning while stalled; "Frozen at 141.0 s ? receiving ?" while
+    frozen. Freeze holds every analysis tab's snapshot; Session, the header and messages stay live.
+    The play tooltip is "Resume the live display"; reconnect starts a new session with the latest
+    recording root when recording is on. Opening another source unfreezes. The current mne-lsl
+    version pauses 0.5 s per inlet when opening; Connect/Reconnect therefore show the wait cursor
+    for about one second. Live updates remain under the 50 ms target outside deliberate opening.
+  - Recording: "Recording 05:12", "Not recording", or "Recording stopped: ?" with a cross.
 - **Tabs:** text tabs; the selected one has primary text, weight 500 and a 2 px underline.
 
 ## Components
@@ -115,12 +122,15 @@ Each is a small class in `app/widgets/`, styled only through theme tokens.
 | Card | `QFrame` with object name `card`; a title row (title left, muted context right) |
 | Chip | `QFrame` + labels, `bg_input`, 6 px radius |
 | Status line | icon (check, warning triangle, cross) + label + value; color only on the icon |
-| Tile | big number + optional muted suffix ("chance 0.50"), caption, muted sub-caption |
+| Tile | optional status icon left of the big number, muted suffix, caption and sub-caption |
 | Segmented control | `QButtonGroup` of checkable `QToolButton`s |
 | Thin progress bar | custom paint, 6 px, `border` track, `text_secondary` fill |
 | Seek bar | the thin progress bar in a 20 px widget, draggable; a `text` handle on hover |
-| Table | `QTableView` + a small `QAbstractTableModel`; mono numbers; highlighted rows use `bg_track` |
-| Time-series plot | pyqtgraph `PlotWidget` themed once: `bg_card` background, `text_muted` axes, faint grid, 2 px lines |
+| Table | `QTableView` + a small `QAbstractTableModel`; mono numbers, swatches and optional status icons; two-line headers; selectable rows use `bg_highlight`, focus and click/Enter activation |
+| Plot | generic `PlotView` rendered by pyqtgraph: `bg_card`, muted axes without SI prefixes, faint horizontal grid, zero line, 2 px antialiased series (1 px context), peak downsampling, clipped visible data, linked x axes and fixed window; bands and trigger marks ignore y bounds |
+| Legend | shared swatches, series bars and gradients; used by Classify and Signals |
+| Pair list | filter, compact All/None over matching pairs, checkable 32 px mono rows and filled/outline swatches |
+| Hover box | floating nearest-sample table for coloured pairs, synchronized dashed crosshairs and 9 px dots with a 2 px card-colour ring |
 | Class strip | custom `QWidget.paintEvent` (see Classify) |
 
 A widget gets data only through `update_view(view)`, where `view` is a frozen view model from
@@ -139,7 +149,7 @@ A widget gets data only through `update_view(view)`, where `view` is a frozen vi
 
 ## Tabs
 
-Built in this order: Classify and Session (M6), Signals and Quality (M7), Pipeline (M10),
+Built in this order: Classify and Session (M6), Signals (M7.1–M7.2), Quality (M7.3), Pipeline (M10),
 Response (M12). Until a tab is built it says what it will show and when.
 
 ### Classify (M6.2)
@@ -240,16 +250,21 @@ protocol that can't score the task) the layout stays the same; what changes:
 
 Built from `app/views/session/` (the sidebar, `protocol` with the `draft`, `baseline`) and
 `app/tabs/session/` (sidebar, protocol card and editor, `ProtocolEditing`, the other cards).
-Protocol files are read, saved and deleted by `app/protocol_files.py`.
+Protocol files are read, saved and deleted by `app/protocol_files.py`; montage files by
+`app/montage_files.py`. `SessionInputs` contains source, file lists, draft, discovery and choices.
 
 - **Sidebar:**
-  - Source: File | LSL stream (LSL disabled until M8.2).
+  - Source: enabled File | LSL stream segments.
   - For a file: the path, Open… and a note.
   - For LSL: the marker-stream choice (same host, pick from the table, none).
   - "What the source provides": channels ("96 · 48 pairs at 760 and 850 nm"), rate, length,
     positions, triggers ("21 so far, values 1–7", "none yet" or "no marker stream").
 - **Main:** the protocol card beside a column of the other cards from 920 px, stacked below.
-  - LSL: a streams table (used as, name, type, host, channels, rate) and Discover.
+  - LSL: a Streams card above the cards row, with Discover and a selectable table (Used as, Name,
+    Type, Host, Channels, Rate). Discovery runs off the GUI thread, the first time LSL is chosen,
+    and again on Discover. Context says "Discovering?", the number found, or the error. Selecting
+    a regular row chooses data; in Pick mode an irregular row chooses markers. It never opens a
+    source. Connect (Reconnect for the connected choice) deliberately starts the new session.
   - **Protocol:** the protocol is edited here; JSON files only store protocols and load them.
     - A combo of the protocol files ("Finger tapping 2025 · protocols/finger_tapping_2025.json"),
       then None and Other file…. The draft's file is selected, "· edited" while the draft differs
@@ -273,28 +288,45 @@ Protocol files are read, saved and deleted by `app/protocol_files.py`.
       its problem as a tooltip, and nothing is sent. While the draft has no unsaved changes it
       follows the session's protocol. Choosing another protocol, None or New with unsaved changes
       asks first, and so does closing the window.
-  - **Montage:** "From the file", or a montage-file picker with "48 of 48 channel names match".
+  - **Montage:** "From the file" when source positions exist; otherwise a combo of montage JSON
+    files, None and Other file?. Match count says "48 of 48 channel names match", with a warning
+    for partial coverage. Choosing sends SetMontage immediately. A broken file shows its error
+    and changes nothing. Source positions take precedence.
   - **Baseline:** "Protocol baseline trigger (1 · initial rest): 0.0–20.0 s" (or why it can't be
     used) or "First N s after start" with N.
-  - **Recording (LSL):** record this session, the folder, and what gets saved.
+  - **Recording (LSL):** "Record this session" (on by default for a new connection), root folder
+    and Choose?, status with the full recording folder, mm:ss and sample count, and the note about
+    SNIRF, sidecars and every prediction. Before connecting it sets the next connection's preference;
+    while connected it sends Start/Stop. Starting mid-session includes all history. A file says
+    "Not needed when replaying a file."
 
-### Signals (M7.1)
+### Signals (M7.1–M7.2)
 
 - **Sidebar:**
   - Signal: raw intensity, optical density, hemoglobin (µM), filtered by preset.
   - Show: HbO, HbR, HbT (or the wavelengths).
   - Pairs: a filter box, All and None, and a list with color swatches. "Up to 8 pairs get a
-    color; a pair keeps its color while selected."
+    colour; a pair keeps its colour while selected; more draw as grey context lines."
+    Six pairs are chosen on the first snapshot. A new source restricts the selection, defaulting
+    again if it loses every selected pair; an intentional None stays empty. This app-only
+    selection is shared with Quality, and later Response.
 - **Main:**
   - One pyqtgraph panel per measure, sharing the x axis ("Seconds since the session's first
     sample").
   - Task blocks from the protocol are shaded in a faint neutral band.
   - Window: 10, 30, 60, 120 s or the whole run.
-  - Hover shows the time and each pair's value.
-- **Triggers** card: "Values from the file · names from protocol … · newest first".
+  - Hover shows the nearest sample's time, trigger value and protocol name, and the coloured
+    pairs' values across all shown measures. Crosshairs and ringed dots are synchronized across
+    panels, and refresh under a stationary cursor as the window advances. NaN is “–”.
+  - The caption names the unit, baseline, preset when filtered, and exact displayed time window.
+    Hb falls back to OD without positions, keeping the Hb choice and explaining its unavailability.
+    Pending OD/Hb explains when the baseline will finish. Paused unchanged data skip redraws.
+- **Triggers** card: “Values from the file · names from protocol … · newest first”, or the marker
+  stream's name and “no protocol”. The newest ten rows retain raw values alongside names, with
+  an earlier count; missing markers and no triggers have explicit empty states.
 - **Stream** card: samples, rate (nominal and received), gaps, backlog, queue, baseline.
 
-### Quality (M7.2)
+### Quality (M7.3)
 
 - **Sidebar:**
   - "Flags from: Session baseline …" with "Change in Session".
@@ -303,8 +335,15 @@ Protocol files are read, saved and deleted by `app/protocol_files.py`.
 - **Main:**
   - Counts ("47 good", "1 check · kept", "0 bad · excluded").
   - The channel table, lowest baseline SCI first: channel, flag, SCI, CV per wavelength, cardiac
-    %, SCI now. Selecting a row selects the pair.
+    % per wavelength, SCI now over the last 60 s. Every pair is listed. NaN sorts first, ties
+    retain stream order, and pending flags sort by SCI now. A click or Enter toggles the pair
+    in the shared selection while staying on Quality; selected pairs show their colour swatch.
+  - Counts stay hidden while pending or unavailable. The context gives the freeze time and
+    baseline sample count, the pending baseline window, or the unavailable reason. Thresholds
+    come from the frozen flags, or the current settings before freezing.
   - The montage map comes later.
+  - Numeric cells align within the full available cell width. Fractional font metrics must not
+    shorten values such as `0.80` or `43.9` to an ellipsis when the column has room.
 
 ### Pipeline (M10.3)
 
@@ -323,7 +362,7 @@ Contrasts come from protocol labels and groups. Empty state: "Needs events" or "
 
 | Missing | What shows |
 |---|---|
-| Positions (e.g. LSL) | Session asks for a montage file; Quality hides the map |
+| Positions (e.g. LSL) | Signals falls back from Hb to OD with the reason; choose positions in Session; Quality's map comes later |
 | Protocol | Raw trigger values; Response off; Classify scores: "Add a protocol in Session to score"; baseline can only be first N s |
 | Marker stream | No trigger list; Classify shows what each prediction refers to and its behaviour: "No marker stream: scoring off" |
 | Baseline not complete | OD, Hb and filtered are empty; header and Quality say "flags pending"; Classify shows warm-up |
@@ -332,7 +371,15 @@ Contrasts come from protocol labels and groups. Empty state: "Needs events" or "
 ## Changes from the design
 
 - Montages come from `montages/*.json` files, not from code (keeps the app data-agnostic).
+- Stream rows select without connecting; Connect is explicit because it starts a new session and recording.
+- Live freeze belongs to the transport row and holds all analysis tabs; acquisition and Session stay live.
+- Session has no "Restart session" button; replay restart and live reconnect use the transport row.
 - Quality's montage map and Pipeline's frequency response come later (M7 and M10 do without).
+- Signals has no “Top response” action until M12. Pairs beyond eight draw as thin grey context
+  lines. Plots do not pan or zoom; the window control sets the range.
+- Quality has no “earlier run” option or exclusion checkbox: flags come from the session baseline,
+  and a note explains model imputation. Thresholds are read-only. Cardiac % is shown per wavelength,
+  and every channel is listed instead of collapsing a tail.
 - The view preset combo lists built-ins only until saved presets exist (M10).
 - Response stays a placeholder tab until M12.
 - A message bar at the bottom of the window shows the session's newest message (an icon for
@@ -363,3 +410,23 @@ Contrasts come from protocol labels and groups. Empty state: "Needs events" or "
 - Classify: the strip legend lists the classes in class order (rest, then tapping).
 - The bundle name in the Classify sidebar uses the card-title size (13 px), as the type scale has
   no 14 px.
+
+Signals' S01R1 hover at 118.0 s uses the nearest actual sample, 118.016 s, with the protocol
+baseline and the causal Reference chain. Its regression values are:
+
+| Pair | HbO µM | HbR µM |
+|---|---|---|
+| S2_D2 | 0.059 | −0.014 |
+| S2_D4 | 0.059 | −0.019 |
+| S1_D1 | 0.036 | −0.013 |
+| S2_D1 | 0.070 | −0.046 |
+| S13_D15 | 0.085 | −0.029 |
+| S6_D4 | 0.022 | 0.005 |
+
+These differ slightly from the artboard (for example S2_D2 HbO 0.060 and S6_D4 HbO 0.020).
+The artboard came from the prototype; M5.6 found that its OD was already finite during the
+baseline, so its filters started earlier. The app retains the specified causal chain and samples
+at the nearest acquired time; no adjustment was made to match the drawing. A seek to 141.0 s
+includes 551 samples and ends the plotted history at 140.8 s (last sample 140.800 s), whereas
+the transport can show the requested 141.0 s. The ten trigger rows and “4 earlier” match the
+artboard. Quality at 60 s gives 47/1/0, 78 baseline samples and S3_D3 first at SCI 0.69.

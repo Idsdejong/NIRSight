@@ -11,7 +11,6 @@ import pytest
 
 from tests.fnirs_analyses.helpers import (
     LAUNCHERS,
-    LEGACY,
     imported_names,
     package_modules,
     top_level_name,
@@ -41,7 +40,7 @@ ALLOWED: dict[str, set[str]] = {
     "classify": {"core", "processing", "analysis"},
     "datasets": {"core", "formats"},
     "session": _BELOW_BATCH - {"session"},
-    "recorder": _BELOW_BATCH - {"recorder"},
+    "recorder": {"core", "formats", "sources", "processing", "analysis", "classify"},
     "batch": _BELOW_BATCH | {"datasets"},
     "app": {"core", "session"},
 }
@@ -91,19 +90,10 @@ def violations(source: str, module: str, is_package: bool = False) -> list[str]:
 def test_package_follows_the_layer_table() -> None:
     problems = []
     for module, path in package_modules():
-        if top_level_name(module) in LEGACY:
-            continue
         source = path.read_text(encoding="utf-8")
         problems += violations(source, module, is_package=path.name == "__init__.py")
 
     assert not problems, "\n".join(problems)
-
-
-def test_legacy_modules_still_exist() -> None:
-    # When M8.4 deletes them, drop LEGACY so the exemption cannot hide new modules.
-    names = {top_level_name(module) for module, _ in package_modules()}
-
-    assert names >= LEGACY
 
 
 @pytest.mark.parametrize(

@@ -20,10 +20,10 @@ classifiers beat TS's built-in SVM without depending on TS's features.
 
 | Topic | Decision |
 |---|---|
-| Independence | Nothing in `fnirs_analyses` imports or copies code from `fnirs_offline` or `fnirs_streaming`, models included. Channel-name parsing, stream discovery, file reading and the SNIRF writer are written here. The legacy modules `realtime/`, `monitor/`, `stream_monitor.py` and `live_plot.py` still import `fnirs_streaming`; they are deleted when the Qt app reaches parity (plan M8). |
+| Independence | Nothing in `fnirs_analyses` imports or copies code from `fnirs_offline` or `fnirs_streaming`, models included. Channel-name parsing, stream discovery, file reading and the SNIRF writer are written here. The Qt app replaces the retired Textual monitor and live plot (M8). |
 | Data-agnostic | The app knows only what the source provides and what the user supplies (protocol, montage, bundle). Dataset knowledge lives in `protocols/*.json`, `montages/*.json` and `datasets/`, never in the engine or the app. |
 | Sources | A file (`.nirs` or `.snirf`, replayed) or an LSL data stream with an optional marker stream. Real live runs may have no marker stream. |
-| Protocol | A JSON file that maps each trigger value to a name, a role (`baseline`, `rest`, `task`, `ignore`) and an optional duration, and defines groups. Without one, triggers are raw values. |
+| Protocol | A JSON file that maps each trigger value to a name, a role (`baseline`, `rest`, `task`, `ignore`) and an optional duration, and defines groups. Without one, triggers are raw values. A block lasts the entry's duration, else until the next strictly later trigger (`core/blocks.py`); Signals shades task blocks and Response's boxcars use the same rule. |
 | Baseline | A session setting, not part of a preset: the first N s (default 20 s, works without triggers) or the block started by the protocol's `baseline` trigger. It sets the OD reference and the quality flags. |
 | Montage | From the file when it has optode positions; otherwise a montage file from `montages/`, matched to the stream by channel name. Needed for distances (Beer–Lambert) and positions (maps). |
 | Presets | Built-in presets in code (`REFERENCE`, `TS_INSPIRED`), read-only. Saved presets are JSON files in `presets/`. Every stage has a method, `standard` or `ts`; `ts` methods are placeholders until checked in TS. The header's view preset drives Signals and Response; quality uses raw intensities, so its flags don't depend on the preset. A model always runs on the preset stored in its bundle. |
@@ -40,7 +40,7 @@ classifiers beat TS's built-in SVM without depending on TS's features.
 | Information | Comes from | Without it |
 |---|---|---|
 | Channel names, wavelengths, sample rate | The source (file or LSL stream info) | Required |
-| Optode positions, distances | The file, else a montage file | Raw and OD only; no Hb, no maps |
+| Optode positions, distances | The source, else a montage file chosen in Session | Raw and OD only; no Hb, no maps |
 | Trigger values and times | File stim data or the marker stream | No events: Response off, Classify predicts only |
 | Trigger names, roles, durations, groups | The protocol (dataset-specific): edited in the Session tab, stored in `protocols/*.json` | Raw values; Response and scoring off |
 | Baseline window | Session setting | First 20 s |
@@ -103,7 +103,12 @@ classifiers beat TS's built-in SVM without depending on TS's features.
   negative time if they are older).
 - Intervals are half-open, `start <= t < end`: history slices, trigger ranges, the baseline window
   and classifier windows.
-- Both LSL inlets use clock synchronisation, since triggers may come from another computer.
+- Both LSL inlets use only mne-lsl's `clocksync` flag, since triggers may come from another
+  computer. No dejitter or monotonic timestamp smoothing: real gaps remain visible. A sample
+  whose timestamp does not increase is dropped with a logged warning; the session continues.
+- Recorded SNIRF times are the session-axis float64 values, starting at 0.0 s. Replay therefore
+  reproduces the exact times rather than subtracting a large LSL origin a second time.
+  session.json retains the first sample's source time for cross-reference.
 
 ### Input and buffering
 
@@ -136,7 +141,19 @@ classifiers beat TS's built-in SVM without depending on TS's features.
     stays paused. A position at or before the current one changes nothing (a replay never goes
     back); at or past the length it releases everything. `Progress.seek_to_seconds` is the
     target while catching up. At max speed the replay runs on to the end once caught up.
-- `LslSource` with `discover()` for the Session tab.
+- `LslSource` with `discover(timeout_seconds=1.0)` returns regular streams first, then name/host.
+  `LslStream` retains name, type, source_id, hostname, channel count and nominal rate (0 means
+  irregular). Reopening resolves by source_id with minimum=1. Irregular or text data streams
+  are refused with an instruction to pick a regular numeric stream.
+  - Inlets drain non-blocking pulls of at most 1024 until fewer arrive. Values and times are
+    float64 copies, independent of the inlet's reusable buffers. Live input is never exhausted.
+  - Channel names come from the full stream description, falling back to "channel k" when absent.
+    Unparsed names give raw data only; no Aurora-specific naming or position guesses.
+  - Same-host marker selection considers every irregular stream, prefers type Markers, then name.
+    Markers accept numeric whole numbers or integer text, including whitespace; decimal text and
+    other values are dropped with a logged warning. Marker timestamps are not snapped to samples.
+  - The data clock offset is refreshed at most every 5 s on the reader thread and read safely by
+    snapshots. Discovery waits for its timeout, so the app runs it on a daemon worker thread.
 
 ### History
 
@@ -232,7 +249,7 @@ four taps, each with its channels and unit:
 
 ### Session
 
-`Session(feed, settings, transport=, clock=)` is the engine. It has no threads: `step(commands)`
+`Session(feed, settings, transport=, link=, clock=)` is the engine. It has no threads: `step(commands)`
 runs on the `SessionRunner` thread (tests and batch call it directly), and `snapshot()` publishes
 the result. It owns the feed and closes it. `clock` (default `time.monotonic`) is the feed's
 clock, which stamps each chunk's arrival; the model's issued times and lag are on it.
@@ -241,7 +258,7 @@ clock, which stamps each chunk's arrival; the model's issued times and lag are o
   of the drained chunks onto the session axis (raw history, triggers), always at least one chunk,
   the rest waiting for the next step; read the feed status; resolve the baseline window; then either rebuild (the window changed) or
   push the step's new raw rows to the view pipeline and the quality tracker; update the model slot
-  (checks, channel use, build or push the LiveModel); post the step's events as messages.
+  (checks, channel use, build or push the LiveModel); post the step's events as messages; append new data, events, settings and predictions to the recorder.
 - **Invariant:** after every step each processed tap equals the view preset's pipeline, built with
   the current window, over the whole raw history (rule 5). The window is resolved again every step,
   so a late marker, a protocol change under the protocol rule, a rule change and the first sample
@@ -252,6 +269,7 @@ clock, which stamps each chunk's arrival; the model's issued times and lag are o
   | Baseline window (late marker, rule, protocol under the protocol rule) | view pipeline and quality tracker |
   | View preset | view pipeline; the frozen flags stay (quality uses raw intensities) |
   | Protocol, window unchanged | nothing: relabels and rescores only |
+  | Montage | view and model pipelines; raw-data quality stays frozen |
 
 - **Settings:** one frozen `SessionSettings` (protocol, baseline rule, view preset, thresholds,
   montage for a source without positions). Commands replace it; the snapshot carries it.
@@ -260,24 +278,30 @@ clock, which stamps each chunk's arrival; the model's issued times and lag are o
   `behind` is True while drained chunks wait. The feed status counts them in `queue_length`, and
   `exhausted` only once none wait, so `finished` still means every chunk was processed.
 - **Commands:** `SetProtocol`, `SetBaselineRule`, `SetViewPreset`, `Pause`, `Resume`, `SetSpeed`,
-  `Seek(position_seconds)`, `LoadBundle(path)` and `StopModel()`. Pause, speed and seek reach the
+  `Seek(position_seconds)`, `LoadBundle(path)`, `StopModel()`, `SetMontage(montage)`,
+  `StartRecording(root)` and `StopRecording()`. Pause, speed and seek reach the
   `FileSource` passed as `transport`; a seek posts "Seek to 215.0 s: every sample up to it is
   processed", or a warning when the replay is already past it. A command the session can't carry out never raises; it becomes a warning or an
   error message: a preset with placeholder methods (nothing changes), a transport command without
   a file replay, a bundle that can't be loaded (the current model stays), a stop without a model.
+- **Montage command:** source positions take precedence: "This source has its own positions; a
+  montage file isn't used" and no change. Otherwise settings.montage and processing change at once,
+  with "Montage ?name?: 48 of 48 pairs; recomputed N samples". The quality tracker stays intact.
 - **Snapshot:** the source info, the settings, the presets on offer, the stream status, the
   baseline status (window, complete), read-only views of each available tap's history, the
   unavailable taps with their reason, the triggers, quality (frozen flags, "now", why unavailable),
-  the model (None without a bundle) and the newest 100 messages. It holds views and frozen objects, never engine objects. `app/` may
+  the model (None without a bundle), `recording` (active progress or last error, otherwise None),
+  and the newest 100 messages. RecordingStatus holds root, folder, seconds, samples, triggers, error. It holds views and frozen objects, never engine objects. `app/` may
   import only `core` and `session`, so `session.snapshot` re-exports every other type it uses.
 - **Run states:** `failed` (the feed reports an error), `finished` (the source is exhausted and
   every chunk processed), `seeking` (a file replay catching up to a later position), `paused` (a
-  paused file replay), `waiting` (no sample yet), `running`;
+  paused file replay), `waiting` (no sample yet), `stalled` (no chunk for 5 s after the first
+  sample), `running`;
   checked in that order.
 - **Model:** `LoadBundle` loads the folder on the session thread; the new model slot replaces any
   earlier one and starts a new prediction log. The slot runs the checks on load and whenever the
-  rule changes, gives the bad pairs to the LiveModel when the flags freeze, and builds the
-  LiveModel from the raw history when it starts, when the window changes and when it is
+  rule or montage changes, gives the bad pairs to the LiveModel when the flags freeze, and builds the
+  LiveModel from the raw history when it starts, when the window or montage changes and when it is
   unblocked; otherwise it pushes the step's new rows. `StopModel` stops predicting for good; the
   predictions and scores stay.
   - States, checked in this order: `stopped`; `blocked` (a failed check, or the LiveModel could
@@ -293,6 +317,10 @@ clock, which stamps each chunk's arrival; the model's issued times and lag are o
     scoring off`; `Add a protocol in Session to score`; `Protocol ⟨name⟩ can't score this task:
     …`), the scores and the behaviour. Scores are cached until the log, the triggers or the
     protocol change, so a snapshot every 50 ms doesn't recompute them.
+- **StreamStatus:** includes idle_seconds (clock minus newest non-empty chunk arrival, None before
+  the first sample) and clock_offset_seconds (None until the reader has an estimate), alongside the received
+  rate, gaps, queue, backlog and file progress. A kept frozen Snapshot leaves analysis tabs still;
+  acquisition, processing, recording, Session and the header keep receiving the latest state.
 - **"Now" quality** is refreshed at most once per second of data: 60 s of metrics take about 11 ms,
   too much for every step at 10×.
 - **Messages:** an event log, numbered from 1 and logged at their level: the baseline found,
@@ -307,8 +335,8 @@ clock, which stamps each chunk's arrival; the model's issued times and lag are o
   it as `latest` (with a sequence number), then waits 0.05 s, or not at all while the session is
   behind. It keeps stepping after the source finishes, so settings can still change. An exception ends the thread and goes to `error`.
 - **Factory** (`session/factory.py`): `app/` can't import formats or sources, so it describes a
-  source as a spec, `FileSpec(path, speed, start_seconds=0.0, paused=False)` (LSL joins in
-  M8.2), and calls
+  source as `FileSpec(path, speed, start_seconds=0.0, paused=False)` or
+  `LslSpec(stream, markers, record_to=None)`, and calls
   `open_session(spec, settings, bundle=)`. That reads the file, wires `FileSource` →
   `SourceReader` (started) → `Session` (with the source as transport) → `SessionRunner` (not
   started), and submits `LoadBundle` before the first step, so even a max-speed replay runs the
@@ -316,6 +344,10 @@ clock, which stamps each chunk's arrival; the model's issued times and lag are o
   seeks to `start_seconds` when > 0, so even at max speed nothing past the start comes out early;
   this is how the app seeks back. A missing file raises `FileNotFoundError` naming it; the reader's
   `OSError` or `ValueError` passes through. `replay_headless.py` and the app both use it.
+  Live specs open LslSource and wire its reader into Session with link=source. If record_to is set,
+  StartRecording is submitted after LoadBundle, before the first step. Both specs expose label
+  for opening errors. `find_lsl_spec(name, timeout_seconds)` discovers one regular name match and
+  same-host markers; none or several matches raise ConnectionError with the hosts found.
 - **Headless:** `replay_headless.py` prints new messages and `status_line(snapshot)` once per
   wall-clock second: `141.0 / 349.7 s · running · backlog 0.0 s · baseline 0.0–20.0 s · 47 good,
   1 check, 0 bad · trigger 2 · rest at 140.0 s`. With a bundle (`BUNDLE`, loaded before the first
@@ -494,11 +526,32 @@ warnings):
 
 ### Recording
 
-- Raw samples and markers go to SNIRF incrementally (h5py resizable datasets), so long sessions do
-  not fill memory. Trigger value *k* is stored as `stim<k>`, onsets on the data clock.
-- Next to it: `protocol.json`, `preset.json` (view preset), `bundle.json` copy and
-  `predictions.csv`.
-- A recording opened as a file source replays to identical predictions.
+- `Recorder(root, info, now=)` creates a unique `<YYYY-MM-DD_HH-MM-SS>_<name>/` folder, suffixing
+  same-second collisions. It imports no session code; RecordingSlot owns its lifecycle in Session.
+- `StartRecording(root)` writes the whole history so far, then appends each step. Starting twice
+  or stopping without a recording gives a warning. Session.close flushes and closes the writer.
+  App stream connections record by default unless the checkbox is off. Direct LslSpec callers
+  opt in with record_to. Reconnect carries the latest active root, else None.
+- Raw data and markers go incrementally to recording.snirf. Times and values are float64 on the
+  session axis (first sample 0.0 s). One stim group per distinct value has name=str(value), rows
+  `(onset, 0, 1)`; group numbers are unrelated to values, so value 0 and late/duplicate markers
+  remain exact. A Counter difference detects markers inserted into the middle of the log.
+- HDF5 is flushed every second of data and on close. Probe positions are written in mm only
+  when known, and rewritten when the montage changes. Channels must parse as `S#_D# <nm>`;
+  otherwise recording reports that it is not possible. Input still runs as raw data.
+- Sidecars are rewritten when their setting changes: protocol.json, preset.json via save_preset,
+  montage.json, and session.json. Optional sidecars are removed when no longer in use.
+  messages.csv keeps the entire numbered event history, including changes before recording began.
+- Each model slot gets `model_<n>_<bundle>/bundle.json` and predictions.csv, preserving prior slots
+  after another bundle loads. Columns: end_seconds, predicted (class name), P(?class?) in class
+  order, issued_seconds, lag_seconds, baseline_start_seconds, baseline_end_seconds.
+  Predictions already issued when recording starts have empty baseline columns, since their
+  historical baseline is not known. New predictions keep the baseline in use when issued.
+- An OSError or ValueError stops recording and posts "Recording stopped: ?"; acquisition and
+  processing continue. The error remains visible in snapshot.recording and the transport row.
+- A recorded SNIRF opened as a file with the same settings and bundle gives exactly equal raw
+  samples, triggers and predictions. Synthetic and S01R2 tests cover this, including the frozen
+  reference numbers at 215 s. LSL marker times are preserved; the M9 label-timing decision remains open.
 
 ### Training, evaluation and batch
 
@@ -594,7 +647,9 @@ stages (`kind`, `enabled`, `method`, `params`). OD is always first and has no se
   loads and saves, but a pipeline can't be built from it until it is implemented.
 
 **Montage** (`montages/<name>.json`): name, units (`mm`), source and detector positions, and the
-channel pairs. Can be exported from a `.nirs` or `.snirf` that has positions.
+channel pairs. Chosen in Session for a source without positions. `montage_from_recording` and
+`export_montage.py` export a `.nirs` or `.snirf` that has positions; missing positions raise ValueError.
+The versioned reference file is montages/finger_tapping_2025.json (S01R1).
 
 ```json
 {
@@ -611,7 +666,7 @@ channel pairs. Can be exported from a `.nirs` or `.snirf` that has positions.
 Source *k* in a pair name is `sources[k − 1]`. Only `mm` is accepted; readers convert a file's
 unit (`mm`, `cm`, `m`) on reading.
 
-**Recordings** (`.nirs`, `.snirf`, read only; the SNIRF writer comes in M8.3):
+**Recordings** (`.nirs`, `.snirf`; incremental SNIRF writing in formats/snirf_writer.py):
 
 - **Trigger values.** One rule serves both formats (`formats/conditions.py`). A condition's value
   is its name when the name is an integer (`"3"`). Otherwise it is the condition's number: the
@@ -629,6 +684,16 @@ unit (`mm`, `cm`, `m`) on reading.
   - positions come from `probe/sourcePos3D`/`detectorPos3D` in `metaDataTags/LengthUnit`.
 - **Missing positions.** Without positions or a known unit, the recording has no montage, and a
   warning is logged.
+
+**Recording folders:** recording.snirf plus session.json, optional protocol.json, preset.json,
+montage.json, messages.csv, and model_<n>_<bundle>/{bundle.json,predictions.csv}. session.json has
+format `fnirs-analyses/recording`, version 1, source name/kind/channel names/rate/marker source,
+first_sample_source_seconds, started (ISO 8601), baseline_rule, thresholds, montage_name, and
+`time_axis: "session"`. The nominal rate is also stored as metaDataTags/SamplingRate in SNIRF,
+so replay uses exactly the rate used for live processing; older files infer it from sample times.
+MontageName and MontagePairs preserve the montage identity/coverage, alongside the standard probe
+position datasets and LengthUnit mm. Each measurementList stores channelName to preserve the
+sender's original parsed spelling. Raw time/data datasets are resizable float64.
 
 **Bundle:** see Classification.
 
@@ -738,6 +803,7 @@ Ask the user (they can check TS); record each answer here:
 
 ## Later
 
+- Quality's montage map and editable thresholds (including a decision on recomputing frozen flags).
 - Quality flags from an earlier run.
 - [Timestral](https://mistral.ai/news/timestral/) as another model kind behind the adapter (compare
   forecasts under each class), or as an artifact detector via forecast error. Exploratory.

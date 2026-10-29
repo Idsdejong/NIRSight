@@ -102,8 +102,8 @@ def test_a_preset_in_use_but_not_offered_is_added(snapshot: Snapshot) -> None:
     assert view.presets[view.selected_preset].preset == own
 
 
-def test_a_session_without_a_file_source_has_no_transport(snapshot: Snapshot) -> None:
-    assert header_view(snapshot, None).transport is None
+def test_a_session_without_a_file_source_has_stream_transport(snapshot: Snapshot) -> None:
+    assert header_view(snapshot, None).transport.frozen is False
 
 
 @pytest.mark.parametrize(

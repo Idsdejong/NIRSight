@@ -22,6 +22,7 @@ import numpy as np
 
 from fnirs_analyses.app.theme import TOKENS, mix, time_color
 from fnirs_analyses.app.views.colors import differs_color
+from fnirs_analyses.app.views.common import LegendItem
 from fnirs_analyses.app.views.formatting import probability, trigger_text
 from fnirs_analyses.core.protocol import Protocol
 from fnirs_analyses.session.snapshot import (
@@ -79,16 +80,6 @@ class StripTick:
 
     time_seconds: float
     label: str
-
-
-@dataclass(frozen=True, slots=True)
-class LegendItem:
-    """A legend entry: ``kind`` is ``"swatch"`` (a square), ``"bar"`` (a thin bar) or
-    ``"gradient"`` (a bar through ``colors``, spread evenly from left to right)."""
-
-    kind: str
-    colors: tuple[str, ...]
-    text: str
 
 
 @dataclass(frozen=True, slots=True)

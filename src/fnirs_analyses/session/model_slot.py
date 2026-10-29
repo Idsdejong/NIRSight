@@ -1,7 +1,8 @@
 """The model slot: a loaded bundle in a session, with its checks, channel use, LiveModel and log.
 
 The session calls ``update()`` once per step, after its own processing, and ``status()`` for each
-snapshot. Checks run on load and whenever the baseline rule changes; any failure blocks the model.
+snapshot. Checks run on load and whenever the baseline rule or montage changes; any failure
+blocks the model.
 The LiveModel is built from the raw history when the model starts, when the baseline window
 changes and when it is unblocked; while the window is unknown there is none, and the model waits.
 The ``PredictionLog`` belongs to the slot and carries over every
@@ -62,6 +63,7 @@ class ModelSlot:
         self._stopped = False
         self._checks: tuple[Check, ...] = ()
         self._checked_rule: BaselineRule | None = None
+        self._checked_montage = None
         self._failed: Check | None = None
         self._build_error: str | None = None
         self._flags: BaselineQuality | None = None
@@ -75,6 +77,11 @@ class ModelSlot:
     def bundle(self) -> Bundle:
         """Return the loaded bundle."""
         return self._bundle
+
+    @property
+    def predictions(self) -> Predictions:
+        """Return every issued prediction as a read-only log view."""
+        return self._log.view()
 
     @property
     def state(self) -> ModelState:
@@ -112,7 +119,8 @@ class ModelSlot:
         window = context.baseline
         info = self._bundle.info
         self._first_end = None if window is None else info.window.first_end(window.end)
-        if rule != self._checked_rule:
+        if rule != self._checked_rule or context.montage != self._checked_montage:
+            self._live = None
             self._check(context, rule)
         if flags is not self._flags:
             self._use_flags(flags)
@@ -172,6 +180,7 @@ class ModelSlot:
     def _check(self, context: PipelineContext, rule: BaselineRule) -> None:
         was_blocked = self._checked_rule is None or self._failed is not None
         self._checked_rule = rule
+        self._checked_montage = context.montage
         self._checks = check_bundle(self._bundle.info, context, rule)
         self._failed = first_failure(self._checks)
         self._build_error = None

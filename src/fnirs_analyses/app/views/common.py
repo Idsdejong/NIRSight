@@ -36,6 +36,7 @@ class TileView:
     suffix: str
     caption: str
     sub_caption: str
+    status: Status | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -65,6 +66,7 @@ class TableCell:
     mono: bool = False
     muted_prefix: str = ""
     swatch: str = ""
+    status: Status | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -82,3 +84,13 @@ class TableView:
     columns: tuple[TableCell, ...]
     rows: tuple[TableRow, ...]
     footer: str = ""
+
+
+@dataclass(frozen=True, slots=True)
+class LegendItem:
+    """A legend entry: ``kind`` is ``"swatch"`` (a square), ``"bar"`` (a thin bar) or
+    ``"gradient"`` (a bar through ``colors``, spread evenly from left to right)."""
+
+    kind: str
+    colors: tuple[str, ...]
+    text: str

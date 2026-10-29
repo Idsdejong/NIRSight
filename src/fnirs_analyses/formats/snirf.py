@@ -1,4 +1,4 @@
-"""Reader for SNIRF files (HDF5); the incremental writer comes with the recorder.
+"""Reader for SNIRF files (HDF5); incremental writing lives in snirf_writer.py.
 
 What is read, from the group ``nirs`` (or ``nirs1``):
 
@@ -16,6 +16,7 @@ accept both.
 
 from __future__ import annotations
 
+import json
 import logging
 import os
 import re
@@ -58,13 +59,26 @@ def read_snirf(path: str | os.PathLike[str]) -> Recording:
             for (source, detector), index in zip(optodes, wavelength_indices, strict=True)
         ]
         triggers, stim_names = _triggers(nirs, path.name)
+        names = [
+            (
+                _text(data[f"measurementList{column + 1}/channelName"], trim=False)
+                if f"measurementList{column + 1}/channelName" in data
+                else name
+            )
+            for column, name in zip(columns, names, strict=True)
+        ]
         montage = _montage(nirs, optodes, path.name)
+        rate = (
+            float(nirs["metaDataTags/SamplingRate"][()])
+            if "metaDataTags/SamplingRate" in nirs
+            else sfreq_from_times(times)
+        )
     return Recording(
         name=path.name,
         times=times,
         intensities=series[:, columns],
         channels=describe_channels(names),
-        sfreq=sfreq_from_times(times),
+        sfreq=rate,
         triggers=triggers,
         stim_names=stim_names,
         montage=montage,
@@ -164,21 +178,29 @@ def _montage(nirs: h5py.Group, optodes: list[tuple[int, int]], file_name: str) -
     sources = np.asarray(probe["sourcePos3D"][()], dtype=np.float64) * scale
     detectors = np.asarray(probe["detectorPos3D"][()], dtype=np.float64) * scale
     return Montage(
-        name=f"positions from {file_name}",
+        name=(
+            _text(nirs["metaDataTags/MontageName"])
+            if "metaDataTags/MontageName" in nirs
+            else f"positions from {file_name}"
+        ),
         sources=tuple(map(tuple, sources)),
         detectors=tuple(map(tuple, detectors)),
-        pairs=tuple(dict.fromkeys(pair_name(source, detector) for source, detector in optodes)),
+        pairs=(
+            tuple(json.loads(_text(nirs["metaDataTags/MontagePairs"])))
+            if "metaDataTags/MontagePairs" in nirs
+            else tuple(dict.fromkeys(pair_name(source, detector) for source, detector in optodes))
+        ),
     )
 
 
-def _text(dataset: h5py.Dataset) -> str:
+def _text(dataset: h5py.Dataset, *, trim: bool = True) -> str:
     """Return a string stored as str, bytes, or a 1-element array of either."""
     value = dataset[()]
     if isinstance(value, np.ndarray):
         value = value.ravel()[0]
     if isinstance(value, bytes):
         value = value.decode("utf-8")
-    return str(value).strip()
+    return str(value).strip() if trim else str(value)
 
 
 def _integer(dataset: h5py.Dataset) -> int:

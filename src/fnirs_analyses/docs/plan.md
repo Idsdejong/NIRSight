@@ -30,6 +30,7 @@ src/fnirs_analyses/
     history.py                   History: growable, append-only sample store; as_chunk, the shared
                                  chunk checks
     triggers.py                  Trigger, TriggerLog (time-ordered), label_at
+    blocks.py                    Block, protocol_blocks: durations or the next later trigger
     json_files.py                format/version header, strict key and value checks, read/write JSON
     protocol.py                  Protocol, Role; load/save protocols/*.json
     baseline.py                  BaselineRule: FirstSeconds, ProtocolBaseline; resolve()
@@ -39,7 +40,8 @@ src/fnirs_analyses/
   formats/                     file formats; no other I/O
     conditions.py                trigger values from condition numbers and names (all formats)
     nirs.py                      read Homer .nirs
-    snirf.py                     read SNIRF; incremental SNIRF writer
+    snirf.py                     read SNIRF
+    snirf_writer.py              incremental raw SNIRF writer
   sources/
     base.py                      Source protocol, Chunk, SourceInfo, ChunkFeed protocol
     file.py                      FileSource: paced replay, speed, pause, progress
@@ -82,6 +84,8 @@ src/fnirs_analyses/
     messages.py                  MessageLog
     stream_status.py             run state and stream status
     model_slot.py                bundle, checks, LiveModel and log in a session
+    notes.py                     EventNotes: post changes once
+    recording_slot.py            recorder lifecycle, history and append cursors
     status_line.py               one-line summary for headless runs
     pending.py                   drained chunks, received at most MAX_STEP_SECONDS per step
     runner.py                    SessionRunner: thread around a Session
@@ -91,23 +95,34 @@ src/fnirs_analyses/
   app/                         Qt only here
     main.py                      MainWindow, snapshot timer, run_app
     theme.py                     tokens, QSS, data colors (pure, no Qt)
-    header.py                    source chip, protocol chip, view preset, transport row
+    selection.py                 SharedPairs: app-only selection shared across tabs
+    header.py                    source chip, protocol chip and view preset
+    transport.py                 FileTransport and StreamTransport (freeze/reconnect)
+    discovery.py                 StreamDiscovery: a daemon discovery thread
+    montage_files.py             montage files and their errors
     protocol_files.py            protocols/*.json listed, read, saved and deleted (M6.4, M6.8)
     widgets/                     card, chip, status, tile, segmented, progress, seek_bar, table,
-                                 definitions, icons, combo, message_bar, class_strip, responsive
+                                 definitions, icons, combo, message_bar, class_strip, responsive,
+                                 plot, legend, pair_list, hover_box
     views/                       pure view models (no Qt): formatting, common, colors, header,
-                                 messages, session/ (sidebar, protocol, draft, baseline),
-                                 classify/ (sidebar, now, checks, strip, scores)
+                                 messages, session/ (sidebar, protocol, draft, baseline, streams, montage, recording),
+                                 classify/ (sidebar, now, checks, strip, scores), pairs, plot,
+                                 signals/ (choice, sidebar, plots, hover, triggers, stream),
+                                 quality/ (sidebar, channels)
     tabs/                        base (TabContext, Tab, page layout), classify/, session/
-                                 (protocol_card, protocol_editor, protocol_editing, cards); TABS
+                                 (protocol_card, protocol_editor, protocol_editing, cards,
+                                 streams_card, montage_card, recording_card),
+                                 signals/ (sidebar, plots, cards), quality/ (sidebar); TABS
   analyses_app.py              launcher: the app          (EDIT THESE CONSTANTS)
   replay_headless.py           launcher: headless replay  (EDIT THESE CONSTANTS)
   train_bundle.py              launcher: train a bundle   (EDIT THESE CONSTANTS)
   batch_run.py                 launcher: batch            (EDIT THESE CONSTANTS)
+  export_montage.py             launcher: recording positions to montage JSON
 protocols/finger_tapping_2025.json   (repo root; user-supplied, versioned)
-montages/                            (repo root; user-supplied, versioned)
+montages/finger_tapping_2025.json    (repo root; exported S01R1 positions, versioned)
 presets/                             (repo root; saved presets, versioned)
 bundles/                             (repo root; git-ignored)
+recordings/                          (repo root; git-ignored)
 tests/fnirs_analyses/                mirrors the package: core/test_history.py, ...
 ```
 
@@ -143,6 +158,8 @@ GUI thread: QTimer (~10 Hz) reads runner.latest → visible tab.update_view(snap
 GUI actions → runner.submit(Command) → applied at the start of the next step
 ```
 
+- Stream discovery runs on a short-lived app daemon thread and emits a frozen result to Qt.
+  Opening an already discovered stream uses the GUI thread with the wait cursor, as file opening does.
 - `Session` is synchronous and has no threads; tests and batch call `step()` directly with a
   `SyncFeed`.
 - Only the session thread changes engine state. The GUI never calls engine methods other than
@@ -186,8 +203,7 @@ GUI actions → runner.submit(Command) → applied at the start of the next step
   - `helpers.py`: `synthetic_recording(...)` (intensities built from known ΔHbO/ΔHbR through the
     forward MBLL, with triggers) and `assert_chunk_invariant(make, times, values)`.
   - `test_layers.py`: parse every module with `ast` and check imports against the layer table.
-    Legacy modules (`realtime/`, `monitor/`, `stream_monitor.py`, `live_plot.py`) are exempt until
-    M8.4.
+    Done: M8.4 removed the legacy modules and their exemption.
   - `test_dataset_free.py`: no `thumb`, `finger` or `tapping` (case-insensitive) in `.py` files
     outside `datasets/` and the launchers.
   - Done: tests import helpers as `from tests.fnirs_analyses import helpers` (pytest
@@ -583,35 +599,85 @@ Read [ui.md](ui.md) first. Rules for every task:
 
 ### M7 Qt: Signals and Quality
 
-- [ ] **M7.1 Signals tab.**
-  - pyqtgraph panels per measure and a signal-kind selector.
-  - A pair picker with stable colors (port the `MonitorState` pair-color logic and `decimate`).
-  - Window length, trigger shading and the trigger list, plus the stream panel.
-- [ ] **M7.2 Quality tab.** Summary counts, thresholds (read-only at first) and the channel table
-  sorted by baseline SCI; selecting a row selects the pair in Signals. Cardiac % is per wavelength
-  (the design's single column is the 760 nm value).
+- [x] **M7.1 Signals: plots, pairs and window.** **interface**
+  - **Done:** pure `PairSelection`, Qt `SharedPairs` in `TabContext`, and source following in
+    `MainWindow`. Six initial pairs, stable lowest-free colour slots, grey context beyond eight,
+    filtered All/None. A generic `PlotView` and themed pyqtgraph `Plot` with peak downsampling,
+    clipping and linked axes; shared `Legend`. No legacy code or engine changes.
+  - `views/signals/` retains signal/measure/window choices and falls back to the latest available
+    tap. Window slices are views, include the preceding sample, and compare through a computation
+    key so paused data do not redraw. Protocol marks and task bands use `core/blocks.py`.
+- [x] **M7.2 Signals: hover, Triggers and Stream cards.**
+  - **Done:** synchronized nearest-sample crosshairs/dots and floating hover table for coloured
+    pairs. Newest ten triggers, provenance and earlier count; stream samples/rates/gaps/backlog/
+    queue/baseline. S01R1 hover and trigger regressions are frozen (ui.md records artboard differences).
+- [x] **M7.3 Quality tab.**
+  - **Done:** frozen counts with status icons, baseline provenance and read-only frozen thresholds.
+    Every pair is listed, NaN SCI first with stable ties, baseline SCI ascending (SCI now while
+    pending). Registry columns expand CV and cardiac share per actual wavelength. Click or Enter
+    toggles the shared selection while staying on Quality; “Change in Session” navigates to Session.
+  - Synthetic, Qt and S01R1 regressions cover the tab states and shared controls. The scratch app
+    drive in ignored `outputs/m7_validation/` exercises S01R1 at 2× then Max, captures both tabs,
+    checks backward seek and protocol relabeling, and measures S01R2 at Max with all pairs and
+    Whole run. Final measured longest event-loop gap: 11.4 ms (target < 50 ms).
 
 ### M8 LSL, recording, retire Textual
 
-- [ ] **M8.1 LSL source.** Spec: Time, Input.
-  - `sources/lsl.py`: `discover()`, and `LslSource` with clock sync (mne-lsl processing flags) and
-    an optional marker stream (same host by default; numeric and numeric-string markers).
-  - `lsl` test with an in-process outlet.
-  - For manual tests, `fnirs_streaming/replay_stream.py` may run as a separate program that
-    produces a stream, like Aurora would; nothing imports it.
-- [ ] **M8.2 Session tab (LSL) and montage files.**
-  - The discovery table, data and marker stream choice, and a montage file picker with "n of n
-    channel names match".
-  - A helper that exports a montage file from a `.nirs` or `.snirf`.
-- [ ] **M8.3 Recorder.** Spec: Recording.
-  - `formats/snirf.py` writer (incremental) and `recorder.py` (sidecars, `predictions.csv`).
-  - The recording time shows in the transport row.
-  - Test: record a `FileSource` replay, read it back, replay it, and get identical predictions.
-- [ ] **M8.4 Retire Textual.**
-  - Delete `realtime/`, `monitor/`, `stream_monitor.py`, `live_plot.py` and their tests
-    (`test_realtime.py`, `test_stream_monitor.py`, `test_fnirs_analyses.py`).
-  - Remove `textual` and `textual-plotext`, drop the legacy exemption from the layer test, and
-    update the README.
+- [x] **M8.1 LSL source, stream sessions and freeze (interface).**
+  - `LslStream`, discovery, same-host markers and `LslSource`; both inlets use clocksync only.
+    No dejitter; non-increasing sample times and non-integer markers are dropped with warnings.
+    Names come from the sender; unparsed names remain raw-only. Numeric regular data only.
+  - `LslSpec`, `find_lsl_spec`, `lsl_session`, source labels and opening through the factory.
+    Stream status includes idle time, STALLED after 5 s, and the reader's clock offset.
+    `EventNotes` owns the reported-event state.
+  - `FileTransport` moved out of Header. `StreamTransport` freezes/resumes the analysis display
+    and reconnects with the same source. A frozen Snapshot stays valid while processing and
+    recording continue. Session stays live (`Tab.freezes = False`). Opening a source unfreezes.
+  - Launcher `STREAM` and `STREAM_TIMEOUT_SECONDS`; file replay remains the default.
+  - Done: fake-inlet tests and real local outlets cover discovery, copies, ordering, int/text
+    markers, clock refresh, reopening by source_id, factory input and freeze/reconnect.
+- [x] **M8.2 Session tab (LSL) and montage files (interface).**
+  - Enabled File | LSL, threaded Discover, the selectable stream table, same-host/picked/no
+    markers and an explicit Connect/Reconnect button. Selecting a row changes the choice only.
+  - `SessionInputs` bundles app inputs. Montage files list None and Other file?, report broken
+    files, and show matching channel names. `SetMontage` rebuilds processing and rechecks/rebuilds
+    the model, carrying over issued predictions; quality remains frozen. Source positions win.
+  - `Montage.missing`, `montage_from_recording`, `export_montage.py`, and the versioned
+    `montages/finger_tapping_2025.json` exported from S01R1. `AppFolders` includes montages and recordings.
+  - Done: pure, Qt, tiny-file and reference-montage tests, including Hb restored exactly and a
+    model unblocked by positions.
+- [x] **M8.3 Recorder (interface).**
+  - `SnirfWriter` stores float64 samples and session-axis times, late markers (one stim per value),
+    the nominal rate and optional positions. Unparsed names cannot be recorded.
+  - `Recorder` writes a unique timestamped folder with SNIRF, session.json v1, optional protocol,
+    preset and montage sidecars, messages.csv and one model folder per loaded slot.
+    `RecordingSlot` writes full history on start, then new samples, Counter-difference triggers,
+    setting changes and predictions. Historical prediction baseline columns are empty.
+  - Start/Stop commands, snapshot status, factory startup recording after bundle loading, and
+    recording controls/status in Session and the live transport row. Reconnect carries the latest
+    recording root, or stays off. A recording error stops only recording, with a visible reason.
+  - Done: exact SNIRF and prediction round trips, mid-session history, late duplicate markers,
+    changing sidecars, errors and the S01R2 reference numbers at 215 s.
+- [x] **M8.4 Retire Textual.**
+  - Qt covers pause/freeze, windows, signal kind, All/None/filter, quality, triggers, status,
+    reconnect and single-pair raw plotting. Removed realtime/, monitor/, both launchers and their
+    three legacy test files. Removed textual/textual-plotext and their unused dependencies.
+  - Dropped the test exemption, updated layers and working rules; matplotlib stays for fnirs_offline.
+
+**M8 verification:** Ruff is clean. The complete local suite passed 977 tests, including LSL,
+data, layer, purity and dataset-free checks; the final formats/live-control checks passed 35.
+The app drive runs the unmodified replay_stream.py as a separate hidden process, connects through
+Session, applies the exported montage, starts recording at 5.1 s (including all earlier samples),
+freezes at 35.1 s while live data reaches 38.1 s, resumes and stops at 42.2 s. All 166 samples
+replay, and all 13 predictions match predictions.csv exactly. Session and transport screenshots
+were visually checked. Maximum live event-loop gap: 49.4 ms (target < 50 ms), including the first
+Signals render; screenshot capture and deliberate source opening are measured separately.
+Connect took 1 037 ms: the installed mne-lsl open_stream pauses 0.5 s per inlet. It uses the planned
+GUI wait cursor, so the < 50 ms live-update target does not apply during this deliberate action.
+
+**Later seams:** Pipeline will set Tab.freezes=False when M10 adds editing. M12 maps read the
+source montage or settings.montage. Recording model folders already cover successive slots;
+simultaneous models, batch labels and Aurora metadata interpretation remain later work.
 
 ### M9 Batch and evaluation
 
@@ -656,6 +722,9 @@ numbers"), more than most model differences M9 will compare.
 - [ ] **M12.1** HRF, design matrix and GLM (spec: Response); synthetic AR(1) validation.
 - [ ] **M12.2** Event average; the Response tab with an empty state when events or a protocol are
   missing.
+  - Reuse `core/blocks.py` for boxcars/event windows, `SharedPairs` for the selected pair and
+    `PlotView`/`Plot` for fits and event averages (add fills for ± SE when needed). Add Signals'
+    “Top response” action to the pair picker.
 - [ ] **M12.3** Single-trial GLM betas as features.
 
 ## Definition of done

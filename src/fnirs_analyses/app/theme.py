@@ -25,6 +25,7 @@ DATA_COLORS = (
     "#e66767",
 )
 NEUTRAL_CLASS = "#6b6a64"  # a class whose labels are all rest
+CONTEXT_SERIES = "#77766f"  # context, never a series identity
 
 TIME_PERIOD_SECONDS = 120.0
 TIME_LIGHTNESS = 0.72  # OKLCH
@@ -72,12 +73,14 @@ class Tokens:
     cell_height: int = 30  # the protocol editor's inputs
     control_radius: int = 6
     sidebar_width: int = 240
+    plot_height: int = 200
+    plot_zero: str = "#45443f"
 
 
 TOKENS = Tokens()
 
 # Colors painted by widgets rather than set in the stylesheet: the status icons, the strip ticks.
-PAINTED_COLORS = frozenset({"good", "warning", "bad", "tick"})
+PAINTED_COLORS = frozenset({"good", "warning", "bad", "tick", "plot_zero"})
 
 
 def time_color(seconds: float, period_seconds: float = TIME_PERIOD_SECONDS) -> str:
@@ -221,6 +224,17 @@ QRadioButton::indicator:checked {{
     background: {t.bg_page};
 }}
 QRadioButton::indicator:disabled {{ border-color: {t.border}; }}
+QCheckBox {{ spacing: 8px; min-height: {compact}px; }}
+QCheckBox:disabled {{ color: {t.text_muted}; }}
+QCheckBox::indicator {{
+    width: 14px; height: 14px; border: 1px solid {t.text_muted};
+    border-radius: 3px; background: {t.bg_input};
+}}
+QCheckBox::indicator:checked {{ background: {t.text_secondary}; border-color: {t.text_secondary}; }}
+QListWidget {{ background: {t.bg_card}; border: 1px solid {t.border}; }}
+QListWidget::item {{ height: 32px; padding: 0 4px; }}
+QListWidget::item:selected {{ background: {t.bg_highlight}; }}
+QPushButton[link="true"] {{ background: transparent; border: 0; padding: 0; text-align: left; }}
 QComboBox::drop-down {{ border: 0; width: 28px; }}
 QComboBox QAbstractItemView {{
     background: {t.bg_card};

@@ -6,11 +6,25 @@ cell says, aligned per cell, on the highlight color for highlighted rows.
 
 from __future__ import annotations
 
-from PySide6.QtCore import QAbstractTableModel, QModelIndex, QPersistentModelIndex, QRect, QSize, Qt
-from PySide6.QtGui import QColor, QFont, QFontMetrics, QPainter, QResizeEvent
+import math
+
+from PySide6.QtCore import (
+    QAbstractTableModel,
+    QEvent,
+    QModelIndex,
+    QObject,
+    QPersistentModelIndex,
+    QRect,
+    QRectF,
+    QSize,
+    Qt,
+    Signal,
+)
+from PySide6.QtGui import QColor, QFont, QFontMetrics, QFontMetricsF, QPainter, QResizeEvent
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QHeaderView,
+    QStyle,
     QStyledItemDelegate,
     QStyleOptionViewItem,
     QTableView,
@@ -20,7 +34,9 @@ from PySide6.QtWidgets import (
 
 from fnirs_analyses.app.theme import TOKENS
 from fnirs_analyses.app.views.common import Align, TableCell, TableView
+from fnirs_analyses.app.widgets.icons import paint_icon
 from fnirs_analyses.app.widgets.labels import MEDIUM, SEMIBOLD, font, label
+from fnirs_analyses.app.widgets.status import STATUS_ICONS
 
 CELL_ROLE = Qt.ItemDataRole.UserRole
 HIGHLIGHT_ROLE = Qt.ItemDataRole.UserRole + 1
@@ -95,17 +111,28 @@ class CellDelegate(QStyledItemDelegate):
         cell: TableCell = index.data(CELL_ROLE)
         rect: QRect = option.rect
         painter.save()
-        if index.data(HIGHLIGHT_ROLE):
+        if index.data(HIGHLIGHT_ROLE) or option.state & QStyle.StateFlag.State_Selected:
             painter.fillRect(rect, QColor(TOKENS.bg_highlight))
         inner = rect.adjusted(CELL_PADDING_PX, 0, -CELL_PADDING_PX, 0)
         prefix_font = font(TOKENS.small_px)
         text_font = _cell_font(cell)
-        prefix_width = QFontMetrics(prefix_font).horizontalAdvance(cell.muted_prefix)
-        text_width = QFontMetrics(text_font).horizontalAdvance(cell.text)
+        prefix_width = math.ceil(
+            QFontMetricsF(prefix_font, painter.device()).horizontalAdvance(cell.muted_prefix)
+        )
+        text_width = math.ceil(
+            QFontMetricsF(text_font, painter.device()).horizontalAdvance(cell.text)
+        )
         total = text_width + (prefix_width + PREFIX_GAP_PX if cell.muted_prefix else 0)
         total += SWATCH_PX + SWATCH_GAP_PX if cell.swatch else 0
-        x = inner.left() if cell.align is Align.LEFT else inner.right() - total
+        total += 14 + SWATCH_GAP_PX if cell.status is not None else 0
+        x = inner.left()
+        if cell.align is Align.RIGHT and (cell.swatch or cell.muted_prefix or cell.status):
+            x = max(inner.left(), inner.right() - total + 1)
         vertical = Qt.AlignmentFlag.AlignVCenter
+        if cell.status is not None:
+            icon, color = STATUS_ICONS[cell.status]
+            paint_icon(painter, icon, color, QRectF(x, rect.center().y() - 7, 14, 14))
+            x += 14 + SWATCH_GAP_PX
         if cell.swatch:
             top = rect.top() + (rect.height() - SWATCH_PX) // 2
             painter.setRenderHint(QPainter.RenderHint.Antialiasing)
@@ -122,20 +149,27 @@ class CellDelegate(QStyledItemDelegate):
             x += prefix_width + PREFIX_GAP_PX
         painter.setFont(text_font)
         painter.setPen(QColor(TOKENS.text))
-        elided = QFontMetrics(text_font).elidedText(
-            cell.text, Qt.TextElideMode.ElideRight, max(inner.right() - x, 0)
+        # Align inside the available cell, rather than eliding to a rounded glyph advance.
+        # Fractional font metrics otherwise turn values such as 0.80 into 0… in wide columns.
+        text_rect = QRect(x, rect.top(), max(inner.right() - x + 1, 0), rect.height())
+        elided = QFontMetrics(text_font, painter.device()).elidedText(
+            cell.text, Qt.TextElideMode.ElideRight, text_rect.width()
         )
-        painter.drawText(QRect(x, rect.top(), inner.right() - x, rect.height()), vertical, elided)
+        painter.drawText(text_rect, vertical | _ALIGN[cell.align], elided)
         painter.restore()
 
     def sizeHint(self, option: QStyleOptionViewItem, index: _Index) -> QSize:
         cell: TableCell = index.data(CELL_ROLE)
-        width = QFontMetrics(_cell_font(cell)).horizontalAdvance(cell.text)
+        width = math.ceil(QFontMetricsF(_cell_font(cell)).horizontalAdvance(cell.text))
         if cell.muted_prefix:
-            width += QFontMetrics(font(TOKENS.small_px)).horizontalAdvance(cell.muted_prefix)
+            width += math.ceil(
+                QFontMetricsF(font(TOKENS.small_px)).horizontalAdvance(cell.muted_prefix)
+            )
             width += PREFIX_GAP_PX
         if cell.swatch:
             width += SWATCH_PX + SWATCH_GAP_PX
+        if cell.status is not None:
+            width += 14 + SWATCH_GAP_PX
         return QSize(width + 2 * CELL_PADDING_PX, ROW_HEIGHT_PX)
 
 
@@ -146,7 +180,9 @@ def _cell_font(cell: TableCell) -> QFont:
 class Table(QWidget):
     """A ``TableView`` as a read-only table that shows every row, with its footer below."""
 
-    def __init__(self, parent: QWidget | None = None) -> None:
+    row_activated = Signal(int)
+
+    def __init__(self, parent: QWidget | None = None, *, selectable: bool = False) -> None:
         super().__init__(parent)
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
@@ -158,6 +194,14 @@ class Table(QWidget):
         self._table.setSelectionMode(QAbstractItemView.SelectionMode.NoSelection)
         self._table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self._table.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        if selectable:
+            self._table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
+            self._table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
+            self._table.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+            self._table.setCursor(Qt.CursorShape.PointingHandCursor)
+            self._table.clicked.connect(lambda index: self.row_activated.emit(index.row()))
+            self._table.installEventFilter(self)
+            self.setFocusProxy(self._table)
         self._table.setShowGrid(False)
         self._table.setWordWrap(False)
         self._table.verticalHeader().hide()
@@ -189,14 +233,19 @@ class Table(QWidget):
         """Show ``view``."""
         if view == self._model.view:
             return
+        current = self._table.currentIndex().row()
         self._model.set_view(view)
+        if 0 <= current < len(view.rows):
+            self._table.setCurrentIndex(self._model.index(current, 0))
         header = self._table.horizontalHeader()
+        lines = max((cell.text.count("\n") + 1 for cell in view.columns), default=1)
+        header.setFixedHeight(lines * header.fontMetrics().height() + 10)
         self._content_widths = [
             max(self._table.sizeHintForColumn(column), header.sectionSizeHint(column))
             for column in range(len(view.columns))
         ]
         self._table.setMinimumWidth(sum(self._content_widths) + 2)
-        self._table.setFixedHeight(header.sizeHint().height() + ROW_HEIGHT_PX * len(view.rows) + 2)
+        self._table.setFixedHeight(header.height() + ROW_HEIGHT_PX * len(view.rows) + 2)
         self._fit_columns()
         self._footer.setText(view.footer)
         self._footer.setVisible(bool(view.footer))
@@ -204,6 +253,15 @@ class Table(QWidget):
     def resizeEvent(self, event: QResizeEvent) -> None:
         super().resizeEvent(event)
         self._fit_columns()
+
+    def eventFilter(self, watched: QObject, event: QEvent) -> bool:
+        if watched is self._table and event.type() == QEvent.Type.KeyPress:
+            if event.key() in (Qt.Key.Key_Enter, Qt.Key.Key_Return):
+                row = self._table.currentIndex().row()
+                if row >= 0:
+                    self.row_activated.emit(row)
+                    return True
+        return super().eventFilter(watched, event)
 
     def _fit_columns(self) -> None:
         """Give each column its content width plus an equal share of the room left."""

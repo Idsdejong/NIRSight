@@ -1,0 +1,142 @@
+"""Pure stream choices and the discovery table. Selecting a row never connects."""
+
+from __future__ import annotations
+
+from collections.abc import Sequence
+from dataclasses import dataclass, replace
+from enum import StrEnum
+
+from fnirs_analyses.app.views.common import Align, TableCell, TableRow, TableView
+from fnirs_analyses.session.factory import LslSpec, LslStream, SourceSpec, same_host_markers
+
+MARKER_NOTE = (
+    "The same-host option picks an irregular stream on the data stream's host, "
+    "preferring type Markers. Without markers, signals and predictions still run; "
+    "protocol baseline and scoring need triggers."
+)
+
+
+class MarkerMode(StrEnum):
+    """How a marker stream is chosen."""
+
+    SAME_HOST = "same_host"
+    PICK = "pick"
+    NONE = "none"
+
+
+@dataclass(frozen=True, slots=True)
+class Discovery:
+    """Discovery results and the state shown while the next search runs."""
+
+    streams: tuple[LslStream, ...] = ()
+    error: str | None = None
+    searching: bool = False
+
+
+@dataclass(frozen=True, slots=True)
+class StreamChoice:
+    """App-only choices: a data stream and a marker selection policy."""
+
+    data: LslStream | None = None
+    marker_mode: MarkerMode = MarkerMode.SAME_HOST
+    marker: LslStream | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class StreamsView:
+    """The discovery context, stream table, and deliberate Connect action."""
+
+    context: str
+    table: TableView
+    button: str
+    enabled: bool
+    discovering: bool
+
+
+def default_choice(streams: Sequence[LslStream], source: SourceSpec) -> StreamChoice:
+    """Choose the connected stream, else the first regular result."""
+    if isinstance(source, LslSpec):
+        automatic = same_host_markers(source.stream, streams)
+        mode = (
+            MarkerMode.NONE
+            if source.markers is None
+            else MarkerMode.SAME_HOST
+            if source.markers == automatic
+            else MarkerMode.PICK
+        )
+        return StreamChoice(source.stream, mode, source.markers)
+    return StreamChoice(next((s for s in streams if not s.irregular), None))
+
+
+def choose_row(choice: StreamChoice, streams: Sequence[LslStream], row: int) -> StreamChoice:
+    """Choose regular data, or an irregular marker when Pick mode is active."""
+    if not 0 <= row < len(streams):
+        return choice
+    stream = streams[row]
+    if not stream.irregular:
+        return replace(choice, data=stream)
+    return replace(choice, marker=stream) if choice.marker_mode is MarkerMode.PICK else choice
+
+
+def lsl_spec(choice: StreamChoice, streams: Sequence[LslStream]) -> LslSpec | None:
+    """Return a connectable choice; Pick mode requires an irregular marker selection."""
+    if choice.data is None or choice.data.irregular:
+        return None
+    marker = None
+    if choice.marker_mode is MarkerMode.SAME_HOST:
+        marker = same_host_markers(choice.data, streams)
+    elif choice.marker_mode is MarkerMode.PICK:
+        marker = choice.marker
+        if marker is None or not marker.irregular:
+            return None
+    return LslSpec(choice.data, marker)
+
+
+def streams_view(discovery: Discovery, choice: StreamChoice, source: SourceSpec) -> StreamsView:
+    """Format discovery and selections without opening a stream."""
+    spec = lsl_spec(choice, discovery.streams)
+    context = (
+        "Discovering…"
+        if discovery.searching
+        else discovery.error or f"{len(discovery.streams)} found on the network"
+    )
+    rows = []
+    for stream in discovery.streams:
+        used = "–"
+        if stream == choice.data:
+            used = "Data stream"
+        elif spec is not None and stream == spec.markers:
+            used = (
+                "Marker stream · same host"
+                if choice.marker_mode is MarkerMode.SAME_HOST
+                else "Marker stream"
+            )
+        cells = (
+            TableCell(used),
+            TableCell(stream.name, mono=True),
+            TableCell(stream.stype),
+            TableCell(stream.hostname),
+            TableCell(str(stream.n_channels), Align.RIGHT, mono=True),
+            TableCell(
+                "irregular" if stream.irregular else f"{stream.sfreq:.2f} Hz",
+                Align.RIGHT,
+                mono=True,
+            ),
+        )
+        rows.append(TableRow(cells, used != "–"))
+    connected = (
+        isinstance(source, LslSpec)
+        and spec is not None
+        and source.stream == spec.stream
+        and source.markers == spec.markers
+    )
+    return StreamsView(
+        context,
+        TableView(
+            tuple(TableCell(c) for c in ("Used as", "Name", "Type", "Host", "Channels", "Rate")),
+            tuple(rows),
+        ),
+        "Reconnect" if connected else "Connect",
+        spec is not None,
+        discovery.searching,
+    )

@@ -72,12 +72,36 @@ class HeaderView:
     protocol: str
     presets: tuple[PresetChoice, ...]
     selected_preset: int
-    transport: FileTransportView | None
+    transport: FileTransportView | StreamTransportView | None
     state: str
     state_status: Status | None
 
 
-def header_view(snapshot: Snapshot, runner_error: str | None) -> HeaderView:
+@dataclass(frozen=True, slots=True)
+class StreamTransportView:
+    """Live display controls and the latest acquisition and recording status."""
+
+    frozen: bool
+    state: str
+    state_status: Status | None
+    details: str
+    details_status: Status | None = None
+
+
+def recording_text(snapshot: Snapshot) -> str:
+    """Return the live recording status for the transport row."""
+    recording = snapshot.recording
+    if recording is None:
+        return "Not recording"
+    if recording.error is not None:
+        return f"Recording stopped: {recording.error}"
+    duration = int(recording.seconds)
+    return f"Recording {duration // 60:02d}:{duration % 60:02d}"
+
+
+def header_view(
+    snapshot: Snapshot, runner_error: str | None, frozen_at: float | None = None
+) -> HeaderView:
     """Return the header for ``snapshot``; ``runner_error`` (the session thread died) wins over
     the stream's state."""
     presets, selected = _presets(snapshot)
@@ -90,13 +114,41 @@ def header_view(snapshot: Snapshot, runner_error: str | None) -> HeaderView:
         protocol="none" if protocol is None else protocol.name,
         presets=presets,
         selected_preset=selected,
-        transport=None if snapshot.stream.progress is None else _transport(snapshot),
+        transport=(
+            _transport(snapshot)
+            if snapshot.stream.progress is not None
+            else _stream_transport(snapshot, state, status, frozen_at)
+        ),
         state=state,
         state_status=status,
     )
 
 
 _KINDS = {"file": "File", "lsl": "LSL"}
+
+
+def _stream_transport(
+    snapshot: Snapshot, state: str, status: Status | None, frozen_at: float | None
+) -> StreamTransportView:
+    stream = snapshot.stream
+    if stream.state is RunState.RUNNING and status is not Status.BAD:
+        rate = "–" if stream.received_rate_hz is None else f"{stream.received_rate_hz:.2f}"
+        offset = (
+            "–"
+            if stream.clock_offset_seconds is None
+            else f"{stream.clock_offset_seconds * 1000:.1f} ms"
+        )
+        state = (
+            f"Receiving · {rate} Hz · clock offset {offset} · "
+            f"backlog {seconds(stream.backlog_seconds)}"
+        )
+    if frozen_at is not None:
+        state = f"Frozen at {frozen_at:.1f} s · {state[0].lower()}{state[1:]}"
+    recording = snapshot.recording
+    recording_status = Status.BAD if recording is not None and recording.error is not None else None
+    return StreamTransportView(
+        frozen_at is not None, state, status, recording_text(snapshot), recording_status
+    )
 
 
 def _details(source: SourceInfo) -> str:
@@ -168,6 +220,8 @@ def _state(snapshot: Snapshot, runner_error: str | None) -> tuple[str, Status | 
             return f"Failed: {stream.error}", Status.BAD
         case RunState.WAITING:
             return "Waiting for data", None
+        case RunState.STALLED:
+            return f"No data for {seconds(stream.idle_seconds)}", Status.WARNING
         case RunState.FINISHED:
             return "Finished", None
         case RunState.SEEKING:

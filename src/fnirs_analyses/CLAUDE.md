@@ -7,8 +7,7 @@ package layout, layers), [docs/ui.md](docs/ui.md) (how it looks).
 ## Hard rules
 
 - **No `fnirs_offline` or `fnirs_streaming`.** Don't import from them and don't copy code from
-  them, models included. The legacy `realtime/`, `monitor/`, `stream_monitor.py` and
-  `live_plot.py` still import `fnirs_streaming`; don't extend them (they go in M8.4).
+  them, models included.
 - **Data:** develop and replay with
   `data/NIRS-FingerTappingDataset_Published2025/S01/S01R1_TRIM.nirs` (S01R2 to test a model
   trained on R1). **Never S25.** Never commit data, `outputs/`, `bundles/` or recordings.
@@ -47,7 +46,7 @@ package layout, layers), [docs/ui.md](docs/ui.md) (how it looks).
   - `Session.step()` runs on the runner thread; the GUI only calls `runner.submit(command)` and
     reads `runner.latest`.
   - Histories are append-only, so snapshots can hold views instead of copies.
-  - No other threads, apart from `SourceReader`.
+  - Other threads: `SourceReader` and the app's short-lived stream discovery worker.
 - **Inject time.** Code that reads a clock takes `clock: Callable[[], float] = time.monotonic`.
   Tests pass a fake.
 - **Keep modules focused.**
@@ -57,7 +56,7 @@ package layout, layers), [docs/ui.md](docs/ui.md) (how it looks).
 
 ## Code style
 
-The existing package is the reference, e.g. `realtime/processing.py` and `monitor/state.py`.
+The existing package is the reference, e.g. `processing/filters.py` and `session/session.py`.
 
 - `from __future__ import annotations` in every module. Type hints on every signature.
   `collections.abc` types for parameters (`Sequence`, `Mapping`), concrete types for returns.
@@ -122,7 +121,7 @@ uv run pytest tests/fnirs_analyses -m "not data"
 uv run pytest tests/fnirs_analyses
 ```
 
-The formatter runs only on files you changed, so other packages and the legacy modules don't get
+The formatter runs only on files you changed, so other packages don't get
 reformatted. The last command runs everything, including the `data` tests.
 
 ## Recipes

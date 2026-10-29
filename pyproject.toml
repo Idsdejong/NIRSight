@@ -15,8 +15,6 @@ dependencies = [
     "pyside6-essentials>=6.12,<7",
     "scikit-learn>=1.9,<2",
     "scipy>=1.18,<2",
-    "textual>=8.2,<9",
-    "textual-plotext>=1.0,<2",
     "xgboost>=2.1,<3",
 ]
 

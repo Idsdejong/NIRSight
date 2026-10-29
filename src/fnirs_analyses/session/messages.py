@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import logging
-from collections import deque
 
 from fnirs_analyses.session.snapshot import Level, Message
 
@@ -18,12 +17,17 @@ class MessageLog:
     """The newest ``MAX_MESSAGES`` messages, numbered from 1 over the session."""
 
     def __init__(self) -> None:
-        self._messages: deque[Message] = deque(maxlen=MAX_MESSAGES)
+        self._messages: list[Message] = []
         self._count = 0
 
     @property
     def messages(self) -> tuple[Message, ...]:
         """Return the kept messages, oldest first."""
+        return tuple(self._messages[-MAX_MESSAGES:])
+
+    @property
+    def history(self) -> tuple[Message, ...]:
+        """Return the entire event history for a recording started mid-session."""
         return tuple(self._messages)
 
     def post(self, level: Level, text: str, time_seconds: float | None) -> None:

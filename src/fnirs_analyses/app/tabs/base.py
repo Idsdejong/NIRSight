@@ -4,11 +4,12 @@
 from __future__ import annotations
 
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QScrollArea, QVBoxLayout, QWidget
 
+from fnirs_analyses.app.selection import SharedPairs
 from fnirs_analyses.app.theme import TOKENS
 from fnirs_analyses.app.widgets.labels import label, page_title
 from fnirs_analyses.session.commands import Command
@@ -23,6 +24,8 @@ class AppFolders:
     protocols: Path
     bundles: Path
     data: Path
+    montages: Path = Path("montages")
+    recordings: Path = Path("recordings")
 
 
 @dataclass(frozen=True, slots=True)
@@ -33,16 +36,22 @@ class TabContext:
     - ``open_source``: starts a new session on a source; None restarts the current one.
     - ``source``: returns the current source.
     - ``folders``: where file dialogs start.
+    - ``pairs``: app-only selection shared by Signals, Quality and later Response.
+    - ``show_tab``: selects a named tab (for links back to Session).
     """
 
     submit: Callable[[Command], None]
     open_source: Callable[[SourceSpec | None], None]
     source: Callable[[], SourceSpec]
     folders: AppFolders
+    pairs: SharedPairs = field(default_factory=SharedPairs, kw_only=True)
+    show_tab: Callable[[str], None] = field(default=lambda name: None, kw_only=True)
 
 
 class Tab(QWidget):
     """A tab of the main window; the window calls ``update_snapshot`` while the tab is visible."""
+
+    freezes = True
 
     def update_snapshot(self, snapshot: Snapshot) -> None:
         """Show ``snapshot``; the base shows nothing."""

@@ -12,6 +12,7 @@ import os
 from collections.abc import Callable
 from pathlib import Path
 
+from fnirs_analyses.core.montage import Montage
 from fnirs_analyses.core.recording import Recording
 from fnirs_analyses.formats.nirs import read_nirs
 from fnirs_analyses.formats.snirf import read_snirf
@@ -29,3 +30,11 @@ def read_recording(path: str | os.PathLike[str]) -> Recording:
         supported = ", ".join(READERS)
         raise ValueError(f"Can't read {Path(path).name}: supported file types are {supported}")
     return READERS[suffix](path)
+
+
+def montage_from_recording(path: str | os.PathLike[str]) -> Montage:
+    """Return a recording's positions; raise when it has none."""
+    montage = read_recording(path).montage
+    if montage is None:
+        raise ValueError(f"{path} has no optode positions; choose a recording with positions")
+    return montage

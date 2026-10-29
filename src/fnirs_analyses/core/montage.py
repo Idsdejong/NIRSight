@@ -64,6 +64,11 @@ class Montage:
         detectors = np.array([self.detectors[detector - 1] for _, detector in optodes], dtype=float)
         return np.linalg.norm(sources.reshape(-1, 3) - detectors.reshape(-1, 3), axis=1)
 
+    def missing(self, pairs: Sequence[str]) -> tuple[str, ...]:
+        """Return the requested pair names that this montage does not cover, in order."""
+        covered = set(self.pairs)
+        return tuple(pair for pair in pairs if pair not in covered)
+
     def to_dict(self) -> dict[str, object]:
         """Return the montage as a JSON-ready dict in mm, header included."""
         return {
