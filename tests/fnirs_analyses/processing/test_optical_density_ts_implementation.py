@@ -1,4 +1,5 @@
-"""Tests for processing/ts/optical_density.py: TS's clamp, reference, log10 and zeros."""
+"""Tests for processing/optical_density_ts_implementation.py: TS's clamp, reference, log10
+and zeros."""
 
 from __future__ import annotations
 
@@ -10,7 +11,9 @@ import pytest
 from fnirs_analyses.core.baseline import BaselineWindow
 from fnirs_analyses.core.channels import describe_channels
 from fnirs_analyses.processing.base import PipelineContext, StageUnavailable
-from fnirs_analyses.processing.ts.optical_density import TsOpticalDensity
+from fnirs_analyses.processing.optical_density_ts_implementation import (
+    OpticalDensityTsImplementation,
+)
 from tests.fnirs_analyses import helpers
 
 CHANNELS = describe_channels(["S1_D1 760", "S1_D1 850", "trigger"])
@@ -25,7 +28,9 @@ def intensities(after: list[float]) -> np.ndarray:
 
 
 def run(values: np.ndarray, context: PipelineContext = CONTEXT) -> np.ndarray:
-    return TsOpticalDensity(CHANNELS, context).process(np.arange(len(values)) / 2.0, values)
+    return OpticalDensityTsImplementation(CHANNELS, context).process(
+        np.arange(len(values)) / 2.0, values
+    )
 
 
 def test_od_is_minus_log10_of_intensity_over_the_baseline_mean() -> None:
@@ -36,7 +41,7 @@ def test_od_is_minus_log10_of_intensity_over_the_baseline_mean() -> None:
 
 
 def test_the_baseline_rows_are_zero_and_only_wavelength_channels_go_through() -> None:
-    stage = TsOpticalDensity(CHANNELS, CONTEXT)
+    stage = OpticalDensityTsImplementation(CHANNELS, CONTEXT)
     out = stage.process(np.arange(10) / 2.0, intensities([2000.0, 2000.0]))
 
     assert out.shape == (10, 2)
@@ -60,7 +65,7 @@ def test_the_reference_starts_at_the_baselines_start() -> None:
 
 
 def test_ts_rate_sets_the_baseline_samples() -> None:
-    faster = replace(CONTEXT, ts_sample_rate_hz=2.5)  # 0–4 s is samples 0–9
+    faster = replace(CONTEXT, processing_sample_rate_hz=2.5)  # 0–4 s is samples 0–9
 
     out = run(intensities([200.0, 200.0, 2000.0]), faster)
 
@@ -87,7 +92,7 @@ def test_nan_gives_nan_after_the_baseline_and_inside_it_for_good() -> None:
 
 def test_no_intensity_channels_make_it_unavailable() -> None:
     with pytest.raises(StageUnavailable, match="No intensity channels"):
-        TsOpticalDensity(describe_channels(["S1_D1 hbo"]), CONTEXT)
+        OpticalDensityTsImplementation(describe_channels(["S1_D1 hbo"]), CONTEXT)
 
 
 def test_chunking_does_not_change_the_output() -> None:
@@ -95,7 +100,7 @@ def test_chunking_does_not_change_the_output() -> None:
     context = PipelineContext(recording.channels, recording.sfreq, baseline=BaselineWindow(0, 20))
 
     out = helpers.assert_chunk_invariant(
-        lambda: TsOpticalDensity(recording.channels, context).process,
+        lambda: OpticalDensityTsImplementation(recording.channels, context).process,
         recording.times,
         recording.intensities,
     )

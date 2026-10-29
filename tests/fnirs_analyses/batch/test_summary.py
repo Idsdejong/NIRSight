@@ -15,7 +15,7 @@ from fnirs_analyses.core.json_files import write_json
 
 RECORD = {
     "name": "test",
-    "evaluation": "ts_style",
+    "evaluation": "last_run_held_out",
     "reference": "svm",
     "candidates": [{"name": "svm"}, {"name": "lda"}],
     "tasks": [{"name": "rest vs task"}],
@@ -23,7 +23,9 @@ RECORD = {
     "git_commit": "0123456789abcdef0123456789abcdef01234567",
     "git_dirty": True,
     "started": "2026-10-29T12:00:00+00:00",
-    "groups_without_a_fold": [{"group": "S15", "reason": "1 usable run(s); ts_style needs more"}],
+    "groups_without_a_fold": [
+        {"group": "S15", "reason": "1 usable run(s); last_run_held_out needs more"}
+    ],
 }
 
 
@@ -65,7 +67,7 @@ def test_means_over_groups_with_chance() -> None:
 
     assert text.startswith("# Batch test: summary\n")
     assert "git 0123456 (with uncommitted changes)" in text
-    assert "Groups without a fold: S15: 1 usable run(s); ts_style needs more." in text
+    assert "Groups without a fold: S15: 1 usable run(s); last_run_held_out needs more." in text
     assert "## rest vs task (chance 0.50)" in text
     svm = table_line(text, "svm")
     assert svm[:3] == ["svm", "2", f"0.700 ± {np.std([0.6, 0.8], ddof=1):.3f}"]

@@ -128,7 +128,7 @@ def test_prediction_rows_carry_the_keys_and_the_expected_class() -> None:
         np.full(n, np.nan),
         np.full(n, np.nan),
     )
-    result = Result("lda", "rest vs task", "ts_style", 0, FOLD, 10, SCORES)
+    result = Result("lda", "rest vs task", "last_run_held_out", 0, FOLD, 10, SCORES)
 
     rows = prediction_table_rows(result, predictions, REST_VS_TASK, np.array([1, NO_CLASS]))
 
@@ -149,7 +149,7 @@ def test_prediction_rows_carry_the_keys_and_the_expected_class() -> None:
     assert rows[0] == {
         "candidate": "lda",
         "task": "rest vs task",
-        "evaluation": "ts_style",
+        "evaluation": "last_run_held_out",
         "seed": 0,
         "group": "S01",
         "fold": "S01",
@@ -165,11 +165,13 @@ def test_prediction_rows_carry_the_keys_and_the_expected_class() -> None:
 
 
 def test_result_rows_with_scores_and_with_an_error() -> None:
-    result = Result("lda", "rest vs task", "ts_style", 0, FOLD, 10, SCORES)
+    result = Result("lda", "rest vs task", "last_run_held_out", 0, FOLD, 10, SCORES)
 
     row = result_row(result, REST_VS_TASK)
     failed = result_row(
-        Result("lda", "rest vs task", "ts_style", 0, FOLD, 0, None, "Class 1 has no windows"),
+        Result(
+            "lda", "rest vs task", "last_run_held_out", 0, FOLD, 0, None, "Class 1 has no windows"
+        ),
         REST_VS_TASK,
     )
 

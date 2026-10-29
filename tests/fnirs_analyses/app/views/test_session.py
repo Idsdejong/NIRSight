@@ -324,23 +324,26 @@ def test_the_first_seconds_option_shows_the_current_n(recording: Recording) -> N
     assert (baseline.selected, baseline.first_seconds) == (BaselineChoice.FIRST, 12.5)
 
 
-# Turbo-Satori methods
+# Method settings
 
 
-def test_the_turbo_satori_card_shows_unset_settings_with_a_note(recording: Recording) -> None:
-    card = view_of(at(recording, 50.0)).turbo_satori
+def test_the_method_settings_card_shows_unset_settings_with_a_note(recording: Recording) -> None:
+    card = view_of(at(recording, 50.0)).method_settings
 
     assert (card.age_years, card.rate_hz) == (None, None)
     assert card.unset_rate == "source's 4 Hz"
-    assert card.age_note == "Age not set: ts methods use 0 years, as TS does."
-    assert card.note.startswith("Only Turbo-Satori (ts) methods use these.")
+    assert not card.can_reset_rate
+    assert card.reset_rate_tip == "Reset to the source's rate (4 Hz)"
+    assert card.age_note == "Age not set: Beer–Lambert's TS implementation uses 0 years."
+    assert card.note.startswith("The age goes into the DPF of Beer–Lambert's TS implementation.")
 
 
-def test_the_turbo_satori_card_shows_the_session_settings(recording: Recording) -> None:
+def test_the_method_settings_card_shows_the_session_settings(recording: Recording) -> None:
     settings = SessionSettings(
-        PROTOCOL, FirstSeconds(20.0), participant_age_years=30, ts_sample_rate_hz=10.172772
+        PROTOCOL, FirstSeconds(20.0), participant_age_years=30, processing_sample_rate_hz=10.172772
     )
 
-    card = view_of(helpers.session_at(recording, 50.0, settings)).turbo_satori
+    card = view_of(helpers.session_at(recording, 50.0, settings)).method_settings
 
     assert (card.age_years, card.rate_hz, card.age_note) == (30, 10.172772, "")
+    assert card.can_reset_rate

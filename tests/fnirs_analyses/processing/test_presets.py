@@ -14,7 +14,11 @@ from scipy.signal import butter
 from fnirs_analyses.core.channels import describe_channels
 from fnirs_analyses.processing.base import PipelineContext, TapInfo
 from fnirs_analyses.processing.beer_lambert import BeerLambertParams
+from fnirs_analyses.processing.beer_lambert_ts_implementation import (
+    BeerLambertTsImplementationParams,
+)
 from fnirs_analyses.processing.filters import BandPassParams, SosFilter
+from fnirs_analyses.processing.moving_average import MovingAverageParams
 from fnirs_analyses.processing.presets import (
     BUILT_IN_PRESETS,
     REFERENCE,
@@ -24,8 +28,6 @@ from fnirs_analyses.processing.presets import (
     load_preset,
     save_preset,
 )
-from fnirs_analyses.processing.ts.beer_lambert import TsBeerLambertParams
-from fnirs_analyses.processing.ts.moving_average import MovingAverageParams
 from tests.fnirs_analyses import helpers
 
 REFERENCE_DICT = {
@@ -66,11 +68,13 @@ def test_reference_is_the_spec_chain() -> None:
 
 def test_ts_inspired_is_ts_default_preprocessing() -> None:
     assert [(s.kind, s.method, s.enabled) for s in TS_INSPIRED.stages] == [
-        ("optical_density", "ts", True),
-        ("beer_lambert", "ts", True),
-        ("moving_average", "ts", True),
+        ("optical_density", "ts_implementation", True),
+        ("beer_lambert", "ts_implementation", True),
+        ("moving_average", "standard", True),
     ]
-    assert TS_INSPIRED.stages[1].params == TsBeerLambertParams(200.0, "positions", 3.0)
+    assert TS_INSPIRED.stages[1].params == BeerLambertTsImplementationParams(
+        200.0, "positions", 3.0
+    )
     assert TS_INSPIRED.stages[2].params == MovingAverageParams(True, 2, 0.4, True, 2, 0.03)
     assert TS_INSPIRED.unimplemented() == ()
 
@@ -91,7 +95,7 @@ def test_save_then_load_gives_an_equal_preset(tmp_path: Path) -> None:
             OD,
             StageSettings("beer_lambert", params=BeerLambertParams(dpf={850: 5.5, 760: 6.2})),
             StageSettings("butterworth", params=BandPassParams(0.02, 0.5, 3)),
-            StageSettings("moving_average", "ts", enabled=False),
+            StageSettings("moving_average", "standard", enabled=False),
         ),
         copied_from="Reference",
     )
@@ -171,12 +175,12 @@ def test_load_preset_names_the_file(tmp_path: Path) -> None:
 
 
 def test_a_stage_without_params_gets_its_methods_defaults() -> None:
-    assert StageSettings("moving_average", "ts").params == MovingAverageParams()
+    assert StageSettings("moving_average", "standard").params == MovingAverageParams()
 
 
 def test_params_of_another_method_raise() -> None:
     with pytest.raises(ValueError, match="params must be MovingAverageParams"):
-        StageSettings("moving_average", "ts", params=BandPassParams())
+        StageSettings("moving_average", "standard", params=BandPassParams())
 
 
 def test_a_non_stage_raises() -> None:
@@ -197,12 +201,12 @@ def test_dpf_is_stored_sorted_as_floats() -> None:
 
 
 def test_unimplemented_lists_enabled_placeholder_stages(test_kinds: None) -> None:
-    placeholder = StageSettings(helpers.PLACEHOLDER_KIND, "ts")
-    disabled = StageSettings(helpers.PLACEHOLDER_KIND, "ts", enabled=False)
+    placeholder = StageSettings(helpers.PLACEHOLDER_KIND, "placeholder")
+    disabled = StageSettings(helpers.PLACEHOLDER_KIND, "placeholder", enabled=False)
 
     assert REFERENCE.unimplemented() == ()
     assert Preset("On", (OD, BEER_LAMBERT, placeholder)).unimplemented() == (
-        "Test placeholder (ts)",
+        "Test placeholder (placeholder)",
     )
     assert Preset("Off", (OD, BEER_LAMBERT, disabled)).unimplemented() == ()
 
@@ -219,5 +223,7 @@ def test_build_gives_scipys_band_pass() -> None:
 
 
 def test_a_placeholder_method_raises_when_built(test_kinds: None) -> None:
-    with pytest.raises(NotImplementedError, match="Test placeholder method 'ts' is a placeholder"):
-        StageSettings(helpers.PLACEHOLDER_KIND, "ts").build(HB_TAP, CONTEXT)
+    with pytest.raises(
+        NotImplementedError, match="Test placeholder method 'placeholder' is a placeholder"
+    ):
+        StageSettings(helpers.PLACEHOLDER_KIND, "placeholder").build(HB_TAP, CONTEXT)

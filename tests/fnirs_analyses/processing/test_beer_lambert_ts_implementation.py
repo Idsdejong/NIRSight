@@ -1,4 +1,5 @@
-"""Tests for processing/ts/beer_lambert.py: Gratzer's table, TS's DPF, the inversion, the export."""
+"""Tests for processing/beer_lambert_ts_implementation.py: Gratzer's table, TS's DPF, the
+inversion, the export."""
 
 from __future__ import annotations
 
@@ -14,14 +15,14 @@ from fnirs_analyses.core.channels import describe_channels
 from fnirs_analyses.core.montage import Montage
 from fnirs_analyses.formats.nirs import read_nirs
 from fnirs_analyses.processing.base import PipelineContext, StageUnavailable
-from fnirs_analyses.processing.pipeline import Pipeline
-from fnirs_analyses.processing.ts.beer_lambert import (
-    TsBeerLambert,
-    TsBeerLambertParams,
+from fnirs_analyses.processing.beer_lambert_ts_implementation import (
+    BeerLambertTsImplementation,
+    BeerLambertTsImplementationParams,
     dpf,
     extinction,
     gratzer_table,
 )
+from fnirs_analyses.processing.pipeline import Pipeline
 from tests.fnirs_analyses import helpers
 
 CHANNELS = describe_channels(["S1_D1 760", "S2_D2 760", "S1_D1 850", "S2_D2 850"])
@@ -84,7 +85,7 @@ def ts_distances_cm() -> np.ndarray:
 def test_it_recovers_known_concentrations_times_the_scale(rng: np.random.Generator) -> None:
     concentrations = rng.normal(size=(20, 2, 2))
     absorbances = forward(concentrations, ts_distances_cm(), 30)
-    stage = TsBeerLambert(CHANNELS, CONTEXT, TsBeerLambertParams())
+    stage = BeerLambertTsImplementation(CHANNELS, CONTEXT, BeerLambertTsImplementationParams())
 
     out = stage.process(np.arange(28) / 4.0, np.vstack([np.zeros((8, 4)), absorbances]))
 
@@ -96,14 +97,14 @@ def test_it_recovers_known_concentrations_times_the_scale(rng: np.random.Generat
         "S2_D2 hbo",
         "S1_D1 hbr",
     ]
-    assert stage.output_unit == "TS a.u. (×200)"
+    assert stage.output_unit == "a.u. (×200)"
 
 
 def test_a_fixed_distance_needs_no_positions(rng: np.random.Generator) -> None:
     concentrations = rng.normal(size=(5, 2, 2))
     absorbances = forward(concentrations, np.array([3.0, 3.0]), 30)
-    params = TsBeerLambertParams(distance_source="fixed")
-    stage = TsBeerLambert(CHANNELS, replace(CONTEXT, montage=None), params)
+    params = BeerLambertTsImplementationParams(distance_source="fixed")
+    stage = BeerLambertTsImplementation(CHANNELS, replace(CONTEXT, montage=None), params)
 
     out = stage.process(np.arange(13) / 4.0, np.vstack([np.zeros((8, 4)), absorbances]))
 
@@ -115,17 +116,21 @@ def test_an_unknown_age_is_age_0() -> None:
     unknown = replace(CONTEXT, participant_age_years=None)
 
     def run(context: PipelineContext) -> np.ndarray:
-        return TsBeerLambert(CHANNELS, context, TsBeerLambertParams()).process(
-            np.arange(10) / 4.0, values
-        )
+        return BeerLambertTsImplementation(
+            CHANNELS, context, BeerLambertTsImplementationParams()
+        ).process(np.arange(10) / 4.0, values)
 
     np.testing.assert_array_equal(run(unknown), run(replace(CONTEXT, participant_age_years=0)))
     assert not np.array_equal(run(unknown), run(CONTEXT))
 
 
 def test_the_scale_is_a_float32() -> None:
-    stage = TsBeerLambert(CHANNELS, CONTEXT, TsBeerLambertParams(scale=0.1))
-    base = TsBeerLambert(CHANNELS, CONTEXT, TsBeerLambertParams(scale=1.0))
+    stage = BeerLambertTsImplementation(
+        CHANNELS, CONTEXT, BeerLambertTsImplementationParams(scale=0.1)
+    )
+    base = BeerLambertTsImplementation(
+        CHANNELS, CONTEXT, BeerLambertTsImplementationParams(scale=1.0)
+    )
     values = np.ones((9, 4))
 
     scaled, plain = (
@@ -134,11 +139,11 @@ def test_the_scale_is_a_float32() -> None:
     )
 
     np.testing.assert_array_equal(scaled[8], float(np.float32(0.1)) * plain[8])
-    assert stage.output_unit == "TS a.u. (×0.1)"
+    assert stage.output_unit == "a.u. (×0.1)"
 
 
 def test_rows_before_the_baseline_ends_are_zero_whatever_the_input() -> None:
-    stage = TsBeerLambert(CHANNELS, CONTEXT, TsBeerLambertParams())
+    stage = BeerLambertTsImplementation(CHANNELS, CONTEXT, BeerLambertTsImplementationParams())
 
     out = stage.process(np.arange(9) / 4.0, np.full((9, 4), np.nan))
 
@@ -160,7 +165,9 @@ def test_data_it_cannot_handle_makes_it_unavailable(
     names: list[str], context: PipelineContext, message: str
 ) -> None:
     with pytest.raises(StageUnavailable, match=message):
-        TsBeerLambert(describe_channels(names), context, TsBeerLambertParams())
+        BeerLambertTsImplementation(
+            describe_channels(names), context, BeerLambertTsImplementationParams()
+        )
 
 
 @pytest.mark.parametrize(
@@ -173,14 +180,18 @@ def test_data_it_cannot_handle_makes_it_unavailable(
 )
 def test_bad_params_raise(changes: dict, message: str) -> None:
     with pytest.raises(ValueError, match=message):
-        TsBeerLambertParams(**changes)
+        BeerLambertTsImplementationParams(**changes)
 
 
 def test_chunking_does_not_change_the_output(rng: np.random.Generator) -> None:
     values = rng.normal(size=(60, 4))
 
     helpers.assert_chunk_invariant(
-        lambda: TsBeerLambert(CHANNELS, CONTEXT, TsBeerLambertParams()).process,
+        lambda: (
+            BeerLambertTsImplementation(
+                CHANNELS, CONTEXT, BeerLambertTsImplementationParams()
+            ).process
+        ),
         np.arange(60) / 4.0,
         values,
     )

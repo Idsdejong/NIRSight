@@ -3,7 +3,7 @@
 Layout (little-endian): int16 version (1), int32 sources, detectors and samples (14 bytes), then
 float64 values stored series-major: HbO for every channel, then HbR, then HbT, each ``samples``
 long. Channels are in the order TS received the pairs. These files are TS's output, so the
-package reads them only to compare with TS (spec "TS facts"); they are no ``Recording``.
+package reads them only to compare with TS (spec "Method rules"); they are no ``Recording``.
 """
 
 from __future__ import annotations

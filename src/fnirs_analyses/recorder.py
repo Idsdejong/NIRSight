@@ -103,7 +103,7 @@ class Recorder:
         preset: Preset,
         montage: Montage | None,
         participant_age_years: int | None,
-        ts_sample_rate_hz: float | None,
+        processing_sample_rate_hz: float | None,
     ) -> None:
         """Rewrite only changed sidecars, removing optional ones no longer in use."""
         session = {
@@ -122,7 +122,7 @@ class Recorder:
             "thresholds": thresholds,
             "montage_name": None if montage is None else montage.name,
             "participant_age_years": participant_age_years,
-            "ts_sample_rate_hz": ts_sample_rate_hz,
+            "processing_sample_rate_hz": processing_sample_rate_hz,
             "time_axis": "session",
         }
         if self._sidecars.get("session") != session:

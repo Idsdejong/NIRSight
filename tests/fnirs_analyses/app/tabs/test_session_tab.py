@@ -24,8 +24,8 @@ from fnirs_analyses.session.commands import (
     Command,
     SetBaselineRule,
     SetParticipantAge,
+    SetProcessingSampleRate,
     SetProtocol,
-    SetTsSampleRate,
 )
 from fnirs_analyses.session.factory import FileSpec, SourceSpec
 from fnirs_analyses.session.settings import SessionSettings
@@ -420,19 +420,19 @@ def test_editing_n_submits_it_while_first_n_seconds_is_chosen(
     assert calls.commands == [SetBaselineRule(FirstSeconds(30.0))]
 
 
-# Turbo-Satori methods
+# Method settings
 
 
-def test_the_age_and_ts_rate_are_sent_when_editing_ends(tab: SessionTab, calls: Calls) -> None:
-    card = tab.turbo_satori
+def test_the_age_and_rate_are_sent_when_editing_ends(tab: SessionTab, calls: Calls) -> None:
+    card = tab.method_settings
 
     card.age_field.setValue(30)
     card.age_field.editingFinished.emit()
     card.rate_field.setValue(10.172772)
     card.rate_field.editingFinished.emit()
 
-    assert calls.commands == [SetParticipantAge(30), SetTsSampleRate(10.172772)]
-    assert card.age_note == "Age not set: ts methods use 0 years, as TS does."
+    assert calls.commands == [SetParticipantAge(30), SetProcessingSampleRate(10.172772)]
+    assert card.age_note == "Age not set: Beer–Lambert's TS implementation uses 0 years."
 
 
 def test_the_lowest_value_unsets_a_setting(
@@ -441,11 +441,25 @@ def test_the_lowest_value_unsets_a_setting(
     settings = SessionSettings(PROTOCOL, FirstSeconds(20.0), participant_age_years=30)
     tab.update_snapshot(helpers.session_at(recording, 50.0, settings))
 
-    tab.turbo_satori.age_field.setValue(tab.turbo_satori.age_field.minimum())
-    tab.turbo_satori.age_field.editingFinished.emit()
+    tab.method_settings.age_field.setValue(tab.method_settings.age_field.minimum())
+    tab.method_settings.age_field.editingFinished.emit()
 
     assert calls.commands == [SetParticipantAge(None)]
-    assert tab.turbo_satori.age_field.text() == "not set"
+    assert tab.method_settings.age_field.text() == "not set"
+
+
+def test_the_reset_button_sets_ts_rate_back_to_the_sources(
+    tab: SessionTab, calls: Calls, recording: Recording
+) -> None:
+    card = tab.method_settings
+    assert not card.reset_rate_button.isEnabled()
+    settings = SessionSettings(PROTOCOL, FirstSeconds(20.0), processing_sample_rate_hz=10.172772)
+    tab.update_snapshot(helpers.session_at(recording, 50.0, settings))
+
+    card.reset_rate_button.click()
+
+    assert calls.commands == [SetProcessingSampleRate(None)]
+    assert card.rate_field.text() == "source's 4 Hz"
 
 
 # sources

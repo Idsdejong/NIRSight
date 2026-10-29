@@ -1,4 +1,4 @@
-"""Tests for processing/ts/moving_average.py: TS's window length, wiring, gate and the exports."""
+"""Tests for processing/moving_average.py: the window length, wiring, gate and TS's exports."""
 
 from __future__ import annotations
 
@@ -13,19 +13,19 @@ from fnirs_analyses.core.baseline import BaselineWindow
 from fnirs_analyses.core.channels import describe_channels
 from fnirs_analyses.formats.nirs import read_nirs
 from fnirs_analyses.processing.base import PipelineContext, TapInfo
-from fnirs_analyses.processing.pipeline import Pipeline
-from fnirs_analyses.processing.presets import StageSettings
-from fnirs_analyses.processing.ts.moving_average import (
+from fnirs_analyses.processing.moving_average import (
     METHOD,
+    MovingAverage,
     MovingAverageParams,
-    TsMovingAverage,
     window_length,
 )
+from fnirs_analyses.processing.pipeline import Pipeline
+from fnirs_analyses.processing.presets import StageSettings
 from tests.fnirs_analyses import helpers
 
 CHANNELS = describe_channels(["S1_D1 hbo", "S1_D1 hbr", "S1_D1 hbt"])
-INPUTS = TapInfo(CHANNELS, "TS a.u. (×200)")
-# At 4 Hz a 0–2 s baseline is samples 0–7; sample 8 is the first TS processes. The default
+INPUTS = TapInfo(CHANNELS, "a.u. (×200)")
+# At 4 Hz a 0–2 s baseline is samples 0–7; sample 8 is the first processed. The default
 # cutoffs give boxcars of 5 (0.4 Hz) and 59 points (0.03 Hz).
 CONTEXT = PipelineContext(CHANNELS, 4.0, baseline=BaselineWindow(0.0, 2.0))
 FIRST = 8
@@ -41,13 +41,13 @@ def boxcars(values: np.ndarray, length: int, order: int) -> np.ndarray:
 
 
 def run(params: MovingAverageParams, values: np.ndarray) -> np.ndarray:
-    return TsMovingAverage(params, INPUTS, CONTEXT).process(np.arange(len(values)) / 4.0, values)
+    return MovingAverage(params, INPUTS, CONTEXT).process(np.arange(len(values)) / 4.0, values)
 
 
 @pytest.mark.parametrize(
     ("cutoff_hz", "length"), [(0.03, 150), (0.4, 11), (2.0, 2), (5.0, 1), (100.0, 1)]
 )
-def test_window_length_at_ts_rate(cutoff_hz: float, length: int) -> None:
+def test_window_length_at_10_172772_hz(cutoff_hz: float, length: int) -> None:
     assert window_length(cutoff_hz, 10.172772) == length
 
 
@@ -100,14 +100,14 @@ def test_the_baseline_rows_are_zero_and_leave_the_state_alone(rng: np.random.Gen
     )
 
 
-def test_ts_rate_sets_the_window_lengths(rng: np.random.Generator) -> None:
+def test_the_processing_rate_sets_the_window_lengths(rng: np.random.Generator) -> None:
     values = rng.normal(size=(100, 3))
-    ts_rate = PipelineContext(
-        CHANNELS, 4.0, baseline=BaselineWindow(0.0, 2.0), ts_sample_rate_hz=8.0
+    context = PipelineContext(
+        CHANNELS, 4.0, baseline=BaselineWindow(0.0, 2.0), processing_sample_rate_hz=8.0
     )
     params = MovingAverageParams(high_pass=False)
 
-    out = TsMovingAverage(params, INPUTS, ts_rate).process(np.arange(100) / 4.0, values)
+    out = MovingAverage(params, INPUTS, context).process(np.arange(100) / 4.0, values)
 
     first = 16  # 2 s at 8 Hz
     length = window_length(0.4, 8.0)
@@ -159,7 +159,7 @@ def test_chunking_does_not_change_the_output(rng: np.random.Generator) -> None:
     values[30, 2] = np.nan
 
     helpers.assert_chunk_invariant(
-        lambda: TsMovingAverage(MovingAverageParams(), INPUTS, CONTEXT).process,
+        lambda: MovingAverage(MovingAverageParams(), INPUTS, CONTEXT).process,
         np.arange(250) / 4.0,
         values,
     )
@@ -178,7 +178,7 @@ def test_it_equals_ts_export(
     ts_source: Path, ts_export: Callable[[str], Path], export: str, params: MovingAverageParams
 ) -> None:
     recording = read_nirs(ts_source)
-    preset = helpers.ts_preset(StageSettings("moving_average", "ts", params))
+    preset = helpers.ts_preset(StageSettings("moving_average", "standard", params))
 
     rows = Pipeline.build(preset, helpers.ts_export_context(recording)).push(
         recording.times, recording.intensities

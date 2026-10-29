@@ -11,7 +11,7 @@ from fnirs_analyses.analysis.quality import DEFAULT_THRESHOLDS, QualityThreshold
 from fnirs_analyses.core.baseline import BaselineRule, FirstSeconds
 from fnirs_analyses.core.montage import Montage
 from fnirs_analyses.core.protocol import Protocol
-from fnirs_analyses.processing.base import check_participant_age, check_ts_sample_rate
+from fnirs_analyses.processing.base import check_participant_age, check_processing_sample_rate
 from fnirs_analyses.processing.presets import REFERENCE, Preset
 
 
@@ -24,8 +24,9 @@ class SessionSettings:
     - ``view_preset``: the processing behind the views.
     - ``thresholds``: when quality flags a pair.
     - ``montage``: positions for a source without them (a stream); a source's own positions win.
-    - ``participant_age_years``: for TS's DPF; None when unknown, which TS takes as 0.
-    - ``ts_sample_rate_hz``: TS's saved "SamplingRate" setting, which ``ts`` methods use; None
+    - ``participant_age_years``: for the DPF of Beer–Lambert's TS implementation; None when
+      unknown, taken as 0.
+    - ``processing_sample_rate_hz``: the rate the per-sample methods count samples with; None
       means the source's rate.
     """
 
@@ -35,11 +36,11 @@ class SessionSettings:
     thresholds: QualityThresholds = DEFAULT_THRESHOLDS
     montage: Montage | None = None
     participant_age_years: int | None = None
-    ts_sample_rate_hz: float | None = None
+    processing_sample_rate_hz: float | None = None
 
     def __post_init__(self) -> None:
         check_participant_age(self.participant_age_years)
-        check_ts_sample_rate(self.ts_sample_rate_hz)
+        check_processing_sample_rate(self.processing_sample_rate_hz)
 
 
 DEFAULT_SETTINGS = SessionSettings()

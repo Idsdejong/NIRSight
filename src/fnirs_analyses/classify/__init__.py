@@ -14,7 +14,8 @@ training and evaluation. Training and live prediction share this code, so their 
 - ``runs.py``: ``PreparedRun``, a run on the session axis with its baseline window and flags.
 - ``training.py``: ``TrainingSettings``, ``run_features``, ``fit_bundle``, ``run_windows`` and
   ``train_bundle``.
-- ``evaluation.py``: ``Fold``, ``EVALUATIONS`` (``ts_style``), ``replay`` and ``run_scores``.
+- ``evaluation.py``: ``Fold``, ``EVALUATIONS`` (``last_run_held_out``), ``replay`` and
+  ``run_scores``.
 
 May import: core, processing, analysis. Third-party: scikit-learn, xgboost, joblib; torch only
 inside the GRU adapter, imported when a GRU bundle is loaded.

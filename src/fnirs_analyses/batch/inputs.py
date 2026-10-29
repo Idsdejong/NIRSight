@@ -51,7 +51,7 @@ def read_inputs(settings: BatchSettings, runs: Sequence[BatchRun]) -> dict[str, 
                 settings.baseline_rule,
                 settings.thresholds,
                 participant_age_years=run.participant_age_years,
-                ts_sample_rate_hz=settings.ts_sample_rate_hz,
+                processing_sample_rate_hz=settings.processing_sample_rate_hz,
             )
         except ValueError as error:
             logger.warning("%s left out: %s", run.name, error)

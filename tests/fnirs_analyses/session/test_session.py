@@ -33,9 +33,9 @@ from fnirs_analyses.session.commands import (
     Seek,
     SetBaselineRule,
     SetParticipantAge,
+    SetProcessingSampleRate,
     SetProtocol,
     SetSpeed,
-    SetTsSampleRate,
     SetViewPreset,
     StopModel,
 )
@@ -292,30 +292,33 @@ def test_age_and_ts_rate_reach_the_view_pipeline_and_recompute(recording: Record
     session = started(recording, settings, 30)
     before = session.snapshot().taps["hb"].values.copy()
 
-    session.step([SetParticipantAge(30), SetTsSampleRate(4.5)])
+    session.step([SetParticipantAge(30), SetProcessingSampleRate(4.5)])
     snapshot = session.snapshot()
 
     assert session.pipeline.context.participant_age_years == 30
-    assert session.pipeline.context.ts_sample_rate_hz == 4.5
-    assert (snapshot.settings.participant_age_years, snapshot.settings.ts_sample_rate_hz) == (
+    assert session.pipeline.context.processing_sample_rate_hz == 4.5
+    assert (
+        snapshot.settings.participant_age_years,
+        snapshot.settings.processing_sample_rate_hz,
+    ) == (
         30,
         4.5,
     )
     assert not np.array_equal(snapshot.taps["hb"].values, before)
     assert texts(session)[-2:] == [
         "Participant age 30 years; recomputed 240 samples",
-        "TS sample rate 4.5 Hz; recomputed 240 samples",
+        "Processing sample rate 4.5 Hz; recomputed 240 samples",
     ]
 
 
-def test_unsetting_age_and_ts_rate_says_what_ts_methods_use(recording: Recording) -> None:
+def test_unsetting_age_and_rate_says_what_is_used_instead(recording: Recording) -> None:
     session = started(recording, settings_with(FirstSeconds(20.0)), 30)
 
-    session.step([SetParticipantAge(None), SetTsSampleRate(None)])
+    session.step([SetParticipantAge(None), SetProcessingSampleRate(None)])
 
     assert texts(session)[-2:] == [
-        "Participant age unknown, so 0 for TS; recomputed 240 samples",
-        "TS sample rate the source's 4 Hz; recomputed 240 samples",
+        "Participant age unknown, taken as 0; recomputed 240 samples",
+        "Processing sample rate the source's 4 Hz; recomputed 240 samples",
     ]
 
 

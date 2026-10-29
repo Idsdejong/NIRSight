@@ -1,6 +1,6 @@
 """The Session tab's view: the source and what it provides, the protocol and its editor, the
-montage, the baseline rule, the settings of Turbo-Satori's methods and recording. A module per
-card: ``protocol`` (with the draft in ``draft``), ``montage``, ``baseline``, ``turbo_satori`` and
+montage, the baseline rule, the method settings and recording. A module per card:
+``protocol`` (with the draft in ``draft``), ``montage``, ``baseline``, ``method_settings`` and
 ``recording``; the sidebar is here.
 
 File and LSL sources share protocol and baseline controls; streams add discovery, montage files
@@ -20,6 +20,10 @@ from fnirs_analyses.app.views.session.baseline import (
     baseline_view,
 )
 from fnirs_analyses.app.views.session.draft import ProtocolDraft
+from fnirs_analyses.app.views.session.method_settings import (
+    MethodSettingsView,
+    method_settings_view,
+)
 from fnirs_analyses.app.views.session.montage import MontageView, montage_view
 from fnirs_analyses.app.views.session.protocol import ProtocolView, protocol_view
 from fnirs_analyses.app.views.session.recording import RecordingView, recording_view
@@ -30,7 +34,6 @@ from fnirs_analyses.app.views.session.streams import (
     StreamsView,
     streams_view,
 )
-from fnirs_analyses.app.views.session.turbo_satori import TurboSatoriView, turbo_satori_view
 from fnirs_analyses.core.channels import pairs, wavelengths
 from fnirs_analyses.session.factory import FileSpec, LslSpec, SourceSpec
 from fnirs_analyses.session.snapshot import Snapshot, SourceInfo
@@ -81,7 +84,7 @@ class SessionView:
     protocol: ProtocolView
     montage: MontageView
     baseline: BaselineView
-    turbo_satori: TurboSatoriView
+    method_settings: MethodSettingsView
     recording: RecordingView
     streams: StreamsView | None
 
@@ -123,7 +126,7 @@ def session_view(
         protocol=protocol_view(snapshot, inputs.protocols, inputs.draft, inputs.error),
         montage=montage_view(snapshot, inputs.montages, inputs.montage_error),
         baseline=baseline_view(snapshot),
-        turbo_satori=turbo_satori_view(snapshot),
+        method_settings=method_settings_view(snapshot),
         recording=recording_view(snapshot, inputs.kind, inputs.recording_root, inputs.record_to),
         streams=streams_view(inputs.discovery, inputs.choice, source) if live else None,
     )

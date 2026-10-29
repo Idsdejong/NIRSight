@@ -1,7 +1,8 @@
-"""TS's optical density: ``−log10(v / I0)`` per intensity channel, 0 until TS's baseline ends.
+"""Optical density as Turbo-Satori 2.2.2 (TS) computes it: ``−log10(v / I0)`` per intensity
+channel, 0 until the baseline ends.
 
-See spec "TS facts": TS clamps each intensity to ``v = max(I + DBL_EPSILON, 1e-6)`` and takes
-``I0`` as the mean of ``v`` over the baseline's samples, counted in TS's sample numbers.
+See spec "Method rules": TS clamps each intensity to ``v = max(I + DBL_EPSILON, 1e-6)`` and takes
+``I0`` as the mean of ``v`` over the baseline's samples, counted in its sample numbers.
 """
 
 from __future__ import annotations
@@ -20,7 +21,7 @@ from fnirs_analyses.processing.base import (
     Status,
     TapInfo,
 )
-from fnirs_analyses.processing.ts.common import (
+from fnirs_analyses.processing.per_sample import (
     SampleGate,
     baseline_start_index,
     first_ready_index,
@@ -30,14 +31,14 @@ OD_LOG10_UNIT = "OD (log10)"
 _SMALLEST_INTENSITY = 1e-6
 
 
-class TsOpticalDensity:
-    """TS's ``ΔA = −log10(v / I0)`` per intensity channel, with ``v = max(I + DBL_EPSILON, 1e-6)``.
+class OpticalDensityTsImplementation:
+    """``ΔA = −log10(v / I0)`` per intensity channel, with ``v = max(I + DBL_EPSILON, 1e-6)``.
 
     ``I0`` is the sum of ``v`` over the samples numbered ``[begin, end)``, divided by
     ``max(end − begin, 1)``, with ``begin = trunc(start · rate)`` and ``end = qRound(end · rate)``
-    from the baseline window and TS's rate. Rows numbered before ``end`` are 0, and so is every
-    row without a baseline. Only channels with a wavelength go through, renumbered from 0. A NaN
-    intensity gives NaN, and a NaN inside the baseline makes its channel NaN throughout.
+    from the baseline window and the processing rate. Rows numbered before ``end`` are 0, and so
+    is every row without a baseline. Only channels with a wavelength go through, renumbered from
+    0. A NaN intensity gives NaN, and a NaN inside the baseline makes its channel NaN throughout.
     """
 
     def __init__(self, channels: Sequence[ChannelInfo], context: PipelineContext) -> None:
@@ -84,20 +85,20 @@ class TsOpticalDensity:
 
 
 @dataclass(frozen=True, slots=True)
-class TsOpticalDensityParams:
-    """TS's optical density has no parameters: the baseline and TS's rate are session settings."""
+class OpticalDensityTsImplementationParams:
+    """No parameters: the baseline and the processing rate are session settings."""
 
 
 def _build(
-    params: TsOpticalDensityParams, inputs: TapInfo, context: PipelineContext
-) -> TsOpticalDensity:
-    return TsOpticalDensity(inputs.channels, context)
+    params: OpticalDensityTsImplementationParams, inputs: TapInfo, context: PipelineContext
+) -> OpticalDensityTsImplementation:
+    return OpticalDensityTsImplementation(inputs.channels, context)
 
 
 METHOD = Method(
-    "Turbo-Satori",
-    TsOpticalDensityParams,
+    "TS implementation",
+    OpticalDensityTsImplementationParams,
     _build,
-    Status.MATCHES_TS,
-    "TS facts: optical density",
+    Status.VERIFIED,
+    "spec 'Method rules': optical density",
 )

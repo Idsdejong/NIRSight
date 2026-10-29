@@ -1,7 +1,9 @@
-"""What every TS method shares: TS's rate, its rounding, sample numbers and the baseline gate.
+"""What the per-sample methods share: the processing rate, rounding, sample numbers and the
+baseline gate.
 
-See spec "TS facts". TS processes one sample at a time; sample 0 is the first one after a run
-reset, and the filters start only once the baseline window has passed.
+See spec "Method rules". These methods process one sample at a time: sample 0 is the first one
+pushed, and nothing is computed before the baseline window has passed. The output there is 0, not
+NaN: the one exception to the NaN rule.
 """
 
 from __future__ import annotations
@@ -13,12 +15,16 @@ import numpy as np
 from fnirs_analyses.processing.base import PipelineContext
 
 
-def ts_rate(context: PipelineContext) -> float:
-    """Return the rate TS works with in Hz: the float32 of ``ts_sample_rate_hz``, else of ``sfreq``.
+def processing_rate(context: PipelineContext) -> float:
+    """Return the rate the per-sample methods count with in Hz, as a float32 in a Python float.
 
-    TS keeps its rate as a float32 setting, so this is that float32 as a Python float.
+    It is ``processing_sample_rate_hz`` when set, else ``sfreq``.
     """
-    rate = context.sfreq if context.ts_sample_rate_hz is None else context.ts_sample_rate_hz
+    rate = (
+        context.sfreq
+        if context.processing_sample_rate_hz is None
+        else context.processing_sample_rate_hz
+    )
     return float(np.float32(rate))
 
 
@@ -28,25 +34,25 @@ def q_round(value: float) -> int:
 
 
 def baseline_start_index(context: PipelineContext) -> int | None:
-    """Return the first sample of TS's baseline, ``trunc(start · rate)``; None without one."""
+    """Return the baseline's first sample, ``trunc(start · rate)``; None without a baseline."""
     if context.baseline is None:
         return None
-    return math.trunc(context.baseline.start * ts_rate(context))
+    return math.trunc(context.baseline.start * processing_rate(context))
 
 
 def first_ready_index(context: PipelineContext) -> int | None:
-    """Return the first sample TS processes after the baseline, ``qRound(end · rate)``.
+    """Return the first sample processed after the baseline, ``qRound(end · rate)``.
 
-    Samples before it are the baseline's; every ``ts`` stage outputs 0 there. None without a
+    Samples before it are the baseline's; every per-sample stage outputs 0 there. None without a
     baseline, when no sample is ever ready.
     """
     if context.baseline is None:
         return None
-    return q_round(context.baseline.end * ts_rate(context))
+    return q_round(context.baseline.end * processing_rate(context))
 
 
 class SampleGate:
-    """Number the pushed samples from 0 and say which have passed TS's baseline."""
+    """Number the pushed samples from 0 and say which have passed the baseline."""
 
     def __init__(self, context: PipelineContext) -> None:
         self._first_ready = first_ready_index(context)

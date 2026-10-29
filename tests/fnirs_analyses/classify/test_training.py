@@ -111,7 +111,7 @@ def test_train_bundle_is_prepare_then_features_then_fit(recording: Recording) ->
 
 def test_the_age_and_ts_rate_reach_ts_methods_but_not_the_bundle(recording: Recording) -> None:
     settings = replace(SETTINGS, preset=TS_INSPIRED)
-    ts = {"participant_age_years": 30, "ts_sample_rate_hz": 4.5}
+    ts = {"participant_age_years": 30, "processing_sample_rate_hz": 4.5}
     bundle = train_bundle([recording], PROTOCOL, settings, **ts)
     classes = settings.task.resolve(PROTOCOL)
 

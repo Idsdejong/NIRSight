@@ -8,6 +8,7 @@ import pytest
 
 from fnirs_analyses.processing.beer_lambert import BeerLambertParams
 from fnirs_analyses.processing.filters import BandPassParams
+from fnirs_analyses.processing.moving_average import MovingAverageParams
 from fnirs_analyses.processing.params import (
     ParamSpec,
     check_params,
@@ -16,7 +17,6 @@ from fnirs_analyses.processing.params import (
     params_from_dict,
     params_to_dict,
 )
-from fnirs_analyses.processing.ts.moving_average import MovingAverageParams
 
 
 def test_specs_follow_the_fields_metadata_and_types() -> None:

@@ -67,7 +67,7 @@ class StageSettings:
 
     @property
     def label(self) -> str:
-        """Return ``"Moving average (ts)"``."""
+        """Return ``"Beer–Lambert (ts_implementation)"``."""
         return f"{self.stage_kind.label} ({self.method})"
 
     def build(self, inputs: TapInfo, context: PipelineContext) -> Stage:
@@ -79,7 +79,7 @@ class StageSettings:
         if build is None:
             raise NotImplementedError(
                 f"{self.stage_kind.label} method '{self.method}' is a placeholder until it is "
-                "written from spec 'TS facts'; use another method"
+                "written from spec 'Method rules'; use another method"
             )
         return build(self.params, inputs, context)
 
@@ -128,7 +128,7 @@ class Preset:
         _check_chain(self.name, self.stages)
 
     def unimplemented(self) -> tuple[str, ...]:
-        """Return the enabled stages whose method is a placeholder, as ``"Butterworth (ts)"``."""
+        """Return the enabled placeholder stages, as ``"Linear detrend (standard)"``."""
         return tuple(
             settings.label
             for settings in self.stages
@@ -215,14 +215,14 @@ REFERENCE = Preset(
         StageSettings("butterworth"),
     ),
 )
-# TS 2.2's default preprocessing (spec "TS facts"): its optical density and Beer–Lambert (scale
-# 200), then its moving-average low-pass and high-pass.
+# Turbo-Satori 2.2's default preprocessing (spec "Method rules"): its optical density and
+# Beer–Lambert (scale 200), then the moving-average low-pass and high-pass.
 TS_INSPIRED = Preset(
     "TS-inspired",
     (
-        StageSettings("optical_density", "ts"),
-        StageSettings("beer_lambert", "ts"),
-        StageSettings("moving_average", "ts"),
+        StageSettings("optical_density", "ts_implementation"),
+        StageSettings("beer_lambert", "ts_implementation"),
+        StageSettings("moving_average"),
     ),
 )
 BUILT_IN_PRESETS: dict[str, Preset] = {preset.name: preset for preset in (REFERENCE, TS_INSPIRED)}

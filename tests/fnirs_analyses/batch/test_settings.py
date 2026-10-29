@@ -71,7 +71,7 @@ def test_a_batch_run_takes_a_participants_age() -> None:
         ({"tasks": (helpers.REST_VS_TASK,) * 2}, "Task names must be unique"),
         ({"evaluation": "random_split"}, "Unknown evaluation 'random_split'"),
         ({"reference": "logreg"}, "reference candidate 'logreg' is not among"),
-        ({"ts_sample_rate_hz": 0.0}, "TS's sample rate must be a number > 0 Hz"),
+        ({"processing_sample_rate_hz": 0.0}, "The processing sample rate must be a number > 0 Hz"),
     ],
 )
 def test_invalid_settings_are_refused(changes: dict[str, object], message: str) -> None:
@@ -86,8 +86,12 @@ def test_settings_to_dict() -> None:
     assert data["protocol"] == helpers.SYNTHETIC_PROTOCOL.to_dict()
     assert data["tasks"] == [helpers.REST_VS_TASK.to_dict()]
     assert [c["name"] for c in data["candidates"]] == ["lda", "svm"]
-    assert (data["evaluation"], data["reference"], data["seeds"]) == ("ts_style", None, [0, 1])
+    assert (data["evaluation"], data["reference"], data["seeds"]) == (
+        "last_run_held_out",
+        None,
+        [0, 1],
+    )
     assert data["baseline_rule"] == {"kind": "protocol"}
     assert data["window"] == {"window_seconds": 10.0, "step_seconds": 1.0, "delay_seconds": 5.0}
     assert data["write_features"] is True
-    assert data["ts_sample_rate_hz"] is None
+    assert data["processing_sample_rate_hz"] is None

@@ -55,10 +55,10 @@ class PipelineContext:
     - ``montage``: optode positions; without them there is no Hb.
     - ``baseline``: the OD reference window, on the same clock as the pushed times. Without it,
       OD and every later tap stay NaN.
-    - ``participant_age_years``: the participant's age, for TS's DPF; None when unknown (TS then
-      uses 0).
-    - ``ts_sample_rate_hz``: the sample rate TS works with, its saved "SamplingRate" setting;
-      None means ``sfreq``. Only ``ts`` methods read it.
+    - ``participant_age_years``: the participant's age, for the DPF of Beer–Lambert's TS
+      implementation; None when unknown (it then uses 0).
+    - ``processing_sample_rate_hz``: the rate the per-sample methods count samples with
+      (``per_sample.processing_rate``); None means ``sfreq``. Standard methods don't read it.
     """
 
     channels: tuple[ChannelInfo, ...]
@@ -66,14 +66,14 @@ class PipelineContext:
     montage: Montage | None = None
     baseline: BaselineWindow | None = None
     participant_age_years: int | None = None
-    ts_sample_rate_hz: float | None = None
+    processing_sample_rate_hz: float | None = None
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "channels", tuple(self.channels))
         if not self.sfreq > 0:
             raise ValueError(f"A pipeline needs a sample rate > 0 Hz; got {self.sfreq}")
         check_participant_age(self.participant_age_years)
-        check_ts_sample_rate(self.ts_sample_rate_hz)
+        check_processing_sample_rate(self.processing_sample_rate_hz)
 
 
 def check_participant_age(age_years: object) -> None:
@@ -86,12 +86,14 @@ def check_participant_age(age_years: object) -> None:
         )
 
 
-def check_ts_sample_rate(rate_hz: object) -> None:
+def check_processing_sample_rate(rate_hz: object) -> None:
     """Raise ``ValueError`` unless ``rate_hz`` is None or a finite number > 0."""
     if rate_hz is None:
         return
     if isinstance(rate_hz, bool) or not isinstance(rate_hz, int | float) or not 0 < rate_hz < inf:
-        raise ValueError(f"TS's sample rate must be a number > 0 Hz, or unset; got {rate_hz!r}")
+        raise ValueError(
+            f"The processing sample rate must be a number > 0 Hz, or unset; got {rate_hz!r}"
+        )
 
 
 class Stage(Protocol):
@@ -123,9 +125,9 @@ class Status(StrEnum):
     """How far a method is checked."""
 
     STANDARD = "standard"  # our textbook definition
-    PLACEHOLDER = "placeholder"  # a TS method not written yet; can't be built
-    FROM_TS = "from TS"  # written from spec "TS facts"; no export compared yet
-    MATCHES_TS = "matches TS"  # equals a TS export (a data test)
+    PLACEHOLDER = "placeholder"  # not written yet; can't be built
+    UNVERIFIED = "unverified"  # written from spec "Method rules"; no reference export compared yet
+    VERIFIED = "verified"  # equals a reference export (a data test)
 
 
 StageFactory = Callable[[Any, TapInfo, PipelineContext], Stage]
@@ -145,9 +147,10 @@ class Method:
     - ``params``: the frozen dataclass of its parameters; ``params()`` gives the defaults.
     - ``build``: the stage factory; None for a placeholder.
     - ``status``: see ``Status``.
-    - ``source``: where the definition comes from (``"scipy.signal.butter, SOS"``, ``"TS facts:
-      moving average"``).
-    - ``assumed``: the parts that are published defaults or bug fixes, not checked in TS.
+    - ``source``: where the definition comes from (``"scipy.signal.butter, SOS"``, ``"spec
+      'Method rules': moving average"``).
+    - ``assumed``: the parts that are published defaults or bug fixes, not checked against the
+      reference.
     - ``gain``: the frequency response, for linear filters only.
     """
 

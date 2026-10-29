@@ -1,15 +1,19 @@
-"""Tests for processing/ts/butterworth.py: placeholders with TS's settings."""
+"""Tests for processing/butterworth_dspfilters.py: placeholders with TS's settings."""
 
 from __future__ import annotations
 
 import pytest
 
 from fnirs_analyses.processing.base import Status
-from fnirs_analyses.processing.ts.butterworth import CORRECTED_METHOD, METHOD, ButterworthParams
+from fnirs_analyses.processing.butterworth_dspfilters import (
+    DSPFILTERS_METHOD,
+    TS_IMPLEMENTATION_METHOD,
+    ButterworthParams,
+)
 
 
 def test_both_methods_are_placeholders_with_ts_defaults() -> None:
-    assert {METHOD.status, CORRECTED_METHOD.status} == {Status.PLACEHOLDER}
+    assert {TS_IMPLEMENTATION_METHOD.status, DSPFILTERS_METHOD.status} == {Status.PLACEHOLDER}
     assert ButterworthParams() == ButterworthParams(
         False, 2, 0.2, False, 2, 0.01, False, 2, 0.001, 0.001
     )

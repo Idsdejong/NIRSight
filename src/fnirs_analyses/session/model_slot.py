@@ -2,7 +2,7 @@
 
 The session calls ``update()`` once per step, after its own processing, and ``status()`` for each
 snapshot. Checks run on load and whenever the baseline rule, the montage, the participant's age
-or TS's rate changes; any failure blocks the model.
+or the processing sample rate changes; any failure blocks the model.
 The LiveModel is built from the raw history when the model starts, when the baseline window
 changes and when it is unblocked; while the window is unknown there is none, and the model waits.
 The ``PredictionLog`` belongs to the slot and carries over every
@@ -287,4 +287,4 @@ def _expected(
 
 def _setup(context: PipelineContext) -> tuple[object, ...]:
     """Return what in a session's context, besides the baseline, the model's processing uses."""
-    return (context.montage, context.participant_age_years, context.ts_sample_rate_hz)
+    return (context.montage, context.participant_age_years, context.processing_sample_rate_hz)

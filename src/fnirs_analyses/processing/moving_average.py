@@ -1,7 +1,7 @@
-"""TS's moving average: low-pass and high-pass parts in one stage, wired as TS wires them.
+"""The moving average: low-pass and high-pass parts in one stage.
 
-See spec "TS facts". Each part is ``order`` causal boxcars in series, with a window length TS
-derives from the cutoff. The high-pass subtracts its boxcars' output of the stage's input from the
+See spec "Method rules". Each part is ``order`` causal boxcars in series, with a window length
+derived from the cutoff. The high-pass subtracts its boxcars' output of the stage's input from the
 low-pass output (or from the input, without the low-pass).
 """
 
@@ -14,18 +14,18 @@ import numpy as np
 
 from fnirs_analyses.processing.base import Method, PipelineContext, Status, TapInfo
 from fnirs_analyses.processing.params import check_params, param
-from fnirs_analyses.processing.ts.common import SampleGate, check_part, ts_rate
+from fnirs_analyses.processing.per_sample import SampleGate, check_part, processing_rate
 
 SMALLEST_CUTOFF_HZ = 1e-5
-# TS adds and subtracts this offset when it combines the parts; it changes the rounding only.
+# Added and subtracted when the parts are combined; it changes the rounding only.
 _OFFSET = 10.0
 
 
 @dataclass(frozen=True, slots=True)
 class MovingAverageParams:
-    """TS's moving-average settings: each part on or off, with its order and cutoff.
+    """Each part on or off, with its order and cutoff.
 
-    The defaults are TS 2.2's default preprocessing: both parts on, order 2, 0.4 and 0.03 Hz.
+    The defaults: both parts on, order 2, 0.4 and 0.03 Hz.
     """
 
     low_pass: bool = field(default=True, metadata=param("Low pass"))
@@ -51,9 +51,9 @@ class MovingAverageParams:
 
 
 def window_length(cutoff_hz: float, rate_hz: float) -> int:
-    """Return TS's boxcar length: ``trunc(√(x² + 0.196196) / x + 0.5)`` with ``x = fc / fs``.
+    """Return the boxcar length: ``trunc(√(x² + 0.196196) / x + 0.5)`` with ``x = fc / fs``.
 
-    ``x`` and ``x²`` are float32, as in TS; above ``x = 0.49`` the length is 1.
+    ``x`` and ``x²`` are float32; above ``x = 0.49`` the length is 1.
     """
     x = np.float32(cutoff_hz) / np.float32(rate_hz)
     if x > 0.49:
@@ -87,12 +87,12 @@ class _Boxcars:
         return current
 
 
-class TsMovingAverage:
-    """TS's moving average on every column, after TS's baseline.
+class MovingAverage:
+    """The moving average on every column, after the baseline.
 
     ``lp = boxcars_lp(x)`` and ``m = boxcars_hp(x)``, both fed the stage's input ``x``. The output
     is ``(base + 10) − (m + 10)`` with ``base = lp`` (or ``x`` without the low-pass); with the
-    low-pass only, it is ``lp``. Rows numbered before the end of TS's baseline are 0 and leave the
+    low-pass only, it is ``lp``. Rows numbered before the end of the baseline are 0 and leave the
     state alone. After that, a non-finite sample gives NaN and leaves its column's state
     unchanged.
     """
@@ -102,7 +102,7 @@ class TsMovingAverage:
     ) -> None:
         self.output_channels = inputs.channels
         self.output_unit = inputs.unit
-        rate_hz = ts_rate(context)
+        rate_hz = processing_rate(context)
         n_columns = len(inputs.channels)
         self._low = (
             _Boxcars(window_length(params.low_pass_hz, rate_hz), params.low_pass_order, n_columns)
@@ -145,10 +145,8 @@ class TsMovingAverage:
         return (base + _OFFSET) - (smoothed + _OFFSET)
 
 
-def _build(
-    params: MovingAverageParams, inputs: TapInfo, context: PipelineContext
-) -> TsMovingAverage:
-    return TsMovingAverage(params, inputs, context)
+def _build(params: MovingAverageParams, inputs: TapInfo, context: PipelineContext) -> MovingAverage:
+    return MovingAverage(params, inputs, context)
 
 
 def _boxcar_gain(length: int, order: int, phase_steps: np.ndarray) -> np.ndarray:
@@ -159,7 +157,7 @@ def _boxcar_gain(length: int, order: int, phase_steps: np.ndarray) -> np.ndarray
 
 
 def _gain(params: MovingAverageParams, context: PipelineContext, freqs: np.ndarray) -> np.ndarray:
-    rate_hz = ts_rate(context)
+    rate_hz = processing_rate(context)
     phase_steps = 2 * np.pi * np.asarray(freqs, dtype=float) / context.sfreq
     gain = np.ones(phase_steps.shape, dtype=complex)
     if params.low_pass:
@@ -174,11 +172,11 @@ def _gain(params: MovingAverageParams, context: PipelineContext, freqs: np.ndarr
 
 
 METHOD = Method(
-    "Turbo-Satori",
+    "Standard",
     MovingAverageParams,
     _build,
-    Status.MATCHES_TS,
-    "TS facts: moving average",
-    assumed=("a non-finite sample: skipped, as the standard filters do (TS never gets one)",),
+    Status.VERIFIED,
+    "spec 'Method rules': moving average",
+    assumed=("a non-finite sample: skipped, as the other filters do",),
     gain=_gain,
 )

@@ -127,7 +127,7 @@ def test_a_placeholder_preset_fails_preset_and_processing(
     preset = check_named(checks, "Preset")
     assert not preset.ok
     assert preset.text.startswith(
-        "With a placeholder uses placeholder methods: Test placeholder (ts)"
+        "With a placeholder uses placeholder methods: Test placeholder (placeholder)"
     )
     assert check_named(checks, "Processing") == Check(
         "Processing", False, "not built: the preset uses placeholder methods"

@@ -14,7 +14,7 @@ tooling. Every milestone ends with something you can run.
    the spec sections to read.
 2. For tasks that add or change an interface (marked **interface**), use plan mode first and agree
    on the signatures before code is written.
-3. If a task needs Turbo-Satori behaviour that isn't in spec "TS facts", stop and ask the user
+3. If a task needs Turbo-Satori behaviour that isn't in spec "Method rules", stop and ask the user
    rather than guess.
 4. Done means the [definition of done](#definition-of-done) holds.
 
@@ -59,9 +59,10 @@ src/fnirs_analyses/
     presets.py                   StageSettings, Preset (stage list, chain check), built-ins,
                                  presets/*.json
     pipeline.py                  Pipeline: taps raw/od/hb/filtered
-    ts/                          Turbo-Satori's methods (spec "TS facts"): common (rate, gate),
-                                 optical_density, beer_lambert (+ gratzer.tsv), moving_average;
-                                 placeholders: exponential_moving_average, butterworth,
+    per_sample.py                what the per-sample methods share (rate, gate; spec "Method
+                                 rules"): optical_density_ts_implementation,
+                                 beer_lambert_ts_implementation (+ gratzer.tsv), moving_average;
+                                 placeholders: exponential_moving_average, butterworth_dspfilters,
                                  linear_detrend
   analysis/
     quality.py                   CV, SCI, cardiac share, thresholds, flags (pure)
@@ -82,7 +83,7 @@ src/fnirs_analyses/
     runs.py                      PreparedRun: a recording on the session axis, its baseline
                                  and flags (shared by training and evaluation)
     training.py                  run features, fit a bundle, train a bundle from recordings
-    evaluation.py                folds (EVALUATIONS: ts_style), replay through LiveModel,
+    evaluation.py                folds (EVALUATIONS: last_run_held_out), replay through LiveModel,
                                  per-run scores
   datasets/
     finger_tapping.py            run discovery, exceptions, label schemes
@@ -124,13 +125,13 @@ src/fnirs_analyses/
                                  plot, legend, pair_list, hover_box
     views/                       pure view models (no Qt): formatting, common, colors, header,
                                  messages, session/ (sidebar, protocol, draft, baseline, streams, montage,
-                                 turbo_satori, recording),
+                                 method_settings, recording),
                                  classify/ (sidebar, now, checks, strip, scores), pairs, plot,
                                  signals/ (choice, sidebar, plots, hover, triggers, stream),
                                  quality/ (sidebar, channels)
     tabs/                        base (TabContext, Tab, page layout), classify/, session/
                                  (protocol_card, protocol_editor, protocol_editing, cards,
-                                 streams_card, montage_card, turbo_satori_card, recording_card),
+                                 streams_card, montage_card, method_settings_card, recording_card),
                                  signals/ (sidebar, plots, cards), quality/ (sidebar); TABS
   analyses_app.py              launcher: the app          (EDIT THESE CONSTANTS)
   replay_headless.py           launcher: headless replay  (EDIT THESE CONSTANTS)
@@ -155,7 +156,7 @@ enforces it (M0.2).
 | `core` | — | numpy, scipy |
 | `formats` | core | scipy.io, h5py |
 | `sources` | core, formats | mne_lsl |
-| `processing` | core; `processing/ts/` only core, `processing.base` and `processing.params` | numpy, scipy |
+| `processing` | core; the per-sample methods only `processing.base`, `processing.params` and `processing.per_sample` within it | numpy, scipy |
 | `analysis` | core, processing | numpy, scipy |
 | `classify` | core, processing, analysis | sklearn, xgboost, joblib; torch only inside the GRU adapter |
 | `datasets` | core, formats | — |
@@ -318,7 +319,7 @@ presets (then M2.3) to test the pipeline (then M2.1).
     doesn't end the channel.
 - [x] **M2.3 Presets and pipeline.** **interface**
   - `presets.py`: settings dataclasses with `enabled`, `method` and params; the `STAGES` and
-    `BEER_LAMBERT_METHODS` registries; `REFERENCE`; a `TS_INSPIRED` skeleton whose `ts` methods
+    `BEER_LAMBERT_METHODS` registries; `REFERENCE`; a `TS_INSPIRED` skeleton whose TS methods
     are placeholders; JSON load/save.
   - `pipeline.py`: `Pipeline.build(preset, context)`; `push(times, values)` returns the new rows
     per tap.
@@ -720,7 +721,7 @@ the score it gives; training keeps the `.nirs` onsets.
 - [x] **M9.2 Evaluation and batch.** Spec: Training, evaluation and batch.
   - `classify/runs.py` (`PreparedRun`, `prepare_run`); `training.py` in steps (`run_features`,
     `with_classes`, `fit_bundle`; `run_windows` and `train_bundle` chain them, same results);
-    `classify/evaluation.py` (`Fold`, `ts_style`, `EVALUATIONS`, `replay`, `RunScores`,
+    `classify/evaluation.py` (`Fold`, `last_run_held_out`, `EVALUATIONS`, `replay`, `RunScores`,
     `run_scores`); `prediction_columns`/`prediction_rows` shared by the recorder and batch;
     `git_dirty` and `package_versions` in `core/provenance.py`.
   - `batch/` (settings, inputs, runner, tables) and the `batch_run.py` launcher, with all output
@@ -760,7 +761,7 @@ equals the Session's predictions and the re-frozen reference numbers; a syntheti
 a Session gives the batch's predictions exactly; reruns give byte-identical tables. The app GUI
 was not driven: the Session it runs on was checked instead (above).
 
-**Later seams:** `Candidate.preset` compares presets once M10's `ts` methods exist;
+**Later seams:** `Candidate.preset` compares presets once M10's TS methods exist;
 `MODEL_KINDS` plus a raw-window input on `Candidate` adds the GRU (M11.1); `leave_one_run_out`
 is one `EVALUATIONS` entry and TS's per-trial predictions a summary candidate (M11.2); GLM betas
 are a `FEATURES` entry (M12.3); a recording's `recording.snirf` can be a `BatchRun`; nested tuning
@@ -768,41 +769,46 @@ splits `Fold.train`.
 
 ### M10 Pipeline tab and TS presets
 
-The plan was made with the user, who looked up how Turbo-Satori 2.2.2 (TS) computes each step
-and exported TS's output for every filter setting (`data/comparison-data/`, spec "TS facts").
-`ts` methods compute exactly what TS computes; TS's deliberate behaviour is reproduced, a TS bug
-only as a separate method the user asks for. Order: M10.1 → M10.4, then the Pipeline tab (M10.5,
-M10.6), then M10.7.
+The plan was made with the user, who looked up how Turbo-Satori 2.2.2 (TS) computes each step and
+exported TS's output for every filter setting (`data/comparison-data/`, spec "Method rules"). TS's
+methods compute exactly what TS computes; TS's deliberate behaviour is reproduced, a TS bug only as
+a separate method the user asks for. Naming (user, 2026-10-29): the TS name only where we follow TS
+and our own method differs (`ts_implementation`, `<kind>_ts_implementation.py`) and for
+`TS_INSPIRED`; TS's only algorithm for a kind is its `standard` method, and only the docs say it is
+TS's (spec "Turbo-Satori" decision). No `processing/ts/` directory. Order: M10.1 → M10.4, then the
+Pipeline tab (M10.5, M10.6), then M10.7.
 
 - [x] **M10.1 Stage architecture.** **interface**
   - `processing/base.py`: `Domain`, `Status`, `StageFactory`, `GainFunction`, `Method`;
-    `PipelineContext` gains `participant_age_years` and `ts_sample_rate_hz`.
+    `PipelineContext` gains `participant_age_years` and `processing_sample_rate_hz`.
   - `processing/params.py` (field metadata, `ParamSpec`, checks, strict JSON) and
     `processing/registry.py` (`StageKind`, `STAGES`).
   - `presets.py`: `StageSettings(kind, method, params, enabled)`; `Preset(name, stages,
     copied_from)` walks the domains; JSON v2, v1 refused. `REFERENCE` as before, bit for bit.
   - `pipeline.py`: three segments, up to Beer–Lambert (`od`), Beer–Lambert (`hb`), the rest
     (`filtered`).
-  - `processing/ts/` with `common.py` (`ts_rate`, `first_ready_index`, the gate) and the import
+  - `processing/per_sample.py` (`processing_rate`, `first_ready_index`, the gate) and the import
     rule; placeholders for M10.7 with TS's settings as params.
   - Done:
-    - `GainFunction` takes the context instead of the rate: a `ts` filter's response needs TS's
-      rate (for its coefficients) and the source's (for the frequency axis).
-    - Causality rule 4 (linear detrend) moved into rule 1; rule 4 is now the `ts` exception
-      (zeros before TS's baseline), so the numbers of rules 5 and 6 stay.
+    - `GainFunction` takes the context instead of the rate: a per-sample filter's response needs the
+      processing rate (for its coefficients) and the source's (for the frequency axis).
+    - Causality rule 4 (linear detrend) moved into rule 1; rule 4 is now the per-sample exception
+      (zeros before the baseline), so the numbers of rules 5 and 6 stay.
     - Tests use test-only kinds (`helpers.TEST_KINDS`): a placeholder, a doubling stage for the
       tap meaning and an always-unavailable stage.
 - [x] **M10.2 Session settings, TS optical density and Beer–Lambert, the `.ntc` reader.**
-  - Session settings `participant_age_years` and `ts_sample_rate_hz`: commands
-    `SetParticipantAge` and `SetTsSampleRate`, the Session tab's "Turbo-Satori methods" card,
-    session.json v2; batch (`BatchRun.participant_age_years`, `BatchSettings.ts_sample_rate_hz`,
+  - Session settings `participant_age_years` and `processing_sample_rate_hz`: commands
+    `SetParticipantAge` and `SetProcessingSampleRate`, the Session tab's "Method settings" card,
+    session.json v2; batch (`BatchRun.participant_age_years`,
+    `BatchSettings.processing_sample_rate_hz`,
     settings.json v2), `prepare_run` and `train_bundle` take them from the launchers.
-  - `processing/ts/optical_density.py`, `processing/ts/beer_lambert.py` with `gratzer.tsv`
-    (omlc.org, verbatim); `formats/ntc.py`; the `ts_source` and `ts_export` fixtures.
-  - Done: `none/_TSI.ntc` matches to 5.3 × 10⁻¹⁵ (values up to 9.3), with 203 leading zeros.
-    A model is checked and rebuilt when the age or TS's rate changes, as for a montage.
-- [x] **M10.3 TS moving average.**
-  - `processing/ts/moving_average.py`: TS's window length, boxcars in series, both parts fed the
+  - `processing/optical_density_ts_implementation.py`,
+    `processing/beer_lambert_ts_implementation.py` with `gratzer.tsv` (omlc.org, verbatim);
+    `formats/ntc.py`; the `ts_source` and `ts_export` fixtures.
+  - Done: `none/_TSI.ntc` matches to 5.3 × 10⁻¹⁵ (values up to 9.3), with 203 leading zeros. A model
+    is checked and rebuilt when the age or the processing sample rate changes, as for a montage.
+- [x] **M10.3 Moving average.**
+  - `processing/moving_average.py`: TS's window length, boxcars in series, both parts fed the
     input, the `+ 10` offsets, the baseline gate; exact `gain`.
   - Done: `ma-lp`, `ma-hp` and `default` match to 1.2 × 10⁻¹⁴, 3.6 × 10⁻¹³ and 3.6 × 10⁻¹³.
     The boxcars sum their kept history oldest first: `lfilter` with a carried state wasn't
@@ -821,21 +827,22 @@ M10.6), then M10.7.
 - [ ] **M10.6 Pipeline tab UI.** **interface**
   - `app/views/pipeline/`, `app/tabs/pipeline/` per ui.md and `Pipeline.dc.html`, without the
     GLM card: presets, stage cards with generic parameters, status badges and assumed parts,
-    "+ Add stage", the frequency response, Revert, Save as…, Save, "Apply and recompute". A note
-    when `ts` filter stages are out of TS's order.
-- [ ] **M10.7 TS EMA, Butterworth and linear detrend.**
-  - `ts/exponential_moving_average.py`, `ts/butterworth.py` (`ts` and `ts_corrected`, a port of
-    DSPFilters), `ts/linear_detrend.py` (exact causal least squares, `from TS`, unit tests only),
-    each per spec "TS facts".
-  - `data` tests: `ema-lp`, `ema-hp`, `ema-lphp`, `bw-lp`, `bw-lp3`, `bw-hp`, `bw-lphp`, `ma_bw`
-    and `bw-bp` (`ts`), from sample 203, within `1e−12 · max|value|`; Butterworth low- and
-    high-pass `1e−10 · max|value|`, `bw-bp` `1e−6 · max|value|`.
+    "+ Add stage", the frequency response, Revert, Save as…, Save, "Apply and recompute". No
+    stage-order note and no "Open in TS" box (user, 2026-10-29).
+- [ ] **M10.7 EMA, Butterworth and linear detrend.**
+  - `exponential_moving_average.py`, `butterworth_dspfilters.py` (`ts_implementation` and
+    `dspfilters`, a port of DSPFilters), `linear_detrend.py` (exact causal least squares,
+    `unverified`, unit tests only),
+    each per spec "Method rules".
+  - `data` tests: `ema-lp`, `ema-hp`, `ema-lphp`, `bw-lp`, `bw-lp3`, `bw-hp`, `bw-lphp`, `ma_bw` and
+    `bw-bp` (`ts_implementation`), from sample 203, within `1e−12 · max|value|`; Butterworth low-
+    and high-pass `1e−10 · max|value|`, `bw-bp` `1e−6 · max|value|`.
 - [ ] **Check that TS's raw-wavelength linear detrend and moving average leave Hb and the filtered
   output unchanged** (deferred by the user, 2026-10-29). M10 relies on the code reading, which
   says they change the raw display only.
   - Check: an export as `none` with both raw-wavelength options on; its `.ntc` files should be
     byte-identical to `none`'s. It can't show whether the options took effect.
-  - If they do feed Beer–Lambert, they become `raw`-domain `ts` stages.
+  - If they do feed Beer–Lambert, they become `raw`-domain stages.
 
 ### M11 GRU, leave-one-run-out, TS comparison
 

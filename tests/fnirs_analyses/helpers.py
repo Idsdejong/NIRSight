@@ -578,7 +578,7 @@ TEST_KINDS = {
         "Test placeholder",
         DOMAINS,
         None,
-        {"ts": Method("Turbo-Satori", NoParams, None, Status.PLACEHOLDER, "tests")},
+        {"placeholder": Method("Placeholder", NoParams, None, Status.PLACEHOLDER, "tests")},
     ),
     DOUBLING_KIND: StageKind(
         "Test doubling",
@@ -603,11 +603,13 @@ def register_test_kinds(monkeypatch: pytest.MonkeyPatch) -> None:
 
 def placeholder_preset() -> Preset:
     """Return REFERENCE plus a stage of the test placeholder kind; needs ``register_test_kinds``."""
-    return Preset("With a placeholder", (*REFERENCE.stages, StageSettings(PLACEHOLDER_KIND, "ts")))
+    return Preset(
+        "With a placeholder", (*REFERENCE.stages, StageSettings(PLACEHOLDER_KIND, "placeholder"))
+    )
 
 
 # ---------------------------------------------------------------------------
-# Turbo-Satori's exports (data/comparison-data; spec "TS facts")
+# Turbo-Satori's exports (data/comparison-data; spec "Method rules")
 # ---------------------------------------------------------------------------
 
 # What TS was set to when it made the exports: the participant's age, its saved "SamplingRate"
@@ -627,7 +629,7 @@ def ts_export_context(recording: Recording) -> PipelineContext:
         recording.montage,
         TS_EXPORT_BASELINE,
         participant_age_years=TS_EXPORT_AGE_YEARS,
-        ts_sample_rate_hz=TS_EXPORT_RATE_HZ,
+        processing_sample_rate_hz=TS_EXPORT_RATE_HZ,
     )
 
 
@@ -642,7 +644,11 @@ def ts_preset(*filters: StageSettings) -> Preset:
     """Return TS's optical density and Beer–Lambert followed by ``filters``."""
     return Preset(
         "TS export",
-        (StageSettings("optical_density", "ts"), StageSettings("beer_lambert", "ts"), *filters),
+        (
+            StageSettings("optical_density", "ts_implementation"),
+            StageSettings("beer_lambert", "ts_implementation"),
+            *filters,
+        ),
     )
 
 

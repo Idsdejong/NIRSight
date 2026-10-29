@@ -133,29 +133,45 @@ def test_allowed_imports_pass(source: str, module: str, is_package: bool) -> Non
     assert violations(source, module, is_package) == []
 
 
-# TS's methods (processing/ts/) depend on no standard method: within processing they may import
-# only these modules and themselves.
-TS_PACKAGE = "fnirs_analyses.processing.ts"
-TS_MAY_IMPORT = ("fnirs_analyses.processing.base", "fnirs_analyses.processing.params", TS_PACKAGE)
+# The per-sample methods depend on no standard method: within processing they may import only
+# these modules.
+PER_SAMPLE_METHODS = tuple(
+    f"fnirs_analyses.processing.{name}"
+    for name in (
+        "optical_density_ts_implementation",
+        "beer_lambert_ts_implementation",
+        "butterworth_dspfilters",
+        "moving_average",
+        "exponential_moving_average",
+        "linear_detrend",
+    )
+)
+PER_SAMPLE_MAY_IMPORT = tuple(
+    f"fnirs_analyses.processing.{name}" for name in ("base", "params", "per_sample")
+)
 
 
-def ts_violations(source: str, module: str, is_package: bool = False) -> list[str]:
-    """Return a line per import of a TS module from processing outside ``TS_MAY_IMPORT``."""
+def per_sample_violations(source: str, module: str) -> list[str]:
+    """Return a line per import from processing outside ``PER_SAMPLE_MAY_IMPORT``."""
     problems = []
-    for line, name in imported_names(ast.parse(source), module, is_package):
+    for line, name in imported_names(ast.parse(source), module, False):
         if not name.startswith("fnirs_analyses.processing."):
             continue
-        if not any(name == allowed or name.startswith(allowed + ".") for allowed in TS_MAY_IMPORT):
-            problems.append(f"{module}:{line} imports {name}; TS methods use base and params only")
+        if not any(
+            name == allowed or name.startswith(allowed + ".") for allowed in PER_SAMPLE_MAY_IMPORT
+        ):
+            problems.append(
+                f"{module}:{line} imports {name}; per-sample methods use base, params and "
+                "per_sample only"
+            )
     return problems
 
 
-def test_ts_methods_import_only_core_base_and_params() -> None:
+def test_per_sample_methods_import_only_base_params_and_per_sample() -> None:
+    modules = dict(package_modules())
     problems = []
-    for module, path in package_modules():
-        if module == TS_PACKAGE or module.startswith(TS_PACKAGE + "."):
-            source = path.read_text(encoding="utf-8")
-            problems += ts_violations(source, module, is_package=path.name == "__init__.py")
+    for module in (*PER_SAMPLE_METHODS, "fnirs_analyses.processing.per_sample"):
+        problems += per_sample_violations(modules[module].read_text(encoding="utf-8"), module)
 
     assert not problems, "\n".join(problems)
 
@@ -165,14 +181,14 @@ def test_ts_methods_import_only_core_base_and_params() -> None:
     [
         ("from fnirs_analyses.processing import filters", True),
         ("from fnirs_analyses.processing.beer_lambert import PRAHL", True),
-        ("from ..beer_lambert import PRAHL", True),
+        ("from .beer_lambert import PRAHL", True),
         ("from fnirs_analyses.processing.base import Method", False),
-        ("from .common import ts_rate", False),
+        ("from .per_sample import processing_rate", False),
         ("from fnirs_analyses.core.channels import ChannelInfo", False),
     ],
 )
-def test_ts_violations_are_found(source: str, found: bool) -> None:
-    assert bool(ts_violations(source, "fnirs_analyses.processing.ts.moving_average")) == found
+def test_per_sample_violations_are_found(source: str, found: bool) -> None:
+    assert bool(per_sample_violations(source, "fnirs_analyses.processing.moving_average")) == found
 
 
 def test_package_modules_are_found() -> None:

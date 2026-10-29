@@ -31,20 +31,20 @@ SUBJECTS: range | None = range(1, 4)  # None for every subject (S25 is always le
 SCHEMES = ("rest vs tapping", "which finger")  # keys of LABEL_SCHEMES
 CANDIDATES = (
     Candidate("lda", "lda"),
-    Candidate("svm", "svm"),  # the TS-like linear SVM: the reference of the summary
+    Candidate("svm", "svm"),  # the linear SVM: the reference of the summary
     Candidate("logreg", "logreg"),
     Candidate("xgboost", "xgboost"),
 )
 REFERENCE = "svm"
-EVALUATION = "ts_style"  # train on a subject's earlier runs, test on the last
+EVALUATION = "last_run_held_out"  # train on a subject's earlier runs, test on the last
 BASELINE: FirstSeconds | ProtocolBaseline = ProtocolBaseline()
 WINDOW = WindowSpec(window_seconds=10.0, step_seconds=1.0, delay_seconds=5.0)
 SEEDS = (0,)
 WRITE_FEATURES = True
-# For ts methods only (TS_INSPIRED): each subject's age in years ("S01": 30), and TS's saved
-# "SamplingRate" setting. Unknown ages count as 0, as in TS; None for the rate uses each run's.
+# For TS_INSPIRED: each subject's age in years ("S01": 30) and the processing sample rate.
+# Unknown ages count as 0; None for the rate uses each run's.
 PARTICIPANT_AGES: dict[str, int] = {}
-TS_SAMPLE_RATE_HZ: float | None = None
+PROCESSING_SAMPLE_RATE_HZ: float | None = None
 NAME = "s01-s03"
 OUTPUT = REPO_ROOT / "outputs" / "analyses"
 
@@ -73,7 +73,7 @@ def main() -> int:
         window=WINDOW,
         seeds=SEEDS,
         write_features=WRITE_FEATURES,
-        ts_sample_rate_hz=TS_SAMPLE_RATE_HZ,
+        processing_sample_rate_hz=PROCESSING_SAMPLE_RATE_HZ,
     )
     print(f"{len(runs)} runs, {len(SCHEMES)} schemes, {len(CANDIDATES)} candidates")
     folder = run_batch(settings, runs, OUTPUT, repo_root=REPO_ROOT, on_result=print_result)

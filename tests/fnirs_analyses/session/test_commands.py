@@ -1,4 +1,4 @@
-"""Tests for session/commands.py: the speed, seek, age and TS rate checks and the bundle path."""
+"""Tests for session/commands.py: the speed, seek, age and rate checks and the bundle path."""
 
 from __future__ import annotations
 
@@ -12,8 +12,8 @@ from fnirs_analyses.session.commands import (
     LoadBundle,
     Seek,
     SetParticipantAge,
+    SetProcessingSampleRate,
     SetSpeed,
-    SetTsSampleRate,
 )
 
 
@@ -47,6 +47,6 @@ def test_an_age_is_whole_years_or_unknown() -> None:
 
 
 def test_ts_rate_is_positive_or_unset() -> None:
-    assert SetTsSampleRate(None).rate_hz is None
-    with pytest.raises(ValueError, match="TS's sample rate must be a number > 0 Hz"):
-        SetTsSampleRate(0.0)
+    assert SetProcessingSampleRate(None).rate_hz is None
+    with pytest.raises(ValueError, match="The processing sample rate must be a number > 0 Hz"):
+        SetProcessingSampleRate(0.0)

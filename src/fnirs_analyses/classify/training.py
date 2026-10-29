@@ -118,11 +118,11 @@ def run_windows(
     feature_input: FeatureInput,
     *,
     participant_age_years: int | None = None,
-    ts_sample_rate_hz: float | None = None,
+    processing_sample_rate_hz: float | None = None,
 ) -> RunWindows:
     """Return the run's windows, processed in one chunk on the session axis as live does.
 
-    The age and TS's rate go to ``ts`` methods (``prepare_run``).
+    The age and the processing sample rate go to the pipeline (``prepare_run``).
     """
     run = prepare_run(
         recording,
@@ -130,7 +130,7 @@ def run_windows(
         settings.baseline_rule,
         settings.thresholds,
         participant_age_years=participant_age_years,
-        ts_sample_rate_hz=ts_sample_rate_hz,
+        processing_sample_rate_hz=processing_sample_rate_hz,
     )
     features = run_features(run, settings.preset, settings.window, feature_input)
     return with_classes(features, run, classes, settings.window.delay_seconds)
@@ -191,14 +191,14 @@ def train_bundle(
     git_commit: str | None = None,
     created: str | None = None,
     participant_age_years: int | None = None,
-    ts_sample_rate_hz: float | None = None,
+    processing_sample_rate_hz: float | None = None,
 ) -> Bundle:
     """Return a bundle fitted on the windows of ``recordings`` whose class is one of the task's.
 
     The task is resolved through ``protocol``. The runs need the same channels and wavelengths,
     and rates within 1 % of the first run's. ``created`` defaults to now, in UTC. The runs are one
-    participant's: ``participant_age_years`` and ``ts_sample_rate_hz`` go to ``ts`` methods and
-    aren't stored in the bundle.
+    participant's: ``participant_age_years`` and ``processing_sample_rate_hz`` go to the
+    pipeline and aren't stored in the bundle.
     """
     if not recordings:
         raise ValueError("train_bundle needs at least one recording")
@@ -217,7 +217,7 @@ def train_bundle(
             settings,
             feature_input,
             participant_age_years=participant_age_years,
-            ts_sample_rate_hz=ts_sample_rate_hz,
+            processing_sample_rate_hz=processing_sample_rate_hz,
         )
         for recording in recordings
     ]

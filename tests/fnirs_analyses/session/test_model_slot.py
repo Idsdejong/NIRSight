@@ -28,8 +28,8 @@ from fnirs_analyses.processing.presets import TS_INSPIRED
 from fnirs_analyses.session.commands import (
     LoadBundle,
     SetBaselineRule,
+    SetProcessingSampleRate,
     SetProtocol,
-    SetTsSampleRate,
     StopModel,
 )
 from fnirs_analyses.session.session import Session
@@ -107,7 +107,7 @@ def live_oracle(
     recording: Recording,
     window: BaselineWindow = WINDOW,
     imputed: Collection[str] = (),
-    ts_sample_rate_hz: float | None = None,
+    processing_sample_rate_hz: float | None = None,
 ) -> Predictions:
     """Return the predictions of a LiveModel pushed the whole recording at once."""
     context = PipelineContext(
@@ -115,7 +115,7 @@ def live_oracle(
         recording.sfreq,
         recording.montage,
         window,
-        ts_sample_rate_hz=ts_sample_rate_hz,
+        processing_sample_rate_hz=processing_sample_rate_hz,
     )
     model = LiveModel(bundle, context)
     model.set_imputed_pairs(imputed)
@@ -265,10 +265,10 @@ def test_a_ts_rate_change_rebuilds_the_model_and_keeps_issued_predictions(
     session = loaded(recording, TWO_SECONDS, tmp_path / "ts")
     issued = steps(session, 24).predictions.probabilities.copy()
 
-    session.step([SetTsSampleRate(4.5)])
+    session.step([SetProcessingSampleRate(4.5)])
     model = steps(session, 35)
 
-    later = live_oracle(bundle, recording, ts_sample_rate_hz=4.5)
+    later = live_oracle(bundle, recording, processing_sample_rate_hz=4.5)
     np.testing.assert_array_equal(model.predictions.probabilities[: len(issued)], issued)
     np.testing.assert_array_equal(
         model.predictions.probabilities[len(issued) :], later.probabilities[len(issued) :]

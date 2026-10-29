@@ -329,11 +329,13 @@ Protocol files are read, saved and deleted by `app/protocol_files.py`; montage f
     and changes nothing. Source positions take precedence.
   - **Baseline:** "Protocol baseline trigger (1 · initial rest): 0.0–20.0 s" (or why it can't be
     used) or "First N s after start" with N.
-  - **Turbo-Satori methods:** "Participant age" (whole years, "not set" at the bottom of the
-    range) and "TS sample rate" (Hz, six decimals, "source's 10.1725 Hz" at 0), each sent when
-    editing ends (`SetParticipantAge`, `SetTsSampleRate`). While the age is not set, a muted line
-    says "Age not set: ts methods use 0 years, as TS does." The note says only `ts` methods use
-    them and that a change recomputes the history.
+  - **Method settings:** "Participant age" (whole years, "not set" at the bottom of the range) and
+    "Processing sample rate" (Hz, six decimals, "source's 10.1725 Hz" at 0), each sent when editing
+    ends (`SetParticipantAge`, `SetProcessingSampleRate`). A restart icon next to the rate resets it
+    to the source's ("Reset to the source's rate (10.1725 Hz)"), enabled while a rate is set. While
+    the age is not set, a muted line says "Age not set: Beer–Lambert's TS implementation uses 0
+    years." The note says the age goes into Beer–Lambert's TS implementation, the per-sample methods
+    count samples at the rate, and a change recomputes the history.
   - **Recording (LSL):** "Record this session" (on by default for a new connection), root folder
     and Choose?, status with the full recording folder, mm:ss and sample count, and the note about
     SNIRF, sidecars and every prediction. Before connecting it sets the next connection's preference;
@@ -387,12 +389,13 @@ Protocol files are read, saved and deleted by `app/protocol_files.py`; montage f
 
 ### Pipeline (M10.5–M10.6)
 
-- **Sidebar:** the preset list (built in, saved), "+ New preset", Rename, Delete, "Use as view
-  preset", and "Open in TS" questions.
-- **Main:** one card per stage in order (OD, Beer–Lambert, filters), each with a method and
-  its parameters (from the method's `ParamSpec`s), a status badge (standard, placeholder, from TS,
-  matches TS) and its assumed parts, and "+ Add stage"; a frequency response plot; Revert, Save
-  as…, Save, "Apply and recompute".
+- **Sidebar:** the preset list (built in, saved), "+ New preset", Rename, Delete and "Use as view
+  preset". The design's "Open in TS" box is dropped: the exports answered its questions, and each
+  stage card shows its assumed parts.
+- **Main:** one card per stage in order (OD, Beer–Lambert, filters), each with a method and its
+  parameters (from the method's `ParamSpec`s), a status badge (standard, placeholder, unverified,
+  verified) and its assumed parts, and "+ Add stage"; a frequency response plot; Revert, Save as…,
+  Save, "Apply and recompute".
 
 ### Response (M12)
 

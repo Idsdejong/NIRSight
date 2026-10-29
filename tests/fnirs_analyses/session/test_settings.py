@@ -15,4 +15,4 @@ def test_the_defaults() -> None:
     assert DEFAULT_SETTINGS.thresholds is DEFAULT_THRESHOLDS
     assert DEFAULT_SETTINGS.montage is None
     assert DEFAULT_SETTINGS.participant_age_years is None
-    assert DEFAULT_SETTINGS.ts_sample_rate_hz is None
+    assert DEFAULT_SETTINGS.processing_sample_rate_hz is None

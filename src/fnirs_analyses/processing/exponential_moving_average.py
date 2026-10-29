@@ -1,7 +1,6 @@
-"""TS's exponential moving average: low-pass and high-pass parts in one stage.
+"""The exponential moving average: low-pass and high-pass parts in one stage.
 
-A placeholder until M10.7: the parameters mirror TS's settings (as its exports list them), and
-the method can't be built yet.
+A placeholder until M10.7 (spec "Method rules"): the method can't be built yet.
 """
 
 from __future__ import annotations
@@ -10,12 +9,12 @@ from dataclasses import dataclass, field
 
 from fnirs_analyses.processing.base import Method, Status
 from fnirs_analyses.processing.params import check_params, param
-from fnirs_analyses.processing.ts.common import check_part
+from fnirs_analyses.processing.per_sample import check_part
 
 
 @dataclass(frozen=True, slots=True)
 class ExponentialMovingAverageParams:
-    """TS's EMA settings: each part on or off, with its order and cutoff; TS's defaults."""
+    """Each part on or off, with its order and cutoff."""
 
     low_pass: bool = field(default=False, metadata=param("Low pass"))
     low_pass_order: int = field(
@@ -35,9 +34,9 @@ class ExponentialMovingAverageParams:
 
 
 METHOD = Method(
-    "Turbo-Satori",
+    "Standard",
     ExponentialMovingAverageParams,
     None,
     Status.PLACEHOLDER,
-    "TS facts: exponential moving average (M10.7)",
+    "spec 'Method rules': exponential moving average (M10.7)",
 )

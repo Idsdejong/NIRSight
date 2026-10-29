@@ -45,7 +45,7 @@ class Fold:
             raise ValueError(f"Fold {self.name} tests on {self.test}, a training run")
 
 
-def ts_style(groups: Mapping[str, Sequence[str]]) -> tuple[Fold, ...]:
+def last_run_held_out(groups: Mapping[str, Sequence[str]]) -> tuple[Fold, ...]:
     """Return a fold per group that trains on every run before the last and tests on the last.
 
     ``groups`` maps a group to its run names in recording order; a group with one run gives no
@@ -60,7 +60,7 @@ def ts_style(groups: Mapping[str, Sequence[str]]) -> tuple[Fold, ...]:
 
 Evaluation = Callable[[Mapping[str, Sequence[str]]], tuple[Fold, ...]]
 
-EVALUATIONS: dict[str, Evaluation] = {"ts_style": ts_style}
+EVALUATIONS: dict[str, Evaluation] = {"last_run_held_out": last_run_held_out}
 
 
 def replay(bundle: Bundle, run: PreparedRun) -> Predictions:

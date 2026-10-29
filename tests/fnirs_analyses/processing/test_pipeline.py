@@ -160,7 +160,9 @@ def doubling() -> StageSettings:
 def test_a_preset_with_placeholders_is_refused(
     recording: Recording, placeholder_preset: Preset
 ) -> None:
-    with pytest.raises(NotImplementedError, match=r"placeholder methods: Test placeholder \(ts\)"):
+    with pytest.raises(
+        NotImplementedError, match=r"placeholder methods: Test placeholder \(placeholder\)"
+    ):
         Pipeline.build(placeholder_preset, context_of(recording))
 
 

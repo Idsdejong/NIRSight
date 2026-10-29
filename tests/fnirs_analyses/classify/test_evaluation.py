@@ -13,9 +13,9 @@ from fnirs_analyses.classify.bundle import Bundle, save_bundle
 from fnirs_analyses.classify.evaluation import (
     EVALUATIONS,
     Fold,
+    last_run_held_out,
     replay,
     run_scores,
-    ts_style,
 )
 from fnirs_analyses.classify.predictions import Predictions
 from fnirs_analyses.classify.runs import prepare_run
@@ -47,7 +47,7 @@ def test_run() -> Recording:
 
 
 def test_ts_style_tests_on_each_groups_last_run() -> None:
-    folds = ts_style(
+    folds = last_run_held_out(
         {"S01": ["S01R1", "S01R2", "S01R3"], "S15": ["S15R1"], "S02": ["S02R1", "S02R2"]}
     )
 
@@ -55,7 +55,7 @@ def test_ts_style_tests_on_each_groups_last_run() -> None:
         Fold("S01", "S01", ("S01R1", "S01R2"), "S01R3"),
         Fold("S02", "S02", ("S02R1",), "S02R2"),
     )
-    assert EVALUATIONS["ts_style"] is ts_style
+    assert EVALUATIONS["last_run_held_out"] is last_run_held_out
 
 
 def test_a_fold_needs_training_runs_apart_from_its_test_run() -> None:

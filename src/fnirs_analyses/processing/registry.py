@@ -2,8 +2,7 @@
 
 A kind says where its stages may sit (the domains it takes: raw intensities, OD or Hb) and whether
 it converts (optical density: raw → od; Beer–Lambert: od → hb). Each method is a ``Method``
-(params, factory, status) defined next to its stage: standard ones in ``processing/``, TS's in
-``processing/ts/``.
+(params, factory, status) defined next to its stage.
 
 To add a method: its ``Method`` and an entry in its kind's ``methods``. To add a kind: a
 ``StageKind`` entry in ``STAGES``. Nothing else changes: presets, the pipeline and the Pipeline tab
@@ -16,14 +15,18 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from types import MappingProxyType
 
-from fnirs_analyses.processing import beer_lambert, filters, optical_density
+from fnirs_analyses.processing import (
+    beer_lambert,
+    beer_lambert_ts_implementation,
+    butterworth_dspfilters,
+    exponential_moving_average,
+    filters,
+    linear_detrend,
+    moving_average,
+    optical_density,
+    optical_density_ts_implementation,
+)
 from fnirs_analyses.processing.base import DOMAINS, Domain, Method
-from fnirs_analyses.processing.ts import beer_lambert as ts_beer_lambert
-from fnirs_analyses.processing.ts import butterworth as ts_butterworth
-from fnirs_analyses.processing.ts import exponential_moving_average as ts_ema
-from fnirs_analyses.processing.ts import linear_detrend as ts_linear_detrend
-from fnirs_analyses.processing.ts import moving_average as ts_moving_average
-from fnirs_analyses.processing.ts import optical_density as ts_optical_density
 
 
 @dataclass(frozen=True, slots=True)
@@ -52,13 +55,19 @@ STAGES: dict[str, StageKind] = {
         "Optical density",
         ("raw",),
         "od",
-        {"standard": optical_density.METHOD, "ts": ts_optical_density.METHOD},
+        {
+            "standard": optical_density.METHOD,
+            "ts_implementation": optical_density_ts_implementation.METHOD,
+        },
     ),
     "beer_lambert": StageKind(
         "Beer–Lambert",
         ("od",),
         "hb",
-        {"standard": beer_lambert.METHOD, "ts": ts_beer_lambert.METHOD},
+        {
+            "standard": beer_lambert.METHOD,
+            "ts_implementation": beer_lambert_ts_implementation.METHOD,
+        },
     ),
     "butterworth": StageKind(
         "Butterworth",
@@ -66,15 +75,19 @@ STAGES: dict[str, StageKind] = {
         None,
         {
             "standard": filters.BANDPASS_METHOD,
-            "ts": ts_butterworth.METHOD,
-            "ts_corrected": ts_butterworth.CORRECTED_METHOD,
+            "ts_implementation": butterworth_dspfilters.TS_IMPLEMENTATION_METHOD,
+            "dspfilters": butterworth_dspfilters.DSPFILTERS_METHOD,
         },
     ),
-    "moving_average": StageKind("Moving average", DOMAINS, None, {"ts": ts_moving_average.METHOD}),
-    "exponential_moving_average": StageKind(
-        "Exponential moving average", DOMAINS, None, {"ts": ts_ema.METHOD}
+    "moving_average": StageKind(
+        "Moving average", DOMAINS, None, {"standard": moving_average.METHOD}
     ),
-    "linear_detrend": StageKind("Linear detrend", DOMAINS, None, {"ts": ts_linear_detrend.METHOD}),
+    "exponential_moving_average": StageKind(
+        "Exponential moving average", DOMAINS, None, {"standard": exponential_moving_average.METHOD}
+    ),
+    "linear_detrend": StageKind(
+        "Linear detrend", DOMAINS, None, {"standard": linear_detrend.METHOD}
+    ),
 }
 
 

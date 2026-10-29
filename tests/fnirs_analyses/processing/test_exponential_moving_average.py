@@ -1,17 +1,17 @@
-"""Tests for processing/ts/exponential_moving_average.py: a placeholder with TS's settings."""
+"""Tests for processing/exponential_moving_average.py: a placeholder and its parameters."""
 
 from __future__ import annotations
 
 import pytest
 
 from fnirs_analyses.processing.base import Status
-from fnirs_analyses.processing.ts.exponential_moving_average import (
+from fnirs_analyses.processing.exponential_moving_average import (
     METHOD,
     ExponentialMovingAverageParams,
 )
 
 
-def test_it_is_a_placeholder_with_ts_defaults() -> None:
+def test_it_is_a_placeholder_with_its_defaults() -> None:
     assert (METHOD.status, METHOD.build) == (Status.PLACEHOLDER, None)
     assert ExponentialMovingAverageParams() == ExponentialMovingAverageParams(
         False, 2, 0.4, False, 2, 0.03

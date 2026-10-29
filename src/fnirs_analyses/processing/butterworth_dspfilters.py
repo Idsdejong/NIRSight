@@ -1,8 +1,9 @@
-"""TS's Butterworth filter: low-pass, high-pass and band-pass parts in one stage.
+"""Butterworth filters ported from DSPFilters: low-pass, high-pass and band-pass parts in one
+stage.
 
-Two methods share the parameters: ``ts`` (TS 2.2.2's band-pass, as TS computes it) and
-``ts_corrected`` (the full DSPFilters band-pass). Both are placeholders until M10.7: the
-parameters mirror TS's settings (as its exports list them), and neither can be built yet.
+Two methods share the parameters: ``ts_implementation`` (the band-pass as Turbo-Satori 2.2.2 (TS)
+computes it) and ``dspfilters`` (DSPFilters' full band-pass). Both are placeholders until M10.7:
+the parameters mirror TS's settings (as its exports list them), and neither can be built yet.
 """
 
 from __future__ import annotations
@@ -12,12 +13,12 @@ from dataclasses import dataclass, field
 
 from fnirs_analyses.processing.base import Method, Status
 from fnirs_analyses.processing.params import check_params, param
-from fnirs_analyses.processing.ts.common import check_part
+from fnirs_analyses.processing.per_sample import check_part
 
 
 @dataclass(frozen=True, slots=True)
 class ButterworthParams:
-    """TS's Butterworth settings: each part on or off, with its order and band; TS's defaults."""
+    """Each part on or off, with its order and band; TS's defaults."""
 
     low_pass: bool = field(default=False, metadata=param("Low pass"))
     low_pass_order: int = field(default=2, metadata=param("Low-pass order"))
@@ -44,17 +45,17 @@ class ButterworthParams:
             )
 
 
-METHOD = Method(
-    "Turbo-Satori",
+TS_IMPLEMENTATION_METHOD = Method(
+    "TS implementation",
     ButterworthParams,
     None,
     Status.PLACEHOLDER,
-    "TS facts: Butterworth, a DSPFilters port (M10.7)",
+    "spec 'Method rules': Butterworth, a DSPFilters port with TS's band-pass (M10.7)",
 )
-CORRECTED_METHOD = Method(
-    "Turbo-Satori, corrected band-pass",
+DSPFILTERS_METHOD = Method(
+    "DSPFilters",
     ButterworthParams,
     None,
     Status.PLACEHOLDER,
-    "TS facts: Butterworth, with DSPFilters' full band-pass (M10.7)",
+    "spec 'Method rules': Butterworth, a DSPFilters port with its full band-pass (M10.7)",
 )

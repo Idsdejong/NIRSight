@@ -1,7 +1,9 @@
-"""TS's modified Beer–Lambert law: ΔA per pair and wavelength to scaled HbO, HbR and HbT.
+"""The modified Beer–Lambert law as Turbo-Satori 2.2.2 (TS) computes it: ΔA per pair and
+wavelength to scaled HbO, HbR and HbT.
 
-See spec "TS facts". TS builds one matrix per pair from Gratzer's table (``gratzer.tsv``), its DPF
-formula with the participant's age and the pair's distance, and inverts it without a threshold.
+See spec "Method rules". TS builds one matrix per pair from Gratzer's table (``gratzer.tsv``), its
+DPF formula with the participant's age and the pair's distance, and inverts it without a
+threshold.
 """
 
 from __future__ import annotations
@@ -29,7 +31,7 @@ from fnirs_analyses.processing.base import (
     TapInfo,
 )
 from fnirs_analyses.processing.params import check_params, param
-from fnirs_analyses.processing.ts.common import SampleGate
+from fnirs_analyses.processing.per_sample import SampleGate
 
 TABLE_PATH = Path(__file__).with_name("gratzer.tsv")
 _LN10_AS_TS_WRITES_IT = 2.303
@@ -37,7 +39,7 @@ _MILLIMOLAR_PER_MOLAR = 1000.0
 
 
 @dataclass(frozen=True, slots=True)
-class TsBeerLambertParams:
+class BeerLambertTsImplementationParams:
     """TS's Hb settings: the scale factor and where the pair distances come from."""
 
     scale: float = field(
@@ -67,9 +69,9 @@ class TsBeerLambertParams:
             )
 
 
-def ts_hb_unit(scale: float) -> str:
-    """Return the unit of TS's Hb for ``scale``: ``"TS a.u. (×200)"``."""
-    return f"TS a.u. (×{scale:g})"
+def scaled_hb_unit(scale: float) -> str:
+    """Return the unit of the scaled Hb for ``scale``: ``"a.u. (×200)"``."""
+    return f"a.u. (×{scale:g})"
 
 
 @cache
@@ -96,7 +98,7 @@ def extinction(wavelength_nm: int) -> tuple[float, float]:
     below, above = table.get(wavelength_nm - 1), table.get(wavelength_nm + 1)
     if below is None or above is None:
         raise StageUnavailable(
-            f"TS's extinction table covers 250–1000 nm; {wavelength_nm} nm is outside it"
+            f"Gratzer's table covers 250–1000 nm; {wavelength_nm} nm is outside it"
         )
     return ((below[0] + above[0]) / 2, (below[1] + above[1]) / 2)
 
@@ -109,12 +111,12 @@ def dpf(wavelength_nm: int, age_years: int) -> float:
     ) - nm * 0.9025
 
 
-class TsBeerLambert:
-    """TS's Hb per pair: ``[vA, vB] = pinv(M) · ΔA``, output ``s·vA``, ``s·vB``, ``s·(vA + vB)``.
+class BeerLambertTsImplementation:
+    """Hb per pair: ``[vA, vB] = pinv(M) · ΔA``, output ``s·vA``, ``s·vB``, ``s·(vA + vB)``.
 
     ``M[λ, species] = ((ε' / 10) · DPF(λ)) · L`` with ``ε' = (ε · 2.303) / 1000`` from Gratzer's
     table, the DPF from the participant's age (0 when unknown, as in TS) and ``L`` the pair's
-    distance in cm. ``s`` is the scale factor as a float32. Rows numbered before the end of TS's
+    distance in cm. ``s`` is the scale factor as a float32. Rows numbered before the end of the
     baseline are 0.
 
     The output is measure-major, as the standard stage's: every pair's ``hbo``, then ``hbr``, then
@@ -125,7 +127,7 @@ class TsBeerLambert:
         self,
         channels: Sequence[ChannelInfo],
         context: PipelineContext,
-        params: TsBeerLambertParams,
+        params: BeerLambertTsImplementationParams,
     ) -> None:
         found = _whole_wavelengths(channels)
         try:
@@ -136,7 +138,7 @@ class TsBeerLambert:
         self.output_channels = describe_channels(
             [f"{pair} {measure}" for measure in ("hbo", "hbr", "hbt") for pair in self.pairs]
         )
-        self.output_unit = ts_hb_unit(params.scale)
+        self.output_unit = scaled_hb_unit(params.scale)
         self._columns = list(layout.columns)
         self._scale = float(np.float32(params.scale))
         self._gate = SampleGate(context)
@@ -175,14 +177,14 @@ def _whole_wavelengths(channels: Sequence[ChannelInfo]) -> list[int]:
     for nm in found:
         if nm != int(nm):
             raise StageUnavailable(
-                f"TS looks up whole wavelengths only; {nm:g} nm isn't one, so TS's Beer–Lambert "
-                "can't run on this source"
+                f"Beer–Lambert's TS implementation looks up whole wavelengths only; {nm:g} nm "
+                "isn't one, so it can't run on this source"
             )
     return [int(nm) for nm in found]
 
 
 def _distances_cm(
-    params: TsBeerLambertParams, montage: Montage | None, pairs: Sequence[str]
+    params: BeerLambertTsImplementationParams, montage: Montage | None, pairs: Sequence[str]
 ) -> np.ndarray:
     """Return each pair's distance in cm: TS keeps the distance in mm as a float32."""
     if params.distance_source == "fixed":
@@ -235,15 +237,17 @@ def _weighted_sum(terms: Sequence[np.ndarray], weights: np.ndarray) -> np.ndarra
     return total
 
 
-def _build(params: TsBeerLambertParams, inputs: TapInfo, context: PipelineContext) -> TsBeerLambert:
-    return TsBeerLambert(inputs.channels, context, params)
+def _build(
+    params: BeerLambertTsImplementationParams, inputs: TapInfo, context: PipelineContext
+) -> BeerLambertTsImplementation:
+    return BeerLambertTsImplementation(inputs.channels, context, params)
 
 
 METHOD = Method(
-    "Turbo-Satori",
-    TsBeerLambertParams,
+    "TS implementation",
+    BeerLambertTsImplementationParams,
     _build,
-    Status.MATCHES_TS,
-    "TS facts: Beer–Lambert, with Gratzer's table (omlc.org)",
+    Status.VERIFIED,
+    "spec 'Method rules': Beer–Lambert, with Gratzer's table (omlc.org)",
     assumed=("an odd wavelength's coefficients: the mean of its neighbours in the 2 nm table",),
 )
