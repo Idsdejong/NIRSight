@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 
-from fnirs_analyses.app.theme import CONTEXT_SERIES, DATA_COLORS
+from fnirs_analyses.app.theme import CHANNEL_COLORS, CONTEXT_SERIES
 
 DEFAULT_PAIRS = 6
 
@@ -30,7 +30,11 @@ def pair_color(selection: PairSelection, pair: str) -> str | None:
     """Return a series colour, context grey beyond eight slots, or None."""
     slot = selection.slot(pair)
     return (
-        None if slot is None else DATA_COLORS[slot] if slot < len(DATA_COLORS) else CONTEXT_SERIES
+        None
+        if slot is None
+        else CHANNEL_COLORS[slot]
+        if slot < len(CHANNEL_COLORS)
+        else CONTEXT_SERIES
     )
 
 

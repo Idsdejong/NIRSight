@@ -21,6 +21,7 @@ from PySide6.QtGui import (
 from PySide6.QtWidgets import QSizePolicy, QWidget
 
 from fnirs_analyses.app.theme import TOKENS
+from fnirs_analyses.app.widgets.brushes import gradient_brush
 
 HEIGHT_PX = 20
 TRACK_PX = 6
@@ -129,7 +130,7 @@ class SeekBar(QWidget):
         painter.save()
         painter.setClipPath(track)
         fill = QRectF(inset, middle - track_px / 2, width * self._fraction, track_px)
-        painter.fillRect(fill, QColor(TOKENS.text_secondary))
+        painter.fillRect(fill, gradient_brush(TOKENS.progress_gradient))
         painter.restore()
         if self._seek_to is not None:
             x = inset + width * self._seek_to

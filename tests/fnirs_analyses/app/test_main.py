@@ -10,6 +10,7 @@ from pathlib import Path
 
 import numpy as np
 import pytest
+from PySide6.QtGui import QPalette
 from PySide6.QtWidgets import QApplication
 from pytestqt.qtbot import QtBot
 
@@ -18,6 +19,7 @@ from fnirs_analyses.app.main import MainWindow
 from fnirs_analyses.app.tabs import TABS
 from fnirs_analyses.app.tabs import session as session_tab
 from fnirs_analyses.app.tabs.base import AppFolders, Tab, TabContext
+from fnirs_analyses.app.theme import TOKENS
 from fnirs_analyses.app.views.common import Status
 from fnirs_analyses.app.views.pairs import PairSelection, select
 from fnirs_analyses.classify.bundle import save_bundle
@@ -35,6 +37,25 @@ pytestmark = pytest.mark.qt
 SETTINGS = SessionSettings(helpers.SYNTHETIC_PROTOCOL, FirstSeconds(20.0))
 SOURCE = FileSpec("synthetic.nirs", MAX_SPEED)
 TIMEOUT_MS = 5000
+
+
+def test_theme_applies_a_dark_palette(themed: QApplication) -> None:
+    palette = themed.palette()
+    for group in (QPalette.ColorGroup.Active, QPalette.ColorGroup.Inactive):
+        for role, expected in (
+            (QPalette.ColorRole.Window, TOKENS.bg_page),
+            (QPalette.ColorRole.Base, TOKENS.bg_card),
+            (QPalette.ColorRole.Text, TOKENS.text),
+            (QPalette.ColorRole.ToolTipBase, TOKENS.bg_popup),
+            (QPalette.ColorRole.Highlight, TOKENS.bg_selected),
+            (QPalette.ColorRole.HighlightedText, TOKENS.text),
+            (QPalette.ColorRole.PlaceholderText, TOKENS.text_muted),
+        ):
+            assert palette.color(group, role).name() == expected
+    assert (
+        palette.color(QPalette.ColorGroup.Disabled, QPalette.ColorRole.Text).name()
+        == TOKENS.text_muted
+    )
 
 
 class CountingTab(Tab):

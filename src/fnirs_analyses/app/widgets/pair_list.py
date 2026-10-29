@@ -5,13 +5,12 @@ from __future__ import annotations
 from collections.abc import Sequence
 
 from PySide6.QtCore import QSignalBlocker, QSize, Qt, Signal
-from PySide6.QtGui import QColor, QIcon, QPainter, QPen, QPixmap
+from PySide6.QtGui import QBrush, QColor, QIcon, QPainter, QPen, QPixmap
 from PySide6.QtWidgets import (
     QHBoxLayout,
     QLineEdit,
     QListWidget,
     QListWidgetItem,
-    QPushButton,
     QVBoxLayout,
     QWidget,
 )
@@ -19,7 +18,9 @@ from PySide6.QtWidgets import (
 from fnirs_analyses.app.theme import TOKENS
 from fnirs_analyses.app.views.pairs import matching
 from fnirs_analyses.app.views.signals.sidebar import PairRow
+from fnirs_analyses.app.widgets.brushes import gradient_brush
 from fnirs_analyses.app.widgets.labels import font
+from fnirs_analyses.app.widgets.outlined import PushButton as QPushButton
 
 
 def _swatch(color: str | None) -> QIcon:
@@ -84,6 +85,9 @@ class PairList(QWidget):
                     Qt.CheckState.Checked if row.selected else Qt.CheckState.Unchecked
                 )
                 item.setIcon(_swatch(row.color))
+                item.setBackground(
+                    gradient_brush(TOKENS.pair_gradient) if row.selected else QBrush()
+                )
         self._rows = rows
         self._filter()
 

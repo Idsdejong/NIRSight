@@ -18,7 +18,6 @@ from PySide6.QtWidgets import (
     QFrame,
     QHBoxLayout,
     QLabel,
-    QToolButton,
     QVBoxLayout,
     QWidget,
 )
@@ -35,6 +34,7 @@ from fnirs_analyses.app.widgets.chip import Chip
 from fnirs_analyses.app.widgets.combo import ComboBox
 from fnirs_analyses.app.widgets.icons import Icon, IconWidget
 from fnirs_analyses.app.widgets.labels import SEMIBOLD, font, label
+from fnirs_analyses.app.widgets.outlined import ToolButton as QToolButton
 from fnirs_analyses.app.widgets.seek_bar import SeekBar
 from fnirs_analyses.app.widgets.segmented import Segmented
 from fnirs_analyses.session.commands import Command, SetViewPreset

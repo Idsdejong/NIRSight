@@ -6,7 +6,7 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
-from fnirs_analyses.app.theme import CONTEXT_SERIES, DATA_COLORS, TOKENS
+from fnirs_analyses.app.theme import CHANNEL_COLORS, CONTEXT_SERIES, TOKENS
 from fnirs_analyses.app.views.common import LegendItem
 from fnirs_analyses.app.views.formatting import baseline_text, trigger_text
 from fnirs_analyses.app.views.pairs import PairSelection, pair_color
@@ -97,7 +97,7 @@ def _overlays(
         Band(
             max(start, block.start),
             min(end, block.end if block.end is not None else newest),
-            TOKENS.bg_highlight,
+            TOKENS.plot_band,
         )
         for block in protocol_blocks(snapshot.triggers, protocol, Role.TASK)
         if block.start < end and (block.end if block.end is not None else newest) > start
@@ -131,7 +131,9 @@ def _curves(
                     pair_color(selection, pair),
                     data.times[window],
                     data.values[window, column],
-                    1.0 if slot >= len(DATA_COLORS) else 2.0,
+                    TOKENS.context_line_px
+                    if slot >= len(CHANNEL_COLORS)
+                    else TOKENS.signal_line_px,
                 )
             )
     return tuple(sorted(curves, key=lambda curve: curve.width_px))
@@ -169,12 +171,12 @@ def plots_view(snapshot: Snapshot, choice: SignalsChoice, selection: PairSelecti
     legend = [
         LegendItem("bar", (pair_color(selection, pair),), pair)
         for pair, slot in selection.slots
-        if slot < len(DATA_COLORS)
+        if slot < len(CHANNEL_COLORS)
     ]
-    if any(slot >= len(DATA_COLORS) for _, slot in selection.slots):
+    if any(slot >= len(CHANNEL_COLORS) for _, slot in selection.slots):
         legend.append(LegendItem("bar", (CONTEXT_SERIES,), "context"))
     if bands:
-        legend.append(LegendItem("swatch", (TOKENS.bg_highlight,), "task block"))
+        legend.append(LegendItem("swatch", (TOKENS.plot_band,), "task block"))
     key = (
         tap,
         _owner(data.values),

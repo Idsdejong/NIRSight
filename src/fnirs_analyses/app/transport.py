@@ -5,7 +5,10 @@ from __future__ import annotations
 from collections.abc import Callable
 
 from PySide6.QtCore import QSize
-from PySide6.QtWidgets import QFrame, QHBoxLayout, QToolButton
+from PySide6.QtWidgets import (
+    QFrame,
+    QHBoxLayout,
+)
 
 from fnirs_analyses.app.theme import TOKENS
 from fnirs_analyses.app.views.common import Status
@@ -19,6 +22,7 @@ from fnirs_analyses.app.views.header import (
 )
 from fnirs_analyses.app.widgets.icons import Icon, icon_image
 from fnirs_analyses.app.widgets.labels import label
+from fnirs_analyses.app.widgets.outlined import ToolButton as QToolButton
 from fnirs_analyses.app.widgets.seek_bar import SeekBar
 from fnirs_analyses.app.widgets.segmented import Segmented
 from fnirs_analyses.app.widgets.status import StatusIcon
@@ -65,6 +69,7 @@ class FileTransport(QFrame):
         row.setContentsMargins(TOKENS.page_padding, 8, TOKENS.page_padding, 8)
         row.setSpacing(16)
         self._pause = _icon_button()
+        self._pause.setProperty("emphasis", True)
         self._pause.clicked.connect(self._pause_clicked)
         self._restart = _icon_button()
         self._restart.setIcon(icon_image(Icon.RESTART, TOKENS.text, ICON_PX))
@@ -129,6 +134,7 @@ class StreamTransport(QFrame):
         row.setContentsMargins(TOKENS.page_padding, 8, TOKENS.page_padding, 8)
         row.setSpacing(16)
         self.pause_button = _icon_button()
+        self.pause_button.setProperty("emphasis", True)
         self.pause_button.clicked.connect(
             lambda: freeze(not self._view.frozen) if self._view else None
         )

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from fnirs_analyses.app.theme import CONTEXT_SERIES, DATA_COLORS
+from fnirs_analyses.app.theme import CHANNEL_COLORS, CONTEXT_SERIES
 from fnirs_analyses.app.views.pairs import (
     PairSelection,
     deselect,
@@ -19,7 +19,7 @@ def test_slots_and_context() -> None:
     assert pair_color(selection, "8") == CONTEXT_SERIES
     selection = select(deselect(selection, ("1",)), ("new",))
     assert selection.slot("new") == 1
-    assert pair_color(selection, "2") == DATA_COLORS[2]
+    assert pair_color(selection, "2") == CHANNEL_COLORS[2]
     assert toggle(selection, "new") == deselect(selection, ("new",))
     assert pair_color(selection, "missing") is None
 

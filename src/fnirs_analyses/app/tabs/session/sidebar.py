@@ -7,7 +7,6 @@ from PySide6.QtWidgets import (
     QButtonGroup,
     QFrame,
     QLineEdit,
-    QPushButton,
     QRadioButton,
     QSizePolicy,
     QVBoxLayout,
@@ -20,6 +19,7 @@ from fnirs_analyses.app.views.session import SourceView
 from fnirs_analyses.app.views.session.streams import MARKER_NOTE, MarkerMode
 from fnirs_analyses.app.widgets.definitions import Definitions
 from fnirs_analyses.app.widgets.labels import font, label, section_label
+from fnirs_analyses.app.widgets.outlined import PushButton as QPushButton
 from fnirs_analyses.app.widgets.segmented import Segmented
 
 

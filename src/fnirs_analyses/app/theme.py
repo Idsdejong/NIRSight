@@ -13,7 +13,7 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass
 
-# Series identity, in fixed slot order (ui.md "Data colors"); never cycled, never status.
+# Class identities keep their established slots; never used for status.
 DATA_COLORS = (
     "#3987e5",
     "#d95926",
@@ -24,33 +24,56 @@ DATA_COLORS = (
     "#9085e9",
     "#e66767",
 )
+# Categorical channel hues alternate complementary pairs at OKLCH lightness 0.76,
+# chroma up to 0.13 (reduced only to stay inside sRGB); no magnitude is implied.
+CHANNEL_COLORS = (
+    "#7ab4fe",  # blue, 255 degrees
+    "#e1a447",  # amber, 75 degrees
+    "#4fcb9c",  # sea green, 165 degrees
+    "#eb8ec4",  # rose, 345 degrees
+    "#be9df7",  # violet, 300 degrees
+    "#a7bd58",  # yellow green, 120 degrees
+    "#0ec7de",  # cyan, 210 degrees
+    "#f8907f",  # coral, 30 degrees
+)
 NEUTRAL_CLASS = "#6b6a64"  # a class whose labels are all rest
-CONTEXT_SERIES = "#77766f"  # context, never a series identity
+CONTEXT_SERIES = "#8d8996"  # cool neutral context, never a series identity
 
 TIME_PERIOD_SECONDS = 120.0
 TIME_LIGHTNESS = 0.72  # OKLCH
 TIME_CHROMA = 0.09
+
+type GradientStops = tuple[tuple[float, str], ...]
 
 
 @dataclass(frozen=True, slots=True)
 class Tokens:
     """ui.md "Tokens": colors as hex, sizes in px and font families, fallbacks last."""
 
-    bg_page: str = "#121211"
-    bg_card: str = "#1a1a19"
-    bg_sidebar: str = "#161615"
-    bg_input: str = "#222220"
-    bg_selected: str = "#3a3a37"
-    bg_track: str = "#232321"
-    bg_highlight: str = "#262624"
-    border: str = "#2e2e2b"
-    text: str = "#f0efec"
-    text_secondary: str = "#c3c2b7"
-    text_muted: str = "#9a998f"
-    tick: str = "#6b6a64"  # trigger ticks on the class strip
+    bg_page: str = "#1c1b22"
+    bg_card: str = "#23222b"
+    bg_sidebar: str = "#201e27"
+    bg_input: str = "#2b2a33"
+    bg_selected: str = "#403b4b"
+    bg_track: str = "#2e2b37"
+    bg_highlight: str = "#302e3b"
+    bg_popup: str = "#2b2a33"
+    border: str = "#41404b"
+    divider: str = "#32313b"
+    focus: str = "#bba6e4"
+    text: str = "#fbfbfe"
+    text_secondary: str = "#c6c3ce"
+    text_muted: str = "#aaa6b5"
+    tick: str = "#938d9f"  # trigger ticks on the class strip
     good: str = "#0ca30c"
     warning: str = "#fab219"
     bad: str = "#d03b3b"
+
+    header_gradient: GradientStops = ((0.0, "#352d40"), (0.48, "#2b2934"), (1.0, "#29282f"))
+    active_gradient: GradientStops = ((0.0, "#302a3c"), (0.58, "#25232d"), (1.0, "#25242a"))
+    outline_gradient: GradientStops = ((0.0, "#ad90ee"), (0.56, "#c59ac8"), (1.0, "#e8aa85"))
+    progress_gradient: GradientStops = ((0.0, "#8f80a9"), (1.0, "#c2bacf"))
+    pair_gradient: GradientStops = ((0.0, "#12ad90ee"), (0.85, "#00ad90ee"), (1.0, "#00ad90ee"))
 
     text_fonts: tuple[str, ...] = ("Inter", "Segoe UI")
     mono_fonts: tuple[str, ...] = ("JetBrains Mono", "Consolas")
@@ -72,15 +95,30 @@ class Tokens:
     compact_height: int = 32
     cell_height: int = 30  # the protocol editor's inputs
     control_radius: int = 6
+    tab_radius: int = 18
+    tab_gap: int = 6
+    tab_vertical_margin: int = 4
     sidebar_width: int = 240
     plot_height: int = 200
-    plot_zero: str = "#45443f"
+    signal_line_px: float = 2.5
+    context_line_px: float = 1.25
+    plot_zero: str = "#5c5869"
+    plot_band: str = "#2e2b37"
+    plot_grid: str = "#34323e"
 
 
 TOKENS = Tokens()
 
 # Colors painted by widgets rather than set in the stylesheet: the status icons, the strip ticks.
-PAINTED_COLORS = frozenset({"good", "warning", "bad", "tick", "plot_zero"})
+PAINTED_COLORS = frozenset(
+    {"good", "warning", "bad", "tick", "plot_zero", "plot_band", "plot_grid"}
+)
+
+
+def qss_gradient(stops: GradientStops) -> str:
+    """Return a horizontal Qt stylesheet gradient from immutable normalized stops."""
+    colors = ", ".join(f"stop:{position:g} {color}" for position, color in stops)
+    return f"qlineargradient(x1:0, y1:0, x2:1, y2:0, {colors})"
 
 
 def time_color(seconds: float, period_seconds: float = TIME_PERIOD_SECONDS) -> str:
@@ -131,15 +169,19 @@ def stylesheet(tokens: Tokens = TOKENS) -> str:
     """Return the app's QSS: colors, borders, radii and paddings, by object name and property.
 
     Object names: ``header``, ``transport``, ``card``, ``chip``, ``tile``, ``sidebar``,
-    ``segmented``, ``messageBar``, ``page``, ``iconButton``. Label property ``tone``:
-    ``secondary`` or ``muted``; button properties ``compact`` and ``primary`` (light on dark, for
-    the one main action of a page). Inputs and icon buttons with ``cell`` are the protocol editor's
-    compact cells; an input with ``invalid`` has a ``bad`` border.
+    ``segmented``, ``messageBar``, ``page``, ``iconButton``, ``hoverBox``. Label property ``tone``:
+    ``secondary`` or ``muted``; button properties ``compact``, ``primary`` and ``emphasis``
+    (outlined main actions). Inputs and icon buttons with ``cell`` are the protocol editor's
+    compact cells; an input with ``invalid`` keeps its ``bad`` border even when focused.
     """
     t = tokens
     control = t.control_height - 2  # inside the 1 px border
     compact = t.compact_height - 2
     cell = t.cell_height - 2
+    active = qss_gradient(t.active_gradient)
+    hover = qss_gradient(
+        tuple((stop, mix(color, t.text, 0.04)) for stop, color in t.active_gradient)
+    )
     return f"""
 QMainWindow, QWidget#page, QScrollArea, QScrollArea > QWidget > QWidget#page {{
     background: {t.bg_page};
@@ -148,14 +190,17 @@ QWidget {{ color: {t.text}; }}
 QLabel {{ background: transparent; }}
 QLabel[tone="secondary"] {{ color: {t.text_secondary}; }}
 QLabel[tone="muted"] {{ color: {t.text_muted}; }}
-QFrame#header {{ background: {t.bg_card}; border-bottom: 1px solid {t.border}; }}
-QFrame#transport {{ background: {t.bg_page}; border-bottom: 1px solid {t.border}; }}
+QFrame#header {{
+    background: {qss_gradient(t.header_gradient)}; border-bottom: 1px solid {t.border};
+}}
+QFrame#transport {{ background: {t.bg_page}; border-bottom: 1px solid {t.divider}; }}
 QFrame#sidebar {{ background: {t.bg_sidebar}; border-right: 1px solid {t.border}; }}
-QFrame#card {{
+QFrame#card, QFrame#hoverBox {{
     background: {t.bg_card};
     border: 1px solid {t.border};
     border-radius: {t.card_radius}px;
 }}
+QFrame#hoverBox {{ background: {t.bg_popup}; }}
 QFrame#chip {{
     background: {t.bg_input};
     border: 1px solid {t.border};
@@ -172,21 +217,40 @@ QPushButton, QToolButton {{
     padding: 0 12px;
 }}
 QPushButton[compact="true"] {{ min-height: {compact}px; }}
-QPushButton[primary="true"] {{ background: {t.text}; color: {t.bg_page}; border: 0; }}
-QPushButton[primary="true"]:hover {{ background: {t.text_secondary}; }}
 QToolButton#iconButton {{ padding: 0; }}
-QPushButton:hover, QToolButton:hover {{ background: {t.bg_highlight}; }}
-QPushButton:disabled, QToolButton:disabled {{ color: {t.text_muted}; }}
+QPushButton:hover:enabled, QToolButton:hover:enabled {{ background: {t.bg_highlight}; }}
+QPushButton:pressed:enabled, QToolButton:pressed:enabled {{ background: {t.bg_selected}; }}
+QPushButton[primary="true"]:enabled, QToolButton[emphasis="true"]:enabled {{
+    background: {active}; border-color: transparent;
+}}
+QPushButton[primary="true"]:hover:enabled, QToolButton[emphasis="true"]:hover:enabled {{
+    background: {hover};
+}}
+QPushButton[primary="true"]:pressed:enabled, QToolButton[emphasis="true"]:pressed:enabled {{
+    background: {t.bg_selected};
+}}
 QFrame#segmented {{ border: 1px solid {t.border}; border-radius: {t.control_radius}px; }}
 QFrame#segmented QToolButton {{
     background: {t.bg_card};
     color: {t.text_secondary};
-    border: 0;
-    border-radius: 0;
+    border: 1px solid transparent;
+    border-radius: {t.control_radius}px;
+    min-height: {control - 2}px;
     min-width: 44px;
-    padding: 0 10px;
+    padding: 0 9px;
 }}
-QFrame#segmented QToolButton:checked {{ background: {t.bg_selected}; color: {t.text}; }}
+QFrame#segmented QToolButton:hover:enabled {{ background: {t.bg_highlight}; }}
+QFrame#segmented QToolButton:pressed:enabled {{ background: {t.bg_selected}; }}
+QFrame#segmented QToolButton:checked:enabled {{
+    background: {active}; border-color: transparent; color: {t.text};
+}}
+QFrame#segmented QToolButton:checked:hover:enabled {{ background: {hover}; }}
+QFrame#segmented QToolButton:checked:pressed:enabled {{ background: {t.bg_selected}; }}
+QPushButton:focus:enabled, QToolButton:focus:enabled,
+QFrame#segmented QToolButton:focus:enabled {{ border-color: {t.focus}; }}
+QPushButton:disabled, QToolButton:disabled, QFrame#segmented QToolButton:disabled {{
+    background: {t.bg_input}; border-color: {t.border}; color: {t.text_muted};
+}}
 QComboBox, QLineEdit, QSpinBox, QDoubleSpinBox {{
     background: {t.bg_input};
     color: {t.text};
@@ -200,7 +264,14 @@ QLineEdit[cell="true"], QComboBox[cell="true"], QToolButton#iconButton[cell="tru
     min-height: {cell}px;
 }}
 QLineEdit[cell="true"] {{ padding: 0 8px; }}
-QLineEdit[invalid="true"] {{ border-color: {t.bad}; }}
+QComboBox:hover:enabled, QLineEdit:hover:enabled,
+QSpinBox:hover:enabled, QDoubleSpinBox:hover:enabled {{ border-color: {t.bg_selected}; }}
+QComboBox:focus:enabled, QLineEdit:focus:enabled,
+QSpinBox:focus:enabled, QDoubleSpinBox:focus:enabled {{ border-color: {t.focus}; }}
+QComboBox:disabled, QLineEdit:disabled, QSpinBox:disabled, QDoubleSpinBox:disabled {{
+    border-color: {t.border}; color: {t.text_muted};
+}}
+QLineEdit[invalid="true"], QLineEdit[invalid="true"]:focus {{ border-color: {t.bad}; }}
 QLineEdit[readOnly="true"] {{ color: {t.text_secondary}; }}
 QAbstractSpinBox QLineEdit {{ background: transparent; border: 0; min-height: 0; padding: 0 9px; }}
 QAbstractSpinBox::up-button, QAbstractSpinBox::down-button {{
@@ -220,9 +291,11 @@ QRadioButton::indicator {{
 QRadioButton::indicator:checked {{
     width: 8px;
     height: 8px;
-    border: 4px solid {t.text_secondary};
+    border: 4px solid {t.focus};
     background: {t.bg_page};
 }}
+QRadioButton::indicator:hover:enabled {{ border-color: {t.focus}; }}
+QRadioButton::indicator:focus:enabled {{ border-color: {t.focus}; }}
 QRadioButton::indicator:disabled {{ border-color: {t.border}; }}
 QCheckBox {{ spacing: 8px; min-height: {compact}px; }}
 QCheckBox:disabled {{ color: {t.text_muted}; }}
@@ -230,35 +303,55 @@ QCheckBox::indicator {{
     width: 14px; height: 14px; border: 1px solid {t.text_muted};
     border-radius: 3px; background: {t.bg_input};
 }}
-QCheckBox::indicator:checked {{ background: {t.text_secondary}; border-color: {t.text_secondary}; }}
+QCheckBox::indicator:checked {{ background: {t.focus}; border-color: {t.focus}; }}
+QCheckBox::indicator:hover:enabled, QCheckBox::indicator:focus:enabled {{
+    border-color: {t.focus};
+}}
+QCheckBox::indicator:disabled {{ background: {t.bg_input}; border-color: {t.border}; }}
+QCheckBox::indicator:checked:disabled {{
+    background: {t.text_muted}; border-color: {t.text_muted};
+}}
 QListWidget {{ background: {t.bg_card}; border: 1px solid {t.border}; }}
 QListWidget::item {{ height: 32px; padding: 0 4px; }}
 QListWidget::item:selected {{ background: {t.bg_highlight}; }}
-QPushButton[link="true"] {{ background: transparent; border: 0; padding: 0; text-align: left; }}
+QPushButton[link="true"] {{
+    background: transparent; border: 1px solid transparent; padding: 0; text-align: left;
+}}
+QPushButton[link="true"]:focus:enabled {{ border-color: {t.focus}; }}
 QComboBox::drop-down {{ border: 0; width: 28px; }}
 QComboBox QAbstractItemView {{
-    background: {t.bg_card};
+    background: {t.bg_popup};
     color: {t.text};
     border: 1px solid {t.border};
     selection-background-color: {t.bg_selected};
 }}
-QTabWidget::pane {{ border: 0; border-top: 1px solid {t.border}; }}
+QTabWidget::pane {{ border: 0; border-top: 1px solid {t.divider}; }}
 QTabWidget::tab-bar {{ left: 12px; }}
 QTabBar {{ background: {t.bg_page}; }}
 QTabBar::tab {{
     background: transparent;
     color: {t.text_secondary};
-    padding: 12px 14px;
-    border: 0;
-    border-bottom: 2px solid transparent;
+    min-height: {t.control_height - 16}px;
+    padding: 7px 14px;
+    margin: {t.tab_vertical_margin}px {t.tab_gap // 2}px;
+    border: 1px solid transparent;
+    border-radius: {t.tab_radius}px;
 }}
-QTabBar::tab:selected {{ color: {t.text}; border-bottom: 2px solid {t.text}; }}
+QTabBar::tab:hover:enabled {{ background: {t.bg_highlight}; }}
+QTabBar::tab:selected:enabled {{
+    background: {active}; border-color: transparent; color: {t.text};
+}}
+QTabBar::tab:selected:hover:enabled {{ background: {hover}; }}
+QTabBar::tab:selected:focus:enabled {{ border-color: {t.focus}; }}
+QTabBar::tab:disabled {{
+    background: {t.bg_input}; border-color: {t.border}; color: {t.text_muted};
+}}
 QTableView {{ background: {t.bg_card}; border: 0; gridline-color: {t.bg_card}; }}
 QHeaderView::section {{
     background: {t.bg_card};
     color: {t.text_muted};
     border: 0;
-    border-bottom: 1px solid {t.border};
+    border-bottom: 1px solid {t.divider};
     padding: 5px 8px;
 }}
 QScrollBar:vertical, QScrollBar:horizontal {{ background: {t.bg_track}; border: 0; }}
@@ -266,5 +359,5 @@ QScrollBar:vertical {{ width: 10px; }}
 QScrollBar:horizontal {{ height: 10px; }}
 QScrollBar::handle {{ background: {t.bg_selected}; border-radius: 4px; min-height: 24px; }}
 QScrollBar::add-line, QScrollBar::sub-line {{ width: 0; height: 0; }}
-QToolTip {{ background: {t.bg_input}; color: {t.text}; border: 1px solid {t.border}; }}
+QToolTip {{ background: {t.bg_popup}; color: {t.text}; border: 1px solid {t.border}; }}
 """

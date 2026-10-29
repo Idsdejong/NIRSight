@@ -9,7 +9,12 @@ carries the actions out.
 from __future__ import annotations
 
 from PySide6.QtCore import QSignalBlocker, Signal
-from PySide6.QtWidgets import QHBoxLayout, QLineEdit, QPushButton, QVBoxLayout, QWidget
+from PySide6.QtWidgets import (
+    QHBoxLayout,
+    QLineEdit,
+    QVBoxLayout,
+    QWidget,
+)
 
 from fnirs_analyses.app.tabs.session.protocol_editor import ProtocolEditor, set_invalid
 from fnirs_analyses.app.theme import TOKENS
@@ -19,6 +24,7 @@ from fnirs_analyses.app.views.session.protocol import EditorView, ProtocolView
 from fnirs_analyses.app.widgets.card import Card
 from fnirs_analyses.app.widgets.combo import ComboBox
 from fnirs_analyses.app.widgets.labels import label
+from fnirs_analyses.app.widgets.outlined import PushButton as QPushButton
 from fnirs_analyses.app.widgets.status import StatusList
 
 

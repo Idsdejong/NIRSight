@@ -12,7 +12,11 @@ from __future__ import annotations
 from functools import partial
 
 from PySide6.QtCore import QSignalBlocker, QSize, Qt, Signal
-from PySide6.QtWidgets import QGridLayout, QLineEdit, QToolButton, QWidget
+from PySide6.QtWidgets import (
+    QGridLayout,
+    QLineEdit,
+    QWidget,
+)
 
 from fnirs_analyses.app.theme import TOKENS
 from fnirs_analyses.app.views.session.draft import Column, EditCell, RemoveRow
@@ -20,6 +24,7 @@ from fnirs_analyses.app.views.session.protocol import COLUMN_TITLES, EditorView
 from fnirs_analyses.app.widgets.combo import ComboBox
 from fnirs_analyses.app.widgets.icons import Icon, icon_image
 from fnirs_analyses.app.widgets.labels import font, label
+from fnirs_analyses.app.widgets.outlined import ToolButton as QToolButton
 
 COLUMNS = tuple(Column)
 VALUE_PX = 64

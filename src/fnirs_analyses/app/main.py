@@ -16,7 +16,7 @@ from collections.abc import Callable
 from dataclasses import replace
 
 from PySide6.QtCore import Qt, QTimer
-from PySide6.QtGui import QCloseEvent, QCursor
+from PySide6.QtGui import QCloseEvent, QColor, QCursor, QPalette
 from PySide6.QtWidgets import (
     QApplication,
     QMainWindow,
@@ -36,6 +36,7 @@ from fnirs_analyses.app.views.header import header_view
 from fnirs_analyses.app.views.messages import MessageView, message_view
 from fnirs_analyses.app.widgets.labels import font
 from fnirs_analyses.app.widgets.message_bar import MessageBar
+from fnirs_analyses.app.widgets.outlined import TabBar
 from fnirs_analyses.core.channels import pairs
 from fnirs_analyses.session.commands import Command, Seek
 from fnirs_analyses.session.factory import FileSpec, LslSpec, SourceSpec, open_session
@@ -86,6 +87,7 @@ class MainWindow(QMainWindow):
             self._submit, restart=lambda: self.open_source(None), seek=self.seek, freeze=self.freeze
         )
         self._tabs = QTabWidget()
+        self._tabs.setTabBar(TabBar())
         self._pairs = SharedPairs(self)
         self._tabs.tabBar().setDrawBase(False)
         context = TabContext(
@@ -274,8 +276,45 @@ class MainWindow(QMainWindow):
 
 
 def apply_theme(app: QApplication, tokens: Tokens = TOKENS) -> None:
-    """Give ``app`` the Fusion style, the theme's body font and its stylesheet."""
+    """Give ``app`` Fusion, the dark palette, the theme's body font and its stylesheet."""
     app.setStyle("Fusion")
+    app.setProperty("fnirsThemeTokens", tokens)
+    palette = app.style().standardPalette()
+    roles = {
+        QPalette.ColorRole.Window: tokens.bg_page,
+        QPalette.ColorRole.WindowText: tokens.text,
+        QPalette.ColorRole.Base: tokens.bg_card,
+        QPalette.ColorRole.AlternateBase: tokens.bg_input,
+        QPalette.ColorRole.Text: tokens.text,
+        QPalette.ColorRole.Button: tokens.bg_input,
+        QPalette.ColorRole.ButtonText: tokens.text,
+        QPalette.ColorRole.BrightText: tokens.text,
+        QPalette.ColorRole.ToolTipBase: tokens.bg_popup,
+        QPalette.ColorRole.ToolTipText: tokens.text,
+        QPalette.ColorRole.Highlight: tokens.bg_selected,
+        QPalette.ColorRole.HighlightedText: tokens.text,
+        QPalette.ColorRole.PlaceholderText: tokens.text_muted,
+        QPalette.ColorRole.Link: tokens.focus,
+        QPalette.ColorRole.LinkVisited: tokens.text_secondary,
+        QPalette.ColorRole.Accent: tokens.focus,
+        QPalette.ColorRole.Light: tokens.border,
+        QPalette.ColorRole.Mid: tokens.divider,
+        QPalette.ColorRole.Dark: tokens.bg_page,
+        QPalette.ColorRole.Shadow: tokens.bg_page,
+    }
+    for role, color in roles.items():
+        palette.setColor(role, QColor(color))
+    for role in (
+        QPalette.ColorRole.WindowText,
+        QPalette.ColorRole.Text,
+        QPalette.ColorRole.ButtonText,
+    ):
+        palette.setColor(QPalette.ColorGroup.Disabled, role, QColor(tokens.text_muted))
+    palette.setColor(
+        QPalette.ColorGroup.Disabled, QPalette.ColorRole.Highlight, QColor(tokens.bg_input)
+    )
+    palette.setColor(QPalette.ColorGroup.Disabled, QPalette.ColorRole.Accent, QColor(tokens.border))
+    app.setPalette(palette)
     app.setFont(font(tokens.body_px))
     app.setStyleSheet(stylesheet(tokens))
 

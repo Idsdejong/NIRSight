@@ -17,7 +17,7 @@ class HoverBox(QFrame):
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent, Qt.WindowType.ToolTip)
-        self.setObjectName("card")
+        self.setObjectName("hoverBox")
         self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
         layout = QVBoxLayout(self)
         layout.setContentsMargins(12, 10, 12, 10)

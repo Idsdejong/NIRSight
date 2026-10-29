@@ -5,13 +5,20 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from PySide6.QtWidgets import QFileDialog, QFrame, QHBoxLayout, QPushButton, QVBoxLayout, QWidget
+from PySide6.QtWidgets import (
+    QFileDialog,
+    QFrame,
+    QHBoxLayout,
+    QVBoxLayout,
+    QWidget,
+)
 
 from fnirs_analyses.app.tabs.base import TabContext, sidebar_layout
 from fnirs_analyses.app.theme import TOKENS
 from fnirs_analyses.app.views.classify.sidebar import SidebarView
 from fnirs_analyses.app.widgets.definitions import Definitions
 from fnirs_analyses.app.widgets.labels import SEMIBOLD, label, section_label
+from fnirs_analyses.app.widgets.outlined import PushButton as QPushButton
 from fnirs_analyses.session.commands import LoadBundle, StopModel
 
 

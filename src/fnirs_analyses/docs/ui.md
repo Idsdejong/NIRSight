@@ -15,8 +15,10 @@ How the Qt app looks and what each tab shows. It translates the design canvas in
   | Response | `Response.dc.html` |
   | Classify | `Classify.dc.html`, `Classify-warmup.dc.html` |
 
-  This file is the summary. For exact sizes, wording or plot geometry, read the tab's file: the
-  styles are inline. The copy is a snapshot; if the canvas changes, copy its files again.
+  This file is the summary. The approved [Signals preview](design_files/Main.dc.html) is the
+  appearance reference for the whole app: cool dark surfaces, thin violet-to-peach active
+  outlines and restrained fades. The other artboards retain the earlier palette and remain
+  references for layout, wording and plot geometry. Their styles are inline.
 - **The design is a guide for layout, visualisation and style, not a contract.** Leave things out
   or change them when the data or Qt suggests something better, and note it in "Changes from the
   design" below.
@@ -30,23 +32,54 @@ stylesheet is generated from the tokens.
 
 | Token | Value | Use |
 |---|---|---|
-| `bg_page` | `#121211` | window background |
-| `bg_card` | `#1a1a19` | cards, header, plot background |
-| `bg_sidebar` | `#161615` | left sidebar of a tab |
-| `bg_input` | `#222220` | inputs, chips, tiles, buttons |
-| `bg_selected` | `#3a3a37` | selected segment of a segmented control |
-| `bg_track` | `#232321` | empty strip track, scroll bar track |
-| `bg_highlight` | `#262624` | highlighted table row, button hover |
-| `border` | `#2e2e2b` | every 1 px border and divider |
-| `text` | `#f0efec` | primary text |
-| `text_secondary` | `#c3c2b7` | secondary text, unselected tabs |
-| `text_muted` | `#9a998f` | labels, captions, axes |
-| `tick` | `#6b6a64` | trigger ticks on the class strip |
+| `bg_page` | `#1c1b22` | window background |
+| `bg_card` | `#23222b` | cards and plot background |
+| `bg_sidebar` | `#201e27` | left sidebar of a tab |
+| `bg_input` | `#2b2a33` | inputs, chips, tiles, buttons |
+| `bg_selected` | `#403b4b` | pressed controls, popup selections, scroll bar handles |
+| `bg_track` | `#2e2b37` | empty strip track, scroll bar track |
+| `bg_highlight` | `#302e3b` | highlighted table row, button hover |
+| `bg_popup` | `#2b2a33` | hover boxes, tooltips and combo popups |
+| `border` / `divider` | `#41404b` / `#32313b` | 1 px borders / neutral separators |
+| `focus` | `#bba6e4` | keyboard focus and checked indicators |
+| `text` | `#fbfbfe` | primary text |
+| `text_secondary` | `#c6c3ce` | secondary text, unselected tabs |
+| `text_muted` | `#aaa6b5` | labels, captions, axes |
+| `tick` | `#938d9f` | trigger ticks on the class strip |
+| `plot_band` / `plot_grid` / `plot_zero` | `#2e2b37` / `#34323e` / `#5c5869` | scientific overlays, independent of decorative selection colours |
 | `good` / `warning` / `bad` | `#0ca30c` / `#fab219` / `#d03b3b` | status only, always with an icon and words |
 
-**Data colors.** Series identity uses the categorical slots in fixed order (from the existing
-monitor palette): `#3987e5`, `#d95926`, `#199e70`, `#c98500`, `#d55181`, `#008300`, `#9085e9`,
-`#e66767`.
+**Gradients and states.** Gradient tokens are immutable `(position, colour)` tuples, shared by
+the stylesheet and Qt brushes; `app/theme.py` stays free of Qt imports.
+
+| Token | Stops from left to right | Use |
+|---|---|---|
+| `header_gradient` | `#352d40` at 0, `#2b2934` at 0.48, `#29282f` at 1 | restrained header fade |
+| `active_gradient` | `#302a3c` at 0, `#25232d` at 0.58, `#25242a` at 1 | dark interiors of selected tabs, checked segments and outlined actions |
+| `outline_gradient` | `#ad90ee` at 0, `#c59ac8` at 0.56, `#e8aa85` at 1 | 1 px active outline |
+| `progress_gradient` | `#8f80a9` at 0, `#c2bacf` at 1 | seek and progress fills |
+| `pair_gradient` | violet at 7% opacity, fading to transparent at 0.85 | checked pair rows |
+
+- The appearance applies throughout the app, with a matching dark `QPalette` for unstyled Qt
+  surfaces. There is no theme selector or change to stored settings.
+- Only selected tabs, checked segments, primary actions and the pause/resume or freeze/resume
+  button get gradient outlines. Restart, reconnect, cards and chips keep neutral borders.
+- Hover gently brightens controls; pressed controls use `bg_selected`. Keyboard focus uses a
+  solid lavender border, retaining the same 1 px space and geometry in every state. Invalid
+  inputs retain their red border. Disabled controls use muted text and neutral surfaces/borders.
+- These are static spatial fades; no animation or repaint timers are added. Active border
+  outlines are painted as one rounded path in widget coordinates: Qt's stylesheet border
+  gradients otherwise restart on separate edges and corners. Native Qt controls still draw
+  text, icons and interaction states.
+
+**Data colors.** Channel identities use `CHANNEL_COLORS` in fixed slot order: `#7ab4fe`,
+`#e1a447`, `#4fcb9c`, `#eb8ec4`, `#be9df7`, `#a7bd58`, `#0ec7de`, `#f8907f`. The categorical
+hues form four complementary pairs at OKLCH lightness 0.76 and chroma up to 0.13; each exceeds
+6:1 contrast on the plot background and task bands. Context beyond eight slots is cool neutral
+`#8d8996`. See [appearance-review.md](appearance-review.md) for measurements and spacing findings.
+
+Class identities keep the established `DATA_COLORS` slots: `#3987e5`, `#d95926`, `#199e70`,
+`#c98500`, `#d55181`, `#008300`, `#9085e9`, `#e66767`.
 
 - **Pairs (Signals):** a pair keeps its slot while selected; at most 8 get a color.
 - **Classes (Classify):** a class whose labels all have role `rest` is neutral `#6b6a64`; other
@@ -71,7 +104,7 @@ monitor palette): `#3987e5`, `#d95926`, `#199e70`, `#c98500`, `#d55181`, `#00830
 ## Window structure
 
 ```
-┌ header (bg_card) ─────────────────────────────────────────────────────────────┐
+┌ header (fade)    ─────────────────────────────────────────────────────────────┐
 │ ~ fNIRS analyses  [Source File · S01R2_TRIM.nirs  96 channels · 3.91 Hz · …]   │
 │                   [Protocol Finger tapping 2025]            View preset [▾]   │
 ├ transport row ────────────────────────────────────────────────────────────────┤
@@ -111,7 +144,9 @@ monitor palette): `#3987e5`, `#d95926`, `#199e70`, `#c98500`, `#d55181`, `#00830
     version pauses 0.5 s per inlet when opening; Connect/Reconnect therefore show the wait cursor
     for about one second. Live updates remain under the 50 ms target outside deliberate opening.
   - Recording: "Recording 05:12", "Not recording", or "Recording stopped: ?" with a cross.
-- **Tabs:** text tabs; the selected one has primary text, weight 500 and a 2 px underline.
+- **Tabs:** dark rounded pills with an 18 px radius and 6 px spacing. The selected one has a
+  1 px violet-to-peach outline and dark gradient interior. Its 36 px body fits the radius;
+  the navigation row keeps its existing height.
 
 ## Components
 
@@ -124,12 +159,12 @@ Each is a small class in `app/widgets/`, styled only through theme tokens.
 | Status line | icon (check, warning triangle, cross) + label + value; color only on the icon |
 | Tile | optional status icon left of the big number, muted suffix, caption and sub-caption |
 | Segmented control | `QButtonGroup` of checkable `QToolButton`s |
-| Thin progress bar | custom paint, 6 px, `border` track, `text_secondary` fill |
+| Thin progress bar | custom paint, 6 px, `border` track, `progress_gradient` fill |
 | Seek bar | the thin progress bar in a 20 px widget, draggable; a `text` handle on hover |
 | Table | `QTableView` + a small `QAbstractTableModel`; mono numbers, swatches and optional status icons; two-line headers; selectable rows use `bg_highlight`, focus and click/Enter activation |
-| Plot | generic `PlotView` rendered by pyqtgraph: `bg_card`, muted axes without SI prefixes, faint horizontal grid, zero line, 2 px antialiased series (1 px context), peak downsampling, clipped visible data, linked x axes and fixed window; bands and trigger marks ignore y bounds |
+| Plot | generic `PlotView` rendered by pyqtgraph: `bg_card`, muted axes without SI prefixes, faint horizontal grid, zero line, antialiased series (Signals: 2.5 px coloured traces, 1.25 px context; other plots default to 2 px), peak downsampling, clipped visible data, linked x axes and fixed window; bands and trigger marks ignore y bounds |
 | Legend | shared swatches, series bars and gradients; used by Classify and Signals |
-| Pair list | filter, compact All/None over matching pairs, checkable 32 px mono rows and filled/outline swatches |
+| Pair list | filter, compact All/None over matching pairs, checkable 32 px mono rows with a faint checked-row fade and filled/outline swatches |
 | Hover box | floating nearest-sample table for coloured pairs, synchronized dashed crosshairs and 9 px dots with a 2 px card-colour ring |
 | Class strip | custom `QWidget.paintEvent` (see Classify) |
 
@@ -376,6 +411,8 @@ Contrasts come from protocol labels and groups. Empty state: "Needs events" or "
 
 ## Changes from the design
 
+- The approved Signals artboard's Firefox-inspired appearance is shared by all tabs; the older
+  artboards' warm palette and underlined tabs are superseded. Layout and data colours stay intact.
 - Montages come from `montages/*.json` files, not from code (keeps the app data-agnostic).
 - Stream rows select without connecting; Connect is explicit because it starts a new session and recording.
 - Live freeze belongs to the transport row and holds all analysis tabs; acquisition and Session stay live.

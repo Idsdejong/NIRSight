@@ -7,6 +7,7 @@ from PySide6.QtGui import QColor, QPainter, QPainterPath, QPaintEvent
 from PySide6.QtWidgets import QSizePolicy, QWidget
 
 from fnirs_analyses.app.theme import TOKENS
+from fnirs_analyses.app.widgets.brushes import gradient_brush
 
 HEIGHT_PX = 6
 
@@ -42,5 +43,5 @@ class ThinProgress(QWidget):
         painter.fillPath(track, QColor(TOKENS.border))
         painter.setClipPath(track)
         width = self.width() * self._fraction
-        painter.fillRect(QRectF(0, 0, width, HEIGHT_PX), QColor(TOKENS.text_secondary))
+        painter.fillRect(QRectF(0, 0, width, HEIGHT_PX), gradient_brush(TOKENS.progress_gradient))
         painter.end()

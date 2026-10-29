@@ -3,11 +3,15 @@
 from __future__ import annotations
 
 from PySide6.QtCore import Signal
-from PySide6.QtWidgets import QHBoxLayout, QPushButton, QWidget
+from PySide6.QtWidgets import (
+    QHBoxLayout,
+    QWidget,
+)
 
 from fnirs_analyses.app.views.session.streams import StreamsView
 from fnirs_analyses.app.widgets.card import Card
 from fnirs_analyses.app.widgets.labels import label
+from fnirs_analyses.app.widgets.outlined import PushButton as QPushButton
 from fnirs_analyses.app.widgets.table import Table
 
 

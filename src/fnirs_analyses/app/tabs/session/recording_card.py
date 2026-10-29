@@ -3,12 +3,18 @@
 from __future__ import annotations
 
 from PySide6.QtCore import QSignalBlocker, Signal
-from PySide6.QtWidgets import QCheckBox, QHBoxLayout, QLineEdit, QPushButton, QWidget
+from PySide6.QtWidgets import (
+    QCheckBox,
+    QHBoxLayout,
+    QLineEdit,
+    QWidget,
+)
 
 from fnirs_analyses.app.theme import TOKENS
 from fnirs_analyses.app.views.session.recording import RecordingView
 from fnirs_analyses.app.widgets.card import Card
 from fnirs_analyses.app.widgets.labels import font, label
+from fnirs_analyses.app.widgets.outlined import PushButton as QPushButton
 from fnirs_analyses.app.widgets.status import StatusIcon
 
 

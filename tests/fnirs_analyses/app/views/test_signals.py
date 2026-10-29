@@ -61,7 +61,7 @@ def test_windows_curves_legend_and_key(snapshot: Snapshot) -> None:
     panel = view.panels[0]
     assert panel.x_range == (40, 100)
     assert panel.curves[0].label == "S9_D9"
-    assert [c.width_px for c in panel.curves] == [1, 1, *([2] * 8)]
+    assert [c.width_px for c in panel.curves] == [1.25, 1.25, *([2.5] * 8)]
     assert panel.curves[0].x[0] == 39.75
     assert np.shares_memory(panel.curves[0].y, snapshot.taps["filtered"].values)
     assert np.shares_memory(panel.curves[0].x, snapshot.taps["filtered"].times)

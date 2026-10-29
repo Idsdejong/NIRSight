@@ -853,6 +853,33 @@ M10.6), then M10.7.
     “Top response” action to the pair picker.
 - [ ] **M12.3** Single-trial GLM betas as features.
 
+### Appearance refresh
+
+- [x] **Firefox-inspired dark theme.** Apply the approved `Main.dc.html` appearance throughout
+  the app: cool neutral surfaces, thin violet-to-peach active outlines, static header/progress
+  fades and faint checked-pair highlights. Keep data/status colours and interactions unchanged.
+  - Extend the pure theme tokens and generated QSS; apply a matching dark Qt palette. Retain
+    native tabs/buttons and existing widget interfaces; no dependencies or settings migration.
+  - Verify active, focused and disabled rendering and geometry; run the existing app tests and
+    full suite. Review all six tabs and control states at 100%, 150% and 200% display scaling.
+  - Verified: Ruff clean; 1099 tests pass, including data and local LSL tests (outside the
+    network sandbox, with temporary files outside the repository). Offscreen S01R2 screenshots
+    and control-state reviews at all three scales are under ignored `outputs/theme-review/`.
+    Tabs reserve a 36 px body for the 18 px radius; disabled checks remain distinguishable.
+
+- [x] **Channel palette and outline follow-up.** Fix segmented border gradients by painting
+  one path in full control coordinates; give channels their own balanced OKLCH palette without
+  changing class/status meanings. Record measured spacing findings for judgement rather than
+  applying unreviewed layout changes. Evidence: `appearance-review.md` and ignored review images.
+  - Verified: 1103 tests pass, including data and local LSL tests; Ruff clean. Outline
+    regression checks pass at 100%, 150% and 200% scaling, including custom theme stops.
+    Spacing proposals remain unapplied for the user's judgement.
+  - Synchronised the Signals HTML preview's six channel slots with the app palette, including
+    both plots, channel swatches, legends and hover details; data and geometry are unchanged.
+  - Increased Signals trace widths by 25% (2.5 px coloured, 1.25 px context), with matching
+    preview traces. Hover dots, crosshairs and trigger markers retain their existing sizes.
+    Verified the rendered plots, 14 Signals checks and the full 1103-test suite; Ruff is clean.
+
 ## Definition of done
 
 For every task:

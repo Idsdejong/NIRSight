@@ -2,12 +2,17 @@
 
 from __future__ import annotations
 
-from PySide6.QtWidgets import QFrame, QGridLayout, QLineEdit, QPushButton
+from PySide6.QtWidgets import (
+    QFrame,
+    QGridLayout,
+    QLineEdit,
+)
 
 from fnirs_analyses.app.tabs.base import TabContext, sidebar_layout
 from fnirs_analyses.app.theme import TOKENS
 from fnirs_analyses.app.views.quality.sidebar import QualitySidebarView
 from fnirs_analyses.app.widgets.labels import label, section_label
+from fnirs_analyses.app.widgets.outlined import PushButton as QPushButton
 
 
 class QualitySidebar(QFrame):
