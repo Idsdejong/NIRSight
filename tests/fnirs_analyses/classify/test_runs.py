@@ -75,3 +75,15 @@ def test_an_unresolvable_baseline_names_the_run(recording: Recording) -> None:
         prepare_run(silent, PROTOCOL, ProtocolBaseline())
     with pytest.raises(ValueError, match="can't be resolved; check the run's triggers or"):
         prepare_run(silent, None, ProtocolBaseline())
+
+
+def test_the_age_and_ts_rate_reach_the_context(recording: Recording) -> None:
+    run = prepare_run(
+        recording, PROTOCOL, FirstSeconds(20.0), participant_age_years=30, ts_sample_rate_hz=4.5
+    )
+
+    context = run.context()
+
+    assert (context.participant_age_years, context.ts_sample_rate_hz) == (30, 4.5)
+    assert context.baseline == run.window
+    assert prepare_run(recording, PROTOCOL, FirstSeconds(20.0)).context().ts_sample_rate_hz is None

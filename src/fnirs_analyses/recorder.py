@@ -102,11 +102,13 @@ class Recorder:
         protocol: Protocol | None,
         preset: Preset,
         montage: Montage | None,
+        participant_age_years: int | None,
+        ts_sample_rate_hz: float | None,
     ) -> None:
         """Rewrite only changed sidecars, removing optional ones no longer in use."""
         session = {
             "format": "fnirs-analyses/recording",
-            "version": 1,
+            "version": 2,
             "started": self.created.isoformat(),
             "first_sample_source_seconds": origin,
             "source": {
@@ -119,6 +121,8 @@ class Recorder:
             "baseline_rule": rule.to_dict(),
             "thresholds": thresholds,
             "montage_name": None if montage is None else montage.name,
+            "participant_age_years": participant_age_years,
+            "ts_sample_rate_hz": ts_sample_rate_hz,
             "time_axis": "session",
         }
         if self._sidecars.get("session") != session:

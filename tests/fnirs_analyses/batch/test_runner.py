@@ -55,7 +55,8 @@ def write_runs(folder: Path) -> tuple[BatchRun, ...]:
 
     def run(group: str, name: str, recording) -> BatchRun:
         path = helpers.write_snirf(replace(recording, name=name), folder / f"{name}.snirf")
-        return BatchRun(group, name, path, ("a note",) if name == "S01R1" else ())
+        notes = ("a note",) if name == "S01R1" else ()
+        return BatchRun(group, name, path, notes, 30 if group == "S01" else None)
 
     three_pairs = helpers.synthetic_recording(
         n_pairs=3, noise=0.002, pulse_amplitude=0.01, rng=np.random.default_rng(9)
@@ -118,6 +119,11 @@ def test_settings_record_the_inputs_folds_and_provenance(batch: Batch) -> None:
     assert record["name"] == "synthetic"
     inputs = {item["name"]: item for item in record["inputs"]}
     assert inputs["S01R1"]["notes"] == ["a note"]
+    assert (inputs["S01R1"]["participant_age_years"], inputs["S02R1"]["participant_age_years"]) == (
+        30,
+        None,
+    )
+    assert record["version"] == 2
     assert inputs["S01R1"]["file"] == "S01R1.snirf"
     assert len(inputs["S01R1"]["sha256"]) == 64
     assert inputs["S01R1"]["excluded"] is None

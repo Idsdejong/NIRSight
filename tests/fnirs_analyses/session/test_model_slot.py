@@ -24,7 +24,14 @@ from fnirs_analyses.core.protocol import Protocol
 from fnirs_analyses.core.recording import Recording
 from fnirs_analyses.core.triggers import Trigger
 from fnirs_analyses.processing.base import PipelineContext
-from fnirs_analyses.session.commands import LoadBundle, SetBaselineRule, SetProtocol, StopModel
+from fnirs_analyses.processing.presets import TS_INSPIRED
+from fnirs_analyses.session.commands import (
+    LoadBundle,
+    SetBaselineRule,
+    SetProtocol,
+    SetTsSampleRate,
+    StopModel,
+)
 from fnirs_analyses.session.session import Session
 from fnirs_analyses.session.settings import SessionSettings
 from fnirs_analyses.session.snapshot import (
@@ -100,9 +107,16 @@ def live_oracle(
     recording: Recording,
     window: BaselineWindow = WINDOW,
     imputed: Collection[str] = (),
+    ts_sample_rate_hz: float | None = None,
 ) -> Predictions:
     """Return the predictions of a LiveModel pushed the whole recording at once."""
-    context = PipelineContext(recording.channels, recording.sfreq, recording.montage, window)
+    context = PipelineContext(
+        recording.channels,
+        recording.sfreq,
+        recording.montage,
+        window,
+        ts_sample_rate_hz=ts_sample_rate_hz,
+    )
     model = LiveModel(bundle, context)
     model.set_imputed_pairs(imputed)
     return model.push(recording.times - recording.times[0], recording.intensities)
@@ -241,6 +255,25 @@ def test_issued_predictions_survive_a_window_change(
     np.testing.assert_array_equal(model.predictions.probabilities[:10], early.probabilities[:10])
     np.testing.assert_array_equal(model.predictions.probabilities[10:], later.probabilities[20:])
     assert any(text.startswith("Baseline changed to 0.0–20.0 s") for text in texts(session))
+
+
+def test_a_ts_rate_change_rebuilds_the_model_and_keeps_issued_predictions(
+    recording: Recording, tmp_path: Path
+) -> None:
+    bundle = helpers.synthetic_bundle(recording, preset=TS_INSPIRED)
+    save_bundle(bundle, tmp_path / "ts")
+    session = loaded(recording, TWO_SECONDS, tmp_path / "ts")
+    issued = steps(session, 24).predictions.probabilities.copy()
+
+    session.step([SetTsSampleRate(4.5)])
+    model = steps(session, 35)
+
+    later = live_oracle(bundle, recording, ts_sample_rate_hz=4.5)
+    np.testing.assert_array_equal(model.predictions.probabilities[: len(issued)], issued)
+    np.testing.assert_array_equal(
+        model.predictions.probabilities[len(issued) :], later.probabilities[len(issued) :]
+    )
+    assert not np.array_equal(issued, later.probabilities[: len(issued)])
 
 
 def test_bad_pairs_are_filled_in(bundle: Bundle, bundle_path: Path) -> None:

@@ -23,7 +23,8 @@ from fnirs_analyses.classify.models import MODEL_KINDS, fit_model
 from fnirs_analyses.classify.tasks import Task
 from fnirs_analyses.classify.windows import WindowSpec
 from fnirs_analyses.core.baseline import ProtocolBaseline
-from fnirs_analyses.processing.presets import REFERENCE, BandPassSettings, Preset
+from fnirs_analyses.processing.filters import BandPassParams
+from fnirs_analyses.processing.presets import REFERENCE, Preset, StageSettings
 from tests.fnirs_analyses import helpers
 
 TASK = Task.from_scheme("rest vs task", {"rest": ["rest"], "task": ["task"]})
@@ -107,7 +108,8 @@ def test_bundle_json_has_the_header_and_documented_keys(
 
 
 def test_a_custom_preset_round_trips() -> None:
-    preset = Preset("Narrow", filters=(BandPassSettings(low_hz=0.02, high_hz=0.1, order=3),))
+    narrow = StageSettings("butterworth", params=BandPassParams(0.02, 0.1, 3))
+    preset = Preset("Narrow", (*REFERENCE.stages[:2], narrow))
     info = make_info(preset=preset)
 
     assert BundleInfo.from_dict(info.to_dict()).preset == preset

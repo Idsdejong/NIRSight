@@ -1,4 +1,4 @@
-"""Tests for session/commands.py: the speed and seek checks and the bundle path."""
+"""Tests for session/commands.py: the speed, seek, age and TS rate checks and the bundle path."""
 
 from __future__ import annotations
 
@@ -7,7 +7,14 @@ from pathlib import Path
 
 import pytest
 
-from fnirs_analyses.session.commands import MAX_SPEED, LoadBundle, Seek, SetSpeed
+from fnirs_analyses.session.commands import (
+    MAX_SPEED,
+    LoadBundle,
+    Seek,
+    SetParticipantAge,
+    SetSpeed,
+    SetTsSampleRate,
+)
 
 
 @pytest.mark.parametrize("speed", [0.0, -1.0])
@@ -31,3 +38,15 @@ def test_load_bundle_takes_a_path() -> None:
 def test_a_seek_needs_a_finite_position_from_0(position: float) -> None:
     with pytest.raises(ValueError, match="Seek: position must be finite and ≥ 0 s"):
         Seek(position)
+
+
+def test_an_age_is_whole_years_or_unknown() -> None:
+    assert SetParticipantAge(None).age_years is None
+    with pytest.raises(ValueError, match="whole number of years"):
+        SetParticipantAge(30.5)  # type: ignore[arg-type]
+
+
+def test_ts_rate_is_positive_or_unset() -> None:
+    assert SetTsSampleRate(None).rate_hz is None
+    with pytest.raises(ValueError, match="TS's sample rate must be a number > 0 Hz"):
+        SetTsSampleRate(0.0)

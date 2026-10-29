@@ -32,8 +32,10 @@ from fnirs_analyses.session.commands import (
     Resume,
     Seek,
     SetBaselineRule,
+    SetParticipantAge,
     SetProtocol,
     SetSpeed,
+    SetTsSampleRate,
     SetViewPreset,
     StopModel,
 )
@@ -260,7 +262,7 @@ def test_a_view_preset_change_rebuilds_the_pipeline_only(recording: Recording) -
     session = started(recording, settings_with(FirstSeconds(20.0)), 30)
     pipeline, flags = session.pipeline, session.snapshot().quality.baseline
 
-    session.step([SetViewPreset(Preset("No filters"))])
+    session.step([SetViewPreset(Preset("No filters", REFERENCE.stages[:2]))])
     snapshot = session.snapshot()
 
     assert session.pipeline is not pipeline
@@ -270,17 +272,51 @@ def test_a_view_preset_change_rebuilds_the_pipeline_only(recording: Recording) -
     assert texts(session)[-1] == "View preset No filters; recomputed 240 samples"
 
 
-def test_a_placeholder_preset_gives_a_warning_and_changes_nothing(recording: Recording) -> None:
+def test_a_placeholder_preset_gives_a_warning_and_changes_nothing(
+    recording: Recording, placeholder_preset: Preset
+) -> None:
     session = started(recording, DEFAULT_SETTINGS, 30)
     pipeline = session.pipeline
 
-    session.step([SetViewPreset(TS_INSPIRED)])
+    session.step([SetViewPreset(placeholder_preset)])
 
     assert session.pipeline is pipeline
     assert session.settings.view_preset is REFERENCE
     assert texts(session, Level.WARNING)[-1].startswith(
-        "Preset 'TS-inspired' uses placeholder methods"
+        "Preset 'With a placeholder' uses placeholder methods"
     )
+
+
+def test_age_and_ts_rate_reach_the_view_pipeline_and_recompute(recording: Recording) -> None:
+    settings = dataclasses.replace(settings_with(FirstSeconds(20.0)), view_preset=TS_INSPIRED)
+    session = started(recording, settings, 30)
+    before = session.snapshot().taps["hb"].values.copy()
+
+    session.step([SetParticipantAge(30), SetTsSampleRate(4.5)])
+    snapshot = session.snapshot()
+
+    assert session.pipeline.context.participant_age_years == 30
+    assert session.pipeline.context.ts_sample_rate_hz == 4.5
+    assert (snapshot.settings.participant_age_years, snapshot.settings.ts_sample_rate_hz) == (
+        30,
+        4.5,
+    )
+    assert not np.array_equal(snapshot.taps["hb"].values, before)
+    assert texts(session)[-2:] == [
+        "Participant age 30 years; recomputed 240 samples",
+        "TS sample rate 4.5 Hz; recomputed 240 samples",
+    ]
+
+
+def test_unsetting_age_and_ts_rate_says_what_ts_methods_use(recording: Recording) -> None:
+    session = started(recording, settings_with(FirstSeconds(20.0)), 30)
+
+    session.step([SetParticipantAge(None), SetTsSampleRate(None)])
+
+    assert texts(session)[-2:] == [
+        "Participant age unknown, so 0 for TS; recomputed 240 samples",
+        "TS sample rate the source's 4 Hz; recomputed 240 samples",
+    ]
 
 
 def test_a_rule_change_mid_run_recomputes_to_the_new_window(recording: Recording) -> None:
@@ -516,7 +552,12 @@ def test_snapshots_are_stable_read_only_views(recording: Recording) -> None:
 
     for _ in range(30):
         session.step()
-    session.step([SetViewPreset(Preset("No filters")), SetBaselineRule(FirstSeconds(25.0))])
+    session.step(
+        [
+            SetViewPreset(Preset("No filters", REFERENCE.stages[:2])),
+            SetBaselineRule(FirstSeconds(25.0)),
+        ]
+    )
 
     for tap, view in early.taps.items():
         np.testing.assert_array_equal(view.values, copies[tap], err_msg=tap)

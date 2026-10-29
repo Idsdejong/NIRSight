@@ -26,7 +26,8 @@ classifiers beat TS's built-in SVM without depending on TS's features.
 | Protocol | A JSON file that maps each trigger value to a name, a role (`baseline`, `rest`, `task`, `ignore`) and an optional duration, and defines groups. Without one, triggers are raw values. A block lasts the entry's duration, else until the next strictly later trigger (`core/blocks.py`); Signals shades task blocks and Response's boxcars use the same rule. |
 | Baseline | A session setting, not part of a preset: the first N s (default 20 s, works without triggers) or the block started by the protocol's `baseline` trigger. It sets the OD reference and the quality flags. |
 | Montage | From the file when it has optode positions; otherwise a montage file from `montages/`, matched to the stream by channel name. Needed for distances (Beer–Lambert) and positions (maps). |
-| Presets | Built-in presets in code (`REFERENCE`, `TS_INSPIRED`), read-only. Saved presets are JSON files in `presets/`. Every stage has a method, `standard` or `ts`; `ts` methods are placeholders until checked in TS. The header's view preset drives Signals and Response; quality uses raw intensities, so its flags don't depend on the preset. A model always runs on the preset stored in its bundle. |
+| Presets | Built-in presets in code (`REFERENCE`, `TS_INSPIRED`), read-only. Saved presets are JSON files in `presets/`. A preset is one ordered list of stages, optical density and Beer–Lambert included; each stage has a kind and a method (`standard`, `ts`, …) with its own parameters. A `ts` method computes what Turbo-Satori 2.2.2 computes (see "TS facts"); until it is written it is a placeholder. The header's view preset drives Signals and Response; quality uses raw intensities, so its flags don't depend on the preset. A model always runs on the preset stored in its bundle. |
+| Turbo-Satori | `ts` methods reproduce TS's deliberate behaviour, odd constants and float32 settings included, and are checked against TS exports. Where TS's code shows nothing, a method uses the published default and lists it as assumed. A TS bug is not reproduced unless the user asks for it as a separate method. The participant's age and TS's sample rate are session settings. |
 | Classification | Training happens in Python (scripts and batch). The app loads **one bundle at a time** and predicts every step. Loading another bundle replaces it. The engine keeps one `LiveModel` per bundle, so several can run at once later. |
 | Bundle checks | Any mismatch between bundle and session blocks the model: channels, wavelengths, rate, baseline rule, an unimplemented preset stage. Channels flagged bad at baseline do not block: they are filled from training statistics and listed. |
 | Scoring | Only with triggers and a protocol. Without them Classify shows predictions only. |
@@ -45,6 +46,7 @@ classifiers beat TS's built-in SVM without depending on TS's features.
 | Trigger values and times | File stim data or the marker stream | No events: Response off, Classify predicts only |
 | Trigger names, roles, durations, groups | The protocol (dataset-specific): edited in the Session tab, stored in `protocols/*.json` | Raw values; Response and scoring off |
 | Baseline window | Session setting | First 20 s |
+| Participant age, TS's sample rate | Session settings (`ts` methods only); in batch and training, the launcher | Age 0, as in TS; the source's rate |
 | Processing | View preset (views), the bundle's preset (model) | Required |
 | Classes, window, step, label delay, channel schema | The bundle | Required for Classify |
 
@@ -78,14 +80,17 @@ classifiers beat TS's built-in SVM without depending on TS's features.
 
 1. **Causal.** Output for sample *t* depends only on input up to *t*, whatever the chunking. Tested
    per stage and end to end (predictions included): one chunk, many chunks and a prefix give
-   identical overlapping output.
+   identical overlapping output. A linear detrend subtracts from each sample the trend fitted on
+   data up to that sample, never on the whole recording.
 2. **Baselines.** Output that needs a baseline is NaN until the baseline is complete, regardless of
    chunking. Samples inside the baseline stay NaN.
-3. **Filters** start per channel at their first finite input sample, with their state set to that
-   sample's steady state. After the start, a non-finite sample gives NaN and leaves the state
-   unchanged.
-4. **Linear detrend** subtracts from each sample the trend fitted on data up to that sample, never
-   on the whole recording.
+3. **Standard filters** start per channel at their first finite input sample, with their state set
+   to that sample's steady state. After the start, a non-finite sample gives NaN and leaves the
+   state unchanged.
+4. **Turbo-Satori methods** follow TS instead of rules 2 and 3: they number the samples from the
+   first one, output 0 (not NaN) until TS's baseline has passed, and start their filters there
+   with TS's own initial state. A non-finite sample after that gives NaN and leaves the state
+   unchanged, as in rule 3 (TS never gets one).
 5. **Recomputation.** A preset or baseline-rule change, or a late marker that changes the baseline,
    rebuilds the pipeline and replays the raw history. The result equals what a live run with those
    settings from the start would have produced. A protocol change only relabels.
@@ -166,27 +171,56 @@ classifiers beat TS's built-in SVM without depending on TS's features.
 
 ### Processing
 
-A pipeline is: optical density → Beer–Lambert → the preset's enabled filters, in order. It exposes
-four taps, each with its channels and unit:
+A pipeline runs a preset's enabled stages in order. A preset is one ordered list of stages:
+optical density converts raw intensities to OD, Beer–Lambert converts OD to Hb, and every other
+stage sits where its kind allows. The pipeline exposes four taps, each with its channels and unit:
 
-| Tap | Channels | Unit |
-|---|---|---|
-| `raw` | the source's | `a.u.` |
-| `od` | the wavelength channels, in input order | `OD` |
-| `hb` | every pair's `hbo`, then every pair's `hbr`, then `hbt` (`S1_D1 hbo`, …) | `µM` |
-| `filtered` | as `hb`; equal to `hb` without enabled filters | `µM` |
+| Tap | What | Channels | Unit (`REFERENCE`; `TS_INSPIRED`) |
+|---|---|---|---|
+| `raw` | the input, untouched | the source's | `a.u.` |
+| `od` | what enters Beer–Lambert | the wavelength channels, in input order | `OD`; `OD (log10)` |
+| `hb` | Beer–Lambert's output | every pair's `hbo`, then `hbr`, then `hbt` (`S1_D1 hbo`, …) | `µM`; `TS a.u. (×200)` |
+| `filtered` | the last stage's output; `hb` without later stages | as `hb` | as `hb` |
 
 - **Stage interface:** a stage is built knowing its input, so `output_channels` and `output_unit`
   are attributes; `process(times, values) -> values` keeps its state between chunks.
-- **Building:** `Pipeline.build(preset, context)`, where the context holds the raw channels, the
-  rate, the montage and the baseline window. To recompute (rule 5), build a new pipeline and push
-  the raw history in one call; `push` rejects times that don't increase.
+- **Kinds and methods** (`processing/registry.py`, `STAGES`): a `StageKind` has a label, the
+  domains it takes (`raw`, `od`, `hb`) and what it converts to. Optical density takes `raw` and
+  gives `od`; Beer–Lambert takes `od` and gives `hb`; the filter kinds take any domain. Each kind
+  has methods; a `Method` (`processing/base.py`) holds its params dataclass, its factory (None for
+  a placeholder), its status, its source, its assumed parts and, for linear filters, its frequency
+  response `gain(params, context, freqs)`.
+
+  | Kind | Methods |
+  |---|---|
+  | `optical_density` | `standard`, `ts` |
+  | `beer_lambert` | `standard`, `ts` |
+  | `butterworth` | `standard` (band-pass), `ts`, `ts_corrected` (placeholders, M10.7) |
+  | `moving_average` | `ts` |
+  | `exponential_moving_average` | `ts` (placeholder, M10.7) |
+  | `linear_detrend` | `ts` (placeholder, M10.7) |
+
+  - **Statuses:** `standard` (our textbook definition), `placeholder` (a TS method not written
+    yet; it can't be built), `from TS` (written from "TS facts", no export compared yet),
+    `matches TS` (equals a TS export in a `data` test).
+  - **Parameters:** a frozen dataclass per method, mirroring the source's settings. Each field
+    has `param(label, unit, choices, help)` metadata, and its type gives its kind (number, whole,
+    boolean, choice, per wavelength), so the Pipeline tab edits every method the same way
+    (`processing/params.py`).
+  - `ts` methods live in `processing/ts/` and import only `core`, `processing.base` and
+    `processing.params` (a test checks it), so they never depend on a standard method.
+- **Building:** `Pipeline.build(preset, context)`. The context holds the raw channels, the rate,
+  the montage, the baseline window, the participant's age and TS's sample rate. The stages up to
+  Beer–Lambert end at `od`, Beer–Lambert is `hb`, the rest end at `filtered`. To recompute
+  (rule 5), build a new pipeline and push the raw history in one call; `push` rejects times that
+  don't increase.
 - **Unavailable taps:** data a stage can't handle makes its tap and every later one unavailable,
   with a reason the UI shows: no positions (raw and OD only), an unknown wavelength, a pair
   missing a wavelength or a position, a band edge above the Nyquist frequency.
-- **Placeholders:** a preset with an enabled `ts` method can't be built (`NotImplementedError`);
-  `Preset.unimplemented()` lists those stages for the bundle check.
-- **Optical density:** `-ln(I / I0)`, `I0` the mean intensity over the session's baseline window.
+- **Placeholders:** a preset with an enabled placeholder method can't be built
+  (`NotImplementedError`); `Preset.unimplemented()` lists those stages for the bundle check.
+- **Optical density (standard):** `-ln(I / I0)`, `I0` the mean intensity over the session's
+  baseline window.
   - Without a baseline window, OD and every later tap stay NaN.
   - A ratio `I / I0` that isn't finite and > 0 gives NaN; a channel whose `I0` isn't finite and > 0
     is NaN throughout.
@@ -202,17 +236,18 @@ four taps, each with its channels and unit:
   - MNE's default table isn't Prahl's (760 nm: 586, 1548.52; 850 nm: 1058, 691.32), so our Hb
     differs from MNE's defaults by design. With MNE's coefficients they agree to 1.8 × 10⁻⁴ (MNE
     rounds ln 10 / 10 to 0.2303).
-- **Filters:** Butterworth band-pass (standard: `scipy` SOS, causal, rule 3); moving-average
-  high-pass, exponential moving-average high-pass and linear detrend, each with `standard` and `ts`
-  methods.
+- **Butterworth (standard):** a band-pass, `scipy` SOS, causal (rule 3).
+- **TS methods:** the rules are in "TS facts". TS's optical density, Beer–Lambert and moving
+  average match TS's exports (`data` tests); `TS_INSPIRED` is built from them.
 - **Presets:**
-  - `REFERENCE`: Prahl, DPF 6 at both wavelengths, Butterworth band-pass 0.01–0.2 Hz, SOS order 2
+  - `REFERENCE`: standard optical density; standard Beer–Lambert with Prahl and DPF 6 at both
+    wavelengths; standard Butterworth band-pass 0.01–0.2 Hz, SOS order 2
     (`butter(2, [0.01, 0.2], "bandpass")`).
-  - `TS_INSPIRED`: TS's settings as far as known (see "TS facts"); stages are marked unverified
-    until checked. Until M10 it is a skeleton: `ts` placeholder methods with default parameters,
-    since what TS's "order" means is still unknown.
-- Adding a stage kind or a method is one class plus a registry entry (`STAGES`, or
-  `BEER_LAMBERT_METHODS` for a Beer–Lambert method).
+  - `TS_INSPIRED`: TS 2.2's default preprocessing: TS's optical density, TS's Beer–Lambert
+    (scale 200, distances from the positions), TS's moving average (low-pass order 2 at 0.4 Hz,
+    high-pass order 2 at 0.03 Hz).
+- Adding a method is its `Method` and an entry in its kind's methods; adding a kind is an entry in
+  `STAGES`. Presets, the pipeline and the Pipeline tab need no change.
 
 ### Quality
 
@@ -271,16 +306,21 @@ clock, which stamps each chunk's arrival; the model's issued times and lag are o
   | View preset | view pipeline; the frozen flags stay (quality uses raw intensities) |
   | Protocol, window unchanged | nothing: relabels and rescores only |
   | Montage | view and model pipelines; raw-data quality stays frozen |
+  | Participant age, TS's sample rate | view and model pipelines; quality stays frozen |
 
 - **Settings:** one frozen `SessionSettings` (protocol, baseline rule, view preset, thresholds,
-  montage for a source without positions). Commands replace it; the snapshot carries it.
+  montage for a source without positions, participant age, TS's sample rate). Commands replace
+  it; the snapshot carries it. The age (whole years) and TS's rate (Hz) reach `ts` methods through
+  the pipeline context; None means unknown (0 for TS's DPF, as TS does) and the source's rate.
 - **Bounded steps:** a large backlog (a seek) is processed over several short steps, so
   snapshots keep coming and commands apply between them; chunk invariance makes the result equal.
   `behind` is True while drained chunks wait. The feed status counts them in `queue_length`, and
   `exhausted` only once none wait, so `finished` still means every chunk was processed.
 - **Commands:** `SetProtocol`, `SetBaselineRule`, `SetViewPreset`, `Pause`, `Resume`, `SetSpeed`,
   `Seek(position_seconds)`, `LoadBundle(path)`, `StopModel()`, `SetMontage(montage)`,
-  `StartRecording(root)` and `StopRecording()`. Pause, speed and seek reach the
+  `SetParticipantAge(age_years)`, `SetTsSampleRate(rate_hz)`, `StartRecording(root)` and
+  `StopRecording()`. The age and rate commands recompute the view ("Participant age 30 years;
+  recomputed N samples"), and the model is checked and rebuilt with them. Pause, speed and seek reach the
   `FileSource` passed as `transport`; a seek posts "Seek to 215.0 s: every sample up to it is
   processed", or a warning when the replay is already past it. A command the session can't carry out never raises; it becomes a warning or an
   error message: a preset with placeholder methods (nothing changes), a transport command without
@@ -471,7 +511,7 @@ model, so it never predicts, and says why; the checks come in this order):
 | Wavelengths | Same set as in training | `760, 850 nm, as trained` | `760 nm; trained with 760, 850 nm` |
 | Rate | Within 1 % of the training rate | `3.91 Hz, as trained` | `7.81 Hz; trained at 3.91 Hz (more than 1 % apart)` |
 | Baseline rule | Same rule as in training (same N for first N s) | `protocol baseline, as trained` | `first 30 s; trained with protocol baseline` |
-| Preset | Every enabled stage has an implemented method | `Reference, as trained` | `TS-inspired uses placeholder methods: …` |
+| Preset | Every enabled stage has an implemented method | `Reference, as trained` | `Mine uses placeholder methods: Butterworth (ts)` |
 | Processing | The model's tap can be built from this source (Hb needs positions) | `filtered tap available` | the pipeline's reason, or `not built: the preset uses placeholder methods` |
 
 Not blocking: channels used by the model that were flagged **bad** at baseline are set to NaN and
@@ -567,11 +607,12 @@ warnings):
 
 ### Training, evaluation and batch
 
-- **Prepared runs** (`classify/runs.py`): `prepare_run(recording, protocol, rule, thresholds)`
-  puts a run on the session axis (seconds since its first sample, triggers moved with it),
-  resolves its baseline from its own triggers (a run whose baseline can't be resolved is an error
-  naming it) and freezes its baseline flags as a session does. Training and evaluation both start
-  from a `PreparedRun`.
+- **Prepared runs** (`classify/runs.py`): `prepare_run(recording, protocol, rule, thresholds,
+  participant_age_years=, ts_sample_rate_hz=)` puts a run on the session axis (seconds since its
+  first sample, triggers moved with it), resolves its baseline from its own triggers (a run whose
+  baseline can't be resolved is an error naming it) and freezes its baseline flags as a session
+  does. The age and TS's rate go to `ts` methods, as the session settings do; a bundle stores
+  neither. Training and evaluation both start from a `PreparedRun`.
 - **Training** processes each training run in one chunk through the causal pipeline (identical to
   live by rule 1), cuts windows on the grid, extracts features and fits. Everything learned
   (scaling, imputation, selection) is fit on training runs only.
@@ -591,7 +632,9 @@ warnings):
     (in-sample, never a test score). `bundle.json` also keeps each file's SHA-256 and the git
     commit (`core/provenance.py`).
   - Launcher `train_bundle.py`: constants for the files, scheme, model kind, preset, baseline,
-    windows, seed and output folder; it refuses to overwrite a bundle unless `OVERWRITE`.
+    windows, seed, the participant's age and TS's rate, and output folder; it refuses to
+    overwrite a bundle unless `OVERWRITE`. `train_bundle(..., participant_age_years=,
+    ts_sample_rate_hz=)` trains on one participant's runs.
 - **Evaluation** (`classify/evaluation.py`):
   - A `Fold` names its group (a subject), a unique name, its training runs and its test run.
     `EVALUATIONS` maps a scheme to a function from groups (group → run names in recording order)
@@ -616,10 +659,10 @@ warnings):
   - `Candidate(name, model_kind, preset=REFERENCE, tap="filtered", measures, features)`: a model
     and its input, so one batch can compare model kinds, presets (M10), feature sets (M12) and the
     GRU (M11). Candidates with the same input share their features.
-  - `BatchRun(group, name, path, notes)`: an input file; a group's runs are listed in recording
-    order.
+  - `BatchRun(group, name, path, notes, participant_age_years=None)`: an input file; a group's
+    runs are listed in recording order.
   - `BatchSettings(name, protocol, tasks, candidates, evaluation="ts_style", reference="svm",
-    baseline_rule, window, thresholds, seeds=(0,), write_features=True)`.
+    baseline_rule, window, thresholds, seeds=(0,), write_features=True, ts_sample_rate_hz=None)`.
   - `run_batch(settings, runs, output_root, repo_root=, now=, on_result=)`: each run is read and
     prepared once (named after its `BatchRun`, not its file), and its features computed once per
     model input. A run whose baseline can't be resolved, or whose channels, wavelengths or rate
@@ -628,7 +671,7 @@ warnings):
     An error in one fold (a blocked model, a class without training windows) becomes a results
     row with its text; the batch goes on. The same inputs give byte-identical tables.
   - Launcher `batch_run.py`: constants for the subjects, schemes, candidates, reference,
-    evaluation, baseline, windows, seeds and output; it prints a line per result
+    evaluation, baseline, windows, seeds, the subjects' ages and TS's rate, and output; it prints a line per result
     (`S03 · rest vs tapping · lda: bal. acc 0.57 (chance 0.50, 305 s) · 19 of 31 blocks`) and the
     folder.
 - **Batch outputs** in `outputs/analyses/<YYYY-MM-DD_HH-MM-SS>_<name>/` (UTC; git-ignored). A
@@ -637,7 +680,7 @@ warnings):
 
 | File | Contents |
 |---|---|
-| `settings.json` | Format `fnirs-analyses/batch` v1: the settings (protocol, tasks, candidates with their full presets and features file, evaluation, reference, baseline rule, windows, thresholds, seeds), the inputs (group, name, file, SHA-256, notes, why left out), the folds, the groups without a fold and why, Python and package versions, git commit and dirty flag, start and finish times |
+| `settings.json` | Format `fnirs-analyses/batch` v2: the settings (protocol, tasks, candidates with their full presets and features file, evaluation, reference, baseline rule, windows, thresholds, seeds, TS's rate), the inputs (group, name, file, SHA-256, notes, participant age, why left out), the folds, the groups without a fold and why, Python and package versions, git commit and dirty flag, start and finish times |
 | `features/<candidate>.csv` | Once per distinct model input, for every run in a fold: `window_id, group, run, end_seconds, label` (the raw value at `e − D`), `class(<task>)` per task, then the features |
 | `folds.csv` | `task, fold, role, window_id`: the training windows a model is fitted on (those with a class) and every test window |
 | `predictions.csv` | `candidate, task, evaluation, seed, group, fold, run, window_id`, then `end_seconds, predicted` and `P(<class>)` for every class of any task (as a recording's predictions.csv starts), then `expected` |
@@ -686,18 +729,19 @@ All JSON files carry `"format"` and `"version"`; loaders reject unknown versions
 - Values are unique, and entry and group names are unique together.
 - Every group value needs an entry.
 
-**Preset** (`presets/<name>.json`): name, `copied_from` (left out when there is none),
-Beer–Lambert settings (method, extinction table, DPF per wavelength) and an ordered list of filter
-stages (`kind`, `enabled`, `method`, `params`). OD is always first and has no settings.
+**Preset** (`presets/<name>.json`), version 2: name, `copied_from` (left out when there is none)
+and the ordered stages, each with `kind`, `method`, `enabled` and its method's `params`.
 
 ```json
 {
   "format": "fnirs-analyses/preset",
-  "version": 1,
+  "version": 2,
   "name": "Reference",
-  "beer_lambert": {"method": "standard", "extinction": "prahl", "dpf": {"760": 6.0, "850": 6.0}},
-  "filters": [
-    {"kind": "bandpass", "enabled": true, "method": "standard",
+  "stages": [
+    {"kind": "optical_density", "method": "standard", "enabled": true, "params": {}},
+    {"kind": "beer_lambert", "method": "standard", "enabled": true,
+     "params": {"extinction": "prahl", "dpf": {"760": 6.0, "850": 6.0}}},
+    {"kind": "butterworth", "method": "standard", "enabled": true,
      "params": {"low_hz": 0.01, "high_hz": 0.2, "order": 2}}
   ]
 }
@@ -705,8 +749,13 @@ stages (`kind`, `enabled`, `method`, `params`). OD is always first and has no se
 
 - Presets are strict: unknown keys anywhere and missing params are errors, and defaults never fill
   gaps, because a bundle keeps a preset snapshot.
-- `kind` is a key of the `STAGES` registry; `params` are its settings' fields. A `ts` method
-  loads and saves, but a pipeline can't be built from it until it is implemented.
+- `kind` is a key of `STAGES` and `method` one of its methods; `params` are that method's fields.
+  A placeholder method loads and saves, but a pipeline can't be built from it.
+- The chain is checked by walking the domains from `raw`: every stage must take the domain it is
+  in, and the preset must end in Hb. So optical density and Beer–Lambert come exactly once, in
+  that order, and can't be turned off.
+- Version 1 (a Beer–Lambert object and a filter list) is refused: "make it again from a built-in
+  preset, or retrain the bundle that holds it".
 
 **Montage** (`montages/<name>.json`): name, units (`mm`), source and detector positions, and the
 channel pairs. Chosen in Session for a source without positions. `montage_from_recording` and
@@ -749,15 +798,20 @@ unit (`mm`, `cm`, `m`) on reading.
 
 **Recording folders:** recording.snirf plus session.json, optional protocol.json, preset.json,
 montage.json, messages.csv, and model_<n>_<bundle>/{bundle.json,predictions.csv}. session.json has
-format `fnirs-analyses/recording`, version 1, source name/kind/channel names/rate/marker source,
-first_sample_source_seconds, started (ISO 8601), baseline_rule, thresholds, montage_name, and
-`time_axis: "session"`. The nominal rate is also stored as metaDataTags/SamplingRate in SNIRF,
+format `fnirs-analyses/recording`, version 2, source name/kind/channel names/rate/marker source,
+first_sample_source_seconds, started (ISO 8601), baseline_rule, thresholds, montage_name,
+participant_age_years, ts_sample_rate_hz (each null when not set), and `time_axis: "session"`. The nominal rate is also stored as metaDataTags/SamplingRate in SNIRF,
 so replay uses exactly the rate used for live processing; older files infer it from sample times.
 MontageName and MontagePairs preserve the montage identity/coverage, alongside the standard probe
 position datasets and LengthUnit mm. Each measurementList stores channelName to preserve the
 sender's original parsed spelling. Raw time/data datasets are resizable float64.
 
 **Bundle:** see Classification.
+
+**Turbo-Satori exports** (`.ntc`, read by `formats/ntc.py` only to compare with TS): int16
+version 1, int32 sources, detectors and samples (14 bytes), then float64 values series-major:
+HbO for every channel, then HbR, then HbT, each `samples` long, channels in the input's pair
+order.
 
 ## Dataset: finger tapping 2025
 
@@ -838,18 +892,114 @@ to match them.
 
 ## TS facts
 
-Known, from the S02R1 TSI log: MA and EMA high-pass at order 2 and 0.03 Hz; Butterworth
-band-pass order 4; linear and high-pass confounds; serial correlation on; baseline 0–20 s
-(maps to "first 20 s"); GLM high-pass for an expected run length of 600 with cutoff 0.006.
+Turbo-Satori 2.2.2 (TS). Each rule comes from TS's code, read for us by the user's local AI, or
+was measured on a TS export; where the two disagreed (three times), the export won.
 
-Ask the user (they can check TS); record each answer here:
+**The exports** (`data/comparison-data/<name>/`, git-ignored; the `data` tests read them): TS
+playing back `data/Sport2FingerTapping/sub-Sub1/nirs/sub-Sub1_task-Motor_run-1_nirs.nirs` (20
+pairs at 760 and 850 nm, 5734 samples, 3-D positions in mm), participant age 30, TS restarted
+before each.
+
+- Folders by what was on: `none`; `ma-lp`, `ma-hp`, `default` (moving-average low-pass and
+  high-pass: `TS_INSPIRED`); `ema-lp`, `ema-hp`, `ema-lphp`; `bw-lp`, `bw-lp3` (order 3), `bw-hp`,
+  `bw-lphp`, `bw-bp` (centre and bandwidth 0.001 Hz, TS's defaults); `dt`, `dt-ma`; `ma_bw`
+  (moving-average high-pass and Butterworth low-pass).
+- Each holds `_TSI.ntc` (Beer–Lambert's output, the same in all), `_filtered_TSI.ntc`, and the
+  settings in `_filtered_TSI.txt` and `.sri`.
+
+**How TS processes:**
+
+- One new sample at a time, all channels; history is never filtered again.
+- Sample 0 is the first one after a run reset; `ts` methods number the pushed samples the same
+  way.
+- The input is the raw intensity. TS's raw-wavelength preprocessing (linear detrend, moving
+  average) changes only the raw display, never what Beer–Lambert reads (code reading; an export
+  check is an open plan.md task).
+- No handling of saturated or missing samples.
+- **Sample rate:** TS uses its saved "SamplingRate" setting, a float32, not the file's rate:
+  10.172772 (10.172772407531738) in every export, where the file says 10.172526 (the `.sri` shows
+  10.1728). Butterworth pins the value: each neighbouring float32 is off by 1.9 × 10⁻⁷. `ts`
+  methods take it from the session setting `ts_sample_rate_hz`.
+- **Baseline:** samples `[trunc(start · rate), qRound(end · rate))`; for 0–20 s that is 0–202.
+  Sample 203 is the first TS processes, and every output before it is 0 (deliberate, so `ts`
+  methods output 0, not NaN; causality rule 4). The sample that completes the baseline is still 0.
+
+**Optical density:** `v = max(I + DBL_EPSILON, 1e-6)`; `I0 = Σ v / max(end − begin, 1)` over the
+baseline's samples; `ΔA = −log10(v / I0)`.
+
+**Beer–Lambert:**
+
+- Gratzer's table, Prahl's compilation (https://omlc.org/spectra/hemoglobin/summary.html), which
+  TS holds in 1 nm steps. We store the 2 nm table verbatim (`processing/ts/gratzer.tsv`); an odd
+  wavelength is the mean of its neighbours (assumed; TS's 455 nm HbO, 51524, equals it). A
+  wavelength is looked up as a whole number of nm.
+- Per pair: `M[λ, species] = ((ε' / 10) · DPF(λ)) · L` with `ε' = (ε · 2.303) / 1000`; the
+  operator is the SVD pseudo-inverse of `M` without a threshold.
+- `DPF(λ) = (((A^0.8493 · 0.05624 + 223.3) − λ³ · 5.723e−7) + λ · λ · 0.001245) − λ · 0.9025`, `A`
+  the participant's age in whole years; TS uses 0 when it is unknown.
+- `L = float32(3-D distance in mm) / 10` when TS plays back a file with positions; live, every
+  pair is 3.0 cm (`distance_source`).
+- `[vA, vB] = pinv(M) · ΔA`; the outputs are `s · vA`, `s · vB` and `s · (vA + vB)`, `s` the
+  "Scale factor" (float32, default 200), applied before the filters.
+- Ours matches `_TSI.ntc` to 5.3 × 10⁻¹⁵ (values up to 9.3).
+
+**Filter bank:** after the baseline, per sample, in a fixed order: Hb linear detrend, moving
+average, EMA, Butterworth, then RBJ biquad, Chebyshev I, Chebyshev II, Elliptic, Bessel and
+Legendre. Each family has low-pass and high-pass parts (Butterworth also band-pass), each on or
+off with its own order and cutoff, and several families can be on. A family reads the previous
+family's output (`ma_bw` matches the moving-average high-pass, then the Butterworth low-pass, to
+1.0 × 10⁻¹³). HbO, HbR and HbT are separate series. TS's filtered exports hold display values
+before sample 203; we don't reproduce those.
+
+**Moving average:**
+
+- Window length per part: `x = float32(fc) / float32(rate)`; `N = 1` if `x > 0.49`, else
+  `N = trunc(sqrt(double(float32(x · x)) + 0.196196) / x + 0.5)`: 150 points at 0.03 Hz and 11 at
+  0.4 Hz at TS's rate.
+- A part is `order` causal boxcars of `N` points in series (sum / N), with zero history.
+- `lp` is the low-pass boxcars of the input `x`; `m` the high-pass boxcars, also of `x`. The
+  output is `(base + 10) − (m + 10)` with `base = lp` (or `x` without the low-pass); with the
+  low-pass only, it is `lp`.
+- Ours matches `ma-lp`, `ma-hp` and `default` to 1.2 × 10⁻¹⁴, 3.6 × 10⁻¹³ and 3.6 × 10⁻¹³.
+
+**EMA** (M10.7): `α = T / (1 / ((fc + fc) · π) + T)` with `T = 1 / rate` and `fc` the float32
+cutoff, clamped to [0, 1]. Each stage starts with `state = x` at its first sample after the
+baseline, then `state = (1 − α) · state + α · x`; `order` stages in series. Wired as the moving
+average, with offsets 100: `(base + 100) − (m + 100)`. Reproduced in scratch scripts to
+1.3 × 10⁻¹⁵ (`ema-lp`), 2.8 × 10⁻¹² (`ema-hp`, `ema-lphp`).
+
+**Butterworth** (M10.7): a port of DSPFilters by Vinnie Falco (MIT,
+https://github.com/vinniefalco/DSPFilters): analog poles `π/2 + (2i + 1)π / (2N)`, prewarped with
+`tan(π fc)`; `setLayout` normalises the gain on stage 0; Direct Form II sections
+`w = (x − a1·v1) − a2·v2`, `y = (b1·v1 + b0·w) + b2·v2`, with no anti-denormal term. Frequencies
+are `cutoff / rate` in double; the parts run in series, low-pass, then high-pass, then band-pass.
+Reproduced `bw-lp`, `bw-lp3`, `bw-hp` and `bw-lphp` to 1.5 × 10⁻¹⁴, 1.4 × 10⁻¹⁴, 3.9 × 10⁻¹¹ and
+3.4 × 10⁻¹¹.
+
+- **TS's band-pass is a bug.** Section 0 is the first pole pair with low-pass zeros,
+  `b = k · (1, 2, 1)`, `k` from the correct two-section cascade; section 1 writes its pole pair
+  into the numerator too (`b = a`), so it cancels itself. This reproduces `bw-bp` to 2.5 × 10⁻⁸.
+  The user wants both: method `ts` is TS's form, `ts_corrected` DSPFilters' full band-pass.
+
+**Hb linear detrend** (M10.7; TS's "Enable linear detrending for HbO/Hb data"): one fit per
+channel and series, first in the bank; `x` is the sample number from the run's start, `y` the
+current value; the fit is fed, then `y − line(x)` is output for the current sample only; the first
+output is 0. TS's own fit is a float32 online update that isn't least squares, and the quoted
+update doesn't reproduce `dt` or `dt-ma`. By the user's bug decision ours is the exact causal
+least-squares fit, with TS's structure (listed as assumed).
+
+**SVM** (M11, M12): TS's SVM (LIBSVM) reads per-sample rows built after the baseline: a linear
+term, cosine terms, a channel average, the selected channels' values and a constant; masked
+channels are left out.
+
+**From the S02R1 TSI log:** linear and high-pass confounds; serial correlation on; GLM high-pass
+for an expected run length of 600 with cutoff 0.006.
+
+Still to ask the user (they can check TS); record each answer here:
 
 | Question | Needed for |
 |---|---|
-| MBLL: DPF per wavelength, which extinction table, units, how distances are obtained | `TS_INSPIRED` (M10) |
-| What "order" means for the MA and EMA high-pass | M10 |
-| How centre and bandwidth define the Butterworth band-pass (if it really passes 0.0005–0.0015 Hz, it removes the task band at ~0.05 Hz) | M10 |
-| Whether the listed filters stack; what "Scale factor 200" means | M10 |
+| Where TS's "SamplingRate" setting (10.172772 here) comes from, and when it is written | Setting `ts_sample_rate_hz` for new data |
 | GLM: HRF parameters, the high-pass confound, the serial-correlation method | Response (M12) |
 | SVM: input features (single-trial betas?), window, normalisation, kernel and C, classes, training runs | TS comparison (M11) |
 | Per-trial TS predictions for `ts_predictions.csv` | M11 |

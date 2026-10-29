@@ -46,7 +46,12 @@ def read_inputs(settings: BatchSettings, runs: Sequence[BatchRun]) -> dict[str, 
             if first is not None:
                 check_alike(first, recording)
             prepared = prepare_run(
-                recording, settings.protocol, settings.baseline_rule, settings.thresholds
+                recording,
+                settings.protocol,
+                settings.baseline_rule,
+                settings.thresholds,
+                participant_age_years=run.participant_age_years,
+                ts_sample_rate_hz=settings.ts_sample_rate_hz,
             )
         except ValueError as error:
             logger.warning("%s left out: %s", run.name, error)
@@ -81,6 +86,7 @@ def batch_record(
                 "file": item.run.path.name,
                 "sha256": item.sha256,
                 "notes": list(item.run.notes),
+                "participant_age_years": item.run.participant_age_years,
                 "excluded": item.excluded or None,
             }
             for item in inputs.values()

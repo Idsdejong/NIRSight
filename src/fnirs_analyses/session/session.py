@@ -39,8 +39,10 @@ from fnirs_analyses.session.commands import (
     Seek,
     SetBaselineRule,
     SetMontage,
+    SetParticipantAge,
     SetProtocol,
     SetSpeed,
+    SetTsSampleRate,
     SetViewPreset,
     StartRecording,
     StopModel,
@@ -216,6 +218,12 @@ class Session:
                 self._set_view_preset(preset)
             case SetMontage(montage=montage):
                 self._set_montage(montage)
+            case SetParticipantAge(age_years=age):
+                described = "unknown, so 0 for TS" if age is None else f"{age} years"
+                self._recompute(f"Participant age {described}", participant_age_years=age)
+            case SetTsSampleRate(rate_hz=rate):
+                described = f"the source's {self.info.sfreq:g}" if rate is None else f"{rate:g}"
+                self._recompute(f"TS sample rate {described} Hz", ts_sample_rate_hz=rate)
             case StartRecording(root=root):
                 self._recording.start(
                     root, self._recording_snapshot(), self._intake.origin, self._models
@@ -273,6 +281,13 @@ class Session:
         )
         self._notes.unavailable(self._view.pipeline.unavailable)
 
+    def _recompute(self, change: str, **settings: object) -> None:
+        """Change settings the pipelines read and recompute the view; the model follows."""
+        self._settings = replace(self._settings, **settings)
+        self._view = ViewPipeline(self._settings.view_preset, self._context(), self._intake.raw)
+        self._post(Level.INFO, f"{change}; recomputed {len(self._intake.raw)} samples")
+        self._notes.unavailable(self._view.pipeline.unavailable)
+
     def _seek(self, position: float) -> None:
         self._transport.seek(position)
         if self._transport.progress.seek_to_seconds is None:
@@ -299,7 +314,14 @@ class Session:
 
     def _context(self) -> PipelineContext:
         info = self.info
-        return PipelineContext(info.channels, info.sfreq, self._montage, self._window)
+        return PipelineContext(
+            info.channels,
+            info.sfreq,
+            self._montage,
+            self._window,
+            self._settings.participant_age_years,
+            self._settings.ts_sample_rate_hz,
+        )
 
     def _resolve_window(self) -> BaselineWindow | None:
         raw = self._intake.raw

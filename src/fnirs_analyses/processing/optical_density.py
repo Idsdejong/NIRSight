@@ -8,13 +8,21 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Sequence
-from dataclasses import replace
+from dataclasses import dataclass, replace
 
 import numpy as np
 
 from fnirs_analyses.core.baseline import BaselineWindow
 from fnirs_analyses.core.channels import ChannelInfo
-from fnirs_analyses.processing.base import OD_UNIT, StageUnavailable
+from fnirs_analyses.processing.base import (
+    OD_UNIT,
+    Method,
+    PipelineContext,
+    StageUnavailable,
+    Status,
+    TapInfo,
+)
+from fnirs_analyses.processing.params import check_params
 
 logger = logging.getLogger(__name__)
 
@@ -81,3 +89,26 @@ class OpticalDensity:
             return
         mean = rows.mean(axis=0)
         self._reference = np.where(np.isfinite(mean) & (mean > 0), mean, np.nan)
+
+
+@dataclass(frozen=True, slots=True)
+class OpticalDensityParams:
+    """Standard optical density has no parameters; the baseline window is a session setting."""
+
+    def __post_init__(self) -> None:
+        check_params(self)
+
+
+def _build(
+    params: OpticalDensityParams, inputs: TapInfo, context: PipelineContext
+) -> OpticalDensity:
+    return OpticalDensity(inputs.channels, context.baseline)
+
+
+METHOD = Method(
+    "Standard",
+    OpticalDensityParams,
+    _build,
+    Status.STANDARD,
+    "−ln(I / I0), I0 the mean over the baseline window; causality rule 2",
+)

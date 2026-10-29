@@ -158,7 +158,7 @@ def test_recording_replay_predictions_are_exact(tmp_path, rng) -> None:
     assert original.recording.triggers == len(recording.triggers)
     assert found.model.state is ModelState.RUNNING
     metadata = json.loads((folder / "session.json").read_text(encoding="utf-8"))
-    assert metadata["format"] == "fnirs-analyses/recording" and metadata["version"] == 1
+    assert metadata["format"] == "fnirs-analyses/recording" and metadata["version"] == 2
     assert metadata["first_sample_source_seconds"] == recording.times[0]
 
 

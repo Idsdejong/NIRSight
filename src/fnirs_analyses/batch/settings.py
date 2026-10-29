@@ -15,11 +15,12 @@ from fnirs_analyses.classify.tasks import Task
 from fnirs_analyses.classify.windows import WindowSpec
 from fnirs_analyses.core.baseline import BaselineRule, ProtocolBaseline
 from fnirs_analyses.core.protocol import Protocol
+from fnirs_analyses.processing.base import check_participant_age, check_ts_sample_rate
 from fnirs_analyses.processing.pipeline import TAPS, Tap
 from fnirs_analyses.processing.presets import REFERENCE, Preset
 
 FORMAT = "fnirs-analyses/batch"
-VERSION = 1
+VERSION = 2
 
 _NAME = re.compile(r"[\w.-]+")
 
@@ -78,17 +79,20 @@ class Candidate:
 class BatchRun:
     """An input run: its group (a subject), its name (``"S01R2"``), its file and notes on it.
 
-    A group's runs are in recording order wherever a batch lists them.
+    ``participant_age_years`` goes to ``ts`` methods, as the session setting does; None when
+    unknown. A group's runs are in recording order wherever a batch lists them.
     """
 
     group: str
     name: str
     path: Path
     notes: tuple[str, ...] = ()
+    participant_age_years: int | None = None
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "path", Path(os.fspath(self.path)))
         object.__setattr__(self, "notes", tuple(self.notes))
+        check_participant_age(self.participant_age_years)
 
 
 @dataclass(frozen=True, slots=True)
@@ -100,6 +104,8 @@ class BatchSettings:
     - ``reference``: the candidate the summary compares the others with; None for none.
     - ``seeds``: every candidate is trained once per seed.
     - ``write_features``: write the features of every window (large files).
+    - ``ts_sample_rate_hz``: TS's sample rate for ``ts`` methods, as the session setting; None
+      means each run's own rate.
     """
 
     name: str
@@ -113,8 +119,10 @@ class BatchSettings:
     thresholds: QualityThresholds = DEFAULT_THRESHOLDS
     seeds: tuple[int, ...] = field(default=(0,))
     write_features: bool = True
+    ts_sample_rate_hz: float | None = None
 
     def __post_init__(self) -> None:
+        check_ts_sample_rate(self.ts_sample_rate_hz)
         for name in ("tasks", "candidates", "seeds"):
             object.__setattr__(self, name, tuple(getattr(self, name)))
         if not _NAME.fullmatch(self.name):
@@ -151,4 +159,5 @@ class BatchSettings:
             "thresholds": self.thresholds.to_dict(),
             "seeds": list(self.seeds),
             "write_features": self.write_features,
+            "ts_sample_rate_hz": self.ts_sample_rate_hz,
         }

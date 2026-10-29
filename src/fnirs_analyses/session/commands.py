@@ -16,6 +16,7 @@ from dataclasses import dataclass
 from fnirs_analyses.core.baseline import BaselineRule
 from fnirs_analyses.core.montage import Montage
 from fnirs_analyses.core.protocol import Protocol
+from fnirs_analyses.processing.base import check_participant_age, check_ts_sample_rate
 from fnirs_analyses.processing.presets import Preset
 from fnirs_analyses.sources.file import MAX_SPEED
 
@@ -31,6 +32,8 @@ __all__ = [
     "SetSpeed",
     "SetViewPreset",
     "SetMontage",
+    "SetParticipantAge",
+    "SetTsSampleRate",
     "StartRecording",
     "StopRecording",
     "StopModel",
@@ -63,6 +66,26 @@ class SetMontage:
     """Use positions for a source without its own; recompute the view and model pipelines."""
 
     montage: Montage | None
+
+
+@dataclass(frozen=True, slots=True)
+class SetParticipantAge:
+    """Use ``age_years`` for TS's DPF (None: unknown, as 0); recompute the view and model."""
+
+    age_years: int | None
+
+    def __post_init__(self) -> None:
+        check_participant_age(self.age_years)
+
+
+@dataclass(frozen=True, slots=True)
+class SetTsSampleRate:
+    """Give ``ts`` methods TS's sample rate (None: the source's); recompute the view and model."""
+
+    rate_hz: float | None
+
+    def __post_init__(self) -> None:
+        check_ts_sample_rate(self.rate_hz)
 
 
 @dataclass(frozen=True, slots=True)
@@ -136,6 +159,8 @@ Command = (
     | SetBaselineRule
     | SetViewPreset
     | SetMontage
+    | SetParticipantAge
+    | SetTsSampleRate
     | StartRecording
     | StopRecording
     | Pause

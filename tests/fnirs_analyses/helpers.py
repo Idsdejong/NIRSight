@@ -1,6 +1,6 @@
 """Shared test helpers: synthetic recordings, a synthetic bundle, the chunk-invariance check, a
-fake clock, scripted feeds, sessions stepped to a time, the reference run, and the package layout
-and its imports.
+fake clock, scripted feeds, sessions stepped to a time, the reference run, test-only stage kinds,
+and the package layout and its imports.
 
 Import with ``from tests.fnirs_analyses import helpers``.
 """
@@ -16,19 +16,31 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 import numpy as np
+import pytest
 from scipy.signal import lfilter
 
 from fnirs_analyses.classify.bundle import Bundle, load_bundle
 from fnirs_analyses.classify.tasks import Task
 from fnirs_analyses.classify.training import TrainingSettings, train_bundle
 from fnirs_analyses.classify.windows import WindowSpec
-from fnirs_analyses.core.baseline import BaselineRule, FirstSeconds
+from fnirs_analyses.core.baseline import BaselineRule, BaselineWindow, FirstSeconds
 from fnirs_analyses.core.channels import describe_channels
 from fnirs_analyses.core.montage import Montage
 from fnirs_analyses.core.protocol import Protocol, Role, TriggerEntry, load_protocol
 from fnirs_analyses.core.recording import Recording
 from fnirs_analyses.core.triggers import Trigger
+from fnirs_analyses.formats.ntc import read_ntc
 from fnirs_analyses.formats.snirf_writer import SnirfWriter
+from fnirs_analyses.processing.base import (
+    DOMAINS,
+    Method,
+    PipelineContext,
+    StageUnavailable,
+    Status,
+    TapInfo,
+)
+from fnirs_analyses.processing.presets import REFERENCE, Preset, StageSettings
+from fnirs_analyses.processing.registry import STAGES, StageKind
 from fnirs_analyses.session.commands import Command, LoadBundle
 from fnirs_analyses.session.session import Session
 from fnirs_analyses.session.settings import DEFAULT_SETTINGS, SessionSettings
@@ -335,16 +347,17 @@ def synthetic_bundle(
     rule: BaselineRule = FirstSeconds(20.0),
     window: WindowSpec = WindowSpec(),
     seed: int = 0,
+    preset: Preset = REFERENCE,
 ) -> Bundle:
     """Return a rest vs task bundle trained on ``recording`` with ``SYNTHETIC_PROTOCOL``.
 
-    The model reads the mean and slope of every HbO and HbR channel of the Reference preset's
-    filtered tap.
+    The model reads the mean and slope of every HbO and HbR channel of ``preset``'s filtered tap.
     """
     settings = TrainingSettings(
         name=f"{recording.name} {kind}",
         task=REST_VS_TASK,
         model_kind=kind,
+        preset=preset,
         baseline_rule=rule,
         window=window,
         seed=seed,
@@ -524,6 +537,123 @@ def reference_run(folder: Path) -> ReferenceRun:
     at_split = session.snapshot()
     session.step()
     return ReferenceRun(load_bundle(folder), protocol, test_run, at_split, session.snapshot())
+
+
+# ---------------------------------------------------------------------------
+# test-only stage kinds
+# ---------------------------------------------------------------------------
+
+PLACEHOLDER_KIND = "test_placeholder"
+DOUBLING_KIND = "test_doubling"
+UNAVAILABLE_KIND = "test_unavailable"
+
+
+@dataclass(frozen=True, slots=True)
+class NoParams:
+    """Parameters of the test-only kinds: none."""
+
+
+class Doubling:
+    """A stage that doubles its input and keeps its channels and unit."""
+
+    def __init__(self, inputs: TapInfo) -> None:
+        self.output_channels = inputs.channels
+        self.output_unit = inputs.unit
+
+    def process(self, times: np.ndarray, values: np.ndarray) -> np.ndarray:
+        """Return twice the input."""
+        return 2 * values
+
+
+def _doubling(params: NoParams, inputs: TapInfo, context: PipelineContext) -> Doubling:
+    return Doubling(inputs)
+
+
+def _unavailable(params: NoParams, inputs: TapInfo, context: PipelineContext) -> Doubling:
+    raise StageUnavailable("The test stage can't handle this data")
+
+
+TEST_KINDS = {
+    PLACEHOLDER_KIND: StageKind(
+        "Test placeholder",
+        DOMAINS,
+        None,
+        {"ts": Method("Turbo-Satori", NoParams, None, Status.PLACEHOLDER, "tests")},
+    ),
+    DOUBLING_KIND: StageKind(
+        "Test doubling",
+        DOMAINS,
+        None,
+        {"standard": Method("Doubling", NoParams, _doubling, Status.STANDARD, "tests")},
+    ),
+    UNAVAILABLE_KIND: StageKind(
+        "Test unavailable",
+        DOMAINS,
+        None,
+        {"standard": Method("Unavailable", NoParams, _unavailable, Status.STANDARD, "tests")},
+    ),
+}
+
+
+def register_test_kinds(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Add the test-only kinds to ``STAGES`` for one test (``monkeypatch`` undoes it)."""
+    for name, kind in TEST_KINDS.items():
+        monkeypatch.setitem(STAGES, name, kind)
+
+
+def placeholder_preset() -> Preset:
+    """Return REFERENCE plus a stage of the test placeholder kind; needs ``register_test_kinds``."""
+    return Preset("With a placeholder", (*REFERENCE.stages, StageSettings(PLACEHOLDER_KIND, "ts")))
+
+
+# ---------------------------------------------------------------------------
+# Turbo-Satori's exports (data/comparison-data; spec "TS facts")
+# ---------------------------------------------------------------------------
+
+# What TS was set to when it made the exports: the participant's age, its saved "SamplingRate"
+# setting and the baseline, 0–20 s, which ends at sample 203.
+TS_EXPORT_AGE_YEARS = 30
+TS_EXPORT_RATE_HZ = 10.172772
+TS_EXPORT_BASELINE = BaselineWindow(0.0, 20.0)
+TS_EXPORT_FIRST_READY = 203
+TS_EXPORT_NAME = "sub-Sub1_task-Motor_run-1_nirs"
+
+
+def ts_export_context(recording: Recording) -> PipelineContext:
+    """Return the context TS had for its exports of ``recording``."""
+    return PipelineContext(
+        recording.channels,
+        recording.sfreq,
+        recording.montage,
+        TS_EXPORT_BASELINE,
+        participant_age_years=TS_EXPORT_AGE_YEARS,
+        ts_sample_rate_hz=TS_EXPORT_RATE_HZ,
+    )
+
+
+def ts_export_rows(folder: Path, *, filtered: bool) -> np.ndarray:
+    """Return an export's HbO, HbR and HbT side by side ``(n, 3 · n_pairs)``, as our Hb taps are."""
+    suffix = "filtered_TSI" if filtered else "TSI"
+    export = read_ntc(folder / f"{TS_EXPORT_NAME}_{suffix}.ntc")
+    return np.hstack([export.hbo, export.hbr, export.hbt])
+
+
+def ts_preset(*filters: StageSettings) -> Preset:
+    """Return TS's optical density and Beer–Lambert followed by ``filters``."""
+    return Preset(
+        "TS export",
+        (StageSettings("optical_density", "ts"), StageSettings("beer_lambert", "ts"), *filters),
+    )
+
+
+def assert_matches_ts_export(ours: np.ndarray, export: np.ndarray, relative: float) -> None:
+    """Assert equal rows from TS's first processed sample, within ``relative · max|export|``.
+
+    TS's filtered exports hold display values before that sample, which we don't reproduce.
+    """
+    start = TS_EXPORT_FIRST_READY
+    tolerance = relative * np.max(np.abs(export[start:]))
+    np.testing.assert_allclose(ours[start:], export[start:], rtol=0, atol=tolerance)
 
 
 # ---------------------------------------------------------------------------

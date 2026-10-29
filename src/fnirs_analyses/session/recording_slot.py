@@ -75,6 +75,8 @@ class RecordingSlot:
                 protocol=settings.protocol,
                 preset=settings.view_preset,
                 montage=montage,
+                participant_age_years=settings.participant_age_years,
+                ts_sample_rate_hz=settings.ts_sample_rate_hz,
             )
             raw = snapshot.taps["raw"]
             recorder.append(raw.times[recorder.samples :], raw.values[recorder.samples :])

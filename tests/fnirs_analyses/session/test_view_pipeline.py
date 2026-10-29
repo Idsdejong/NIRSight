@@ -12,7 +12,7 @@ from fnirs_analyses.core.history import History
 from fnirs_analyses.core.recording import Recording
 from fnirs_analyses.processing.base import PipelineContext
 from fnirs_analyses.processing.pipeline import Pipeline
-from fnirs_analyses.processing.presets import REFERENCE, TS_INSPIRED
+from fnirs_analyses.processing.presets import REFERENCE, Preset
 from fnirs_analyses.session.view_pipeline import ViewPipeline
 from tests.fnirs_analyses import helpers
 
@@ -86,6 +86,6 @@ def test_an_empty_raw_history_works(recording: Recording) -> None:
     assert all(len(history) == 0 for history in view.histories.values())
 
 
-def test_a_placeholder_preset_raises(recording: Recording) -> None:
+def test_a_placeholder_preset_raises(recording: Recording, placeholder_preset: Preset) -> None:
     with pytest.raises(NotImplementedError, match="placeholder"):
-        ViewPipeline(TS_INSPIRED, context_for(recording), raw_history(recording))
+        ViewPipeline(placeholder_preset, context_for(recording), raw_history(recording))

@@ -34,10 +34,13 @@ def test_folder_collision_sidecars_and_rewrites(tmp_path) -> None:
         protocol=helpers.SYNTHETIC_PROTOCOL,
         preset=REFERENCE,
         montage=recording.montage,
+        participant_age_years=30,
+        ts_sample_rate_hz=10.172772,
     )
     recorder.sidecars(**options)
     session = json.loads((recorder.folder / "session.json").read_text(encoding="utf-8"))
     assert session["first_sample_source_seconds"] == 12345.5
+    assert (session["participant_age_years"], session["ts_sample_rate_hz"]) == (30, 10.172772)
     for name in ("protocol", "preset", "montage"):
         assert (recorder.folder / f"{name}.json").is_file()
     old_mtime = (recorder.folder / "preset.json").stat().st_mtime_ns

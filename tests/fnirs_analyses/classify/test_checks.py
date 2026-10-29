@@ -24,7 +24,7 @@ from fnirs_analyses.core.channels import describe_channels
 from fnirs_analyses.core.recording import Recording
 from fnirs_analyses.processing.base import PipelineContext
 from fnirs_analyses.processing.pipeline import Pipeline
-from fnirs_analyses.processing.presets import REFERENCE, TS_INSPIRED
+from fnirs_analyses.processing.presets import REFERENCE, Preset
 from tests.fnirs_analyses import helpers
 
 RULE = FirstSeconds(20.0)
@@ -120,13 +120,15 @@ def test_another_baseline_rule_fails(
 
 
 def test_a_placeholder_preset_fails_preset_and_processing(
-    info: BundleInfo, recording: Recording
+    info: BundleInfo, recording: Recording, placeholder_preset: Preset
 ) -> None:
-    checks = check_bundle(replace(info, preset=TS_INSPIRED), context_of(recording), RULE)
+    checks = check_bundle(replace(info, preset=placeholder_preset), context_of(recording), RULE)
 
     preset = check_named(checks, "Preset")
     assert not preset.ok
-    assert preset.text.startswith("TS-inspired uses placeholder methods: Beer–Lambert (ts)")
+    assert preset.text.startswith(
+        "With a placeholder uses placeholder methods: Test placeholder (ts)"
+    )
     assert check_named(checks, "Processing") == Check(
         "Processing", False, "not built: the preset uses placeholder methods"
     )

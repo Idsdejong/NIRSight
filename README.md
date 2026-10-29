@@ -72,6 +72,9 @@ The Session tab shows what the source provides and opens another recording (the 
 baseline rule, view preset and bundle carry over); its protocol and baseline rule apply at once.
 Protocols are edited there too: change names, roles, durations and groups in the table (a valid
 edit applies at once), or create one with New, and Save or Save as… writes it to `protocols/`.
+The view preset TS-inspired processes as Turbo-Satori 2.2's default preprocessing does (its
+optical density, Beer–Lambert with scale 200, and its moving-average low-pass and high-pass);
+set the participant's age and TS's sample rate in the Session tab's Turbo-Satori card.
 
 Signals shows raw intensity, optical density or hemoglobin, one linked plot per measure, with
 protocol task bands and trigger labels. Pick pairs with the filter and All/None, and choose a

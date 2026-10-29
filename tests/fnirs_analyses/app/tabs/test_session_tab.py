@@ -20,7 +20,13 @@ from fnirs_analyses.app.views.session.draft import Column
 from fnirs_analyses.core.baseline import FirstSeconds, ProtocolBaseline
 from fnirs_analyses.core.protocol import Protocol, Role, TriggerEntry, load_protocol, save_protocol
 from fnirs_analyses.core.recording import Recording
-from fnirs_analyses.session.commands import Command, SetBaselineRule, SetProtocol
+from fnirs_analyses.session.commands import (
+    Command,
+    SetBaselineRule,
+    SetParticipantAge,
+    SetProtocol,
+    SetTsSampleRate,
+)
 from fnirs_analyses.session.factory import FileSpec, SourceSpec
 from fnirs_analyses.session.settings import SessionSettings
 from fnirs_analyses.session.snapshot import Snapshot
@@ -412,6 +418,34 @@ def test_editing_n_submits_it_while_first_n_seconds_is_chosen(
     field.editingFinished.emit()
 
     assert calls.commands == [SetBaselineRule(FirstSeconds(30.0))]
+
+
+# Turbo-Satori methods
+
+
+def test_the_age_and_ts_rate_are_sent_when_editing_ends(tab: SessionTab, calls: Calls) -> None:
+    card = tab.turbo_satori
+
+    card.age_field.setValue(30)
+    card.age_field.editingFinished.emit()
+    card.rate_field.setValue(10.172772)
+    card.rate_field.editingFinished.emit()
+
+    assert calls.commands == [SetParticipantAge(30), SetTsSampleRate(10.172772)]
+    assert card.age_note == "Age not set: ts methods use 0 years, as TS does."
+
+
+def test_the_lowest_value_unsets_a_setting(
+    tab: SessionTab, calls: Calls, recording: Recording
+) -> None:
+    settings = SessionSettings(PROTOCOL, FirstSeconds(20.0), participant_age_years=30)
+    tab.update_snapshot(helpers.session_at(recording, 50.0, settings))
+
+    tab.turbo_satori.age_field.setValue(tab.turbo_satori.age_field.minimum())
+    tab.turbo_satori.age_field.editingFinished.emit()
+
+    assert calls.commands == [SetParticipantAge(None)]
+    assert tab.turbo_satori.age_field.text() == "not set"
 
 
 # sources

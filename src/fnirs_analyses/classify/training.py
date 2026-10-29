@@ -116,9 +116,22 @@ def run_windows(
     classes: Classes,
     settings: TrainingSettings,
     feature_input: FeatureInput,
+    *,
+    participant_age_years: int | None = None,
+    ts_sample_rate_hz: float | None = None,
 ) -> RunWindows:
-    """Return the run's windows, processed in one chunk on the session axis as live does."""
-    run = prepare_run(recording, protocol, settings.baseline_rule, settings.thresholds)
+    """Return the run's windows, processed in one chunk on the session axis as live does.
+
+    The age and TS's rate go to ``ts`` methods (``prepare_run``).
+    """
+    run = prepare_run(
+        recording,
+        protocol,
+        settings.baseline_rule,
+        settings.thresholds,
+        participant_age_years=participant_age_years,
+        ts_sample_rate_hz=ts_sample_rate_hz,
+    )
     features = run_features(run, settings.preset, settings.window, feature_input)
     return with_classes(features, run, classes, settings.window.delay_seconds)
 
@@ -177,11 +190,15 @@ def train_bundle(
     training_files: Sequence[TrainingFile] = (),
     git_commit: str | None = None,
     created: str | None = None,
+    participant_age_years: int | None = None,
+    ts_sample_rate_hz: float | None = None,
 ) -> Bundle:
     """Return a bundle fitted on the windows of ``recordings`` whose class is one of the task's.
 
     The task is resolved through ``protocol``. The runs need the same channels and wavelengths,
-    and rates within 1 % of the first run's. ``created`` defaults to now, in UTC.
+    and rates within 1 % of the first run's. ``created`` defaults to now, in UTC. The runs are one
+    participant's: ``participant_age_years`` and ``ts_sample_rate_hz`` go to ``ts`` methods and
+    aren't stored in the bundle.
     """
     if not recordings:
         raise ValueError("train_bundle needs at least one recording")
@@ -192,7 +209,18 @@ def train_bundle(
     feature_input = model_input(
         first, settings.preset, settings.tap, settings.measures, settings.features
     )
-    windows = [run_windows(rec, protocol, classes, settings, feature_input) for rec in recordings]
+    windows = [
+        run_windows(
+            recording,
+            protocol,
+            classes,
+            settings,
+            feature_input,
+            participant_age_years=participant_age_years,
+            ts_sample_rate_hz=ts_sample_rate_hz,
+        )
+        for recording in recordings
+    ]
     return fit_bundle(
         windows,
         classes,

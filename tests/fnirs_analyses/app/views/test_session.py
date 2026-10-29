@@ -322,3 +322,25 @@ def test_the_first_seconds_option_shows_the_current_n(recording: Recording) -> N
     baseline = view_of(at(recording, 50.0, rule=FirstSeconds(12.5))).baseline
 
     assert (baseline.selected, baseline.first_seconds) == (BaselineChoice.FIRST, 12.5)
+
+
+# Turbo-Satori methods
+
+
+def test_the_turbo_satori_card_shows_unset_settings_with_a_note(recording: Recording) -> None:
+    card = view_of(at(recording, 50.0)).turbo_satori
+
+    assert (card.age_years, card.rate_hz) == (None, None)
+    assert card.unset_rate == "source's 4 Hz"
+    assert card.age_note == "Age not set: ts methods use 0 years, as TS does."
+    assert card.note.startswith("Only Turbo-Satori (ts) methods use these.")
+
+
+def test_the_turbo_satori_card_shows_the_session_settings(recording: Recording) -> None:
+    settings = SessionSettings(
+        PROTOCOL, FirstSeconds(20.0), participant_age_years=30, ts_sample_rate_hz=10.172772
+    )
+
+    card = view_of(helpers.session_at(recording, 50.0, settings)).turbo_satori
+
+    assert (card.age_years, card.rate_hz, card.age_note) == (30, 10.172772, "")

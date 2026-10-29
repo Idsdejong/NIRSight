@@ -1,18 +1,26 @@
-"""Causal filters on Hb: an IIR filter in second-order sections, and the Butterworth band-pass.
+"""Standard causal filters: an IIR filter in second-order sections, and the Butterworth band-pass.
 
-Each filter is a ``Stage``. To add a filter kind, write a function returning a stage (or a class)
-here, then register its settings and factory in ``presets.py``.
+Each filter is a ``Stage``. To add a standard filter, write a function returning a stage (or a
+class) here, its params dataclass and its ``Method``, then register the method in ``registry.py``.
 """
 
 from __future__ import annotations
 
 from collections.abc import Sequence
+from dataclasses import dataclass, field
 
 import numpy as np
-from scipy.signal import butter, sosfilt, sosfilt_zi
+from scipy.signal import butter, sosfilt, sosfilt_zi, sosfreqz
 
 from fnirs_analyses.core.channels import ChannelInfo
-from fnirs_analyses.processing.base import StageUnavailable
+from fnirs_analyses.processing.base import (
+    Method,
+    PipelineContext,
+    StageUnavailable,
+    Status,
+    TapInfo,
+)
+from fnirs_analyses.processing.params import check_params, param
 
 
 class SosFilter:
@@ -93,11 +101,64 @@ def butterworth_bandpass(
         raise ValueError(f"A band-pass order must be a whole number ≥ 1; got {order!r}")
     if not 0 < low_hz < high_hz:
         raise ValueError(f"A band-pass needs 0 < low < high; got {low_hz} to {high_hz} Hz")
+    return SosFilter(_bandpass_sos(low_hz, high_hz, order, sfreq), channels, unit)
+
+
+@dataclass(frozen=True, slots=True)
+class BandPassParams:
+    """A Butterworth band-pass: edges in Hz and ``order`` as in scipy's ``butter``."""
+
+    low_hz: float = field(default=0.01, metadata=param("Low edge", unit="Hz"))
+    high_hz: float = field(default=0.2, metadata=param("High edge", unit="Hz"))
+    order: int = field(
+        default=2, metadata=param("Order", help="scipy's order: order sections, 2 · order poles")
+    )
+
+    def __post_init__(self) -> None:
+        check_params(self)
+        if not 0 < self.low_hz < self.high_hz:
+            raise ValueError(
+                f"A band-pass needs 0 < low_hz < high_hz; got {self.low_hz:g} and "
+                f"{self.high_hz:g} Hz"
+            )
+        if self.order < 1:
+            raise ValueError(f"A band-pass order must be a whole number ≥ 1; got {self.order!r}")
+
+
+def bandpass_sos(params: BandPassParams, sfreq: float) -> np.ndarray:
+    """Return ``butter(order, [low_hz, high_hz], "bandpass", fs=sfreq, output="sos")``.
+
+    Raise ``StageUnavailable`` when the upper edge isn't below the Nyquist frequency of ``sfreq``.
+    """
+    return _bandpass_sos(params.low_hz, params.high_hz, params.order, sfreq)
+
+
+def _bandpass_sos(low_hz: float, high_hz: float, order: int, sfreq: float) -> np.ndarray:
     nyquist_hz = sfreq / 2
     if high_hz >= nyquist_hz:
         raise StageUnavailable(
             f"Band-pass upper edge {high_hz:g} Hz must be below half the sample rate "
             f"({nyquist_hz:.3g} Hz); lower it in the preset"
         )
-    sos = butter(order, [low_hz, high_hz], btype="bandpass", fs=sfreq, output="sos")
-    return SosFilter(sos, channels, unit)
+    return butter(order, [low_hz, high_hz], btype="bandpass", fs=sfreq, output="sos")
+
+
+def _build_bandpass(params: BandPassParams, inputs: TapInfo, context: PipelineContext) -> SosFilter:
+    return SosFilter(bandpass_sos(params, context.sfreq), inputs.channels, inputs.unit)
+
+
+def _bandpass_gain(
+    params: BandPassParams, context: PipelineContext, freqs: np.ndarray
+) -> np.ndarray:
+    _, response = sosfreqz(bandpass_sos(params, context.sfreq), worN=freqs, fs=context.sfreq)
+    return response
+
+
+BANDPASS_METHOD = Method(
+    "Standard band-pass",
+    BandPassParams,
+    _build_bandpass,
+    Status.STANDARD,
+    "scipy.signal.butter, SOS; causality rule 3",
+    gain=_bandpass_gain,
+)

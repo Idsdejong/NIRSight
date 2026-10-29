@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import math
 from collections.abc import Mapping, Sequence
+from dataclasses import dataclass, field
 from types import MappingProxyType
 
 import numpy as np
@@ -20,7 +21,15 @@ from fnirs_analyses.core.channels import (
     wavelengths,
 )
 from fnirs_analyses.core.montage import Montage
-from fnirs_analyses.processing.base import HB_UNIT, StageUnavailable
+from fnirs_analyses.processing.base import (
+    HB_UNIT,
+    Method,
+    PipelineContext,
+    StageUnavailable,
+    Status,
+    TapInfo,
+)
+from fnirs_analyses.processing.params import PerWavelength, check_params, param
 
 Extinction = Mapping[float, tuple[float, float]]
 
@@ -142,3 +151,41 @@ def _weighted_sum(terms: Sequence[np.ndarray], weights: np.ndarray) -> np.ndarra
     for term, weight in zip(terms[1:], weights[1:], strict=True):
         total = total + term * weight
     return total
+
+
+@dataclass(frozen=True, slots=True)
+class BeerLambertParams:
+    """The extinction table (a key of ``EXTINCTION_TABLES``) and the DPF per wavelength in nm."""
+
+    extinction: str = field(
+        default="prahl", metadata=param("Extinction table", choices=tuple(EXTINCTION_TABLES))
+    )
+    dpf: PerWavelength = field(
+        default=((760.0, 6.0), (850.0, 6.0)),
+        metadata=param("DPF", help="Differential pathlength factor per wavelength"),
+    )
+
+    def __post_init__(self) -> None:
+        check_params(self)
+
+    def dpf_by_wavelength(self) -> dict[float, float]:
+        """Return the DPF per wavelength in nm."""
+        return dict(self.dpf)
+
+
+def _build(params: BeerLambertParams, inputs: TapInfo, context: PipelineContext) -> BeerLambert:
+    return BeerLambert(
+        inputs.channels,
+        context.montage,
+        EXTINCTION_TABLES[params.extinction],
+        params.dpf_by_wavelength(),
+    )
+
+
+METHOD = Method(
+    "Standard",
+    BeerLambertParams,
+    _build,
+    Status.STANDARD,
+    "Modified Beer–Lambert law with Prahl's table; distances from the montage",
+)

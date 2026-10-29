@@ -26,12 +26,16 @@ class PreparedRun:
     - ``rule``: the baseline rule; ``window`` the baseline it resolved to from the run's triggers.
     - ``flags``: the baseline quality flags as a session freezes them; None when quality is
       unavailable for this data.
+    - ``participant_age_years`` and ``ts_sample_rate_hz``: as the session settings, for ``ts``
+      methods; a bundle stores neither.
     """
 
     recording: Recording
     rule: BaselineRule
     window: BaselineWindow
     flags: BaselineQuality | None
+    participant_age_years: int | None = None
+    ts_sample_rate_hz: float | None = None
 
     @property
     def name(self) -> str:
@@ -41,7 +45,14 @@ class PreparedRun:
     def context(self) -> PipelineContext:
         """Return the pipeline context of the run with its baseline window."""
         recording = self.recording
-        return PipelineContext(recording.channels, recording.sfreq, recording.montage, self.window)
+        return PipelineContext(
+            recording.channels,
+            recording.sfreq,
+            recording.montage,
+            self.window,
+            self.participant_age_years,
+            self.ts_sample_rate_hz,
+        )
 
 
 def on_session_axis(recording: Recording) -> Recording:
@@ -59,10 +70,14 @@ def prepare_run(
     protocol: Protocol | None,
     rule: BaselineRule,
     thresholds: QualityThresholds = DEFAULT_THRESHOLDS,
+    *,
+    participant_age_years: int | None = None,
+    ts_sample_rate_hz: float | None = None,
 ) -> PreparedRun:
     """Return the run on the session axis with its baseline window and flags.
 
-    Raise ``ValueError`` naming the run when its baseline can't be resolved.
+    The age and TS's rate go to ``ts`` methods, as the session settings do. Raise ``ValueError``
+    naming the run when its baseline can't be resolved.
     """
     shifted = on_session_axis(recording)
     window = resolve(rule, 0.0, shifted.triggers, protocol)
@@ -72,7 +87,14 @@ def prepare_run(
             f"{recording.name}: the baseline ({rule.describe()}) can't be resolved; check the "
             f"run's triggers{against} or use another rule"
         )
-    return PreparedRun(shifted, rule, window, _baseline_flags(shifted, window, thresholds))
+    return PreparedRun(
+        shifted,
+        rule,
+        window,
+        _baseline_flags(shifted, window, thresholds),
+        participant_age_years,
+        ts_sample_rate_hz,
+    )
 
 
 def _baseline_flags(

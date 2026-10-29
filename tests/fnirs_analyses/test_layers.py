@@ -133,6 +133,48 @@ def test_allowed_imports_pass(source: str, module: str, is_package: bool) -> Non
     assert violations(source, module, is_package) == []
 
 
+# TS's methods (processing/ts/) depend on no standard method: within processing they may import
+# only these modules and themselves.
+TS_PACKAGE = "fnirs_analyses.processing.ts"
+TS_MAY_IMPORT = ("fnirs_analyses.processing.base", "fnirs_analyses.processing.params", TS_PACKAGE)
+
+
+def ts_violations(source: str, module: str, is_package: bool = False) -> list[str]:
+    """Return a line per import of a TS module from processing outside ``TS_MAY_IMPORT``."""
+    problems = []
+    for line, name in imported_names(ast.parse(source), module, is_package):
+        if not name.startswith("fnirs_analyses.processing."):
+            continue
+        if not any(name == allowed or name.startswith(allowed + ".") for allowed in TS_MAY_IMPORT):
+            problems.append(f"{module}:{line} imports {name}; TS methods use base and params only")
+    return problems
+
+
+def test_ts_methods_import_only_core_base_and_params() -> None:
+    problems = []
+    for module, path in package_modules():
+        if module == TS_PACKAGE or module.startswith(TS_PACKAGE + "."):
+            source = path.read_text(encoding="utf-8")
+            problems += ts_violations(source, module, is_package=path.name == "__init__.py")
+
+    assert not problems, "\n".join(problems)
+
+
+@pytest.mark.parametrize(
+    ("source", "found"),
+    [
+        ("from fnirs_analyses.processing import filters", True),
+        ("from fnirs_analyses.processing.beer_lambert import PRAHL", True),
+        ("from ..beer_lambert import PRAHL", True),
+        ("from fnirs_analyses.processing.base import Method", False),
+        ("from .common import ts_rate", False),
+        ("from fnirs_analyses.core.channels import ChannelInfo", False),
+    ],
+)
+def test_ts_violations_are_found(source: str, found: bool) -> None:
+    assert bool(ts_violations(source, "fnirs_analyses.processing.ts.moving_average")) == found
+
+
 def test_package_modules_are_found() -> None:
     found = dict(package_modules())
 

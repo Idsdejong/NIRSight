@@ -14,7 +14,7 @@ from fnirs_analyses.core.baseline import BaselineWindow
 from fnirs_analyses.core.recording import Recording
 from fnirs_analyses.processing.base import PipelineContext, StageUnavailable
 from fnirs_analyses.processing.pipeline import Pipeline
-from fnirs_analyses.processing.presets import REFERENCE, TS_INSPIRED
+from fnirs_analyses.processing.presets import REFERENCE, Preset
 from tests.fnirs_analyses import helpers
 
 WINDOW = WindowSpec(10.0, 1.0, 5.0)
@@ -110,7 +110,10 @@ def test_after_seconds_skips_issued_ends(
 
 
 def test_errors(
-    recording: Recording, context: PipelineContext, feature_input: FeatureInput
+    recording: Recording,
+    context: PipelineContext,
+    feature_input: FeatureInput,
+    placeholder_preset: Preset,
 ) -> None:
     with pytest.raises(ValueError, match="needs a baseline window"):
         FeatureStream(REFERENCE, feature_input, WINDOW, replace(context, baseline=None))
@@ -120,4 +123,4 @@ def test_errors(
     with pytest.raises(ValueError, match="filtered tap lacks channels: S9_D9 hbo"):
         FeatureStream(REFERENCE, missing, WINDOW, context)
     with pytest.raises(NotImplementedError):
-        FeatureStream(TS_INSPIRED, feature_input, WINDOW, context)
+        FeatureStream(placeholder_preset, feature_input, WINDOW, context)

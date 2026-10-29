@@ -294,6 +294,11 @@ Protocol files are read, saved and deleted by `app/protocol_files.py`; montage f
     and changes nothing. Source positions take precedence.
   - **Baseline:** "Protocol baseline trigger (1 · initial rest): 0.0–20.0 s" (or why it can't be
     used) or "First N s after start" with N.
+  - **Turbo-Satori methods:** "Participant age" (whole years, "not set" at the bottom of the
+    range) and "TS sample rate" (Hz, six decimals, "source's 10.1725 Hz" at 0), each sent when
+    editing ends (`SetParticipantAge`, `SetTsSampleRate`). While the age is not set, a muted line
+    says "Age not set: ts methods use 0 years, as TS does." The note says only `ts` methods use
+    them and that a change recomputes the history.
   - **Recording (LSL):** "Record this session" (on by default for a new connection), root folder
     and Choose?, status with the full recording folder, mm:ss and sample count, and the note about
     SNIRF, sidecars and every prediction. Before connecting it sets the next connection's preference;
@@ -345,13 +350,14 @@ Protocol files are read, saved and deleted by `app/protocol_files.py`; montage f
   - Numeric cells align within the full available cell width. Fractional font metrics must not
     shorten values such as `0.80` or `43.9` to an ellipsis when the column has room.
 
-### Pipeline (M10.3)
+### Pipeline (M10.5–M10.6)
 
 - **Sidebar:** the preset list (built in, saved), "+ New preset", Rename, Delete, "Use as view
   preset", and "Open in TS" questions.
 - **Main:** one card per stage in order (OD, Beer–Lambert, filters), each with a method and
-  parameters, an "unverified" badge for TS placeholders and "+ Add stage"; a frequency response
-  plot; Revert, Save as…, Save, "Apply and recompute".
+  its parameters (from the method's `ParamSpec`s), a status badge (standard, placeholder, from TS,
+  matches TS) and its assumed parts, and "+ Add stage"; a frequency response plot; Revert, Save
+  as…, Save, "Apply and recompute".
 
 ### Response (M12)
 

@@ -42,18 +42,27 @@ src/fnirs_analyses/
     nirs.py                      read Homer .nirs
     snirf.py                     read SNIRF
     snirf_writer.py              incremental raw SNIRF writer
+    ntc.py                       read Turbo-Satori's .ntc Hb exports (to compare with TS)
   sources/
     base.py                      Source protocol, Chunk, SourceInfo, ChunkFeed protocol
     file.py                      FileSource: paced replay, speed, pause, progress
     lsl.py                       LslSource, discover()
     reader.py                    SourceReader (thread + queue), SyncFeed (no thread, for tests/batch)
   processing/
-    base.py                      Stage protocol, TapInfo, PipelineContext, StageUnavailable, units
-    optical_density.py
-    beer_lambert.py              MBLL, extinction tables
-    filters.py                   SosFilter, Butterworth BP; later MA HP, EMA HP, linear detrend
-    presets.py                   settings, STAGES and BEER_LAMBERT_METHODS, built-ins, presets/*.json
+    base.py                      Stage protocol, TapInfo, PipelineContext, StageUnavailable, units,
+                                 domains, Method and Status
+    params.py                    param() metadata, ParamSpec, params checks and strict JSON
+    registry.py                  StageKind, STAGES: kinds, their domains and methods
+    optical_density.py           standard OD
+    beer_lambert.py              standard MBLL, extinction tables
+    filters.py                   SosFilter, the standard Butterworth band-pass
+    presets.py                   StageSettings, Preset (stage list, chain check), built-ins,
+                                 presets/*.json
     pipeline.py                  Pipeline: taps raw/od/hb/filtered
+    ts/                          Turbo-Satori's methods (spec "TS facts"): common (rate, gate),
+                                 optical_density, beer_lambert (+ gratzer.tsv), moving_average;
+                                 placeholders: exponential_moving_average, butterworth,
+                                 linear_detrend
   analysis/
     quality.py                   CV, SCI, cardiac share, thresholds, flags (pure)
     quality_tracker.py           QualityTracker, BaselineQuality
@@ -114,13 +123,14 @@ src/fnirs_analyses/
                                  definitions, icons, combo, message_bar, class_strip, responsive,
                                  plot, legend, pair_list, hover_box
     views/                       pure view models (no Qt): formatting, common, colors, header,
-                                 messages, session/ (sidebar, protocol, draft, baseline, streams, montage, recording),
+                                 messages, session/ (sidebar, protocol, draft, baseline, streams, montage,
+                                 turbo_satori, recording),
                                  classify/ (sidebar, now, checks, strip, scores), pairs, plot,
                                  signals/ (choice, sidebar, plots, hover, triggers, stream),
                                  quality/ (sidebar, channels)
     tabs/                        base (TabContext, Tab, page layout), classify/, session/
                                  (protocol_card, protocol_editor, protocol_editing, cards,
-                                 streams_card, montage_card, recording_card),
+                                 streams_card, montage_card, turbo_satori_card, recording_card),
                                  signals/ (sidebar, plots, cards), quality/ (sidebar); TABS
   analyses_app.py              launcher: the app          (EDIT THESE CONSTANTS)
   replay_headless.py           launcher: headless replay  (EDIT THESE CONSTANTS)
@@ -145,7 +155,7 @@ enforces it (M0.2).
 | `core` | — | numpy, scipy |
 | `formats` | core | scipy.io, h5py |
 | `sources` | core, formats | mne_lsl |
-| `processing` | core | numpy, scipy |
+| `processing` | core; `processing/ts/` only core, `processing.base` and `processing.params` | numpy, scipy |
 | `analysis` | core, processing | numpy, scipy |
 | `classify` | core, processing, analysis | sklearn, xgboost, joblib; torch only inside the GRU adapter |
 | `datasets` | core, formats | — |
@@ -756,15 +766,76 @@ is one `EVALUATIONS` entry and TS's per-trial predictions a summary candidate (M
 are a `FEATURES` entry (M12.3); a recording's `recording.snirf` can be a `BatchRun`; nested tuning
 splits `Fold.train`.
 
-### M10 Pipeline tab and TS presets (needs TS facts)
+### M10 Pipeline tab and TS presets
 
-- [ ] **M10.1** MA high-pass, EMA high-pass and causal linear detrend (standard methods); chunk
-  invariance tests.
-- [ ] **M10.2** `TS_INSPIRED` with the user's answers; `ts` methods implemented as far as known,
-  each marked verified or unverified.
-- [ ] **M10.3** Pipeline tab: the preset list (built-in, saved), the stage editor with a method per
-  stage, Revert, Save, Save as, "Apply and recompute", and the frequency response plot. The view
-  preset dropdown lists saved presets.
+The plan was made with the user, who looked up how Turbo-Satori 2.2.2 (TS) computes each step
+and exported TS's output for every filter setting (`data/comparison-data/`, spec "TS facts").
+`ts` methods compute exactly what TS computes; TS's deliberate behaviour is reproduced, a TS bug
+only as a separate method the user asks for. Order: M10.1 → M10.4, then the Pipeline tab (M10.5,
+M10.6), then M10.7.
+
+- [x] **M10.1 Stage architecture.** **interface**
+  - `processing/base.py`: `Domain`, `Status`, `StageFactory`, `GainFunction`, `Method`;
+    `PipelineContext` gains `participant_age_years` and `ts_sample_rate_hz`.
+  - `processing/params.py` (field metadata, `ParamSpec`, checks, strict JSON) and
+    `processing/registry.py` (`StageKind`, `STAGES`).
+  - `presets.py`: `StageSettings(kind, method, params, enabled)`; `Preset(name, stages,
+    copied_from)` walks the domains; JSON v2, v1 refused. `REFERENCE` as before, bit for bit.
+  - `pipeline.py`: three segments, up to Beer–Lambert (`od`), Beer–Lambert (`hb`), the rest
+    (`filtered`).
+  - `processing/ts/` with `common.py` (`ts_rate`, `first_ready_index`, the gate) and the import
+    rule; placeholders for M10.7 with TS's settings as params.
+  - Done:
+    - `GainFunction` takes the context instead of the rate: a `ts` filter's response needs TS's
+      rate (for its coefficients) and the source's (for the frequency axis).
+    - Causality rule 4 (linear detrend) moved into rule 1; rule 4 is now the `ts` exception
+      (zeros before TS's baseline), so the numbers of rules 5 and 6 stay.
+    - Tests use test-only kinds (`helpers.TEST_KINDS`): a placeholder, a doubling stage for the
+      tap meaning and an always-unavailable stage.
+- [x] **M10.2 Session settings, TS optical density and Beer–Lambert, the `.ntc` reader.**
+  - Session settings `participant_age_years` and `ts_sample_rate_hz`: commands
+    `SetParticipantAge` and `SetTsSampleRate`, the Session tab's "Turbo-Satori methods" card,
+    session.json v2; batch (`BatchRun.participant_age_years`, `BatchSettings.ts_sample_rate_hz`,
+    settings.json v2), `prepare_run` and `train_bundle` take them from the launchers.
+  - `processing/ts/optical_density.py`, `processing/ts/beer_lambert.py` with `gratzer.tsv`
+    (omlc.org, verbatim); `formats/ntc.py`; the `ts_source` and `ts_export` fixtures.
+  - Done: `none/_TSI.ntc` matches to 5.3 × 10⁻¹⁵ (values up to 9.3), with 203 leading zeros.
+    A model is checked and rebuilt when the age or TS's rate changes, as for a montage.
+- [x] **M10.3 TS moving average.**
+  - `processing/ts/moving_average.py`: TS's window length, boxcars in series, both parts fed the
+    input, the `+ 10` offsets, the baseline gate; exact `gain`.
+  - Done: `ma-lp`, `ma-hp` and `default` match to 1.2 × 10⁻¹⁴, 3.6 × 10⁻¹³ and 3.6 × 10⁻¹³.
+    The boxcars sum their kept history oldest first: `lfilter` with a carried state wasn't
+    chunk-invariant to the last bit. `TS_INSPIRED` can be built now.
+- [ ] **M10.4 TS-inspired end to end.**
+  - `data` test: `TS_INSPIRED` on the BIDS `.nirs` equals `default/_filtered_TSI.ntc` from
+    sample 203.
+  - An S01R1 → S01R2 classifier run with `TS_INSPIRED`, session equal to batch. The finger
+    tapping dataset's ages are in `SubjectDemographics.xlsx` (no `participants.tsv`); decide how
+    `datasets/` reads them.
+  - Batch: REFERENCE against TS_INSPIRED (four model kinds, S01–S24); the numbers in a note here.
+- [ ] **M10.5 Pipeline tab, engine side.** **interface**
+  - `processing/preset_editing.py` (insert, remove, move, enable, method, param;
+    `insertable_kinds`), `processing/frequency_response.py` (`stage_gains`, `chain_gain`),
+    `session/presets.py` re-exports, `app/preset_files.py`, the header's "Saved" group.
+- [ ] **M10.6 Pipeline tab UI.** **interface**
+  - `app/views/pipeline/`, `app/tabs/pipeline/` per ui.md and `Pipeline.dc.html`, without the
+    GLM card: presets, stage cards with generic parameters, status badges and assumed parts,
+    "+ Add stage", the frequency response, Revert, Save as…, Save, "Apply and recompute". A note
+    when `ts` filter stages are out of TS's order.
+- [ ] **M10.7 TS EMA, Butterworth and linear detrend.**
+  - `ts/exponential_moving_average.py`, `ts/butterworth.py` (`ts` and `ts_corrected`, a port of
+    DSPFilters), `ts/linear_detrend.py` (exact causal least squares, `from TS`, unit tests only),
+    each per spec "TS facts".
+  - `data` tests: `ema-lp`, `ema-hp`, `ema-lphp`, `bw-lp`, `bw-lp3`, `bw-hp`, `bw-lphp`, `ma_bw`
+    and `bw-bp` (`ts`), from sample 203, within `1e−12 · max|value|`; Butterworth low- and
+    high-pass `1e−10 · max|value|`, `bw-bp` `1e−6 · max|value|`.
+- [ ] **Check that TS's raw-wavelength linear detrend and moving average leave Hb and the filtered
+  output unchanged** (deferred by the user, 2026-10-29). M10 relies on the code reading, which
+  says they change the raw display only.
+  - Check: an export as `none` with both raw-wavelength options on; its `.ntc` files should be
+    byte-identical to `none`'s. It can't show whether the options took effect.
+  - If they do feed Beer–Lambert, they become `raw`-domain `ts` stages.
 
 ### M11 GRU, leave-one-run-out, TS comparison
 

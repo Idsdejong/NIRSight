@@ -18,10 +18,18 @@ package layout, layers), [docs/ui.md](docs/ui.md) (how it looks).
   Every stage, every feature path and `LiveModel` gets a chunk-invariance test
   (`assert_chunk_invariant`). Batch and live share code, so their numbers match exactly.
 - **NaN means "no value yet"** (before the baseline is complete, a missing channel). Never fill
-  with 0. Before the first finite sample a filter outputs NaN.
+  with 0. Before the first finite sample a filter outputs NaN. The one exception: `ts` methods
+  output 0 before TS's baseline ends, because TS does (causality rule 4).
 - **Don't guess Turbo-Satori.** If behaviour depends on how TS does something and spec "TS facts"
-  doesn't say, ask the user. Record the answer there. Until then a `ts` method is a placeholder
-  marked unverified.
+  doesn't say, ask the user. Record the answer there. Until then a `ts` method is a placeholder.
+  - A `ts` method reproduces TS's deliberate behaviour, float32 settings and odd constants
+    included. Where TS's code shows nothing, it uses the published default and lists it in the
+    method's `assumed`. Something that looks like a TS bug: ask the user; a bug is reproduced only
+    as a separate method the user asks for.
+  - Its status says how far it is checked: `placeholder`, `from TS` (written from "TS facts"),
+    `matches TS` (a `data` test against a TS export in `data/comparison-data/`).
+  - `processing/ts/` imports only `core`, `processing.base` and `processing.params`
+    (`test_layers.py` checks it).
 - **Layers.** Import only along the layer table in plan.md. `tests/fnirs_analyses/test_layers.py`
   enforces it. Qt only in `app/`. `datasets/` only from launchers (`batch/` and training get runs and tasks from them).
 
@@ -126,11 +134,14 @@ reformatted. The last command runs everything, including the `data` tests.
 
 ## Recipes
 
-- **Processing stage or method:** a `Stage` (a class with `output_channels`, `output_unit` and
-  `process`, or a function returning one) in `processing/`; a settings dataclass and a factory in
-  `presets.py`; an entry in `STAGES` (kind → label, settings class and method → factory). A
-  Beer–Lambert method is an entry in `BEER_LAMBERT_METHODS`. Data the stage can't handle raises
-  `StageUnavailable` from its constructor. Tests: chunk invariance, NaN prefix, known response.
+- **Processing method:** a `Stage` (a class with `output_channels`, `output_unit` and
+  `process`, or a function returning one) in `processing/` (a TS method in `processing/ts/`); a
+  params dataclass whose fields have defaults and `param(...)` metadata and whose `__post_init__`
+  calls `check_params`; a `Method` (label, params, factory, status, source, assumed parts, gain
+  for a linear filter); an entry in its kind's methods in `registry.py`. A new kind is a
+  `StageKind` entry in `STAGES` (label, domains, what it converts to). Data the stage can't
+  handle raises `StageUnavailable` from its constructor. Tests: chunk invariance, NaN prefix (or
+  TS's zeros), known response; a TS method also gets a `data` test against its export.
 - **Feature:** a function `(times (n,), values (n, c)) -> (c,)` per window in
   `classify/features.py` and an entry in `FEATURES`. Tests: a known ramp or constant; the names.
 - **Model kind:** a factory `seed -> model` in `MODEL_KINDS`, returning an object with `fit` and

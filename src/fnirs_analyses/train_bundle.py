@@ -32,6 +32,10 @@ PRESET = REFERENCE
 BASELINE: FirstSeconds | ProtocolBaseline = ProtocolBaseline()  # or FirstSeconds(20.0)
 WINDOW = WindowSpec(window_seconds=10.0, step_seconds=1.0, delay_seconds=5.0)
 SEED = 0
+# For ts methods only (TS_INSPIRED): the participant's age in years and TS's saved "SamplingRate"
+# setting; None: an unknown age (0, as in TS) and the runs' own rate. The bundle stores neither.
+PARTICIPANT_AGE_YEARS: int | None = None
+TS_SAMPLE_RATE_HZ: float | None = None
 NAME = "S01R1 LDA rest vs tapping"
 OUTPUT = REPO_ROOT / "bundles" / "s01r1_lda_rest_vs_tapping"
 OVERWRITE = False
@@ -54,6 +58,8 @@ def main() -> int:
         settings,
         training_files=[TrainingFile(path.name, file_sha256(path)) for path in FILES],
         git_commit=git_commit(REPO_ROOT),
+        participant_age_years=PARTICIPANT_AGE_YEARS,
+        ts_sample_rate_hz=TS_SAMPLE_RATE_HZ,
     )
     try:
         save_bundle(bundle, OUTPUT, overwrite=OVERWRITE)

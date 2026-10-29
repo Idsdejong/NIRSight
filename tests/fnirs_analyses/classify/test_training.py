@@ -28,6 +28,7 @@ from fnirs_analyses.core.baseline import BaselineWindow, FirstSeconds, ProtocolB
 from fnirs_analyses.core.recording import Recording
 from fnirs_analyses.core.triggers import Trigger
 from fnirs_analyses.processing.base import PipelineContext
+from fnirs_analyses.processing.presets import TS_INSPIRED
 from tests.fnirs_analyses import helpers
 
 PROTOCOL = helpers.SYNTHETIC_PROTOCOL
@@ -106,6 +107,24 @@ def test_train_bundle_is_prepare_then_features_then_fit(recording: Recording) ->
     np.testing.assert_array_equal(
         windows.ends, run_windows(recording, PROTOCOL, classes, SETTINGS, feature_input).ends
     )
+
+
+def test_the_age_and_ts_rate_reach_ts_methods_but_not_the_bundle(recording: Recording) -> None:
+    settings = replace(SETTINGS, preset=TS_INSPIRED)
+    ts = {"participant_age_years": 30, "ts_sample_rate_hz": 4.5}
+    bundle = train_bundle([recording], PROTOCOL, settings, **ts)
+    classes = settings.task.resolve(PROTOCOL)
+
+    run = run_windows(recording, PROTOCOL, classes, settings, bundle.info.feature_input, **ts)
+    model = LiveModel(bundle, replace(context(recording), **ts))
+    model.push(recording.times, recording.intensities)
+
+    np.testing.assert_array_equal(
+        model.log.view().probabilities, bundle.predict_proba(run.features)
+    )
+    plain = run_windows(recording, PROTOCOL, classes, settings, bundle.info.feature_input)
+    assert not np.array_equal(plain.features, run.features)
+    assert "participant_age_years" not in str(bundle.info.to_dict())
 
 
 def test_windows_are_on_the_session_axis(recording: Recording) -> None:

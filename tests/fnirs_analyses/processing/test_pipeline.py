@@ -16,13 +16,14 @@ from fnirs_analyses.core.triggers import Trigger
 from fnirs_analyses.formats.nirs import read_nirs
 from fnirs_analyses.processing.base import PipelineContext
 from fnirs_analyses.processing.beer_lambert import PRAHL, BeerLambert
-from fnirs_analyses.processing.filters import butterworth_bandpass
+from fnirs_analyses.processing.filters import BandPassParams, butterworth_bandpass
 from fnirs_analyses.processing.optical_density import OpticalDensity
 from fnirs_analyses.processing.pipeline import TAPS, Pipeline, Tap
-from fnirs_analyses.processing.presets import REFERENCE, TS_INSPIRED, BandPassSettings, Preset
+from fnirs_analyses.processing.presets import REFERENCE, Preset, StageSettings
 from tests.fnirs_analyses import helpers
 
 N_PAIRS = 4
+OD, BEER_LAMBERT, BANDPASS = REFERENCE.stages
 
 
 @pytest.fixture
@@ -131,15 +132,17 @@ def test_a_band_edge_above_nyquist_leaves_hb_but_not_filtered(recording: Recordi
 
 
 def test_without_enabled_filters_filtered_equals_hb(recording: Recording) -> None:
-    for filters in [(), (BandPassSettings(enabled=False),)]:
-        rows = push_all(Preset("Plain", filters=filters), context_of(recording), recording)
+    off = StageSettings("butterworth", enabled=False)
+    for stages in [(OD, BEER_LAMBERT), (OD, BEER_LAMBERT, off)]:
+        rows = push_all(Preset("Plain", stages), context_of(recording), recording)
 
         np.testing.assert_array_equal(rows["filtered"], rows["hb"])
 
 
 def test_filters_run_in_order(recording: Recording) -> None:
-    first, second = BandPassSettings(), BandPassSettings(low_hz=0.02, high_hz=0.1, order=1)
-    preset = Preset("Two", filters=(first, BandPassSettings(enabled=False), second))
+    second = StageSettings("butterworth", params=BandPassParams(0.02, 0.1, 1))
+    off = StageSettings("butterworth", enabled=False)
+    preset = Preset("Two", (OD, BEER_LAMBERT, BANDPASS, off, second))
 
     rows = push_all(preset, context_of(recording), recording)
 
@@ -150,9 +153,64 @@ def test_filters_run_in_order(recording: Recording) -> None:
     np.testing.assert_array_equal(rows["filtered"], expected)
 
 
-def test_a_preset_with_placeholders_is_refused(recording: Recording) -> None:
-    with pytest.raises(NotImplementedError, match="Beer–Lambert \\(ts\\), Band-pass \\(ts\\)"):
-        Pipeline.build(TS_INSPIRED, context_of(recording))
+def doubling() -> StageSettings:
+    return StageSettings(helpers.DOUBLING_KIND)
+
+
+def test_a_preset_with_placeholders_is_refused(
+    recording: Recording, placeholder_preset: Preset
+) -> None:
+    with pytest.raises(NotImplementedError, match=r"placeholder methods: Test placeholder \(ts\)"):
+        Pipeline.build(placeholder_preset, context_of(recording))
+
+
+@pytest.mark.usefixtures("test_kinds")
+def test_a_stage_between_od_and_beer_lambert_is_part_of_the_od_tap(recording: Recording) -> None:
+    plain = push_all(REFERENCE, context_of(recording), recording)
+
+    preset = Preset("Doubled OD", (OD, doubling(), BEER_LAMBERT, BANDPASS))
+    rows = push_all(preset, context_of(recording), recording)
+
+    for tap in ("od", "hb", "filtered"):
+        np.testing.assert_array_equal(rows[tap], 2 * plain[tap])
+
+
+@pytest.mark.usefixtures("test_kinds")
+def test_a_stage_before_od_leaves_the_raw_tap_alone(recording: Recording) -> None:
+    preset = Preset("Doubled raw", (doubling(), OD, BEER_LAMBERT))
+
+    rows = push_all(preset, context_of(recording), recording)
+
+    od = OpticalDensity(recording.channels, BaselineWindow(0.0, 20.0))
+    np.testing.assert_array_equal(rows["raw"], recording.intensities)
+    np.testing.assert_array_equal(
+        rows["od"], od.process(recording.times, 2 * recording.intensities)
+    )
+
+
+@pytest.mark.usefixtures("test_kinds")
+def test_a_stage_after_beer_lambert_is_part_of_the_filtered_tap(recording: Recording) -> None:
+    plain = push_all(Preset("Plain", (OD, BEER_LAMBERT)), context_of(recording), recording)
+
+    rows = push_all(
+        Preset("Doubled Hb", (OD, BEER_LAMBERT, doubling())), context_of(recording), recording
+    )
+
+    np.testing.assert_array_equal(rows["hb"], plain["hb"])
+    np.testing.assert_array_equal(rows["filtered"], 2 * plain["hb"])
+
+
+@pytest.mark.usefixtures("test_kinds")
+def test_an_unavailable_raw_stage_leaves_only_the_raw_tap(recording: Recording) -> None:
+    unavailable = StageSettings(helpers.UNAVAILABLE_KIND)
+    preset = Preset("Unavailable", (unavailable, OD, BEER_LAMBERT))
+
+    pipeline = Pipeline.build(preset, context_of(recording))
+
+    assert pipeline.taps == ("raw",)
+    assert pipeline.unavailable == dict.fromkeys(
+        ("od", "hb", "filtered"), "The test stage can't handle this data"
+    )
 
 
 @pytest.mark.parametrize(

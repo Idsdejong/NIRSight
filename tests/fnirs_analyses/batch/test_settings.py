@@ -52,6 +52,13 @@ def test_a_batch_run_keeps_its_path_and_notes() -> None:
 
     assert run.path == Path("data/S01R1.nirs")
     assert run.notes == ("note",)
+    assert run.participant_age_years is None
+
+
+def test_a_batch_run_takes_a_participants_age() -> None:
+    assert BatchRun("S01", "S01R1", "a.nirs", participant_age_years=30).participant_age_years == 30
+    with pytest.raises(ValueError, match="whole number of years"):
+        BatchRun("S01", "S01R1", "a.nirs", participant_age_years=-1)
 
 
 @pytest.mark.parametrize(
@@ -64,6 +71,7 @@ def test_a_batch_run_keeps_its_path_and_notes() -> None:
         ({"tasks": (helpers.REST_VS_TASK,) * 2}, "Task names must be unique"),
         ({"evaluation": "random_split"}, "Unknown evaluation 'random_split'"),
         ({"reference": "logreg"}, "reference candidate 'logreg' is not among"),
+        ({"ts_sample_rate_hz": 0.0}, "TS's sample rate must be a number > 0 Hz"),
     ],
 )
 def test_invalid_settings_are_refused(changes: dict[str, object], message: str) -> None:
@@ -82,3 +90,4 @@ def test_settings_to_dict() -> None:
     assert data["baseline_rule"] == {"kind": "protocol"}
     assert data["window"] == {"window_seconds": 10.0, "step_seconds": 1.0, "delay_seconds": 5.0}
     assert data["write_features"] is True
+    assert data["ts_sample_rate_hz"] is None

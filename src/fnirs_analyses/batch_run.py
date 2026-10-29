@@ -41,6 +41,10 @@ BASELINE: FirstSeconds | ProtocolBaseline = ProtocolBaseline()
 WINDOW = WindowSpec(window_seconds=10.0, step_seconds=1.0, delay_seconds=5.0)
 SEEDS = (0,)
 WRITE_FEATURES = True
+# For ts methods only (TS_INSPIRED): each subject's age in years ("S01": 30), and TS's saved
+# "SamplingRate" setting. Unknown ages count as 0, as in TS; None for the rate uses each run's.
+PARTICIPANT_AGES: dict[str, int] = {}
+TS_SAMPLE_RATE_HZ: float | None = None
 NAME = "s01-s03"
 OUTPUT = REPO_ROOT / "outputs" / "analyses"
 
@@ -48,7 +52,13 @@ OUTPUT = REPO_ROOT / "outputs" / "analyses"
 def main() -> int:
     logging.basicConfig(level=logging.WARNING, format="%(levelname)s: %(message)s")
     runs = [
-        BatchRun(f"S{run.subject:02d}", run.name, run.path, run.notes)
+        BatchRun(
+            f"S{run.subject:02d}",
+            run.name,
+            run.path,
+            run.notes,
+            PARTICIPANT_AGES.get(f"S{run.subject:02d}"),
+        )
         for run in discover_runs(DATA)
         if SUBJECTS is None or run.subject in SUBJECTS
     ]
@@ -63,6 +73,7 @@ def main() -> int:
         window=WINDOW,
         seeds=SEEDS,
         write_features=WRITE_FEATURES,
+        ts_sample_rate_hz=TS_SAMPLE_RATE_HZ,
     )
     print(f"{len(runs)} runs, {len(SCHEMES)} schemes, {len(CANDIDATES)} candidates")
     folder = run_batch(settings, runs, OUTPUT, repo_root=REPO_ROOT, on_result=print_result)

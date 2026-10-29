@@ -1,4 +1,9 @@
-"""The pipeline: raw intensities → OD → Beer–Lambert → the preset's filters, with a tap after each.
+"""The pipeline: a preset's enabled stages in order, with the taps raw, od, hb and filtered.
+
+- ``raw``: the input, untouched;
+- ``od``: what enters Beer–Lambert (the output of optical density and any stages around it);
+- ``hb``: Beer–Lambert's output;
+- ``filtered``: the output of the last stage.
 
 There is no replay: to recompute after a preset, baseline or late-marker change (causality
 rule 5), build a new pipeline and push the raw history in one call. Chunk invariance makes the
@@ -21,15 +26,15 @@ from fnirs_analyses.processing.base import (
     StageUnavailable,
     TapInfo,
 )
-from fnirs_analyses.processing.optical_density import OpticalDensity
-from fnirs_analyses.processing.presets import Preset, build_beer_lambert, build_filter
+from fnirs_analyses.processing.presets import Preset
 
 Tap = Literal["raw", "od", "hb", "filtered"]
 TAPS: tuple[Tap, ...] = ("raw", "od", "hb", "filtered")
 
 
 class Pipeline:
-    """Raw intensities → OD → Beer–Lambert → the preset's enabled filters, with a tap after each.
+    """A preset's enabled stages in three segments: up to Beer–Lambert (ending at the ``od``
+    tap), Beer–Lambert (``hb``) and the rest (``filtered``).
 
     A tap is missing when the data can't reach it (no positions, a band edge above Nyquist, …);
     ``unavailable`` says why. Build one with ``Pipeline.build``.
@@ -65,21 +70,23 @@ class Pipeline:
             )
         taps: dict[Tap, TapInfo] = {"raw": TapInfo(context.channels, RAW_UNIT)}
         stages: dict[Tap, tuple[Stage, ...]] = {}
-
-        def add(tap: Tap, chain: tuple[Stage, ...], info: TapInfo) -> None:
-            stages[tap], taps[tap] = chain, info
-
         try:
-            od = OpticalDensity(context.channels, context.baseline)
-            add("od", (od,), _output_of(od))
-            hb = build_beer_lambert(preset.beer_lambert, taps["od"], context)
-            add("hb", (hb,), _output_of(hb))
-            filters: list[Stage] = []
-            for settings in preset.filters:
-                if settings.enabled:
-                    inputs = _output_of(filters[-1]) if filters else taps["hb"]
-                    filters.append(build_filter(settings, inputs, context))
-            add("filtered", tuple(filters), _output_of(filters[-1]) if filters else taps["hb"])
+            current = taps["raw"]
+            chain: list[Stage] = []
+            for settings in preset.stages:
+                if not settings.enabled:
+                    continue
+                beer_lambert = settings.stage_kind.converts_to == "hb"
+                if beer_lambert:
+                    stages["od"], taps["od"] = tuple(chain), current
+                    chain = []
+                stage = settings.build(current, context)
+                current = _output_of(stage)
+                chain.append(stage)
+                if beer_lambert:
+                    stages["hb"], taps["hb"] = tuple(chain), current
+                    chain = []
+            stages["filtered"], taps["filtered"] = tuple(chain), current
         except StageUnavailable as error:
             unavailable = {tap: str(error) for tap in TAPS[len(taps) :]}
         else:

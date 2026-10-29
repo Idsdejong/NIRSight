@@ -1,8 +1,9 @@
 """The Session tab: a sidebar with the source and what it provides, then the protocol, montage,
-baseline and recording cards (ui.md "Session").
+baseline, Turbo-Satori and recording cards (ui.md "Session").
 
-The protocol and the baseline rule apply to the running session at once (``SetProtocol``,
-``SetBaselineRule``); the protocol card's actions are carried out by ``ProtocolEditing``. Open…
+The protocol, the baseline rule, the participant's age and TS's rate apply to the running session
+at once (``SetProtocol``, ``SetBaselineRule``, ``SetParticipantAge``, ``SetTsSampleRate``); the
+protocol card's actions are carried out by ``ProtocolEditing``. Open…
 starts a new session through ``TabContext.open_source``; the window carries the protocol, baseline
 rule, view preset and bundle over. Restart is in the transport row.
 """
@@ -25,6 +26,7 @@ from fnirs_analyses.app.tabs.session.protocol_editing import ProtocolEditing
 from fnirs_analyses.app.tabs.session.recording_card import RecordingCard
 from fnirs_analyses.app.tabs.session.sidebar import SourceSidebar
 from fnirs_analyses.app.tabs.session.streams_card import StreamsCard
+from fnirs_analyses.app.tabs.session.turbo_satori_card import TurboSatoriCard
 from fnirs_analyses.app.theme import TOKENS
 from fnirs_analyses.app.views.session import (
     CONTEXT,
@@ -95,6 +97,7 @@ class SessionTab(Tab):
         self.protocol = ProtocolCard()
         self.montage = MontageCard()
         self.baseline = BaselineCard(context.submit)
+        self.turbo_satori = TurboSatoriCard(context.submit)
         self.recording = RecordingCard()
         self.cards = ResponsiveRow(CARDS_BREAKPOINT_PX, TOKENS.card_gap)
         self.cards.add(self.protocol, 4)
@@ -138,6 +141,7 @@ class SessionTab(Tab):
         self.protocol.update_view(view.protocol)
         self.montage.update_view(view.montage)
         self.baseline.update_view(view.baseline)
+        self.turbo_satori.update_view(view.turbo_satori)
         self.recording.update_view(view.recording)
         self.streams.setVisible(view.streams is not None)
         if view.streams is not None:
@@ -151,12 +155,12 @@ class SessionTab(Tab):
         return f"Protocol {draft.name.strip() or 'unnamed'} has unsaved changes."
 
     def _settings_column(self) -> QWidget:
-        """Return the column of the montage, baseline and recording cards."""
+        """Return the column of the montage, baseline, Turbo-Satori and recording cards."""
         widget = QWidget()
         layout = QVBoxLayout(widget)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(TOKENS.card_gap)
-        for card in (self.montage, self.baseline, self.recording):
+        for card in (self.montage, self.baseline, self.turbo_satori, self.recording):
             layout.addWidget(card)
         layout.addStretch(1)
         return widget
