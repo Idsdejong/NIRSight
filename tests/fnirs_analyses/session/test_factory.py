@@ -71,7 +71,7 @@ def test_the_bundle_loads_before_the_first_sample(rng: np.random.Generator, tmp_
     assert first.time_seconds is None
     assert snapshot.model.path == os.fspath(tmp_path / "bundle")
     assert snapshot.model.state is ModelState.RUNNING
-    assert snapshot.model.predictions.ends[0] == pytest.approx(30.0)
+    assert snapshot.model.predictions.ends[0] == pytest.approx(30.5)
 
 
 def caught_up(runner: SessionRunner) -> Snapshot:

@@ -1,11 +1,16 @@
-"""Tests for classify/predictions.py: Predictions and PredictionLog."""
+"""Tests for classify/predictions.py: Predictions, PredictionLog and the shared table columns."""
 
 from __future__ import annotations
 
 import numpy as np
 import pytest
 
-from fnirs_analyses.classify.predictions import PredictionLog, Predictions
+from fnirs_analyses.classify.predictions import (
+    PredictionLog,
+    Predictions,
+    prediction_columns,
+    prediction_rows,
+)
 
 
 def make(ends: list[float], probabilities: list[list[float]]) -> Predictions:
@@ -91,3 +96,18 @@ def test_log_refuses_ends_that_go_back_and_other_class_counts() -> None:
         log.append(make([5.0], [[1, 0]]))
     with pytest.raises(ValueError, match="3 classes"):
         log.append(make([6.0], [[1, 0, 0]]))
+
+
+def test_prediction_columns_and_rows() -> None:
+    predictions = make([30.5, 31.5], [[0.25, 0.75], [0.5, 0.5]])
+
+    assert prediction_columns(("rest", "task")) == (
+        "end_seconds",
+        "predicted",
+        "P(rest)",
+        "P(task)",
+    )
+    assert prediction_rows(predictions, ("rest", "task")) == [
+        (30.5, "task", 0.25, 0.75),
+        (31.5, "rest", 0.5, 0.5),
+    ]

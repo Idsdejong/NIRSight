@@ -11,6 +11,7 @@ from fnirs_analyses.classify.windows import (
     expected_classes,
     first_index_after,
     grid_ends,
+    label_margins,
     trigger_in_force,
     window_bounds,
 )
@@ -23,8 +24,34 @@ CLASSES = Task.from_scheme("rest vs task", {"rest": ["rest"], "task": ["task"]})
 TRIGGERS = (Trigger(0.0, 1), Trigger(20.0, 3), Trigger(30.0, 2), Trigger(45.0, 3))
 
 
-def test_the_first_end_is_the_baseline_end_plus_the_window() -> None:
-    assert WindowSpec(10.0, 1.0, 5.0).first_end(20.0) == 30.0
+@pytest.mark.parametrize(
+    ("spec", "first_end"),
+    [
+        (WindowSpec(10.0, 1.0, 5.0), 30.5),
+        (WindowSpec(10.0, 2.0, 5.0), 30.0),
+        (WindowSpec(10.0, 0.5, 5.0), 30.25),
+        (WindowSpec(10.0, 3.0, 5.0), 32.5),
+        (WindowSpec(10.0, 1.0, 12.0), 30.5),
+    ],
+)
+def test_the_first_end_puts_label_times_half_a_step_off_the_baseline_end(
+    spec: WindowSpec, first_end: float
+) -> None:
+    found = spec.first_end(20.0)
+
+    assert found == first_end
+    steps = (found - spec.delay_seconds - 20.0) / spec.step_seconds
+    assert steps % 1 == pytest.approx(0.5)
+    assert found >= 20.0 + spec.window_seconds > found - spec.step_seconds
+
+
+def test_the_first_end_is_exact_with_awkward_floats() -> None:
+    for step in (0.1, 0.2, 0.3, 0.7, 1.1):
+        spec = WindowSpec(10.0, step, 5.0)
+
+        found = spec.first_end(19.968)
+
+        assert found >= 19.968 + 10.0 > found - step
 
 
 @pytest.mark.parametrize(
@@ -110,6 +137,15 @@ def test_expected_classes_before_the_first_trigger_or_without_triggers() -> None
         expected_classes(CLASSES, triggers, np.array([24.0, 26.0]), 5.0), [NO_CLASS, 1]
     )
     np.testing.assert_array_equal(expected_classes(CLASSES, (), np.array([24.0]), 5.0), [NO_CLASS])
+
+
+def test_label_margins_are_the_distance_to_the_nearest_trigger() -> None:
+    ends = np.array([25.5, 30.0, 39.0, 60.0, 4.0])
+
+    margins = label_margins(TRIGGERS, ends, 5.0)
+
+    np.testing.assert_allclose(margins, [0.5, 5.0, 4.0, 10.0, 1.0])
+    assert np.all(np.isinf(label_margins((), ends, 5.0)))
 
 
 def test_trigger_in_force() -> None:

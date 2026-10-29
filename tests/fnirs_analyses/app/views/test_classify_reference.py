@@ -27,35 +27,36 @@ def test_the_context_names_both_runs(view: ClassifyView) -> None:
 def test_the_prediction_now(view: ClassifyView) -> None:
     now = view.now
 
-    assert (now.headline, now.probability, now.since) == ("tapping", "P 1.00", "since 213.0 s")
-    assert now.expected.class_name == "tapping"
-    assert now.expected.detail == "trigger 7 · little at 209.9 s + 5 s delay"
-    assert now.expected.status is Status.GOOD
+    assert (now.headline, now.probability, now.since) == ("tapping", "P 0.92", "since 213.5 s")
+    # The newest end is 214.468 s; its label time, 209.468 s, is just before the 209.9 s trigger.
+    assert now.expected.class_name == "rest"
+    assert now.expected.detail == "trigger 2 · rest at 199.9 s + 5 s delay"
+    assert now.expected.status is Status.BAD
 
 
 def test_the_tiles(view: ClassifyView) -> None:
     accuracy, blocks, switch = view.scores.tiles
 
-    assert (accuracy.number, accuracy.suffix) == ("0.70", "chance 0.50")
-    assert accuracy.sub_caption == "over 186 scored seconds"
-    assert blocks.number == "12 of 19"
-    assert switch.number == "7.0 s"
-    assert switch.sub_caption == "from trigger, over the 18 blocks that switched"
+    assert (accuracy.number, accuracy.suffix) == ("0.78", "chance 0.50")
+    assert accuracy.sub_caption == "over 185 scored seconds"
+    assert blocks.number == "16 of 18"
+    assert switch.number == "6.4 s"
+    assert switch.sub_caption == "from trigger, over the 17 blocks that switched"
 
 
 def test_the_confusion_table(view: ClassifyView) -> None:
     rows = [[cell.text for cell in row.cells] for row in view.scores.confusion.rows]
 
-    assert rows == [["rest", "65", "29", "0.69"], ["tapping", "27", "65", "0.71"]]
+    assert rows == [["rest", "74", "21", "0.78"], ["tapping", "19", "71", "0.79"]]
 
 
 def test_the_completed_blocks(view: ClassifyView) -> None:
     blocks = view.scores.blocks
 
     assert len(blocks.rows) == 6
-    assert blocks.footer == "13 earlier blocks · wrong blocks are highlighted"
+    assert blocks.footer == "12 earlier blocks · wrong blocks are highlighted"
     newest = blocks.rows[0].cells
-    assert (newest[0].text, newest[1].muted_prefix, newest[1].text) == ("199.9 s", "2 ·", "rest")
+    assert (newest[0].text, newest[1].muted_prefix, newest[1].text) == ("190.0 s", "6 ·", "ring")
 
 
 def test_the_checks(view: ClassifyView) -> None:
@@ -75,7 +76,7 @@ def test_the_classes_use_the_protocol_names(view: ClassifyView) -> None:
 def test_the_strip(view: ClassifyView) -> None:
     strip = view.strip
 
-    assert strip.summary == "Prediction changed 14 times · differs from expected in 40 of 120 s"
+    assert strip.summary == "Prediction changed 12 times · differs from expected in 26 of 120 s"
     assert [tick.label for tick in strip.ticks[-2:]] == ["2 · rest", "7 · little"]
 
 
@@ -83,9 +84,9 @@ def test_the_behaviour(view: ClassifyView) -> None:
     behaviour = view.scores.behaviour
 
     assert [(tile.number, tile.sub_caption) for tile in behaviour.tiles] == [
-        ("6.8", "over 186 predictions"),
-        ("8.0 s", "over 21 completed holds"),
-        ("3 %", "P(predicted) < 0.60"),
+        ("6.2", "over 185 predictions"),
+        ("9.0 s", "over 19 completed holds"),
+        ("4 %", "P(predicted) < 0.60"),
     ]
     rows = [[cell.text for cell in row.cells] for row in behaviour.per_class.rows]
-    assert rows == [["rest", "49 %", "0.93", "8.0 s"], ["tapping", "51 %", "0.94", "7.5 s"]]
+    assert rows == [["rest", "50 %", "0.94", "9.0 s"], ["tapping", "50 %", "0.92", "12.0 s"]]

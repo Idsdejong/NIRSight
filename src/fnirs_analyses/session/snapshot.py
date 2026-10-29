@@ -232,7 +232,7 @@ class ModelStatus:
 
     - ``blocked_reason``: the first failed check (``"Baseline rule: …"``) or the build error.
     - ``channels``: the pairs the model reads, and those it fills in or keeps.
-    - ``first_end_seconds``: the first window end, the baseline end plus W; None until the
+    - ``first_end_seconds``: the first window end (``WindowSpec.first_end``); None until the
       baseline window is known.
     - ``predictions``: read-only views of every prediction issued, also by earlier builds.
     - ``expected``: None while scoring is off or before any prediction.

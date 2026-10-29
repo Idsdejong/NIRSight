@@ -30,6 +30,7 @@ classifiers beat TS's built-in SVM without depending on TS's features.
 | Classification | Training happens in Python (scripts and batch). The app loads **one bundle at a time** and predicts every step. Loading another bundle replaces it. The engine keeps one `LiveModel` per bundle, so several can run at once later. |
 | Bundle checks | Any mismatch between bundle and session blocks the model: channels, wavelengths, rate, baseline rule, an unimplemented preset stage. Channels flagged bad at baseline do not block: they are filled from training statistics and listed. |
 | Scoring | Only with triggers and a protocol. Without them Classify shows predictions only. |
+| Label timing | A window's label is read at `e − D`, and those label times sit half a step off the baseline end, `b + (k + ½)·S`. Protocols put triggers on whole steps after the baseline, so no label time lands on a trigger, where sample snapping would decide the label by chance (M9.1; see "Reference numbers"). It is a rule of the grid, not a bundle setting. |
 | Recording | Live LSL sessions are recorded by default: raw data and markers to SNIRF (own writer), plus the protocol, presets and bundle used and every issued prediction. A recording replays as a file. |
 | Live and offline | One set of causal processing code. File, LSL, training and batch go through the same path. |
 | Speed | A test tool, not hard real time. Input is buffered; when processing lags, the app shows by how much. |
@@ -311,7 +312,7 @@ clock, which stamps each chunk's arrival; the model's issued times and lag are o
     `running`.
   - `snapshot.model` (`ModelStatus`): the `BundleInfo` and folder, the state and why it is
     blocked (`Baseline rule: protocol baseline; trained with first 20 s`), the checks, the channel
-    use, the first end (`b + W`, None until the window is known), read-only views of every
+    use, the first end (`WindowSpec.first_end(b)`, None until the window is known), read-only views of every
     prediction, the newest prediction (class, probability, held since, lag), the expected class
     at the newest end (the trigger in force at `e − D`), why scoring is off (`No marker stream:
     scoring off`; `Add a protocol in Session to score`; `Protocol ⟨name⟩ can't score this task:
@@ -329,7 +330,7 @@ clock, which stamps each chunk's arrival; the model's issued times and lag are o
   1 check, 0 bad"); the source stopping with an error or finishing. For the model: `Bundle ⟨name⟩
   loaded: ⟨task⟩, ⟨kind⟩`, `Could not load bundle ⟨path⟩: …`, `Model blocked: ⟨check⟩: ⟨text⟩`,
   `Bundle checks pass` (first time and after a block), `Model fills bad channels from training
-  statistics: S2_D2`, `Model can't run: …`, `First prediction at 30.0 s`, `Model waits for the
+  statistics: S2_D2`, `Model can't run: …`, `First prediction at 30.5 s`, `Model waits for the
   baseline; no predictions until it is found`, `Model stopped`, `No model to stop`.
 - **Runner:** `SessionRunner` drains the submitted commands, steps, takes a snapshot and publishes
   it as `latest` (with a sequence number), then waits 0.05 s, or not at all while the session is
@@ -356,10 +357,10 @@ clock, which stamps each chunk's arrival; the model's issued times and lag are o
   | Model | Parts |
   |---|---|
   | blocked | `model blocked: ⟨reason⟩` |
-  | warming up | `warming up, first prediction at 30.0 s`, or `warming up, waiting for the baseline` |
-  | waiting for the baseline | `waiting for the baseline · last tapping P 1.00 at 212.0 s`, then the scores |
-  | running, stopped | `tapping P 1.00 since 213.0 s` (stopped: `stopped` first) |
-  | with scores | `bal. acc 0.70 (chance 0.50, 186 s) · 12 of 19 blocks` (`–` for NaN) |
+  | warming up | `warming up, first prediction at 30.5 s`, or `warming up, waiting for the baseline` |
+  | waiting for the baseline | `waiting for the baseline · last tapping P 0.92 at 214.5 s`, then the scores |
+  | running, stopped | `tapping P 0.92 since 213.5 s` (stopped: `stopped` first) |
+  | with scores | `bal. acc 0.78 (chance 0.50, 185 s) · 16 of 18 blocks` (`–` for NaN) |
   | scoring off | `rest 52 %, tapping 48 % · 3.1 switches/min` |
 
 ### Response (built later)
@@ -391,9 +392,19 @@ through the protocol. The bundle stores both names and values.
 
 **Windows** (one function for training, batch and live):
 
-- Window ends lie on a grid `e_k = b + W + k·S`, where `b` is the baseline end, `W` the window
-  length and `S` the step. Every path computes end *k* as `first_end + k * S` with
-  `first_end = b + W`, never as a running sum, so the floats are identical.
+- Window ends lie on a grid `e_k = first_end + k·S`, where `b` is the baseline end, `W` the
+  window length, `S` the step and `D` the label delay. The label times `e − D` sit half a step off
+  the baseline end: `first_end = b + D + (k₀ + ½)·S`, the first such end with `e ≥ b + W`
+  (`k₀ = ⌈(W − D)/S − ½⌉`). For W 10 s, S 1 s, D 5 s that is `b + 10.5 s`.
+- Why: protocols put their triggers on whole steps after the baseline (in the finger tapping runs,
+  every trigger lies within 0.192 s of the 1 s grid that starts at the baseline end). With
+  `first_end = b + W`, label times fell on trigger times, and `.nirs` onsets snapped to samples
+  decided labels by chance. Half a step off, every label time is at least 0.3 s from every trigger
+  in all runs, for any step whose multiple matches the trigger spacing.
+  `label_margins(triggers, ends, D)` measures this for other data; batch results report the
+  smallest margin.
+- Every path computes end *k* as `first_end + k * S` (`WindowSpec.first_end`), never as a running
+  sum, so the floats are identical.
 - The window for end `e` holds the samples with `e − W ≤ t < e`. It is complete once a processed
   sample with `t ≥ e` exists; the prediction is issued then.
 - `WindowSpec(window_seconds=10, step_seconds=1, delay_seconds=5)` holds W, S and D.
@@ -466,7 +477,7 @@ model, so it never predicts, and says why; the checks come in this order):
 Not blocking: channels used by the model that were flagged **bad** at baseline are set to NaN and
 filled by the imputer ("weakens the result"); **check** channels are kept; both are listed. The
 flags freeze at the first sample with `t ≥ b`, and the first prediction needs a sample with
-`t ≥ b + W`, so the bad pairs are known before any prediction, whatever the chunking.
+`t ≥ first_end ≥ b + W`, so the bad pairs are known before any prediction, whatever the chunking.
 
 **Live model.** A `LiveModel` holds the bundle and a feature stream with its own pipeline built
 from the bundle's preset in the session's context. It issues a prediction per grid end and
@@ -483,7 +494,8 @@ which is never revised (rule 6).
   rows; so a window's probabilities don't depend on the chunking.
 
 **Warm-up.** No prediction until the baseline is complete and the first window is full: the first
-prediction is at `b + W` (30.0 s for a 20 s baseline and a 10 s window).
+prediction is at the first grid end (30.5 s for a 20 s baseline, a 10 s window, a 1 s step and a
+5 s delay).
 
 **Scoring** (pure functions of the predictions, triggers and the task's classes; nothing is
 stored, so a protocol change rescores without reprocessing). The session resolves the bundle's
@@ -551,51 +563,101 @@ warnings):
   processing continue. The error remains visible in snapshot.recording and the transport row.
 - A recorded SNIRF opened as a file with the same settings and bundle gives exactly equal raw
   samples, triggers and predictions. Synthetic and S01R2 tests cover this, including the frozen
-  reference numbers at 215 s. LSL marker times are preserved; the M9 label-timing decision remains open.
+  reference numbers at 215 s. LSL marker times are preserved.
 
 ### Training, evaluation and batch
 
+- **Prepared runs** (`classify/runs.py`): `prepare_run(recording, protocol, rule, thresholds)`
+  puts a run on the session axis (seconds since its first sample, triggers moved with it),
+  resolves its baseline from its own triggers (a run whose baseline can't be resolved is an error
+  naming it) and freezes its baseline flags as a session does. Training and evaluation both start
+  from a `PreparedRun`.
 - **Training** processes each training run in one chunk through the causal pipeline (identical to
   live by rule 1), cuts windows on the grid, extracts features and fits. Everything learned
   (scaling, imputation, selection) is fit on training runs only.
-  - `classify/training.py`: `run_windows(recording, protocol, classes, settings, feature_input)`
-    and `train_bundle(recordings, protocol, settings)`. `TrainingSettings` holds the name, task,
-    model kind, preset, baseline rule, windows, tap, measures (`hbo`, `hbr`), features (`mean`,
-    `slope`), quality thresholds and seed.
-  - Each run is put on the session axis (seconds since its first sample), its baseline resolved
-    from its own triggers (a run whose baseline can't be resolved is an error naming it), and its
-    windows cut by the same `FeatureStream` as live.
-  - **Bad pairs are masked per run:** the run's own baseline flags (as the session freezes them)
-    make the features of its bad pairs NaN before fitting, as live does; the imputer fills them.
-  - The model reads the tap's channels of the chosen measures, in tap order, from the first run.
-    All runs need the same channels and wavelengths, and rates within 1 % of the first.
+  - `classify/training.py`, in steps that batch reuses: `run_features(run, preset, window,
+    feature_input)` (no task needed), `with_classes(features, run, classes, D)`, and
+    `fit_bundle(windows, classes, feature_input, settings, sfreq=, wavelengths_nm=,
+    protocol_name=, …)`. `run_windows(recording, protocol, classes, settings, feature_input)` and
+    `train_bundle(recordings, protocol, settings)` chain them. `TrainingSettings` holds the name,
+    task, model kind, preset, baseline rule, windows, tap, measures (`hbo`, `hbr`), features
+    (`mean`, `slope`), quality thresholds and seed.
+  - **Bad pairs are masked per run:** the run's own baseline flags make the features of its bad
+    pairs NaN before fitting, as live does; the imputer fills them.
+  - The model reads the tap's channels of the chosen measures, in tap order, from the first run
+    (`model_input`). All runs need the same channels and wavelengths, and rates within 1 % of the
+    first (`check_alike`).
   - Training metrics: `windows`, `windows ⟨class⟩` per class, and `training balanced accuracy`
     (in-sample, never a test score). `bundle.json` also keeps each file's SHA-256 and the git
     commit (`core/provenance.py`).
   - Launcher `train_bundle.py`: constants for the files, scheme, model kind, preset, baseline,
     windows, seed and output folder; it refuses to overwrite a bundle unless `OVERWRITE`.
-- **Evaluation:**
-  - `ts_style` (primary): per subject, train on earlier runs, test on the last run.
-  - `leave_one_run_out` (secondary): also trains on runs recorded after the test run.
-  - Test runs are replayed through `LiveModel`, so batch numbers equal what the app shows for the
-    same file and bundle.
-  - Tuning, if any, uses nested run-level validation, never the reported test results.
-  - Report per second (accuracy, balanced accuracy, confusion matrix, chance), per block (blocks
-    right, switch delay), counts, and per-subject paired differences between models.
+- **Evaluation** (`classify/evaluation.py`):
+  - A `Fold` names its group (a subject), a unique name, its training runs and its test run.
+    `EVALUATIONS` maps a scheme to a function from groups (group → run names in recording order)
+    to folds; a scheme is one function and one entry.
+  - `ts_style` (primary): per group, train on every earlier run, test on the last; a group with one
+    run gives no fold (S15, S23). `leave_one_run_out` (secondary, M11.2) also trains on runs
+    recorded after the test run.
+  - `replay(bundle, run)`: the bundle checks against the run (a failure raises `ValueError`
+    "Model blocked on S03R2: …"), then a `LiveModel` with the run's bad pairs filled in, pushed the
+    whole run in one chunk. It is the session's code path, so batch numbers equal what the app
+    shows for the same file and bundle; a test proves it exactly, with a filled-in pair.
+  - `run_scores(predictions, classes, triggers, D)` → `RunScores`: predictions and scored seconds,
+    accuracy, balanced accuracy, chance, recall per class, the confusion matrix, blocks right of
+    completed, median switch delay, switches per minute, the uncertain share and the smallest
+    label margin.
+  - Tuning, if any, uses nested run-level validation, never the reported test results: inner
+    folds over a fold's training runs are a function of `Fold.train`.
 - **Against TS's SVM:** TS predicts per trial, so comparison uses block-level scores on the same
   trials. TS's predictions are typed into `ts_predictions.csv` (subject, run, trial onset,
   predicted label); there is no TS importer.
-- **Batch** writes to `outputs/analyses/<timestamp>_<name>/` (git-ignored):
+- **Batch** (`batch/`, no dataset knowledge: the launcher passes the runs and tasks):
+  - `Candidate(name, model_kind, preset=REFERENCE, tap="filtered", measures, features)`: a model
+    and its input, so one batch can compare model kinds, presets (M10), feature sets (M12) and the
+    GRU (M11). Candidates with the same input share their features.
+  - `BatchRun(group, name, path, notes)`: an input file; a group's runs are listed in recording
+    order.
+  - `BatchSettings(name, protocol, tasks, candidates, evaluation="ts_style", reference="svm",
+    baseline_rule, window, thresholds, seeds=(0,), write_features=True)`.
+  - `run_batch(settings, runs, output_root, repo_root=, now=, on_result=)`: each run is read and
+    prepared once (named after its `BatchRun`, not its file), and its features computed once per
+    model input. A run whose baseline can't be resolved, or whose channels, wavelengths or rate
+    differ from the first usable run's, is left out and listed. For each task × fold × candidate ×
+    seed it fits a bundle on the training windows, saves it, replays the test run and scores it.
+    An error in one fold (a blocked model, a class without training windows) becomes a results
+    row with its text; the batch goes on. The same inputs give byte-identical tables.
+  - Launcher `batch_run.py`: constants for the subjects, schemes, candidates, reference,
+    evaluation, baseline, windows, seeds and output; it prints a line per result
+    (`S03 · rest vs tapping · lda: bal. acc 0.57 (chance 0.50, 305 s) · 19 of 31 blocks`) and the
+    folder.
+- **Batch outputs** in `outputs/analyses/<YYYY-MM-DD_HH-MM-SS>_<name>/` (UTC; git-ignored). A
+  window is `<run>#<k>`, `k` its index on the run's grid; empty cells are missing, NaN or
+  infinite numbers.
 
 | File | Contents |
 |---|---|
-| `settings.json` | Protocol, preset, baseline rule, features, windows, tasks, models, schemes, seeds, exclusions, input file hashes, Python and package versions, git commit and dirty flag |
-| `features.csv` | One row per window: ID, subject, run, end time, label, class, features |
-| `folds.csv` | Train and test window IDs per fold |
-| `predictions.csv` | One row per test window: end time, expected, predicted, probabilities |
-| `results.csv` | One row per model × scheme × subject × fold, per-second and per-block scores |
-| `summary.md` | Per model: mean ± SD, paired differences vs linear SVM and vs TS, chance level |
-| `models/<model>_<scheme>/` | Bundle folders |
+| `settings.json` | Format `fnirs-analyses/batch` v1: the settings (protocol, tasks, candidates with their full presets and features file, evaluation, reference, baseline rule, windows, thresholds, seeds), the inputs (group, name, file, SHA-256, notes, why left out), the folds, the groups without a fold and why, Python and package versions, git commit and dirty flag, start and finish times |
+| `features/<candidate>.csv` | Once per distinct model input, for every run in a fold: `window_id, group, run, end_seconds, label` (the raw value at `e − D`), `class(<task>)` per task, then the features |
+| `folds.csv` | `task, fold, role, window_id`: the training windows a model is fitted on (those with a class) and every test window |
+| `predictions.csv` | `candidate, task, evaluation, seed, group, fold, run, window_id`, then `end_seconds, predicted` and `P(<class>)` for every class of any task (as a recording's predictions.csv starts), then `expected` |
+| `results.csv` | One row per candidate × task × fold × seed: the keys, `test_run, train_runs, n_train_windows`, the `RunScores` (recall as `recall(<class>)`, the confusion as JSON) and `error` |
+| `summary.md` | Per task: per candidate the mean ± SD over groups of each metric, with chance; paired differences against the reference candidate; errors |
+| `models/<candidate>_<task>/<fold>[_seed<k>]/` | The bundles; any one loads in the app |
+
+- **Summary** (`batch/summary.py`, `summarize(folder)` regenerates it from `results.csv` and
+  `settings.json`):
+  - Seeds are averaged per group first; failed results are listed, not scored; empty values are
+    left out of every mean.
+  - Per task and candidate: groups, then mean ± SD (sample SD) of balanced accuracy, accuracy,
+    share of blocks right, median switch delay, switches per minute and scored seconds; chance in
+    the heading.
+  - Paired against the reference (the linear SVM by default), for balanced accuracy and the share
+    of blocks right: mean ± SD of the per-group differences over the groups both have, how many
+    groups are better, equal or worse, a two-sided Wilcoxon signed-rank p (exploratory, not
+    corrected; none below 6 groups), and the per-group table.
+  - `METRICS` lists the metrics: one entry per metric. TS's per-trial predictions (M11.2) join as
+    a candidate with block metrics only.
 
 ## File formats
 
@@ -714,8 +776,9 @@ scripts only.
 - S01R1 has optode distances of 25.9–40.2 mm (S1_D1: 34.2 mm).
 - Conditions: 1 initial rest 20 s (`baseline`), 2 rest 10 s ×16 (`rest`), 3–7 thumb, index,
   middle, ring, little 10 s ×3 each (`task`, group `tapping`), 8 final rest 20 s (`ignore`).
-- Exceptions (`Experimental notes.txt`):
-  - S18: initial rest 120 s, final rest 5 s.
+- Exceptions (`Experimental notes.txt`, corrected where the files disagree):
+  - S19 (both runs): initial rest 120 s, final rest under 5 s. The notes file says S18, but S18's
+    baseline is 20 s and S19's is 120.064 s; a `data` test checks this.
   - S02R4–R6 and S20: condition 1 is both initial and final rest (30 s each), no condition 8,
     condition 2 occurs 15 times.
   - S25 uses different labels (0–5) and is excluded. Never use S25 for development or replay.
@@ -738,36 +801,40 @@ next trigger. Trained on S01R1, replayed on S01R2:
 
 | At | Prototype | Ours |
 |---|---|---|
-| 215.0 s | balanced accuracy 0.75 (chance 0.50) over 186 scored seconds | 0.699 (chance 0.50) over 186 scored seconds |
-| 215.0 s | confusion (rows expected rest, tapping): [[75, 19], [27, 65]], recall 0.80 / 0.71 | [[65, 29], [27, 65]], recall 0.69 / 0.71 |
-| 215.0 s | 16 of 19 blocks right, median switch delay 5.0 s over 13 blocks | 12 of 19, median 6.968 s over 18 blocks |
-| 215.0 s | prediction tapping, P 1.00, since 214.0 s; first prediction at 30.0 s | tapping, P 1.00, since 212.968 s; first prediction at 29.968 s (shown as 30.0 s) |
-| Whole run | 25 of 31 blocks right | 23 of 31 (balanced accuracy 0.774 over 306 s) |
+| 215.0 s | balanced accuracy 0.75 (chance 0.50) over 186 scored seconds | 0.784 (chance 0.50) over 185 scored seconds |
+| 215.0 s | confusion (rows expected rest, tapping): [[75, 19], [27, 65]], recall 0.80 / 0.71 | [[74, 21], [19, 71]], recall 0.78 / 0.79 |
+| 215.0 s | 16 of 19 blocks right, median switch delay 5.0 s over 13 blocks | 16 of 18, median 6.372 s over 17 blocks |
+| 215.0 s | prediction tapping, P 1.00, since 214.0 s; first prediction at 30.0 s | tapping, P 0.918, since 213.468 s; first prediction at 30.468 s (shown as 30.5 s) |
+| Whole run | 25 of 31 blocks right | 29 of 31 (balanced accuracy 0.826 over 305 s) |
 | S01R2 baseline | quality: S3_D3 "check", no bad channels | the same |
 | S01R1 baseline | quality: 47 good, 1 check (S3_D3), 0 bad | the same |
 
-The prototype differs from this spec in two ways: its OD had values during the baseline (rule 2
-makes them NaN, so its filters started earlier), and its slope was per window, not per second. Our
-numbers were to land within ±0.05 balanced accuracy and ±2 blocks. At 215.0 s they don't, so we
-measured why (batch runs, which equal the session exactly; one change at a time from ours):
+Our numbers are the regression test (`classify/test_reference_run.py`). At 215.0 s the newest end
+is 214.468 s; its label time is before the 209.9 s trigger, so that block hasn't started for
+scoring and 18 blocks are complete, where the prototype counted 19.
+
+**Re-frozen in M9.1 (label timing).** Before M9.1 the grid started at `b + W`, and our numbers
+were 0.699 over 186 s, [[65, 29], [27, 65]], 12 of 19 blocks (median 6.968 s over 18), tapping
+P 1.00 since 212.968 s, and 23 of 31 over the whole run (0.774 over 306 s). We measured why they
+differed from the prototype's (batch runs, which equal the session exactly; one change at a time
+from the old grid):
 
 | Variant | Balanced accuracy at 215.0 s | Blocks at 215.0 s | Whole run |
 |---|---|---|---|
-| Ours | 0.699 | 12 of 19 | 23 of 31 |
+| Old grid (`b + W`) | 0.699 | 12 of 19 | 23 of 31 |
 | Exact trigger times (SNIRF copies) for labels and scoring | 0.795 | 16 of 18 | 29 of 31 |
 | Window ends on whole seconds (30.0 s, …) | 0.715 | 13 of 19 | 24 of 31 |
 | OD with values during the baseline | 0.742 | 14 of 19 | 25 of 31 |
 | Slope in units per window (×10) | 0.699 (identical) | 12 of 19 | 23 of 31 |
 | Slope as last minus first sample | 0.752 | 16 of 19 | 28 of 31 |
 
-No single difference explains the gap; each moves the numbers by about the tolerance, so the
-comparison can't tell a correct pipeline from a slightly different one. The largest effect is
-trigger timing: the grid starts at a trigger, so a window's label time `e − D` falls on the nominal
-trigger times, and `.nirs` onsets snapped to samples (up to 0.128 s) decide by chance whether a
-label switches one window early. We changed nothing to match the prototype (OD during the baseline
-would break rule 2, and "last minus first" is only a guess at its slope). Our numbers are the
-regression test (`classify/test_reference_run.py`); the trigger-timing question is a planning note
-for M9.
+The largest effect was trigger timing: the old grid started at a trigger, so a window's label time
+`e − D` fell on the nominal trigger times, and `.nirs` onsets snapped to samples (up to 0.128 s)
+decided by chance whether a label switched one window early. M9.1 moved the label times half a
+step off the triggers (Classification → Windows); the new numbers are close to the exact-times
+variant. The prototype's other differences stay: its OD had values during the baseline (rule 2
+makes them NaN, so its filters started earlier) and its slope was per window. We changed nothing
+to match them.
 
 ## TS facts
 
@@ -792,10 +859,16 @@ Ask the user (they can check TS); record each answer here:
 
 - Only 3 trials per finger per run: 5-class results are noisy. Always report chance level, counts
   and the spread across subjects. A GRU will overfit at this size; compare it with LDA.
+- **Subjects differ more than models.** M9's full run (ts_style, 22 subjects): rest vs tapping
+  balanced accuracy spans 0.51–0.91 across subjects for every model, an SD of about 0.12, while
+  the model means lie within 0.03 of each other (SVM 0.705, LDA 0.729). Which finger spans
+  0.03–0.64 (chance 0.20; means 0.27–0.32). Compare models by paired per-subject differences, not
+  by their means.
 - **Rest decay inflates tapping-vs-rest accuracy.** Every rest block follows a tapping block; in
   S01R1 (S2_D2) mean rest-trial HbO over 3–12 s is −0.20 µM, the previous block's decay. A
   tapping-vs-rest classifier partly learns "rising vs decaying". The prototype gave 0.82–0.86
-  balanced accuracy across 22 subjects (ts_style) and 0.23–0.27 for which finger (chance 0.20).
+  balanced accuracy across 22 subjects (ts_style) and 0.23–0.27 for which finger (chance 0.20);
+  M9 gives 0.71–0.73 and 0.27–0.32 (the model means).
   Consider rest windows that start later, or a label scheme that accounts for it.
 - LDA probabilities saturate at 0 and 1, so they read as overconfident.
 - A model trained on one device or montage needs the same channel names on another; a mismatch

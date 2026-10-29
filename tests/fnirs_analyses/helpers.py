@@ -12,6 +12,7 @@ import math
 import time
 from collections.abc import Callable, Collection, Iterator, Sequence
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from pathlib import Path
 
 import numpy as np
@@ -27,6 +28,7 @@ from fnirs_analyses.core.montage import Montage
 from fnirs_analyses.core.protocol import Protocol, Role, TriggerEntry, load_protocol
 from fnirs_analyses.core.recording import Recording
 from fnirs_analyses.core.triggers import Trigger
+from fnirs_analyses.formats.snirf_writer import SnirfWriter
 from fnirs_analyses.session.commands import Command, LoadBundle
 from fnirs_analyses.session.session import Session
 from fnirs_analyses.session.settings import DEFAULT_SETTINGS, SessionSettings
@@ -248,6 +250,26 @@ def as_recording(synthetic: SyntheticRecording, name: str = "synthetic") -> Reco
         triggers=triggers,
         montage=montage,
     )
+
+
+def write_snirf(recording: Recording, path: Path) -> Path:
+    """Write ``recording`` (times, intensities, triggers and montage) to a SNIRF file at ``path``
+    and return the path."""
+    writer = SnirfWriter(
+        path,
+        recording.channels,
+        recording.sfreq,
+        name=recording.name,
+        montage=recording.montage,
+        created=datetime(2026, 1, 1, tzinfo=UTC),
+    )
+    writer.append(recording.times, recording.intensities)
+    writer.add_triggers(
+        np.array([trigger.time for trigger in recording.triggers]),
+        np.array([trigger.value for trigger in recording.triggers]),
+    )
+    writer.close()
+    return path
 
 
 def pulse_recording(

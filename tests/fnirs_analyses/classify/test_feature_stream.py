@@ -55,7 +55,7 @@ def test_features_are_chunk_invariant(
         lambda: stream_step(context, feature_input), recording.times, recording.intensities
     )
 
-    assert rows[0, 0] == 30.0
+    assert rows[0, 0] == 30.5
     assert np.all(np.isfinite(rows))
 
 
@@ -63,16 +63,16 @@ def test_the_first_window_completes_with_the_sample_at_its_end(
     recording: Recording, context: PipelineContext, feature_input: FeatureInput
 ) -> None:
     stream = FeatureStream(REFERENCE, feature_input, WINDOW, context)
-    before = int(np.searchsorted(recording.times, 30.0))
+    before = int(np.searchsorted(recording.times, 30.5))
 
     ends, features = stream.push(recording.times[:before], recording.intensities[:before])
-    assert recording.times[before - 1] == 29.75
+    assert recording.times[before - 1] == 30.25
     assert ends.size == 0
     assert features.shape == (0, len(feature_input.names()))
 
     ends, _ = stream.push(recording.times[before : before + 1], recording.intensities[before:][:1])
-    np.testing.assert_array_equal(ends, [30.0])
-    assert stream.first_end_seconds == 30.0
+    np.testing.assert_array_equal(ends, [30.5])
+    assert stream.first_end_seconds == 30.5
     assert stream.baseline == BaselineWindow(0.0, 20.0)
     assert stream.names == feature_input.names()
 
@@ -84,7 +84,7 @@ def test_features_equal_the_one_chunk_oracle(
     filtered = pipeline.push(recording.times, recording.intensities)["filtered"]
     names = [channel.name for channel in pipeline.tap("filtered").channels]
     columns = [names.index(name) for name in feature_input.channels]
-    ends = grid_ends(30.0, 1.0, 0, float(recording.times[-1]))
+    ends = grid_ends(30.5, 1.0, 0, float(recording.times[-1]))
     starts, stops = window_bounds(recording.times, ends, 10.0)
     expected = extract(recording.times, filtered[:, columns], starts, stops, feature_input.features)
 
@@ -105,7 +105,7 @@ def test_after_seconds_skips_issued_ends(
     ends, features = stream.push(recording.times, recording.intensities)
     all_ends, all_features = whole.push(recording.times, recording.intensities)
 
-    assert ends[0] == 41.0
+    assert ends[0] == 40.5
     np.testing.assert_array_equal(features, all_features[all_ends > 40.0])
 
 

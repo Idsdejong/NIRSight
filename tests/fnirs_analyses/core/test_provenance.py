@@ -1,4 +1,4 @@
-"""Tests for core/provenance.py: file hashes and the git commit."""
+"""Tests for core/provenance.py: file hashes, the git commit and dirty flag, package versions."""
 
 from __future__ import annotations
 
@@ -6,7 +6,7 @@ import hashlib
 import re
 from pathlib import Path
 
-from fnirs_analyses.core.provenance import file_sha256, git_commit
+from fnirs_analyses.core.provenance import file_sha256, git_commit, git_dirty, package_versions
 from tests.fnirs_analyses.helpers import REPO_ROOT
 
 
@@ -26,3 +26,18 @@ def test_the_commit_of_the_repository() -> None:
 
 def test_no_commit_outside_a_repository(tmp_path: Path) -> None:
     assert git_commit(tmp_path) is None
+
+
+def test_the_dirty_flag_of_the_repository() -> None:
+    assert git_dirty(REPO_ROOT) in (True, False, None)
+
+
+def test_no_dirty_flag_outside_a_repository(tmp_path: Path) -> None:
+    assert git_dirty(tmp_path) is None
+
+
+def test_package_versions() -> None:
+    versions = package_versions(["numpy", "no-such-package-here"])
+
+    assert re.match(r"\d+\.\d+", versions["numpy"])
+    assert versions["no-such-package-here"] is None

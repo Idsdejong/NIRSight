@@ -70,8 +70,11 @@ src/fnirs_analyses/
     predictions.py               Predictions, PredictionLog
     scoring.py                   per-second and per-block scores, switch delay, behaviour
     live.py                      LiveModel
-    training.py                  train a bundle from recordings
-    evaluation.py                ts_style, leave_one_run_out
+    runs.py                      PreparedRun: a recording on the session axis, its baseline
+                                 and flags (shared by training and evaluation)
+    training.py                  run features, fit a bundle, train a bundle from recordings
+    evaluation.py                folds (EVALUATIONS: ts_style), replay through LiveModel,
+                                 per-run scores
   datasets/
     finger_tapping.py            run discovery, exceptions, label schemes
   session/
@@ -91,7 +94,13 @@ src/fnirs_analyses/
     runner.py                    SessionRunner: thread around a Session
     factory.py                   source specs and open_session: reader, session and runner wired
   recorder.py                  live recording (SNIRF + sidecars + predictions)
-  batch.py                     headless evaluation runs
+  batch/                       headless evaluation runs (no dataset knowledge: the launcher
+                               passes runs and tasks)
+    settings.py                  Candidate, BatchRun, BatchSettings
+    inputs.py                    runs read and prepared once; settings.json's record
+    runner.py                    run_batch: folds × candidates × seeds → output folder
+    tables.py                    rows of features, folds, predictions and results; CSV writer
+    summary.py                   summary.md from results rows
   app/                         Qt only here
     main.py                      MainWindow, snapshot timer, run_app
     theme.py                     tokens, QSS, data colors (pure, no Qt)
@@ -681,25 +690,71 @@ simultaneous models, batch labels and Aurora metadata interpretation remain late
 
 ### M9 Batch and evaluation
 
-**Planning note (from M5.6): label timing.** Decide this when planning M9, before any reported
-numbers. The window grid starts at a trigger, so a window's label time `e − D` falls exactly on the
-nominal trigger times. Trigger times that are off by part of a sample (`.nirs` snaps onsets up to
-0.128 s; LSL markers jitter) then decide by chance whether a label switches one window early, in
-training and in scoring. On S01R2 that moves balanced accuracy by about 0.1 (spec "Reference
-numbers"), more than most model differences M9 will compare.
-- A likely fix is keeping label times away from trigger times, e.g. a grid offset of half a step,
-  so labels sit 0.5 s from any trigger. It is a spec decision (rule: one grid everywhere).
-- Choose it on all subjects, not one run, and not by the score it gives.
-- Don't switch training to the SNIRF copies' exact onsets: `.nirs` and LSL must behave the same.
-- Changing it changes the frozen reference numbers; update them with a note in spec.md.
+**Label timing (decided in M9 planning, from the M5.6 note).** The old grid started at a trigger,
+so a window's label time `e − D` fell on nominal trigger times and `.nirs` sample snapping decided
+labels by chance (about 0.1 balanced accuracy on S01R2). Label times now sit half a step off the
+baseline end, as a rule of the grid (spec Classification → Windows). Checked on all runs, not by
+the score it gives; training keeps the `.nirs` onsets.
 
-- [ ] **M9.1 Evaluation and batch.** Spec: Training, evaluation and batch.
-  - `classify/evaluation.py` (`ts_style`), `batch.py` and the `batch_run.py` launcher, with all
-    output files.
-  - Run on S01–S03.
-  - Test: a batch test-run's predictions equal a live replay of the same bundle, exactly.
-- [ ] **M9.2 Comparison report.** `summary.md` with per-subject paired differences and chance
-  levels; a full run over S01–S24 (excluding S25, S15, S23 where per-subject).
+- [x] **M9.1 Label timing.** Spec: Classification → Windows; Reference numbers; Dataset.
+  - `WindowSpec.first_end` puts label times at `b + (k + ½)·S`; the first end is the first with
+    `e ≥ b + W` (30.5 s for a 20 s baseline). Classify's warm-up text uses it too.
+  - `label_margins(triggers, ends, D)`: the distance from each label time to the nearest trigger.
+  - The long initial rest is S19's, not S18's (the notes file is wrong); a `data` test checks it.
+  - Reference numbers re-frozen with a note in spec.md: 0.784 over 185 s and 16 of 18 blocks at
+    215 s, 29 of 31 over the whole run (before: 0.699, 12 of 19, 23 of 31). That is close to the
+    earlier "exact trigger times" variant (0.795, 16 of 18, 29 of 31).
+  - Tests: the first end for several W, S, D (labels half a step off); awkward floats; margins on
+    hand-made triggers; `data`: every label time of all 67 runs is ≥ 0.3 s from a trigger
+    (smallest 0.308 s).
+- [x] **M9.2 Evaluation and batch.** Spec: Training, evaluation and batch.
+  - `classify/runs.py` (`PreparedRun`, `prepare_run`); `training.py` in steps (`run_features`,
+    `with_classes`, `fit_bundle`; `run_windows` and `train_bundle` chain them, same results);
+    `classify/evaluation.py` (`Fold`, `ts_style`, `EVALUATIONS`, `replay`, `RunScores`,
+    `run_scores`); `prediction_columns`/`prediction_rows` shared by the recorder and batch;
+    `git_dirty` and `package_versions` in `core/provenance.py`.
+  - `batch/` (settings, inputs, runner, tables) and the `batch_run.py` launcher, with all output
+    files. The batch knows no dataset: the launcher turns runs and label schemes into `BatchRun`s
+    and tasks. Candidates (a model kind plus its input) leave room for presets, feature sets and
+    the GRU.
+  - Tests: `replay` equals a Session exactly, with a filled-in pair; a whole batch on synthetic
+    SNIRF runs (every file and column, a left-out run, an error row, byte-identical reruns, a
+    batch bundle in a Session giving the batch's predictions); `data`: the batch on S01 gives the
+    Session's predictions and the reference numbers (0.826, 29 of 31).
+  - S01–S03 (10 runs, 2 schemes, 4 candidates) takes about 10 s; reruns are byte-identical.
+    Rest vs tapping, balanced accuracy: LDA 0.83, 0.83, 0.57 (S01–S03); SVM 0.75, 0.77, 0.59;
+    logistic regression 0.76, 0.81, 0.65; XGBoost 0.88, 0.84, 0.56. Which finger (chance 0.20):
+    0.29–0.49.
+- [x] **M9.3 Comparison report.** Spec: Training, evaluation and batch → Summary.
+  - `batch/summary.py`: `summary_markdown(rows, record)` and `summarize(folder)`; `run_batch`
+    writes `summary.md` last. Seeds averaged per group; mean ± SD per candidate with chance;
+    paired differences against the reference (better / equal / worse, Wilcoxon p from 6 groups,
+    exploratory); errors listed. `METRICS` is the extension point (TS joins in M11.2).
+  - Tests on hand-made rows: means, SD, seed averaging, paired differences over shared groups,
+    lower-is-better metrics, the p rule, no reference, errors, empty values, regenerating from a
+    folder.
+  - Full run over S01–S24 (67 runs, 22 folds; S15 and S23 have no fold; S25 excluded): 176
+    results, no errors, 86 s, 123 MB in `outputs/` (not committed). Smallest label margin 0.308 s.
+    Two bundles from it, loaded in a headless Session on their test runs, gave exactly the
+    balanced accuracy and blocks right of their results rows (S07 with 20 filled-in pairs).
+  - Rest vs tapping, balanced accuracy, mean ± SD over 22 subjects: LDA 0.729 ± 0.126, SVM
+    0.705 ± 0.125, logistic regression 0.724 ± 0.118, XGBoost 0.723 ± 0.126 (range 0.51–0.91).
+    Against the SVM: LDA +0.024 (15 better, 7 worse, p 0.046), logistic regression +0.020 (18 / 4,
+    p 0.003), XGBoost +0.018 (13 / 9, p 0.42); blocks right 0.75 (SVM) to 0.80 (LDA, XGBoost).
+  - Which finger (chance 0.20): LDA 0.309 ± 0.131, SVM 0.315 ± 0.164, logistic regression
+    0.315 ± 0.158, XGBoost 0.272 ± 0.137 (range 0.03–0.64); only XGBoost differs from the SVM
+    (−0.043, 5 better, 17 worse, p 0.039).
+
+**M9 verification:** Ruff is clean; the whole suite passes, `data` tests included. The S01 batch
+equals the Session's predictions and the re-frozen reference numbers; a synthetic batch bundle in
+a Session gives the batch's predictions exactly; reruns give byte-identical tables. The app GUI
+was not driven: the Session it runs on was checked instead (above).
+
+**Later seams:** `Candidate.preset` compares presets once M10's `ts` methods exist;
+`MODEL_KINDS` plus a raw-window input on `Candidate` adds the GRU (M11.1); `leave_one_run_out`
+is one `EVALUATIONS` entry and TS's per-trial predictions a summary candidate (M11.2); GLM betas
+are a `FEATURES` entry (M12.3); a recording's `recording.snirf` can be a `BatchRun`; nested tuning
+splits `Fold.train`.
 
 ### M10 Pipeline tab and TS presets (needs TS facts)
 

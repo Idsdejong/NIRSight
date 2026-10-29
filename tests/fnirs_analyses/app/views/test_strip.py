@@ -161,7 +161,11 @@ def unscored(snapshot: Snapshot, probabilities: np.ndarray, newest: float) -> Sn
     ends = newest - n + 1 + np.arange(n, dtype=float)
     predictions = Predictions(ends, probabilities, np.full(n, np.nan), np.full(n, np.nan))
     model = dataclasses.replace(
-        snapshot.model, predictions=predictions, scores=None, scoring_off="No marker stream"
+        snapshot.model,
+        predictions=predictions,
+        scores=None,
+        scoring_off="No marker stream",
+        first_end_seconds=30.0,
     )
     stream = dataclasses.replace(snapshot.stream, newest_time=newest)
     return dataclasses.replace(snapshot, model=model, stream=stream)
@@ -261,7 +265,7 @@ def test_the_running_session_fills_the_strip_from_the_first_prediction(
     view = strip_view(snapshot, snapshot.model, COLORS)
 
     assert view.start_seconds == -60.0
-    assert row(view, "Predicted").cells[0].end_seconds == 30.0
+    assert row(view, "Predicted").cells[0].end_seconds == 30.5
     assert view.axis == (0.0, 20.0, 40.0)
 
 

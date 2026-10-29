@@ -142,17 +142,17 @@ def test_warming_up_until_the_first_window_is_full(recording: Recording, bundle_
     model = steps(session, 14)  # newest sample 29.75 s
 
     assert model.state is ModelState.WARMING_UP
-    assert model.first_end_seconds == 30.0
+    assert model.first_end_seconds == 30.5
     assert len(model.predictions) == 0
     assert model.now is None
-    assert "First prediction at 30.0 s" not in texts(session)
+    assert "First prediction at 30.5 s" not in texts(session)
 
     model = steps(session, 1)  # newest sample 31.75 s
 
     assert model.state is ModelState.RUNNING
-    np.testing.assert_array_equal(model.predictions.ends, [30.0, 31.0])
-    assert model.now.end_seconds == 31.0
-    assert texts(session).count("First prediction at 30.0 s") == 1
+    np.testing.assert_array_equal(model.predictions.ends, [30.5, 31.5])
+    assert model.now.end_seconds == 31.5
+    assert texts(session).count("First prediction at 30.5 s") == 1
 
 
 def test_the_first_end_is_unknown_until_the_protocol_baseline_resolves(
@@ -167,7 +167,7 @@ def test_the_first_end_is_unknown_until_the_protocol_baseline_resolves(
 
     model = steps(session, 10)  # the 20.0 s trigger arrives
 
-    assert model.first_end_seconds == 30.0
+    assert model.first_end_seconds == 30.5
 
 
 def test_the_newest_prediction_and_how_long_it_held(
@@ -178,7 +178,7 @@ def test_the_newest_prediction_and_how_long_it_held(
     predicted = predictions.predicted
     changes = np.flatnonzero(predicted[1:] != predicted[:-1])
 
-    assert model.now.end_seconds == 119.0
+    assert model.now.end_seconds == 119.5
     assert model.now.predicted == predicted[-1]
     assert model.now.probability == predictions.probabilities[-1, predicted[-1]]
     assert model.now.since_seconds == predictions.ends[changes[-1] + 1]
@@ -229,14 +229,14 @@ def test_issued_predictions_survive_a_window_change(
     )
     session.step([LoadBundle(protocol_bundle_path)])
     model = steps(session, 24)  # through the chunk at 48 s
-    np.testing.assert_array_equal(model.predictions.ends, np.arange(40.0, 50.0))
+    np.testing.assert_array_equal(model.predictions.ends, np.arange(40.5, 50.0))
     issued = model.predictions.probabilities.copy()
 
     model = steps(session, 35)
 
     early = live_oracle(protocol_bundle, recording, BaselineWindow(0.0, 30.0))
     later = live_oracle(protocol_bundle, recording, WINDOW)
-    np.testing.assert_array_equal(model.predictions.ends, np.arange(40.0, 120.0))
+    np.testing.assert_array_equal(model.predictions.ends, np.arange(40.5, 120.0))
     np.testing.assert_array_equal(model.predictions.probabilities[:10], issued)
     np.testing.assert_array_equal(model.predictions.probabilities[:10], early.probabilities[:10])
     np.testing.assert_array_equal(model.predictions.probabilities[10:], later.probabilities[20:])
@@ -277,7 +277,7 @@ def test_scores_come_from_the_predictions_and_triggers(
     np.testing.assert_array_equal(model.scores.seconds.confusion, expected.seconds.confusion)
     assert model.scores.seconds.balanced_accuracy == expected.seconds.balanced_accuracy
     assert model.scores.blocks == expected.blocks
-    assert model.expected == ExpectedNow(119.0, classes.index_of(2), Trigger(105.0, 2))
+    assert model.expected == ExpectedNow(119.5, classes.index_of(2), Trigger(105.0, 2))
     assert model.behaviour is not None
 
 

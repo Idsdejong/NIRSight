@@ -123,7 +123,7 @@ def model_parts(snapshot: Snapshot, **changes: object) -> list[str]:
 
 def test_a_running_model_shows_its_prediction_and_scores(with_model: Snapshot) -> None:
     assert model_parts(with_model) == [
-        "rest P 1.00 since 110.0 s",
+        "rest P 1.00 since 110.5 s",
         "bal. acc 1.00 (chance 0.50, 90 s)",
         "7 of 7 blocks",
     ]
@@ -140,7 +140,7 @@ def test_a_blocked_model_shows_why(with_model: Snapshot) -> None:
 def test_a_warming_up_model_shows_its_first_prediction(with_model: Snapshot) -> None:
     found = model_parts(with_model, state=ModelState.WARMING_UP, now=None)
 
-    assert found == ["warming up, first prediction at 30.0 s"]
+    assert found == ["warming up, first prediction at 30.5 s"]
 
 
 def test_a_warming_up_model_waits_for_the_baseline(with_model: Snapshot) -> None:
@@ -153,7 +153,7 @@ def test_a_waiting_model_shows_its_last_prediction(with_model: Snapshot) -> None
     found = model_parts(with_model, state=ModelState.WAITING, first_end_seconds=None)
 
     assert found[0] == "waiting for the baseline"
-    assert found[1] == "last rest P 1.00 at 119.0 s"
+    assert found[1] == "last rest P 1.00 at 119.5 s"
     assert found[2:] == model_parts(with_model)[1:]
 
 

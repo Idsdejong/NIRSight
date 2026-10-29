@@ -4,6 +4,10 @@ Training, batch and live use these functions, so their windows are the same. End
 computed as ``first_end + k · step_seconds``, never as a running sum, so every path gets the same
 floats. The window for end ``e`` holds the samples with ``e − W ≤ t < e``; it is complete once a
 sample with ``t ≥ e`` exists.
+
+The label of end ``e`` is read at ``e − D``. Those label times sit half a step off the baseline
+end (``b + (k + ½) · S``): protocols put their triggers on whole steps after the baseline, so a
+label time never lands on a trigger, where sample snapping would decide the label by chance.
 """
 
 from __future__ import annotations
@@ -41,8 +45,21 @@ class WindowSpec:
             )
 
     def first_end(self, baseline_end: float) -> float:
-        """Return the first window end in s: the baseline end plus the window length."""
-        return baseline_end + self.window_seconds
+        """Return the first window end in s: the first ``e ≥ b + W`` whose label time ``e − D``
+        is ``b + (k + ½) · S`` for a whole ``k``, with ``b`` the baseline end."""
+        return baseline_end + self._first_offset()
+
+    def _first_offset(self) -> float:
+        """Return ``D + (k + ½) · S`` for the smallest whole ``k`` that makes it ≥ W."""
+        step, delay, width = self.step_seconds, self.delay_seconds, self.window_seconds
+        k = math.ceil((width - delay) / step - 0.5)
+        # The division can round either way; step to the exact answer with the offset's own
+        # expression.
+        while delay + (k - 0.5) * step >= width:
+            k -= 1
+        while delay + (k + 0.5) * step < width:
+            k += 1
+        return delay + (k + 0.5) * step
 
     def to_dict(self) -> dict[str, object]:
         """Return ``{"window_seconds", "step_seconds", "delay_seconds"}``."""
@@ -111,6 +128,22 @@ def expected_classes(
     for value in np.unique(trigger_values):
         result[(index >= 0) & (labels == value)] = classes.index_of(int(value))
     return result
+
+
+def label_margins(
+    triggers: Sequence[Trigger], ends: np.ndarray, delay_seconds: float
+) -> np.ndarray:
+    """Return the distance in s from each label time ``e − D`` to the nearest trigger, ``(m,)``;
+    inf without triggers. Triggers are in time order. A small margin means sample snapping can
+    decide the label."""
+    labels = np.asarray(ends, dtype=np.float64) - delay_seconds
+    if not len(triggers):
+        return np.full(len(labels), np.inf)
+    trigger_times = np.array([trigger.time for trigger in triggers], dtype=np.float64)
+    after = np.searchsorted(trigger_times, labels)
+    before = trigger_times[np.maximum(after - 1, 0)]
+    later = trigger_times[np.minimum(after, len(trigger_times) - 1)]
+    return np.minimum(np.abs(labels - before), np.abs(labels - later))
 
 
 def trigger_in_force(triggers: Sequence[Trigger], time: float) -> Trigger | None:

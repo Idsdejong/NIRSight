@@ -13,12 +13,16 @@ import pytest
 from fnirs_analyses.classify.bundle import TrainingFile
 from fnirs_analyses.classify.feature_stream import FeatureStream
 from fnirs_analyses.classify.live import LiveModel
+from fnirs_analyses.classify.runs import prepare_run
 from fnirs_analyses.classify.tasks import NO_CLASS
 from fnirs_analyses.classify.training import (
     RunWindows,
     TrainingSettings,
+    fit_bundle,
+    run_features,
     run_windows,
     train_bundle,
+    with_classes,
 )
 from fnirs_analyses.core.baseline import BaselineWindow, FirstSeconds, ProtocolBaseline
 from fnirs_analyses.core.recording import Recording
@@ -59,7 +63,7 @@ def test_run_windows_equal_a_stream_fed_in_chunks(recording: Recording) -> None:
 
     np.testing.assert_array_equal(np.concatenate([ends for ends, _ in pushed]), run.ends)
     np.testing.assert_array_equal(np.vstack([rows for _, rows in pushed]), run.features)
-    assert run.ends[0] == 30.0
+    assert run.ends[0] == 30.5
     assert len(run.ends) == 90
 
 
@@ -74,6 +78,34 @@ def test_the_bundle_on_batch_windows_equals_the_live_model(recording: Recording)
     predictions = model.log.view()
     np.testing.assert_array_equal(predictions.ends, run.ends)
     np.testing.assert_array_equal(predictions.probabilities, bundle.predict_proba(run.features))
+
+
+def test_train_bundle_is_prepare_then_features_then_fit(recording: Recording) -> None:
+    created = "2026-01-01T00:00:00+00:00"
+    bundle = train_bundle([recording], PROTOCOL, SETTINGS, created=created)
+    feature_input, classes = bundle.info.feature_input, bundle.info.classes
+
+    run = prepare_run(recording, PROTOCOL, SETTINGS.baseline_rule)
+    features = run_features(run, SETTINGS.preset, SETTINGS.window, feature_input)
+    windows = with_classes(features, run, classes, SETTINGS.window.delay_seconds)
+    fitted = fit_bundle(
+        [windows],
+        classes,
+        feature_input,
+        SETTINGS,
+        sfreq=recording.sfreq,
+        wavelengths_nm=recording.wavelengths,
+        protocol_name=PROTOCOL.name,
+        created=created,
+    )
+
+    assert fitted.info.to_dict() == bundle.info.to_dict()
+    np.testing.assert_array_equal(
+        fitted.predict_proba(windows.features), bundle.predict_proba(windows.features)
+    )
+    np.testing.assert_array_equal(
+        windows.ends, run_windows(recording, PROTOCOL, classes, SETTINGS, feature_input).ends
+    )
 
 
 def test_windows_are_on_the_session_axis(recording: Recording) -> None:
@@ -94,9 +126,10 @@ def test_classes_come_from_the_label_at_the_delay(recording: Recording) -> None:
     run = windows(recording)
 
     # The label at e − 5 s: task (index 1) from 20 s, rest (0) from 30 s, task from 45 s, …
-    assert run.classes[run.ends == 30.0] == [1]
-    assert run.classes[run.ends == 35.0] == [0]
-    assert run.classes[run.ends == 50.0] == [1]
+    assert run.classes[run.ends == 30.5] == [1]
+    assert run.classes[run.ends == 34.5] == [1]
+    assert run.classes[run.ends == 35.5] == [0]
+    assert run.classes[run.ends == 50.5] == [1]
     assert NO_CLASS not in run.classes
 
 

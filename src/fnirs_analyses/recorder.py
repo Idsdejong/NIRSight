@@ -17,7 +17,11 @@ from typing import Any
 import numpy as np
 
 from fnirs_analyses.classify.bundle import BundleInfo
-from fnirs_analyses.classify.predictions import Predictions
+from fnirs_analyses.classify.predictions import (
+    Predictions,
+    prediction_columns,
+    prediction_rows,
+)
 from fnirs_analyses.core.baseline import BaselineRule, BaselineWindow
 from fnirs_analyses.core.json_files import write_json
 from fnirs_analyses.core.montage import Montage, save_montage
@@ -172,9 +176,7 @@ class Recorder:
             write_json(folder / "bundle.json", info.to_dict())
             self._models[slot] = (folder, info)
             columns = (
-                "end_seconds",
-                "predicted",
-                *(f"P({name})" for name in info.classes.names),
+                *prediction_columns(info.classes.names),
                 "issued_seconds",
                 "lag_seconds",
                 "baseline_start_seconds",
@@ -184,18 +186,14 @@ class Recorder:
         folder, _ = self._models[slot]
         rows = [
             (
-                float(end),
-                info.classes.names[int(predicted)],
-                *map(float, probabilities),
+                *leading,
                 _number(issued),
                 _number(lag),
                 "" if window is None else window.start,
                 "" if window is None else window.end,
             )
-            for end, predicted, probabilities, issued, lag in zip(
-                predictions.ends,
-                predictions.predicted,
-                predictions.probabilities,
+            for leading, issued, lag in zip(
+                prediction_rows(predictions, info.classes.names),
                 predictions.issued_times,
                 predictions.lag_seconds,
                 strict=True,

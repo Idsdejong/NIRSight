@@ -53,8 +53,8 @@ def test_s01r2_replays_with_a_bundle_trained_on_s01r1(
     assert replay_headless.main() == 0
 
     lines = capsys.readouterr().out.splitlines()
-    assert "rest: 156 windows" in lines
+    assert "rest: 155 windows" in lines
     assert "info: Bundle S01R1 LDA rest vs tapping loaded: rest vs tapping, lda" in lines
-    assert "info: First prediction at 30.0 s" in lines
+    assert "info: First prediction at 30.5 s" in lines
     assert lines[-1].startswith("349.7 / 349.7 s · finished")
     assert lines[-1].endswith(" of 31 blocks")

@@ -2,11 +2,13 @@
 
 ``Predictions`` is a frozen set of read-only arrays, for scoring and snapshots. ``PredictionLog``
 is where a live model appends them: append-only and never revised (causality rule 6), so its
-views stay valid while it grows.
+views stay valid while it grows. ``prediction_columns`` and ``prediction_rows`` give the leading
+columns of every predictions table (recordings and batch), so they share an order.
 """
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 
 import numpy as np
@@ -122,3 +124,21 @@ class PredictionLog:
         values = self._history.values
         k = self._n_classes
         return Predictions(self._history.times, values[:, :k], values[:, k], values[:, k + 1])
+
+
+def prediction_columns(class_names: Sequence[str]) -> tuple[str, ...]:
+    """Return ``end_seconds``, ``predicted`` and ``P(<class>)`` per class, in class order."""
+    return ("end_seconds", "predicted", *(f"P({name})" for name in class_names))
+
+
+def prediction_rows(
+    predictions: Predictions, class_names: Sequence[str]
+) -> list[tuple[float | str, ...]]:
+    """Return one row per prediction in ``prediction_columns`` order: the end in s, the predicted
+    class's name and the probabilities."""
+    return [
+        (float(end), class_names[int(predicted)], *map(float, probabilities))
+        for end, predicted, probabilities in zip(
+            predictions.ends, predictions.predicted, predictions.probabilities, strict=True
+        )
+    ]

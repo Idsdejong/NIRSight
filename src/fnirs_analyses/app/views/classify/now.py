@@ -162,7 +162,7 @@ def _expected(snapshot: Snapshot, model: ModelStatus) -> ExpectedLine:
 
 
 def _waiting(snapshot: Snapshot, model: ModelStatus, time: str) -> NowView:
-    subline, _, definitions = _unresolved(snapshot, model.bundle.window.window_seconds)
+    subline, _, definitions = _unresolved(snapshot, model)
     now = model.now
     name = model.bundle.classes.names[now.predicted]
     last = Definition(
@@ -184,12 +184,15 @@ def _waiting(snapshot: Snapshot, model: ModelStatus, time: str) -> NowView:
 
 
 def _warm_up(snapshot: Snapshot, model: ModelStatus, time: str) -> NowView:
-    window_seconds = model.bundle.window.window_seconds
-    note = f"No prediction until the baseline and the first {window_seconds:g} s window are full."
+    window = model.bundle.window
+    note = (
+        f"No prediction until the baseline and the first {window.window_seconds:g} s window "
+        "are full."
+    )
     baseline = snapshot.baseline.window
     first_end = model.first_end_seconds
     if baseline is None or first_end is None:
-        subline, progress, definitions = _unresolved(snapshot, window_seconds)
+        subline, progress, definitions = _unresolved(snapshot, model)
         return NowView(
             NowKind.WARMING_UP,
             time,
@@ -199,7 +202,8 @@ def _warm_up(snapshot: Snapshot, model: ModelStatus, time: str) -> NowView:
             definitions=definitions,
             note=note,
         )
-    first_window = Definition("First window", f"fills from {baseline.end:.1f} to {first_end:.1f} s")
+    start = first_end - window.window_seconds
+    first_window = Definition("First window", f"fills from {start:.1f} to {first_end:.1f} s")
     return NowView(
         NowKind.WARMING_UP,
         time,
@@ -239,7 +243,7 @@ def _baseline_trigger(snapshot: Snapshot) -> Trigger | None:
 
 
 def _unresolved(
-    snapshot: Snapshot, window_seconds: float
+    snapshot: Snapshot, model: ModelStatus
 ) -> tuple[str, float | None, tuple[Definition, ...]]:
     """Return the subline, progress and definitions while the baseline window is unknown."""
     rule = snapshot.settings.baseline_rule
@@ -266,9 +270,10 @@ def _unresolved(
     entry = protocol.entry(trigger.value)
     if entry is None or entry.duration_seconds is None:
         return "first prediction once the baseline ends at the next trigger", None, (baseline,)
-    end = trigger.time + entry.duration_seconds
-    first = end + window_seconds
-    first_window = Definition("First window", f"fills from about {end:.1f} to {first:.1f} s")
+    window = model.bundle.window
+    first = window.first_end(trigger.time + entry.duration_seconds)
+    start = first - window.window_seconds
+    first_window = Definition("First window", f"fills from about {start:.1f} to {first:.1f} s")
     return (
         f"first prediction at about {first:.1f} s",
         _fraction(newest, first),

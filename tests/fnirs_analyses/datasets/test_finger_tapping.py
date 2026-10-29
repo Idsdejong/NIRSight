@@ -2,12 +2,17 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
 
 from fnirs_analyses.classify.tasks import Task
+from fnirs_analyses.classify.windows import WindowSpec, grid_ends, label_margins
+from fnirs_analyses.core.baseline import BaselineWindow, ProtocolBaseline, resolve
 from fnirs_analyses.core.protocol import load_protocol
+from fnirs_analyses.core.recording import Recording
+from fnirs_analyses.core.triggers import Trigger
 from fnirs_analyses.datasets.finger_tapping import (
     LABEL_SCHEMES,
     LONG_INITIAL_REST,
@@ -15,6 +20,7 @@ from fnirs_analyses.datasets.finger_tapping import (
     discover_runs,
     find_run,
 )
+from fnirs_analyses.formats import read_recording
 from tests.fnirs_analyses.helpers import DATASET_DIR, REPO_ROOT
 
 PROTOCOL_FILE = REPO_ROOT / "protocols" / "finger_tapping_2025.json"
@@ -97,6 +103,7 @@ def test_the_exceptions_are_noted(tmp_path: Path) -> None:
             "S02/S02R3_TRIM.nirs",
             "S02/S02R4_TRIM.nirs",
             "S18/S18R1_TRIM.nirs",
+            "S19/S19R2_TRIM.nirs",
             "S20/S20R2_TRIM.nirs",
         ],
     )
@@ -106,7 +113,8 @@ def test_the_exceptions_are_noted(tmp_path: Path) -> None:
     assert notes == {
         "S02R3": (),
         "S02R4": (REST_AT_BOTH_ENDS,),
-        "S18R1": (LONG_INITIAL_REST,),
+        "S18R1": (),
+        "S19R2": (LONG_INITIAL_REST,),
         "S20R2": (REST_AT_BOTH_ENDS,),
     }
 
@@ -138,3 +146,49 @@ def test_the_dataset_has_no_s25_and_two_s01_runs() -> None:
     assert all(run.subject != 25 for run in runs)
     assert [run.run for run in runs if run.subject == 1] == [1, 2]
     assert len({run.subject for run in runs}) == 24
+
+
+@pytest.fixture(scope="module")
+def baselines() -> dict[str, tuple[Recording, BaselineWindow]]:
+    """Return every run on the session axis with its protocol baseline window."""
+    if not DATASET_DIR.is_dir():
+        pytest.skip("needs the dataset")
+    protocol = load_protocol(PROTOCOL_FILE)
+    found = {}
+    for run in discover_runs(DATASET_DIR):
+        recording = read_recording(run.path)
+        origin = float(recording.times[0])
+        recording = replace(
+            recording,
+            times=recording.times - origin,
+            triggers=tuple(Trigger(t.time - origin, t.value) for t in recording.triggers),
+        )
+        window = resolve(ProtocolBaseline(), 0.0, recording.triggers, protocol)
+        assert window is not None, run.name
+        found[run.name] = (recording, window)
+    return found
+
+
+@pytest.mark.data
+def test_the_long_initial_rest_is_in_s19(
+    baselines: dict[str, tuple[Recording, BaselineWindow]],
+) -> None:
+    lengths = {name: window.end - window.start for name, (_, window) in baselines.items()}
+
+    assert lengths["S19R1"] == pytest.approx(120.064, abs=0.01)
+    assert lengths["S19R2"] == pytest.approx(120.064, abs=0.01)
+    assert lengths["S18R1"] == pytest.approx(19.968, abs=0.01)
+    assert lengths["S18R2"] == pytest.approx(19.968, abs=0.01)
+
+
+@pytest.mark.data
+def test_no_label_time_lies_near_a_trigger(
+    baselines: dict[str, tuple[Recording, BaselineWindow]],
+) -> None:
+    spec = WindowSpec()
+    for name, (recording, window) in baselines.items():
+        ends = grid_ends(spec.first_end(window.end), spec.step_seconds, 0, recording.times[-1])
+
+        margins = label_margins(recording.triggers, ends, spec.delay_seconds)
+
+        assert margins.min() >= 0.3, name

@@ -23,7 +23,7 @@ package layout, layers), [docs/ui.md](docs/ui.md) (how it looks).
   doesn't say, ask the user. Record the answer there. Until then a `ts` method is a placeholder
   marked unverified.
 - **Layers.** Import only along the layer table in plan.md. `tests/fnirs_analyses/test_layers.py`
-  enforces it. Qt only in `app/`. `datasets/` only from `batch.py`, training code and launchers.
+  enforces it. Qt only in `app/`. `datasets/` only from launchers (`batch/` and training get runs and tasks from them).
 
 ## Design for change
 

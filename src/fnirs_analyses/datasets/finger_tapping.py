@@ -2,8 +2,9 @@
 
 Files live in ``<root>/Sxx/SxxRy_TRIM.nirs``; some names use ``S`` for ``R`` (``S07S2_TRIM.nirs``).
 S25 uses other trigger labels (0–5) and is never used. The exceptions come from the dataset's
-``Experimental notes.txt``. A label scheme names classes of protocol labels
-(``protocols/finger_tapping_2025.json``); ``Task.from_scheme`` turns one into a task.
+``Experimental notes.txt``, corrected where the files disagree with it. A label scheme names
+classes of protocol labels (``protocols/finger_tapping_2025.json``); ``Task.from_scheme`` turns one
+into a task.
 """
 
 from __future__ import annotations
@@ -94,7 +95,9 @@ def find_run(root: str | os.PathLike[str], subject: int, run: int) -> Run:
 
 def _notes(subject: int, run: int) -> tuple[str, ...]:
     """Return the exceptions in ``Experimental notes.txt`` that apply to a run."""
-    if subject == 18:
+    # The notes file puts the long initial rest in S18, but the files show it in S19: a 120.064 s
+    # baseline and a final rest under 5 s in both runs; S18's baseline is 20 s.
+    if subject == 19:
         return (LONG_INITIAL_REST,)
     if subject == 20 or (subject == 2 and run >= 4):
         return (REST_AT_BOTH_ENDS,)

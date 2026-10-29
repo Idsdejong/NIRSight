@@ -4,6 +4,10 @@ Each run is processed in one chunk by the same ``FeatureStream`` that ``LiveMode
 session axis (seconds since the run's first sample), so a window's features are the numbers the
 live model sees for the same file. Each run's own baseline flags make its bad pairs NaN before
 fitting, as live does; the model's imputer fills them.
+
+The steps are separate so batch can reuse them: ``prepare_run`` (runs.py), then ``run_features``
+(no task needed, so computed once per run and model input), then the classes at ``e − D``
+(``run_windows``), then ``fit_bundle``.
 """
 
 from __future__ import annotations
@@ -15,20 +19,19 @@ from datetime import UTC, datetime
 import numpy as np
 
 from fnirs_analyses.analysis.quality import DEFAULT_THRESHOLDS, QualityThresholds
-from fnirs_analyses.analysis.quality_tracker import BaselineQuality, QualityTracker
 from fnirs_analyses.classify.bundle import Bundle, BundleInfo, TrainingFile
 from fnirs_analyses.classify.checks import RATE_TOLERANCE, imputed_pairs
 from fnirs_analyses.classify.feature_stream import FeatureStream
 from fnirs_analyses.classify.features import FeatureInput
 from fnirs_analyses.classify.models import fit_model
+from fnirs_analyses.classify.runs import PreparedRun, prepare_run
 from fnirs_analyses.classify.scoring import score_seconds
 from fnirs_analyses.classify.tasks import NO_CLASS, Classes, Task
 from fnirs_analyses.classify.windows import WindowSpec, expected_classes
-from fnirs_analyses.core.baseline import BaselineRule, BaselineWindow, FirstSeconds, resolve
+from fnirs_analyses.core.baseline import BaselineRule, FirstSeconds
 from fnirs_analyses.core.protocol import Protocol
 from fnirs_analyses.core.recording import Recording
-from fnirs_analyses.core.triggers import Trigger
-from fnirs_analyses.processing.base import PipelineContext, StageUnavailable
+from fnirs_analyses.processing.base import PipelineContext
 from fnirs_analyses.processing.pipeline import Pipeline, Tap
 from fnirs_analyses.processing.presets import REFERENCE, Preset
 
@@ -56,6 +59,21 @@ class TrainingSettings:
 
 
 @dataclass(frozen=True, slots=True, eq=False)
+class RunFeatures:
+    """The features of one run's windows, for any task.
+
+    - ``ends``: ``(m,)`` s on the session axis.
+    - ``features``: ``(m, n_features)``, NaN in the columns of ``imputed`` pairs.
+    - ``imputed``: the pairs the model reads that the run's baseline flagged bad.
+    """
+
+    run: str
+    ends: np.ndarray
+    features: np.ndarray
+    imputed: tuple[str, ...]
+
+
+@dataclass(frozen=True, slots=True, eq=False)
 class RunWindows:
     """The windows of one run.
 
@@ -72,6 +90,26 @@ class RunWindows:
     imputed: tuple[str, ...]
 
 
+def run_features(
+    run: PreparedRun, preset: Preset, window: WindowSpec, feature_input: FeatureInput
+) -> RunFeatures:
+    """Return the features of every window of the run, processed in one chunk as live does."""
+    imputed = imputed_pairs(feature_input, run.flags)
+    stream = FeatureStream(preset, feature_input, window, run.context())
+    ends, features = stream.push(run.recording.times, run.recording.intensities)
+    features = features.copy()
+    features[:, feature_input.pair_mask(imputed)] = np.nan
+    return RunFeatures(run.name, ends, features, imputed)
+
+
+def with_classes(
+    features: RunFeatures, run: PreparedRun, classes: Classes, delay_seconds: float
+) -> RunWindows:
+    """Return the run's windows with the class of the label at ``e − D`` per end."""
+    labels = expected_classes(classes, run.recording.triggers, features.ends, delay_seconds)
+    return RunWindows(features.run, features.ends, features.features, labels, features.imputed)
+
+
 def run_windows(
     recording: Recording,
     protocol: Protocol,
@@ -80,27 +118,55 @@ def run_windows(
     feature_input: FeatureInput,
 ) -> RunWindows:
     """Return the run's windows, processed in one chunk on the session axis as live does."""
-    origin = float(recording.times[0])
-    times = recording.times - origin
-    triggers = tuple(
-        Trigger(trigger.time - origin, trigger.value) for trigger in recording.triggers
+    run = prepare_run(recording, protocol, settings.baseline_rule, settings.thresholds)
+    features = run_features(run, settings.preset, settings.window, feature_input)
+    return with_classes(features, run, classes, settings.window.delay_seconds)
+
+
+def fit_bundle(
+    windows: Sequence[RunWindows],
+    classes: Classes,
+    feature_input: FeatureInput,
+    settings: TrainingSettings,
+    *,
+    sfreq: float,
+    wavelengths_nm: Sequence[float],
+    protocol_name: str,
+    training_files: Sequence[TrainingFile] = (),
+    git_commit: str | None = None,
+    created: str | None = None,
+) -> Bundle:
+    """Return a bundle fitted on the windows whose class is one of ``classes``.
+
+    ``sfreq`` and ``wavelengths_nm`` describe the training data; ``created`` defaults to now, in
+    UTC. Raise ``ValueError`` when a class has no window.
+    """
+    features = np.vstack([run.features for run in windows])
+    labels = np.concatenate([run.classes for run in windows])
+    used = labels != NO_CLASS
+    model = fit_model(
+        settings.model_kind, features[used], labels[used], len(classes), settings.seed
     )
-    rule = settings.baseline_rule
-    window = resolve(rule, 0.0, triggers, protocol)
-    if window is None:
-        raise ValueError(
-            f"{recording.name}: the baseline ({rule.describe()}) can't be resolved; check the "
-            f"run's triggers against protocol {protocol.name} or train with another rule"
-        )
-    flags = _baseline_flags(recording, times, window, settings.thresholds)
-    imputed = imputed_pairs(feature_input, flags)
-    context = PipelineContext(recording.channels, recording.sfreq, recording.montage, window)
-    stream = FeatureStream(settings.preset, feature_input, settings.window, context)
-    ends, features = stream.push(times, recording.intensities)
-    features = features.copy()
-    features[:, feature_input.pair_mask(imputed)] = np.nan
-    labels = expected_classes(classes, triggers, ends, settings.window.delay_seconds)
-    return RunWindows(recording.name, ends, features, labels, imputed)
+    predicted = np.argmax(model.predict_proba(features[used]), axis=1)
+    info = BundleInfo(
+        name=settings.name,
+        task=settings.task,
+        classes=classes,
+        model_kind=settings.model_kind,
+        feature_input=feature_input,
+        window=settings.window,
+        sfreq=sfreq,
+        wavelengths_nm=tuple(wavelengths_nm),
+        preset=settings.preset,
+        baseline_rule=settings.baseline_rule,
+        protocol_name=protocol_name,
+        training_files=tuple(training_files),
+        training_metrics=_metrics(classes, labels[used], predicted),
+        seed=settings.seed,
+        git_commit=git_commit,
+        created=datetime.now(UTC).isoformat(timespec="seconds") if created is None else created,
+    )
+    return Bundle(info, model)
 
 
 def train_bundle(
@@ -121,61 +187,43 @@ def train_bundle(
         raise ValueError("train_bundle needs at least one recording")
     first = recordings[0]
     for recording in recordings[1:]:
-        _check_alike(first, recording)
+        check_alike(first, recording)
     classes = settings.task.resolve(protocol)
-    feature_input = _feature_input(first, settings)
-    runs = [run_windows(rec, protocol, classes, settings, feature_input) for rec in recordings]
-    features = np.vstack([run.features for run in runs])
-    labels = np.concatenate([run.classes for run in runs])
-    used = labels != NO_CLASS
-    model = fit_model(
-        settings.model_kind, features[used], labels[used], len(classes), settings.seed
+    feature_input = model_input(
+        first, settings.preset, settings.tap, settings.measures, settings.features
     )
-    predicted = np.argmax(model.predict_proba(features[used]), axis=1)
-    info = BundleInfo(
-        name=settings.name,
-        task=settings.task,
-        classes=classes,
-        model_kind=settings.model_kind,
-        feature_input=feature_input,
-        window=settings.window,
+    windows = [run_windows(rec, protocol, classes, settings, feature_input) for rec in recordings]
+    return fit_bundle(
+        windows,
+        classes,
+        feature_input,
+        settings,
         sfreq=first.sfreq,
-        wavelengths_nm=tuple(first.wavelengths),
-        preset=settings.preset,
-        baseline_rule=settings.baseline_rule,
+        wavelengths_nm=first.wavelengths,
         protocol_name=protocol.name,
-        training_files=tuple(training_files),
-        training_metrics=_metrics(classes, labels[used], predicted),
-        seed=settings.seed,
+        training_files=training_files,
         git_commit=git_commit,
-        created=datetime.now(UTC).isoformat(timespec="seconds") if created is None else created,
+        created=created,
     )
-    return Bundle(info, model)
 
 
-def _baseline_flags(
+def model_input(
     recording: Recording,
-    times: np.ndarray,
-    window: BaselineWindow,
-    thresholds: QualityThresholds,
-) -> BaselineQuality | None:
-    """Return the run's frozen baseline flags; None when quality is unavailable for this data."""
-    try:
-        tracker = QualityTracker(recording.channels, recording.sfreq, window, thresholds)
-    except StageUnavailable:
-        return None
-    tracker.push(times, recording.intensities)
-    return tracker.baseline
-
-
-def _feature_input(recording: Recording, settings: TrainingSettings) -> FeatureInput:
-    """Return the model input: the tap's channels of the chosen measures, in tap order."""
+    preset: Preset,
+    tap: Tap,
+    measures: Sequence[str],
+    features: Sequence[str],
+) -> FeatureInput:
+    """Return the model input: the tap's channels of ``measures``, in tap order, each with
+    ``features``."""
     context = PipelineContext(recording.channels, recording.sfreq, recording.montage, None)
-    tap = Pipeline.build(settings.preset, context).tap(settings.tap)
-    return FeatureInput.from_tap(settings.tap, tap, settings.measures, settings.features)
+    info = Pipeline.build(preset, context).tap(tap)
+    return FeatureInput.from_tap(tap, info, measures, features)
 
 
-def _check_alike(first: Recording, other: Recording) -> None:
+def check_alike(first: Recording, other: Recording) -> None:
+    """Raise ``ValueError`` unless ``other`` has ``first``'s channels and wavelengths and a rate
+    within 1 % of it."""
     if [c.name for c in other.channels] != [c.name for c in first.channels]:
         raise ValueError(
             f"{other.name}: its channels differ from {first.name}'s; train on runs with the "

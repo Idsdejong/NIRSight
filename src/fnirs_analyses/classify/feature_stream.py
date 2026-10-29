@@ -75,7 +75,7 @@ class FeatureStream:
 
     @property
     def first_end_seconds(self) -> float:
-        """Return the first grid end in s: the baseline end plus the window length."""
+        """Return the first grid end in s (``WindowSpec.first_end`` of the baseline end)."""
         return self._first_end
 
     @property

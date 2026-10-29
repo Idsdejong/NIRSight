@@ -231,7 +231,7 @@ def test_reference_recorded_replay_is_exact_at_215_seconds(tmp_path) -> None:
     np.testing.assert_array_equal(
         found.model.predictions.probabilities, reference.at_split.model.predictions.probabilities
     )
-    assert found.model.scores.seconds.balanced_accuracy == pytest.approx(0.6990055504162813)
+    assert found.model.scores.seconds.balanced_accuracy == pytest.approx(0.7839181286549708)
     finish(split)
     np.testing.assert_array_equal(
         split.snapshot().model.predictions.probabilities, original.model.predictions.probabilities

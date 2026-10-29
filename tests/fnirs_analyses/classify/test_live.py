@@ -45,7 +45,7 @@ def oracle(
     rows = pipeline.push(recording.times, recording.intensities)[feature_input.tap]
     names = [channel.name for channel in pipeline.tap(feature_input.tap).channels]
     values = rows[:, [names.index(name) for name in feature_input.channels]]
-    ends = grid_ends(30.0, 1.0, 0, float(recording.times[-1]))
+    ends = grid_ends(30.5, 1.0, 0, float(recording.times[-1]))
     starts, stops = window_bounds(recording.times, ends, 10.0)
     features = extract(recording.times, values, starts, stops, feature_input.features)
     features[:, feature_input.pair_mask(imputed)] = np.nan
@@ -84,17 +84,17 @@ def test_predictions_equal_the_oracle_and_go_to_the_log(
     assert np.all(np.isnan(predictions.issued_times))
 
 
-def test_the_first_prediction_is_at_baseline_end_plus_window(
+def test_the_first_prediction_is_at_the_first_grid_end(
     bundle: Bundle, context: PipelineContext, recording: Recording
 ) -> None:
     model = LiveModel(bundle, context)
-    before = int(np.searchsorted(recording.times, 30.0))
+    before = int(np.searchsorted(recording.times, 30.5))
 
     assert len(model.push(recording.times[:before], recording.intensities[:before])) == 0
     first = model.push(recording.times[before:][:1], recording.intensities[before:][:1])
 
-    np.testing.assert_array_equal(first.ends, [30.0])
-    assert model.first_end_seconds == 30.0
+    np.testing.assert_array_equal(first.ends, [30.5])
+    assert model.first_end_seconds == 30.5
     assert model.window == BaselineWindow(0.0, 20.0)
     assert model.bundle is bundle
 
@@ -151,8 +151,8 @@ def test_a_rebuild_with_the_log_issues_only_later_ends(
     second = LiveModel(bundle, later_context, log=first.log)
     added = second.push(recording.times, recording.intensities)
 
-    assert issued.ends[-1] == 69.0
-    assert added.ends[0] == 70.0  # the (0, 25) grid is 35, 36, …; only ends after 69 are new
+    assert issued.ends[-1] == 69.5
+    assert added.ends[0] == 70.5  # the (0, 25) grid is 35.5, 36.5, …; only ends after 69.5 are new
     assert second.log is first.log
     assert len(second.log) == len(issued) + len(added)
     np.testing.assert_array_equal(

@@ -176,11 +176,11 @@ widget module per card).
    - The predicted class in 30 px with its color swatch, `P 1.00` and `since 214.0 s`.
    - **Expected:** the class, with "trigger 7 · little at 209.9 s + 5 s delay", and a status icon
      with "matches" or "differs".
-   - **Predicting:** "every 1 s since 30.0 s · after the baseline (0.0–20.0 s) and the first 10 s
+   - **Predicting:** "every 1 s since 30.5 s · after the baseline (0.0–20.0 s) and the first 10 s
      window".
-   - **Warm-up state:** "Warming up", "first prediction at 30.0 s", a progress bar towards it,
+   - **Warm-up state:** "Warming up", "first prediction at 30.5 s", a progress bar towards it,
      "Baseline 12.0 of 20.0 s · protocol baseline, 1 · initial rest", "First window fills from
-     20.0 to 30.0 s".
+     20.5 to 30.5 s".
    - **Waiting state** (the baseline became unknown after predictions began): "Waiting for the
      baseline", why ("needs a protocol: add one in Session, or use first N s"), "Last prediction
      tapping P 1.00 at 212.0 s · 186 predictions", and the note "The baseline window is unknown,
@@ -405,7 +405,7 @@ Contrasts come from protocol labels and groups. Empty state: "Needs events" or "
 - Classify: under the protocol baseline the window ends only at the next trigger, so until then the
   warm-up shows "about" times from the protocol's baseline duration (or says it waits for the
   next trigger). Before the baseline trigger it says which trigger it waits for.
-- Classify: the Now card's subline ("first prediction at 30.0 s", the blocked reason) sits under
+- Classify: the Now card's subline ("first prediction at 30.5 s", the blocked reason) sits under
   the headline, not beside it, so a long reason can wrap.
 - Classify: the strip legend lists the classes in class order (rest, then tapping).
 - The bundle name in the Classify sidebar uses the card-title size (13 px), as the type scale has

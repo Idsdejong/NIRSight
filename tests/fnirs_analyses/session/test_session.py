@@ -603,7 +603,7 @@ def test_a_second_bundle_replaces_the_first_with_a_new_log(
     np.testing.assert_array_equal(second.predictions.ends, first.predictions.ends)
     assert not np.shares_memory(second.predictions.probabilities, first.predictions.probabilities)
     assert "Bundle synthetic logreg loaded: rest vs task, logreg" in texts(session, Level.INFO)
-    assert texts(session).count("First prediction at 30.0 s") == 2
+    assert texts(session).count("First prediction at 30.5 s") == 2
 
 
 def test_stopping_without_a_model_gives_a_warning(recording: Recording) -> None:
@@ -630,7 +630,7 @@ def test_lag_is_measured_on_the_session_clock(
         clock.now = 1000.0 + 2 * index + 0.35
         session.step()
         model = session.snapshot().model
-        if index < 15:  # the first window ends at 30.0 s, in chunk 15
+        if index < 15:  # the first window ends at 30.5 s, in chunk 15
             assert model.now is None
             continue
         assert model.now.lag_seconds == clock.now - chunks[index].arrival_time

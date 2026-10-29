@@ -12,6 +12,7 @@ import numpy as np
 import pytest
 
 from fnirs_analyses.classify.training import TrainingSettings, run_windows
+from fnirs_analyses.classify.windows import label_margins
 from fnirs_analyses.session.commands import LoadBundle, Seek
 from fnirs_analyses.session.session import Session
 from fnirs_analyses.session.snapshot import ModelStatus, Snapshot
@@ -43,8 +44,17 @@ def test_the_split_is_at_215_s(reference: ReferenceRun) -> None:
 
 
 def test_the_first_prediction_follows_the_protocol_baseline(reference: ReferenceRun) -> None:
-    # .nirs snaps the trigger after the initial rest to a sample: 19.968 s, not 20.0 s.
-    assert model(reference.at_end).first_end_seconds == pytest.approx(29.968, abs=1e-9)
+    # .nirs snaps the trigger after the initial rest to a sample: 19.968 s, not 20.0 s. Label
+    # times sit half a step after it, so the first end is 19.968 + 5 + 5.5 s.
+    assert model(reference.at_end).first_end_seconds == pytest.approx(30.468, abs=1e-9)
+
+
+def test_no_label_time_is_near_a_trigger(reference: ReferenceRun) -> None:
+    snapshot = reference.at_end
+
+    margins = label_margins(snapshot.triggers, model(snapshot).predictions.ends, 5.0)
+
+    assert margins.min() == pytest.approx(0.308, abs=1e-9)
 
 
 def test_the_test_runs_baseline_quality(reference: ReferenceRun) -> None:
@@ -79,21 +89,21 @@ def test_the_scores_at_215_s(reference: ReferenceRun) -> None:
     scores = model(reference.at_split).scores
     seconds, blocks = scores.seconds, scores.blocks
 
-    assert seconds.balanced_accuracy == pytest.approx(0.6990055504162813, abs=1e-12)
+    assert seconds.balanced_accuracy == pytest.approx(0.7839181286549708, abs=1e-12)
     assert seconds.chance == 0.5
-    assert seconds.n_scored == 186
-    assert seconds.confusion.tolist() == [[65, 29], [27, 65]]
-    assert (blocks.n_right, len(blocks.completed)) == (12, 19)
-    assert blocks.median_switch_seconds == pytest.approx(6.968, abs=1e-9)
-    assert len(blocks.switch_seconds) == 18
+    assert seconds.n_scored == 185
+    assert seconds.confusion.tolist() == [[74, 21], [19, 71]]
+    assert (blocks.n_right, len(blocks.completed)) == (16, 18)
+    assert blocks.median_switch_seconds == pytest.approx(6.372, abs=1e-9)
+    assert len(blocks.switch_seconds) == 17
 
 
 def test_the_prediction_at_215_s(reference: ReferenceRun) -> None:
     now = model(reference.at_split).now
 
     assert reference.bundle.info.classes.names[now.predicted] == "tapping"
-    assert now.probability == pytest.approx(0.9991556338874686, abs=1e-12)
-    assert now.since_seconds == pytest.approx(212.968, abs=1e-9)
+    assert now.probability == pytest.approx(0.9175082963725171, abs=1e-12)
+    assert now.since_seconds == pytest.approx(213.468, abs=1e-9)
 
 
 def test_a_seek_to_215_s_gives_the_same_result(reference: ReferenceRun) -> None:
@@ -118,16 +128,16 @@ def test_a_seek_to_215_s_gives_the_same_result(reference: ReferenceRun) -> None:
         found.model.predictions.probabilities, model(expected).predictions.probabilities
     )
     assert found.model.scores.seconds.balanced_accuracy == pytest.approx(
-        0.6990055504162813, abs=1e-12
+        0.7839181286549708, abs=1e-12
     )
-    assert found.model.scores.blocks.n_right == 12
+    assert found.model.scores.blocks.n_right == 16
 
 
 def test_the_scores_over_the_whole_run(reference: ReferenceRun) -> None:
     scores = model(reference.at_end).scores
     seconds, blocks = scores.seconds, scores.blocks
 
-    assert seconds.balanced_accuracy == pytest.approx(0.7744360902255639, abs=1e-12)
-    assert seconds.n_scored == 306
-    assert seconds.confusion.tolist() == [[121, 33], [36, 116]]
-    assert (blocks.n_right, len(blocks.completed)) == (23, 31)
+    assert seconds.balanced_accuracy == pytest.approx(0.8262365591397849, abs=1e-12)
+    assert seconds.n_scored == 305
+    assert seconds.confusion.tolist() == [[128, 27], [26, 124]]
+    assert (blocks.n_right, len(blocks.completed)) == (29, 31)

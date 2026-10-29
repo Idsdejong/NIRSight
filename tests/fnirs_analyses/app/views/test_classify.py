@@ -91,11 +91,11 @@ def test_warm_up_under_first_seconds(recording: Recording, first_20_bundle: Path
     now = classify_view(with_bundle(recording, 12.0, FIRST_20, first_20_bundle)).now
 
     assert now.kind is NowKind.WARMING_UP
-    assert now.subline == "first prediction at 30.0 s"
-    assert now.progress == pytest.approx(0.4)
+    assert now.subline == "first prediction at 30.5 s"
+    assert now.progress == pytest.approx(12.0 / 30.5)
     assert now.definitions == (
         Definition("Baseline", "12.0 of 20.0 s", "· first 20 s"),
-        Definition("First window", "fills from 20.0 to 30.0 s"),
+        Definition("First window", "fills from 20.5 to 30.5 s"),
     )
     assert now.note == "No prediction until the baseline and the first 10 s window are full."
 
@@ -116,11 +116,11 @@ def test_warm_up_after_the_baseline_trigger_uses_its_duration(
 
     now = classify_view(with_bundle(recording, 10.0, settings, protocol_bundle)).now
 
-    assert now.subline == "first prediction at about 30.0 s"
-    assert now.progress == pytest.approx(10.0 / 30.0)
+    assert now.subline == "first prediction at about 30.5 s"
+    assert now.progress == pytest.approx(10.0 / 30.5)
     assert now.definitions == (
         Definition("Baseline", "10.0 s since 1 · baseline", "· ends at the next trigger"),
-        Definition("First window", "fills from about 20.0 to 30.0 s"),
+        Definition("First window", "fills from about 20.5 to 30.5 s"),
     )
 
 
@@ -138,7 +138,7 @@ def test_warm_up_once_the_protocol_baseline_is_known(
 ) -> None:
     now = classify_view(with_bundle(recording, 25.0, BY_PROTOCOL, protocol_bundle)).now
 
-    assert now.subline == "first prediction at 30.0 s"
+    assert now.subline == "first prediction at 30.5 s"
     assert now.definitions[0] == Definition(
         "Baseline", "0.0–20.0 s", "· protocol baseline, 1 · baseline"
     )
@@ -171,16 +171,17 @@ def test_running_shows_the_prediction_and_the_expected_class(running: Snapshot) 
     assert now.headline == model.bundle.classes.names[model.now.predicted]
     assert now.probability == f"P {model.now.probability:.2f}"
     assert now.since == f"since {model.now.since_seconds:.1f} s"
-    assert now.expected.class_name == "rest"
-    assert now.expected.detail == "trigger 2 · rest at 55.0 s + 5 s delay"
-    matches = now.headline == "rest"
+    # The newest end is 59.5 s, so its label is read at 54.5 s, before the 55.0 s rest trigger.
+    assert now.expected.class_name == "task"
+    assert now.expected.detail == "trigger 3 · task at 45.0 s + 5 s delay"
+    matches = now.headline == "task"
     assert (now.expected.status, now.expected.verdict) == (
         (Status.GOOD, "matches") if matches else (Status.BAD, "differs")
     )
     assert now.definitions == (
         Definition(
             "Predicting",
-            "every 1 s since 30.0 s",
+            "every 1 s since 30.5 s",
             "· after the baseline (0.0–20.0 s) and the first 10 s window",
         ),
     )
@@ -254,7 +255,7 @@ def test_a_stopped_model_keeps_its_last_prediction(
 
     assert view.now.kind is NowKind.PREDICTING
     assert view.now.definitions == (
-        Definition("Predicting", "stopped", "· 31 predictions up to 60.0 s"),
+        Definition("Predicting", "stopped", "· 30 predictions up to 59.5 s"),
     )
     assert (view.sidebar.state, view.sidebar.can_stop) == ("Stopped", False)
 
@@ -275,8 +276,8 @@ def test_a_lost_baseline_makes_the_model_wait(recording: Recording, protocol_bun
         Definition("Baseline", "unknown", "· protocol baseline"),
         Definition(
             "Last prediction",
-            f"{name} P {model.now.probability:.2f} at 60.0 s",
-            "· 31 predictions",
+            f"{name} P {model.now.probability:.2f} at 59.5 s",
+            "· 30 predictions",
         ),
     )
     assert view.now.note.startswith("The baseline window is unknown, so nothing is predicted")
@@ -295,7 +296,7 @@ def test_without_a_protocol_scoring_is_off(recording: Recording, first_20_bundle
     assert view.scores.off == off
     assert view.scores.tiles == ()
     assert view.now.expected == ExpectedLine(
-        "55.0 s", f"5 s label delay · {off}", None, "", "Refers to"
+        "54.5 s", f"5 s label delay · {off}", None, "", "Refers to"
     )
     assert view.sidebar.scoring == off
     assert [row.label for row in view.strip.rows] == [
@@ -330,7 +331,7 @@ def test_the_behaviour_tiles_and_table(running: Snapshot) -> None:
     tiles = behaviour.tiles
     assert [tile.caption for tile in tiles] == ["switches per minute", "median hold", "uncertain"]
     assert (tiles[0].sub_caption, tiles[2].sub_caption) == (
-        "over 31 predictions",
+        "over 30 predictions",
         "P(predicted) < 0.60",
     )
     table = behaviour.per_class

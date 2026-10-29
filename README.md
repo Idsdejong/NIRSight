@@ -25,6 +25,19 @@ test score.
 uv run python src/fnirs_analyses/train_bundle.py
 ```
 
+To compare classifiers, edit the constants at the top of `src/fnirs_analyses/batch_run.py`
+(`SUBJECTS`, `SCHEMES`, `CANDIDATES`, `REFERENCE`, `BASELINE`, `WINDOW`, `SEEDS`, `NAME`) and run
+it. By default it compares LDA, the linear SVM, logistic regression and XGBoost on S01–S03 for
+both label schemes: per subject it trains on the earlier runs and tests on the last, replaying it
+through the live model, so the numbers are the ones the app shows for that file and bundle. It
+prints a line per result and writes `outputs/analyses/<time>_<name>/` (git-ignored): the settings
+with input hashes, features, folds, predictions, results, the bundles and `summary.md` (mean ± SD
+per model and paired differences against the SVM). Set `SUBJECTS = None` for every subject.
+
+```powershell
+uv run python src/fnirs_analyses/batch_run.py
+```
+
 To replay a recording through the `fnirs_analyses` engine without a GUI, edit the constants at the
 top of `src/fnirs_analyses/replay_headless.py` (`FILE`, `BUNDLE`, `PROTOCOL`, `BASELINE`, `SPEED`)
 and run it. By default it replays S01R2 with that bundle; set `BUNDLE = None` for no model.
@@ -35,8 +48,8 @@ uv run python src/fnirs_analyses/replay_headless.py
 
 It prints the session's messages and one status line a second (time, state, backlog, baseline,
 quality flags, latest trigger), and exits when the replay ends. With a bundle the line also shows
-the model: `warming up, first prediction at 30.0 s` at first, then the prediction
-(`tapping P 1.00 since 213.0 s`), the balanced accuracy against chance with the scored seconds,
+the model: `warming up, first prediction at 30.5 s` at first, then the prediction
+(`tapping P 0.92 since 213.5 s`), the balanced accuracy against chance with the scored seconds,
 and the blocks right.
 
 To watch the classification live in the Qt app, edit the constants at the top of
