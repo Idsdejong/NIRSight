@@ -33,10 +33,24 @@ through the live model, so the numbers are the ones the app shows for that file 
 prints a line per result and writes `outputs/analyses/<time>_<name>/` (git-ignored): the settings
 with input hashes, features, folds, predictions, results, the bundles and `summary.md` (mean ± SD
 per model and paired differences against the SVM). Set `SUBJECTS = None` for every subject.
+Both batch launchers read ages from the published dataset's `SubjectDemographics.xlsx` and
+refuse missing or invalid ages; the values are saved per input in `settings.json`.
 
 ```powershell
 uv run python src/fnirs_analyses/batch_run.py
 ```
+
+For the M10.4 comparison of `REFERENCE` and `TS_INSPIRED`, run:
+
+```powershell
+uv run python src/fnirs_analyses/compare_presets.py
+```
+
+This uses `data/NIRS-FingerTappingDataset_Published2025`, S01–S24, both label schemes and all
+four model kinds. S15 and S23 have only one run and no held-out fold; S25 is excluded. It writes
+the batch artifacts plus `summary-<model>.md` with paired preset differences within each model,
+and `demographics.txt` with the workbook hash. When loading a saved model into a Session, also
+set the participant age from the workbook: the bundle does not store this session setting.
 
 To replay a recording through the `fnirs_analyses` engine without a GUI, edit the constants at the
 top of `src/fnirs_analyses/replay_headless.py` (`FILE`, `BUNDLE`, `PROTOCOL`, `BASELINE`, `SPEED`)
@@ -74,7 +88,8 @@ Protocols are edited there too: change names, roles, durations and groups in the
 edit applies at once), or create one with New, and Save or Save as… writes it to `protocols/`.
 The view preset TS-inspired processes as Turbo-Satori 2.2's default preprocessing does (its
 optical density, Beer–Lambert with scale 200, and its moving-average low-pass and high-pass);
-set the participant's age and TS's sample rate in the Session tab's Turbo-Satori card.
+set the participant's age and the processing sample rate in the Session tab's Method settings
+card.
 
 Signals shows raw intensity, optical density or hemoglobin, one linked plot per measure, with
 protocol task bands and trigger labels. Pick pairs with the filter and All/None, and choose a
@@ -86,8 +101,17 @@ to optical density and explains why.
 Quality lists every pair, sorted by baseline SCI, with frozen good/check/bad counts, per-wavelength
 CV and cardiac share, and SCI over the last 60 s. Click a row or press Enter to toggle that pair
 in the selection shared with Signals. Thresholds are read-only; “Change in Session” opens the
-baseline controls. The bar at the bottom shows the session's newest message. Pipeline and
-Response remain placeholders for their later milestones.
+baseline controls. The bar at the bottom shows the session's newest message. Response remains a
+placeholder for its later milestone.
+
+Pipeline edits presets. It starts with the view preset; editing a built-in (Reference,
+TS-inspired) makes a copy. Each stage card picks a method (Standard, TS implementation,
+DSPFilters) and shows its parameters, its status (standard, verified, unverified) and its
+assumed parts. Add, move, turn off or remove filter stages; optical density and Beer–Lambert
+always stay. The frequency response shows each filter's gain and the whole chain's, against the
+view preset's. Save or Save as… writes `presets/<name>.json`, and saved presets appear in the
+header's view preset combo too. "Apply and recompute" makes the preset the view preset and
+recomputes the history.
 
 For live input, choose **Session ? LSL stream ? Discover**, choose a regular data stream and
 same-host, picked or no markers, then **Connect**. The launcher can connect directly with

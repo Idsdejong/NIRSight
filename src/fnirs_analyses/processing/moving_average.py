@@ -14,7 +14,12 @@ import numpy as np
 
 from fnirs_analyses.processing.base import Method, PipelineContext, Status, TapInfo
 from fnirs_analyses.processing.params import check_params, param
-from fnirs_analyses.processing.per_sample import SampleGate, check_part, processing_rate
+from fnirs_analyses.processing.per_sample import (
+    SampleGate,
+    check_part,
+    filter_after_baseline,
+    processing_rate,
+)
 
 SMALLEST_CUTOFF_HZ = 1e-5
 # Added and subtracted when the parts are combined; it changes the rounding only.
@@ -118,26 +123,9 @@ class MovingAverage:
 
     def process(self, times: np.ndarray, values: np.ndarray) -> np.ndarray:
         """Return the filtered rows ``(k, n_columns)`` in the input's unit."""
-        out = np.zeros(values.shape)
-        ready = self._gate.ready(self._gate.take(len(values)))
-        if not ready.any():
-            return out
-        current = values[ready]
-        filtered = np.full(current.shape, np.nan)
-        finite = np.isfinite(current)
-        whole = np.flatnonzero(finite.all(axis=0))
-        if len(whole):
-            filtered[:, whole] = self._combine(current[:, whole], whole)
-        for column in np.flatnonzero(~finite.all(axis=0)):
-            rows = finite[:, column]
-            if rows.any():
-                filtered[rows, column] = self._combine(
-                    current[rows][:, [column]], np.array([column])
-                )[:, 0]
-        out[ready] = filtered
-        return out
+        return filter_after_baseline(self._gate, values, self._combine)
 
-    def _combine(self, values: np.ndarray, columns: np.ndarray) -> np.ndarray:
+    def _combine(self, values: np.ndarray, columns: np.ndarray, numbers: np.ndarray) -> np.ndarray:
         base = values if self._low is None else self._low.process(values, columns)
         if self._high is None:
             return base

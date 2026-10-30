@@ -53,10 +53,10 @@ def delete_protocol_file(path: Path) -> None:
     path.unlink()
 
 
-def suggested_path(folder: Path, name: str) -> Path:
+def suggested_path(folder: Path, name: str, *, fallback: str = "protocol") -> Path:
     """Return a free ``.json`` path in ``folder`` named after ``name``: lowercase words joined by
-    ``_`` (``"protocol"`` when none are left), with ``_2``, ``_3``, … when taken."""
-    stem = "_".join(re.findall(r"[a-z0-9]+", name.lower())) or "protocol"
+    ``_`` (``fallback`` when none are left), with ``_2``, ``_3``, … when taken."""
+    stem = "_".join(re.findall(r"[a-z0-9]+", name.lower())) or fallback
     path = folder / f"{stem}.json"
     number = 2
     while path.exists():

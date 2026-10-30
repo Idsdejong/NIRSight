@@ -9,13 +9,15 @@ import numpy as np
 
 @dataclass(frozen=True, slots=True, eq=False)
 class Curve:
-    """A labelled series: read-only x/y views, NaN breaking the line."""
+    """A labelled series: read-only x/y views, NaN breaking the line; ``dashed`` for a
+    comparison."""
 
     label: str
     color: str
     x: np.ndarray
     y: np.ndarray
     width_px: float = 2.0
+    dashed: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -38,7 +40,8 @@ class Mark:
 
 @dataclass(frozen=True, slots=True, eq=False)
 class PlotView:
-    """A figure caption, series, overlays, fixed x range and empty state."""
+    """A figure caption, series, overlays, fixed x range and empty state; ``log_x`` draws x on a
+    log scale (``x_range`` stays in x's units)."""
 
     title: str
     unit: str
@@ -49,3 +52,4 @@ class PlotView:
     zero_line: bool
     show_x_axis: bool
     empty: str = ""
+    log_x: bool = False

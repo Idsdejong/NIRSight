@@ -57,6 +57,7 @@ RESTRICTED: dict[str, set[str]] = {
     "sklearn": {"classify"},
     "xgboost": {"classify"},
     "joblib": {"classify"},
+    "openpyxl": {"datasets"},
     "torch": {"classify"},
     "mne": set(),
     "textual": set(),

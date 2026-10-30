@@ -58,12 +58,15 @@ src/fnirs_analyses/
     filters.py                   SosFilter, the standard Butterworth band-pass
     presets.py                   StageSettings, Preset (stage list, chain check), built-ins,
                                  presets/*.json
+    preset_editing.py            pure preset edits for the Pipeline tab: insert, remove, move,
+                                 enable, method, param, insertable kinds
+    frequency_response.py        stage_gains, chain_gain: the filter stages' responses
     pipeline.py                  Pipeline: taps raw/od/hb/filtered
-    per_sample.py                what the per-sample methods share (rate, gate; spec "Method
-                                 rules"): optical_density_ts_implementation,
-                                 beer_lambert_ts_implementation (+ gratzer.tsv), moving_average;
-                                 placeholders: exponential_moving_average, butterworth_dspfilters,
-                                 linear_detrend
+    per_sample.py                what the per-sample methods share (rate, gate, filtering after
+                                 it; spec "Method rules"): optical_density_ts_implementation,
+                                 beer_lambert_ts_implementation (+ gratzer.tsv), moving_average,
+                                 exponential_moving_average, butterworth_dspfilters (a DSPFilters
+                                 port), linear_detrend
   analysis/
     quality.py                   CV, SCI, cardiac share, thresholds, flags (pure)
     quality_tracker.py           QualityTracker, BaselineQuality
@@ -93,6 +96,8 @@ src/fnirs_analyses/
     settings.py                  SessionSettings
     commands.py                  frozen command dataclasses (GUI → engine)
     snapshot.py                  frozen snapshot dataclasses (engine → GUI); re-exports for app/
+    presets.py                   re-exports for app/: presets, the stage registry, preset
+                                 editing and frequency responses
     session.py                   Session: one synchronous step()
     messages.py                  MessageLog
     stream_status.py             run state and stream status
@@ -115,11 +120,13 @@ src/fnirs_analyses/
     main.py                      MainWindow, snapshot timer, run_app
     theme.py                     tokens, QSS, data colors (pure, no Qt)
     selection.py                 SharedPairs: app-only selection shared across tabs
+    saved_presets.py             SavedPresets: the preset files, shared by the header and Pipeline
     header.py                    source chip, protocol chip and view preset
     transport.py                 FileTransport and StreamTransport (freeze/reconnect)
     discovery.py                 StreamDiscovery: a daemon discovery thread
     montage_files.py             montage files and their errors
     protocol_files.py            protocols/*.json listed, read, saved and deleted (M6.4, M6.8)
+    preset_files.py              presets/*.json listed, read, saved and deleted (M10.5)
     widgets/                     card, chip, status, tile, segmented, progress, seek_bar, table,
                                  definitions, icons, combo, message_bar, class_strip, responsive,
                                  plot, legend, pair_list, hover_box
@@ -128,15 +135,18 @@ src/fnirs_analyses/
                                  method_settings, recording),
                                  classify/ (sidebar, now, checks, strip, scores), pairs, plot,
                                  signals/ (choice, sidebar, plots, hover, triggers, stream),
-                                 quality/ (sidebar, channels)
+                                 quality/ (sidebar, channels),
+                                 pipeline/ (draft, sidebar, stages, response)
     tabs/                        base (TabContext, Tab, page layout), classify/, session/
                                  (protocol_card, protocol_editor, protocol_editing, cards,
                                  streams_card, montage_card, method_settings_card, recording_card),
-                                 signals/ (sidebar, plots, cards), quality/ (sidebar); TABS
+                                 signals/ (sidebar, plots, cards), quality/ (sidebar),
+                                 pipeline/ (editing, sidebar, stage_card); TABS
   analyses_app.py              launcher: the app          (EDIT THESE CONSTANTS)
   replay_headless.py           launcher: headless replay  (EDIT THESE CONSTANTS)
   train_bundle.py              launcher: train a bundle   (EDIT THESE CONSTANTS)
   batch_run.py                 launcher: batch            (EDIT THESE CONSTANTS)
+  compare_presets.py           launcher: M10.4 preset comparison, workbook ages
   export_montage.py             launcher: recording positions to montage JSON
 protocols/finger_tapping_2025.json   (repo root; user-supplied, versioned)
 montages/finger_tapping_2025.json    (repo root; exported S01R1 positions, versioned)
@@ -159,10 +169,10 @@ enforces it (M0.2).
 | `processing` | core; the per-sample methods only `processing.base`, `processing.params` and `processing.per_sample` within it | numpy, scipy |
 | `analysis` | core, processing | numpy, scipy |
 | `classify` | core, processing, analysis | sklearn, xgboost, joblib; torch only inside the GRU adapter |
-| `datasets` | core, formats | — |
+| `datasets` | core, formats | openpyxl |
 | `session`, `recorder` | core, formats, sources, processing, analysis, classify | — |
 | `batch` | all of the above, datasets | — |
-| `app` | core, session. Anything else the GUI needs (presets, checks, scores) reaches it through `session.snapshot`; files are opened by sending a command with the path | PySide6, pyqtgraph |
+| `app` | core, session. Anything else the GUI needs (checks, scores) reaches it through `session.snapshot`, and preset editing through `session.presets`; protocol, montage and preset files are read by the app, other files are opened by sending a command with the path | PySide6, pyqtgraph |
 | launchers | anything | anything |
 
 Never: `fnirs_offline`, `fnirs_streaming`, Qt outside `app/`, `datasets` from `app/` or `session/`.
@@ -813,23 +823,81 @@ Pipeline tab (M10.5, M10.6), then M10.7.
   - Done: `ma-lp`, `ma-hp` and `default` match to 1.2 × 10⁻¹⁴, 3.6 × 10⁻¹³ and 3.6 × 10⁻¹³.
     The boxcars sum their kept history oldest first: `lfilter` with a carried state wasn't
     chunk-invariant to the last bit. `TS_INSPIRED` can be built now.
-- [ ] **M10.4 TS-inspired end to end.**
-  - `data` test: `TS_INSPIRED` on the BIDS `.nirs` equals `default/_filtered_TSI.ntc` from
-    sample 203.
+- [x] **M10.4 TS-inspired end to end.**
+  - `data` tests use `NIRS-FingerTappingDataset_Published2025` and `data/ts-exports/`, as
+    requested by the user (not the earlier Sport2/BIDS source or comparison-data exports).
+    S01R1's archived age-30 `TS_INSPIRED` output equals its filtered NTC from sample 78;
+    S03R1's no-filter exports at ages 30/34/50 verify the age-dependent conversion.
   - An S01R1 → S01R2 classifier run with `TS_INSPIRED`, session equal to batch. The finger
-    tapping dataset's ages are in `SubjectDemographics.xlsx` (no `participants.tsv`); decide how
-    `datasets/` reads them.
+    tapping dataset's ages come from `datasets.finger_tapping.read_ages(root, subjects)`:
+    `openpyxl` reads `SubjectDemographics.xlsx` without modifying it. Missing, duplicate or
+    invalid requested ages fail; no implicit age default. S01's classifier uses age 32.
   - Batch: REFERENCE against TS_INSPIRED (four model kinds, S01–S24); the numbers in a note here.
-- [ ] **M10.5 Pipeline tab, engine side.** **interface**
+  - Done (2026-10-30): all ten supplied NTC exports match; the full preset at workbook age is
+    exactly chunk-invariant. The saved S01R1 LDA model on S01R2 has identical probabilities
+    and window ends in batch and headless Session for whole input, single samples, chunks of 7,
+    random/empty chunks and a prefix plus the rest; every intermediate prediction prefix is
+    checked. Age 32: balanced accuracy 0.7870967741935484, 320 predictions, 305 scored seconds,
+    confusion `[[120, 35], [30, 120]]`.
+  - Reproduce with `uv run python src/fnirs_analyses/compare_presets.py`. Output:
+    `outputs/analyses/2026-10-30_13-29-02_m10-4-presets/` (settings, input hashes and ages,
+    features, folds, predictions, results, 352 bundles, overall and per-model paired summaries).
+    67 inputs, none rejected; 22 held-out subjects; S15/S23 lack a second run and S25 is excluded.
+    352/352 model evaluations succeeded; all 112,224 saved prediction rows and 352 saved bundles
+    were checked for completeness. Seed 0, both label schemes, protocol baselines,
+    10 s windows / 1 s steps / 5 s delay, mean and slope of filtered HbO/HbR.
+  - Mean ± sample SD of balanced accuracy over 22 subjects, in percent. Differences are paired
+    TS_INSPIRED minus REFERENCE in percentage points; chance is 50% / 20%. These compare the
+    complete presets, not age alone. One seed, no tuning or claim of universal superiority.
+
+    | Task | Model | REFERENCE | TS_INSPIRED | Paired difference |
+    | --- | --- | ---: | ---: | ---: |
+    | rest vs tapping | LDA | 72.91 ± 12.64 | 71.82 ± 11.19 | −1.09 ± 3.82 |
+    | rest vs tapping | SVM | 70.47 ± 12.48 | 70.49 ± 10.30 | +0.02 ± 3.63 |
+    | rest vs tapping | Logistic regression | 72.43 ± 11.80 | 71.38 ± 10.98 | −1.05 ± 3.69 |
+    | rest vs tapping | XGBoost | 72.30 ± 12.63 | 70.75 ± 12.62 | −1.55 ± 4.89 |
+    | which finger | LDA | 30.88 ± 13.08 | 29.27 ± 10.77 | −1.61 ± 9.69 |
+    | which finger | SVM | 31.48 ± 16.44 | 27.94 ± 13.52 | −3.55 ± 6.11 |
+    | which finger | Logistic regression | 31.45 ± 15.77 | 27.64 ± 13.12 | −3.82 ± 6.15 |
+    | which finger | XGBoost | 27.15 ± 13.66 | 25.64 ± 13.38 | −1.52 ± 8.85 |
+
+  - Validation: ruff clean; 1,247 tests verified (full suite including data, plus the final
+    frozen-score regression). Five environment-dependent failures
+    (local LSL blocked by the sandbox; provenance tests need temporary folders outside Git)
+    passed when rerun with normal network/temp access. No processing-engine changes required.
+- [x] **M10.5 Pipeline tab, engine side.** **interface**
   - `processing/preset_editing.py` (insert, remove, move, enable, method, param;
     `insertable_kinds`), `processing/frequency_response.py` (`stage_gains`, `chain_gain`),
     `session/presets.py` re-exports, `app/preset_files.py`, the header's "Saved" group.
-- [ ] **M10.6 Pipeline tab UI.** **interface**
+  - Done (2026-10-30). The user asked for M10.5–M10.7 in one go, so the interface followed the
+    approved M10 plan without a separate proposal.
+    - `preset_editing.py` also has `domain_at`, `can_move`, `rename_preset` and `copy_preset`.
+      Every edit returns a new preset, and a change that breaks the chain raises `ValueError`.
+    - `frequency_response.py`: `StageGain` per enabled filter stage. Optical density and
+      Beer–Lambert act on each sample alone and aren't listed. A stage without a `gain` (the
+      linear detrend, a placeholder) or with a band above Nyquist gets a reason, and the chain
+      leaves it out.
+    - `app/saved_presets.py` (`SavedPresets`) holds the preset files for the header and the
+      Pipeline tab (`TabContext.presets`, from `AppFolders.presets`; the launcher's `presets/`).
+      `header_view(…, saved=…)` lists them under "Saved", and a change refreshes the header
+      without waiting for a snapshot.
+- [x] **M10.6 Pipeline tab UI.** **interface**
   - `app/views/pipeline/`, `app/tabs/pipeline/` per ui.md and `Pipeline.dc.html`, without the
     GLM card: presets, stage cards with generic parameters, status badges and assumed parts,
     "+ Add stage", the frequency response, Revert, Save as…, Save, "Apply and recompute". No
     stage-order note and no "Open in TS" box (user, 2026-10-29).
-- [ ] **M10.7 EMA, Butterworth and linear detrend.**
+  - Done (2026-10-30).
+    - Views: `draft` (`PresetDraft`, the edits, field problems, parameter text), `sidebar`,
+      `stages`, `response` and `pipeline_view`. Tabs: `editing` (`PresetEditing`), `sidebar`
+      and `stage_card`. `PlotView.log_x` and `Curve.dashed` were added for the response.
+    - Behaviour (ui.md "Pipeline"): the draft starts as the view preset. Editing a built-in makes
+      an unsaved copy ("TS-inspired copy"); New has optical density and Beer–Lambert only.
+      Nothing reaches the session until "Apply and recompute" or "Use as view preset".
+    - Driven on S01R1 (offscreen, age 32, processing rate 3.90625 Hz): TS-inspired viewed; a
+      copy with a Butterworth low-pass (TS implementation, 0.15 Hz) applied and recomputed 1,367
+      samples; saved to a scratch presets folder and listed, selected, under "Saved" in the
+      header; Signals showed the copy's filtered Hb. Screenshots checked.
+- [x] **M10.7 EMA, Butterworth and linear detrend.**
   - `exponential_moving_average.py`, `butterworth_dspfilters.py` (`ts_implementation` and
     `dspfilters`, a port of DSPFilters), `linear_detrend.py` (exact causal least squares,
     `unverified`, unit tests only),
@@ -837,12 +905,35 @@ Pipeline tab (M10.5, M10.6), then M10.7.
   - `data` tests: `ema-lp`, `ema-hp`, `ema-lphp`, `bw-lp`, `bw-lp3`, `bw-hp`, `bw-lphp`, `ma_bw` and
     `bw-bp` (`ts_implementation`), from sample 203, within `1e−12 · max|value|`; Butterworth low-
     and high-pass `1e−10 · max|value|`, `bw-bp` `1e−6 · max|value|`.
-- [ ] **Check that TS's raw-wavelength linear detrend and moving average leave Hb and the filtered
-  output unchanged** (deferred by the user, 2026-10-29). M10 relies on the code reading, which
-  says they change the raw display only.
-  - Check: an export as `none` with both raw-wavelength options on; its `.ntc` files should be
-    byte-identical to `none`'s. It can't show whether the options took effect.
-  - If they do feed Beer–Lambert, they become `raw`-domain stages.
+  - Done (2026-10-30). Every export matches: `ema-lp` 4.9 × 10⁻¹⁵, `ema-hp` and `ema-lphp`
+    2.8 × 10⁻¹², `bw-lp` 2.4 × 10⁻¹⁴, `bw-lp3` 2.1 × 10⁻¹⁴, `bw-hp` 3.5 × 10⁻¹¹, `bw-lphp`
+    5.2 × 10⁻¹¹, `ma_bw` 1.2 × 10⁻¹³, `bw-bp` 3.3 × 10⁻⁸ (values up to 0.94).
+    - The EMA is `verified`; Butterworth's `ts_implementation` too (the low-pass and high-pass
+      exports also run with `dspfilters`, whose band-pass has no export: `unverified`).
+    - The port was checked against the DSPFilters sources (fetched 2026-10-30): it equals scipy's
+      bilinear `butter` for the low-pass, the band-pass and an even-order high-pass. An odd-order
+      high-pass is sign-inverted, as DSPFilters' `setOnePole` writes it; the user chose to port
+      it as is (2026-10-30), listed as assumed.
+    - TS's band-pass: the second section of each pole pair has `b = a` and passes its input, so
+      it is left out; the output is the same up to rounding, whatever its values (D7's
+      `(1, 1, 0.5)` or the pole pair's).
+    - The recursion of each section runs in `lfilter`; the output follows TS's order.
+      `per_sample.filter_after_baseline` (the gate, missing samples) is shared by the moving
+      average, the EMA, Butterworth and the detrend.
+    - Linear detrend: running sums carried into one `cumsum`, so the chunking never changes the
+      result; `unverified`, unit tests against a per-prefix `polyfit`.
+- [x] **Check that TS's raw-wavelength linear detrend and moving average leave Hb and the filtered
+  output unchanged** (2026-10-30). Compared the user-supplied `none-with-raw` export with `none`:
+  - `_TSI.ntc` is byte-identical, including its zero baseline prefix. The filtered NTC differs
+    only at sample indices 0–202; all HbO, HbR and HbT values from index 203 onward are exactly
+    equal (5,734 samples, 20 pairs). No numerical tolerance is needed.
+  - Filtered output also equals unfiltered Hb after baseline in both exports. Settings text,
+    `.sri`, GLM results, AR orders and protocol are byte-identical.
+  - The exports support the code reading that these options affect only the raw display, not
+    Beer–Lambert or processed Hb. They cannot independently prove the raw controls took effect:
+    the saved settings do not record them. The filtered pre-baseline display values are outside
+    this claim; no raw-domain stage is needed. Regression test in
+    `processing/test_beer_lambert_ts_implementation.py`.
 
 ### M11 GRU, leave-one-run-out, TS comparison
 

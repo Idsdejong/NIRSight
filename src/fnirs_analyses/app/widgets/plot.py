@@ -86,8 +86,10 @@ class Plot(QFrame):
             item.setClipToView(True)
             self.graph.addItem(item)
             self.curves.append(item)
+        self.graph.setLogMode(x=view.log_x, y=False)
         for item, curve in zip(self.curves, view.curves, strict=True):
-            item.setPen(pg.mkPen(curve.color, width=curve.width_px))
+            style = Qt.PenStyle.DashLine if curve.dashed else Qt.PenStyle.SolidLine
+            item.setPen(pg.mkPen(curve.color, width=curve.width_px, style=style))
             item.setData(curve.x, curve.y, connect="finite")
             item.setVisible(not view.empty)
         if previous is None or previous.bands != view.bands:
@@ -97,6 +99,8 @@ class Plot(QFrame):
         self._zero.setVisible(view.zero_line)
         self.graph.showAxis("bottom", view.show_x_axis)
         start, end = view.x_range
+        if view.log_x:
+            start, end = np.log10(start), np.log10(end)
         self.graph.setXRange(start, end if end > start else start + 1, padding=0)
         self.empty.setText(view.empty)
         self.empty.setVisible(bool(view.empty))

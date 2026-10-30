@@ -9,6 +9,7 @@ A stream source has no transport yet (``transport`` None); M8 adds a stream tran
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 
 from fnirs_analyses.app.views.common import Status
@@ -23,13 +24,14 @@ SPEEDS: tuple[tuple[float, str], ...] = (
     (MAX_SPEED, "Max"),
 )
 BUILT_IN = "Built in"
+SAVED = "Saved"
 IN_USE = "In use"  # a view preset the session runs that the combo doesn't offer
 SEEK_STEP_SECONDS = 10.0  # an arrow key on the seek bar
 
 
 @dataclass(frozen=True, slots=True)
 class PresetChoice:
-    """An entry of the view preset combo, under a group heading (``"Built in"``)."""
+    """An entry of the view preset combo, under a group heading (``"Built in"``, ``"Saved"``)."""
 
     group: str
     name: str
@@ -100,11 +102,14 @@ def recording_text(snapshot: Snapshot) -> str:
 
 
 def header_view(
-    snapshot: Snapshot, runner_error: str | None, frozen_at: float | None = None
+    snapshot: Snapshot,
+    runner_error: str | None,
+    frozen_at: float | None = None,
+    saved: Sequence[Preset] = (),
 ) -> HeaderView:
     """Return the header for ``snapshot``; ``runner_error`` (the session thread died) wins over
-    the stream's state."""
-    presets, selected = _presets(snapshot)
+    the stream's state. ``saved`` are the presets of the preset files, listed under "Saved"."""
+    presets, selected = _presets(snapshot, saved)
     state, status = _state(snapshot, runner_error)
     protocol = snapshot.settings.protocol
     return HeaderView(
@@ -161,8 +166,9 @@ def _details(source: SourceInfo) -> str:
     return f"{len(source.channels)} channels · {source.sfreq:.2f} Hz · {triggers}"
 
 
-def _presets(snapshot: Snapshot) -> tuple[tuple[PresetChoice, ...], int]:
+def _presets(snapshot: Snapshot, saved: Sequence[Preset]) -> tuple[tuple[PresetChoice, ...], int]:
     choices = [PresetChoice(BUILT_IN, preset.name, preset) for preset in snapshot.presets]
+    choices += [PresetChoice(SAVED, preset.name, preset) for preset in saved]
     current = snapshot.settings.view_preset
     for index, choice in enumerate(choices):
         if choice.preset == current:

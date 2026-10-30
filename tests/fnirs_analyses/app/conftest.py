@@ -30,4 +30,9 @@ def folders(tmp_path: Path) -> AppFolders:
     """Return dialog folders under ``tmp_path``."""
     from fnirs_analyses.app.tabs.base import AppFolders
 
-    return AppFolders(tmp_path / "protocols", tmp_path / "bundles", tmp_path / "data")
+    return AppFolders(
+        tmp_path / "protocols",
+        tmp_path / "bundles",
+        tmp_path / "data",
+        presets=tmp_path / "presets",
+    )

@@ -211,3 +211,25 @@ def test_od_and_hb_equal_ts_export(ts_source: Path, ts_export: Callable[[str], P
     np.testing.assert_array_equal(rows["hb"][:first], 0.0)
     assert np.all(export[first] != 0)
     helpers.assert_matches_ts_export(rows["hb"], export, relative=1e-12)
+
+
+@pytest.mark.data
+@pytest.mark.parametrize("filtered", [False, True], ids=["hb", "filtered"])
+def test_raw_display_options_leave_processed_hb_unchanged(
+    ts_export: Callable[[str], Path], filtered: bool
+) -> None:
+    plain = ts_export("none")
+    raw_options = ts_export("none-with-raw")
+    expected = helpers.ts_export_rows(plain, filtered=filtered)
+    actual = helpers.ts_export_rows(raw_options, filtered=filtered)
+
+    assert actual.shape == expected.shape == (5734, 60)
+    assert np.isfinite(actual).all()
+    assert np.isfinite(expected).all()
+    # Filtered exports contain display values before the baseline completes. Those differ
+    # between runs; compare every HbO, HbR and HbT value from the first processed sample.
+    first = helpers.TS_EXPORT_FIRST_READY if filtered else 0
+    np.testing.assert_array_equal(actual[first:], expected[first:])
+    if not filtered:
+        name = f"{helpers.TS_EXPORT_NAME}_TSI.ntc"
+        assert (raw_options / name).read_bytes() == (plain / name).read_bytes()

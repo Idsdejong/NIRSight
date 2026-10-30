@@ -11,6 +11,7 @@ from fnirs_analyses.app.views.common import Status
 from fnirs_analyses.app.views.header import (
     BUILT_IN,
     IN_USE,
+    SAVED,
     header_view,
     seek_seconds,
     seek_text,
@@ -99,6 +100,24 @@ def test_a_preset_in_use_but_not_offered_is_added(snapshot: Snapshot) -> None:
     view = header_view(changed, None)
 
     assert view.presets[-1].group == IN_USE
+    assert view.presets[view.selected_preset].preset == own
+
+
+def test_saved_presets_follow_the_built_ins_and_can_be_selected(snapshot: Snapshot) -> None:
+    own = dataclasses.replace(TS_INSPIRED, name="Mine")
+    other = dataclasses.replace(REFERENCE, name="Other")
+    changed = dataclasses.replace(
+        snapshot, settings=dataclasses.replace(snapshot.settings, view_preset=own)
+    )
+
+    view = header_view(changed, None, saved=(own, other))
+
+    assert [(choice.group, choice.name) for choice in view.presets] == [
+        (BUILT_IN, REFERENCE.name),
+        (BUILT_IN, TS_INSPIRED.name),
+        (SAVED, "Mine"),
+        (SAVED, "Other"),
+    ]
     assert view.presets[view.selected_preset].preset == own
 
 

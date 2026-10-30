@@ -20,7 +20,7 @@ from fnirs_analyses.classify.tasks import Task
 from fnirs_analyses.classify.windows import WindowSpec
 from fnirs_analyses.core.baseline import FirstSeconds, ProtocolBaseline
 from fnirs_analyses.core.protocol import load_protocol
-from fnirs_analyses.datasets.finger_tapping import LABEL_SCHEMES, discover_runs
+from fnirs_analyses.datasets.finger_tapping import LABEL_SCHEMES, discover_runs, read_ages
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 DATA = REPO_ROOT / "data" / "NIRS-FingerTappingDataset_Published2025"
@@ -41,9 +41,7 @@ BASELINE: FirstSeconds | ProtocolBaseline = ProtocolBaseline()
 WINDOW = WindowSpec(window_seconds=10.0, step_seconds=1.0, delay_seconds=5.0)
 SEEDS = (0,)
 WRITE_FEATURES = True
-# For TS_INSPIRED: each subject's age in years ("S01": 30) and the processing sample rate.
-# Unknown ages count as 0; None for the rate uses each run's.
-PARTICIPANT_AGES: dict[str, int] = {}
+# Ages come from DATA / SubjectDemographics.xlsx. None for the rate uses each run's.
 PROCESSING_SAMPLE_RATE_HZ: float | None = None
 NAME = "s01-s03"
 OUTPUT = REPO_ROOT / "outputs" / "analyses"
@@ -51,16 +49,17 @@ OUTPUT = REPO_ROOT / "outputs" / "analyses"
 
 def main() -> int:
     logging.basicConfig(level=logging.WARNING, format="%(levelname)s: %(message)s")
+    selected = [run for run in discover_runs(DATA) if SUBJECTS is None or run.subject in SUBJECTS]
+    ages = read_ages(DATA, {run.subject for run in selected})
     runs = [
         BatchRun(
             f"S{run.subject:02d}",
             run.name,
             run.path,
             run.notes,
-            PARTICIPANT_AGES.get(f"S{run.subject:02d}"),
+            ages[run.subject],
         )
-        for run in discover_runs(DATA)
-        if SUBJECTS is None or run.subject in SUBJECTS
+        for run in selected
     ]
     settings = BatchSettings(
         name=NAME,

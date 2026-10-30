@@ -121,7 +121,8 @@ Class identities keep the established `DATA_COLORS` slots: `#3987e5`, `#d95926`,
   - The source chip shows the kind and name, then channels · rate · where triggers come from
     ("triggers from file", "triggers from marker stream", "no marker stream").
   - The protocol chip shows the name or "none".
-  - The view preset is a combo with groups "Built in" and "Saved".
+  - The view preset is a combo with groups "Built in" and "Saved" (the files of `presets/`, the
+    same list as the Pipeline tab's), and "In use" for a view preset that is neither.
 - **Transport row:**
   - File: pause, restart, the speed segments, the seek bar, "t / length s", and the state with
     the backlog ("Seeking to 215.0 s · backlog 3.0 s" while a seek catches up).
@@ -389,13 +390,45 @@ Protocol files are read, saved and deleted by `app/protocol_files.py`; montage f
 
 ### Pipeline (M10.5–M10.6)
 
-- **Sidebar:** the preset list (built in, saved), "+ New preset", Rename, Delete and "Use as view
-  preset". The design's "Open in TS" box is dropped: the exports answered its questions, and each
-  stage card shows its assumed parts.
-- **Main:** one card per stage in order (OD, Beer–Lambert, filters), each with a method and its
-  parameters (from the method's `ParamSpec`s), a status badge (standard, placeholder, unverified,
-  verified) and its assumed parts, and "+ Add stage"; a frequency response plot; Revert, Save as…,
-  Save, "Apply and recompute".
+Built from `app/views/pipeline/` (`draft`, `sidebar`, `stages`, `response`) and
+`app/tabs/pipeline/` (`PresetEditing`, the sidebar, the stage card). Preset files are read, saved
+and deleted by `app/preset_files.py`; `app/saved_presets.py` shares them with the header.
+
+- **The draft** starts as the session's view preset. Editing a built-in makes an unsaved copy
+  ("TS-inspired copy", noting where it came from). Nothing reaches the session until "Apply and
+  recompute" or "Use as view preset" (`SetViewPreset`), which recomputes the history. Choosing
+  another preset or "+ New preset" with unsaved changes asks first, and so does closing the
+  window.
+- **Sidebar:** "+ New preset" (optical density and Beer–Lambert only); the presets in two groups,
+  "Built in · read-only" and "Saved · presets/*.json", each with a muted detail ("3 stages ·
+  view preset", "1 unverified", "not saved", "unsaved edits", "Copied from TS-inspired"); the
+  draft is outlined. A file that can't be read says so and shows why as a tooltip. Rename
+  (refused for a name another preset has), Delete (asks; the draft stays, not saved) and "Use as
+  view preset" (for a preset without unsaved changes); a note on copies, files and recomputing.
+  The design's "Open in TS" box is dropped: the exports answered its questions, and each stage
+  card shows its assumed parts.
+- **Main:** the preset's name and "stages run top to bottom · each stage picks a method"; then the
+  stage cards beside the frequency response and the actions (stacked below 980 px).
+  - **A stage card:** an on/off box (fixed for optical density and Beer–Lambert), the kind, what it
+    takes and gives ("raw intensities → OD", "on Hb"), a status badge with an icon and words
+    (standard; verified with a check; unverified with a warning; placeholder with a cross; the
+    tooltip gives the method's source), ↑ and ↓ where the chain allows and × for filters. Then
+    the method combo and the parameters from the method's `ParamSpec`s: checkboxes, combos and
+    mono fields in three columns ("Low-pass cutoff (Hz)"; DPF as "760: 6, 850: 6"). A field typed
+    wrong keeps its text with a `bad` border and its problem as a tooltip, and the preset keeps
+    the last valid value. Muted lines give the assumed parts and, for optical density, the
+    baseline from Session.
+  - **"+ Add stage"** opens a menu of the kinds that may follow the last stage and appends one
+    with its standard method.
+  - **Frequency response:** the gain against frequency on a log axis from 0.001 Hz to Nyquist:
+    one coloured curve per filter stage, the chain in white, and the view preset's chain dashed
+    when it differs. Two legend rows (the stages, the chains), the input and processing rates as
+    context, and a muted line per stage without a response.
+  - **Preset:** the state ("Built in", "Not saved", "Unsaved changes" or "Saved", then "the view
+    preset" or "not applied"; "1 field not used" with a warning), the last failed file action
+    ("Not saved", "Not deleted", "Not renamed"), and Revert, Save as… (suggests a free name in
+    `presets/`; a built-in is saved as a copy), Save and the primary "Apply and recompute"
+    (disabled, with the reason as a tooltip, for the view preset itself or a placeholder).
 
 ### Response (M12)
 
@@ -420,13 +453,19 @@ Contrasts come from protocol labels and groups. Empty state: "Needs events" or "
 - Stream rows select without connecting; Connect is explicit because it starts a new session and recording.
 - Live freeze belongs to the transport row and holds all analysis tabs; acquisition and Session stay live.
 - Session has no "Restart session" button; replay restart and live reconnect use the transport row.
-- Quality's montage map and Pipeline's frequency response come later (M7 and M10 do without).
+- Quality's montage map comes later (M7 does without).
 - Signals has no “Top response” action until M12. Pairs beyond eight draw as thin grey context
   lines. Plots do not pan or zoom; the window control sets the range.
 - Quality has no “earlier run” option or exclusion checkbox: flags come from the session baseline,
   and a note explains model imputation. Thresholds are read-only. Cardiac % is shown per wavelength,
   and every channel is listed instead of collapsing a tail.
-- The view preset combo lists built-ins only until saved presets exist (M10).
+- The view preset combo lists the built-ins, then the saved presets, then a preset in use that
+  is neither (M10.5).
+- Pipeline (M10.6): no GLM card (Response, M12), no "Open in TS" box and no note on stage order.
+  Optical density has a method combo too. The frequency response compares with the view
+  preset's chain, not with Reference, and has no task-frequency line or cardiac band: the app
+  knows no task frequency. "+ Add stage" appends, and ↑/↓ move a stage. "Use as view preset"
+  applies a preset as saved, "Apply and recompute" the draft as edited.
 - Response stays a placeholder tab until M12.
 - A message bar at the bottom of the window shows the session's newest message (an icon for
   warnings and errors, the text, the session time); its tooltip lists the 20 newest. Without it a

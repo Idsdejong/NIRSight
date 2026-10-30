@@ -6,6 +6,7 @@ from dataclasses import replace
 from pathlib import Path
 
 import pytest
+from openpyxl import Workbook
 
 from fnirs_analyses.classify.tasks import Task
 from fnirs_analyses.classify.windows import WindowSpec, grid_ends, label_margins
@@ -19,6 +20,7 @@ from fnirs_analyses.datasets.finger_tapping import (
     REST_AT_BOTH_ENDS,
     discover_runs,
     find_run,
+    read_ages,
 )
 from fnirs_analyses.formats import read_recording
 from tests.fnirs_analyses.helpers import DATASET_DIR, REPO_ROOT
@@ -192,3 +194,71 @@ def test_no_label_time_lies_near_a_trigger(
         margins = label_margins(recording.triggers, ends, spec.delay_seconds)
 
         assert margins.min() >= 0.3, name
+
+
+def write_demographics(root: Path, rows: list[tuple[object, ...]]) -> Path:
+    """Write a small demographics workbook for validation tests."""
+    workbook = Workbook()
+    for row in rows:
+        workbook.active.append(row)
+    path = root / "SubjectDemographics.xlsx"
+    workbook.save(path)
+    workbook.close()
+    return path
+
+
+def test_ages_are_read_by_subject_without_changing_the_workbook(tmp_path: Path) -> None:
+    path = write_demographics(
+        tmp_path, [("Age", "Subject"), (34, "s03"), (32, "S01"), (None, "s25")]
+    )
+    before = path.read_bytes()
+
+    assert read_ages(tmp_path, {1, 3}) == {3: 34, 1: 32}
+    assert path.read_bytes() == before
+
+
+def test_totals_footer_without_subject_or_age_is_ignored(tmp_path: Path) -> None:
+    write_demographics(
+        tmp_path, [("Subject", "Age", "Runs"), ("s01", 32, 2), (None, None, "Total")]
+    )
+    assert read_ages(tmp_path, {1}) == {1: 32}
+
+
+@pytest.mark.parametrize("age", [None, "32", 32.5, 0, -1, True, "=30+2"])
+def test_invalid_ages_never_fall_back_to_zero(tmp_path: Path, age: object) -> None:
+    write_demographics(tmp_path, [("Subject", "Age"), ("s01", age)])
+    with pytest.raises(ValueError, match="positive whole number"):
+        read_ages(tmp_path, {1})
+
+
+@pytest.mark.parametrize(
+    ("rows", "message"),
+    [
+        ([("subject", "Age"), ("s01", 32)], "Subject and one Age column"),
+        ([("Subject", "Age"), ("s02", 32)], "missing ages for S01"),
+        ([("Subject", "Age"), ("s01", 32), ("S01", 32)], "duplicate age for S01"),
+        ([("Subject", "Age"), ("unknown", 32)], "invalid Subject"),
+    ],
+)
+def test_incomplete_or_ambiguous_demographics_raise(
+    tmp_path: Path, rows: list[tuple[object, object]], message: str
+) -> None:
+    write_demographics(tmp_path, rows)
+    with pytest.raises(ValueError, match=message):
+        read_ages(tmp_path, {1})
+
+
+def test_missing_workbook_and_excluded_subject_raise(tmp_path: Path) -> None:
+    with pytest.raises(ValueError, match="demographics workbook"):
+        read_ages(tmp_path, {1})
+    with pytest.raises(ValueError, match="Subject 25 is excluded"):
+        read_ages(tmp_path, {25})
+
+
+@pytest.mark.data
+def test_published_ages_cover_every_included_subject() -> None:
+    if not (DATASET_DIR / "SubjectDemographics.xlsx").is_file():
+        pytest.skip("needs the demographics workbook")
+    ages = read_ages(DATASET_DIR, {run.subject for run in discover_runs(DATASET_DIR)})
+    assert set(ages) == set(range(1, 25))
+    assert (ages[1], ages[3], ages[24]) == (32, 34, 34)

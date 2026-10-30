@@ -46,7 +46,7 @@ classifiers beat TS's built-in SVM without depending on TS's features.
 | Trigger values and times | File stim data or the marker stream | No events: Response off, Classify predicts only |
 | Trigger names, roles, durations, groups | The protocol (dataset-specific): edited in the Session tab, stored in `protocols/*.json` | Raw values; Response and scoring off |
 | Baseline window | Session setting | First 20 s |
-| Participant age, processing sample rate | Session settings (the per-sample methods only); in batch and training, the launcher | Age 0, as in TS; the source's rate |
+| Participant age, processing sample rate | Session settings (the per-sample methods only); in batch and training, the launcher | Our unset age maps to 0; the source's rate. TS file-loading defaults can differ; see Method rules. |
 | Processing | View preset (views), the bundle's preset (model) | Required |
 | Classes, window, step, label delay, channel schema | The bundle | Required for Classify |
 
@@ -196,10 +196,10 @@ stage sits where its kind allows. The pipeline exposes four taps, each with its 
   |---|---|
   | `optical_density` | `standard`, `ts_implementation` |
   | `beer_lambert` | `standard`, `ts_implementation` |
-  | `butterworth` | `standard` (band-pass), `ts_implementation`, `dspfilters` (placeholders, M10.7) |
+  | `butterworth` | `standard` (band-pass), `ts_implementation`, `dspfilters` (DSPFilters ports) |
   | `moving_average` | `standard` (TS's moving average) |
-  | `exponential_moving_average` | `standard` (TS's EMA; placeholder, M10.7) |
-  | `linear_detrend` | `standard` (TS's structure, exact least squares; placeholder, M10.7) |
+  | `exponential_moving_average` | `standard` (TS's EMA) |
+  | `linear_detrend` | `standard` (TS's structure, exact least squares) |
 
   - **Statuses:** `standard` (our textbook definition), `placeholder` (not written yet; it can't
     be built), `unverified` (written from "Method rules", no reference export compared yet),
@@ -241,9 +241,11 @@ stage sits where its kind allows. The pipeline exposes four taps, each with its 
     differs from MNE's defaults by design. With MNE's coefficients they agree to 1.8 × 10⁻⁴ (MNE
     rounds ln 10 / 10 to 0.2303).
 - **Butterworth (standard):** a band-pass, `scipy` SOS, causal (rule 3).
-- **TS's methods:** the rules are in "Method rules". Optical density's and Beer–Lambert's
-  `ts_implementation` and the moving average (TS's) match TS's exports (`data` tests);
-  `TS_INSPIRED` is built from them.
+- **TS's methods:** the rules are in "Method rules". Optical density's, Beer–Lambert's and
+  Butterworth's `ts_implementation`, the moving average and the EMA (TS's) match TS's exports
+  (`data` tests); `TS_INSPIRED` is built from them. Butterworth's `dspfilters` shares the
+  low-pass and high-pass (checked against the same exports) but its band-pass has no export, and
+  the linear detrend is checked by unit tests only: both are `unverified`.
 - **Presets:**
   - `REFERENCE`: standard optical density; standard Beer–Lambert with Prahl and DPF 6 at both
     wavelengths; standard Butterworth band-pass 0.01–0.2 Hz, SOS order 2
@@ -251,6 +253,16 @@ stage sits where its kind allows. The pipeline exposes four taps, each with its 
   - `TS_INSPIRED`: TS 2.2's default preprocessing: optical density's and Beer–Lambert's
     `ts_implementation` (scale 200, distances from the positions), the moving average (low-pass
     order 2 at 0.4 Hz, high-pass order 2 at 0.03 Hz).
+- **Preset editing** (`processing/preset_editing.py`, for the Pipeline tab): pure functions from a
+  preset to a changed one (insert, remove, move, enable, method, parameter; the kinds that may be
+  inserted at a position). A change that breaks the chain raises `ValueError`; a new method keeps
+  the stage's parameters when it has the same params type.
+- **Frequency responses** (`processing/frequency_response.py`): `stage_gains(preset, context,
+  freqs)` gives each enabled filter stage's complex response from its method's `gain`, at the
+  frequencies of the source's rate; `chain_gain` multiplies them. Optical density and
+  Beer–Lambert act on each sample alone and aren't listed. A stage without a response (the linear
+  detrend changes with every sample; a placeholder; a band above Nyquist) says why, and the chain
+  leaves it out.
 - Adding a method is its `Method` and an entry in its kind's methods; adding a kind is an entry in
   `STAGES`. Presets, the pipeline and the Pipeline tab need no change.
 
@@ -678,9 +690,15 @@ warnings):
     An error in one fold (a blocked model, a class without training windows) becomes a results
     row with its text; the batch goes on. The same inputs give byte-identical tables.
   - Launcher `batch_run.py`: constants for the subjects, schemes, candidates, reference, evaluation,
-    baseline, windows, seeds, the subjects' ages and the processing sample rate, and output; it
+    baseline, windows, seeds, the processing sample rate, and output; ages are read from the
+    dataset's demographics workbook. It
     prints a line per result (`S03 · rest vs tapping · lda: bal. acc 0.57 (chance 0.50, 305 s) · 19
     of 31 blocks`) and the folder.
+  - Launcher `compare_presets.py`: the M10.4 comparison, both presets for each of LDA, SVM,
+    logistic regression and XGBoost, both label schemes, S01–S24, seed 0. Same baseline, window,
+    features and quality handling as `batch_run.py`; age from the workbook, source rate used.
+    `summary-<model>.md` compares presets within that model, using the existing summary writer;
+    `demographics.txt` records the workbook's path and SHA-256. No GUI or LSL is required.
 - **Batch outputs** in `outputs/analyses/<YYYY-MM-DD_HH-MM-SS>_<name>/` (UTC; git-ignored). A
   window is `<run>#<k>`, `k` its index on the run's grid; empty cells are missing, NaN or
   infinite numbers.
@@ -852,9 +870,23 @@ scripts only.
 - **Label schemes** (`LABEL_SCHEMES`, plain data): rest vs tapping = {rest: [rest], tapping:
   [tapping]}; which finger = {thumb, index, middle, ring, little}, one label each.
   `Task.from_scheme` turns one into a task.
+- **Ages** (`read_ages(root, subjects) -> dict[int, int]`): read the first worksheet of
+  `SubjectDemographics.xlsx` with `openpyxl` in read-only/data-only mode. Locate the unique
+  `Subject` and `Age` headers; accept case-insensitive S-numbers and positive whole numeric
+  ages. Ignore rows with neither subject nor age (the workbook's totals footer). Missing,
+  duplicate or invalid requested ages raise `ValueError`; S25 cannot be requested. Batch
+  launchers pass the ages explicitly into `BatchRun`; the engine does not read demographics.
+  S01 is 32, S03 is 34. Standalone training and Session still take explicit age settings.
 - Development and replay data: S01R1 (and S01R2 to test a model trained on R1).
 
 ## Reference numbers
+
+M10.4 adds a separate TS_INSPIRED regression (2026-10-30): S01R1 → S01R2, LDA rest vs tapping,
+age 32 from the workbook, source processing rate, protocol baseline, 10 s / 1 s / 5 s windows.
+Whole-run balanced accuracy `0.7870967741935484`, 320 predictions, 305 scored seconds, confusion
+`[[120, 35], [30, 120]]` (rest, tapping). Saved-bundle Session predictions match batch exactly
+across five chunking patterns, including each intermediate prefix. These are separate from the
+REFERENCE values below; the cross-subject preset comparison is recorded under M10.4 in plan.md.
 
 From the earlier prototype (not in the repo): LDA rest vs tapping, mean and slope of HbO and HbR
 per pair, 10 s window, 1 s step, 5 s delay, REFERENCE chain, OD baseline from trigger 1 to the
@@ -923,14 +955,51 @@ before each.
 - Each holds `_TSI.ntc` (Beer–Lambert's output, the same in all), `_filtered_TSI.ntc`, and the
   settings in `_filtered_TSI.txt` and `.sri`.
 
+**Raw-wavelength options check** (2026-10-30): the user supplied `none-with-raw` with raw
+linear detrend and moving average enabled. Compared with `none`, `_TSI.ntc` is byte-identical.
+The filtered NTC differs only at indices 0–202, before the baseline completes; all HbO, HbR
+and HbT values from index 203 onward are exactly equal, with no tolerance (5,734 samples,
+20 pairs). In both exports, filtered Hb equals unfiltered Hb after baseline. Settings text,
+`.sri`, GLM results, AR orders and protocol are byte-identical too. This supports the code
+reading below for processed output, but does not prove the controls took effect in the raw
+display: their state is not recorded in these settings files. Filtered pre-baseline display
+values are excluded. A `data` regression test checks full Hb byte equality and exact
+post-baseline filtered equality.
+
+**M10.4 published-dataset exports** (`data/ts-exports/`, inspected 2026-10-30): a separate
+experiment on `NIRS-FingerTappingDataset_Published2025`, not the exports above. Every copied
+input matches the canonical `.nirs` by SHA-256: 1,367 samples, 48 pairs, 760/850 nm, positions
+in mm, 3.90625 Hz. Baseline 0–20 s, first processed sample index 78, Hb scale 200.
+
+- `S01R1/age-30-diagnostic` and `S01R1/default`: effective age 30, moving-average LP 0.4 Hz
+  and HP 0.03 Hz, both order 2. Full `TS_INSPIRED` matches after baseline to 3.63 × 10⁻¹³.
+  The age-32 sidecar added beside `default` later does not describe its existing export.
+- `S03R1/age-30`, `age-34`, `age-50`: the respective effective ages, no Hb filters. Hb and
+  filtered Hb are identical after baseline and match to 7.11 × 10⁻¹⁵. Controlled differences
+  agree with independently computed age-dependent DPF conversion to 8.89 × 10⁻¹⁵.
+- All ten NTCs were also checked with an independent two-wavelength linear solve and FIR
+  reconstruction. Regression tolerance per species: `1e-8 + 1e-5 * max(abs(export))` after
+  baseline, without fitted gains or time shifts. Filtered pre-baseline display values are
+  excluded; our per-sample prefix remains zero. This validates Hb processing, not TS's GLM
+  statistics or AR orders. Diagnostic script and report: `outputs/m10-4-export-audit/`.
+
+**Age loading in TS 2.2.2** (user-supplied code tracing, corroborated by the controlled S03
+exports; not a claim from the TS user guide): the `.nirs` loader reads the adjacent
+`<stem>_description.json`, a top-level object with a string age, e.g. `{"age": "32"}`. A JSON
+number is not accepted by that reader; `.inf` belongs to the legacy wavelength-file loader.
+Reload the `.nirs` after editing the sidecar, then start the run; the MBLL operator uses the
+loaded age at run start. The exports confirm effective ages, but do not by themselves prove
+the parser, reload behavior or a universal missing-sidecar default. Use explicit workbook
+ages for our published-dataset tests and batch, independently of TS's loader defaults.
+
 **How TS processes:**
 
 - One new sample at a time, all channels; history is never filtered again.
 - Sample 0 is the first one after a run reset; the per-sample methods number the pushed samples
   the same way.
 - The input is the raw intensity. TS's raw-wavelength preprocessing (linear detrend, moving
-  average) changes only the raw display, never what Beer–Lambert reads (code reading; an export
-  check is an open plan.md task).
+  average) changes only the raw display, never what Beer–Lambert reads (code reading,
+  corroborated by the `none-with-raw` export check above for processed Hb).
 - No handling of saturated or missing samples.
 - **Sample rate:** TS uses its saved "SamplingRate" setting, a float32, not the file's rate:
   10.172772 (10.172772407531738) in every export, where the file says 10.172526 (the `.sri` shows
@@ -953,7 +1022,8 @@ baseline's samples; `ΔA = −log10(v / I0)`.
 - Per pair: `M[λ, species] = ((ε' / 10) · DPF(λ)) · L` with `ε' = (ε · 2.303) / 1000`; the
   operator is the SVD pseudo-inverse of `M` without a threshold.
 - `DPF(λ) = (((A^0.8493 · 0.05624 + 223.3) − λ³ · 5.723e−7) + λ · λ · 0.001245) − λ · 0.9025`, `A`
-  the participant's age in whole years; TS uses 0 when it is unknown.
+  the participant's age in whole years. Our unset setting maps to 0; an effective age supplied
+  by TS's file loader may differ (see age-loading evidence above).
 - `L = float32(3-D distance in mm) / 10` when TS plays back a file with positions; live, every
   pair is 3.0 cm (`distance_source`).
 - `[vA, vB] = pinv(M) · ΔA`; the outputs are `s · vA`, `s · vB` and `s · (vA + vB)`, `s` the
@@ -979,31 +1049,44 @@ before sample 203; we don't reproduce those.
   low-pass only, it is `lp`.
 - Ours matches `ma-lp`, `ma-hp` and `default` to 1.2 × 10⁻¹⁴, 3.6 × 10⁻¹³ and 3.6 × 10⁻¹³.
 
-**EMA** (M10.7): `α = T / (1 / ((fc + fc) · π) + T)` with `T = 1 / rate` and `fc` the float32
-cutoff, clamped to [0, 1]. Each stage starts with `state = x` at its first sample after the
-baseline, then `state = (1 − α) · state + α · x`; `order` stages in series. Wired as the moving
-average, with offsets 100: `(base + 100) − (m + 100)`. Reproduced in scratch scripts to
-1.3 × 10⁻¹⁵ (`ema-lp`), 2.8 × 10⁻¹² (`ema-hp`, `ema-lphp`).
+**EMA:** `α = T / (1 / ((fc + fc) · π) + T)` with `T = 1 / rate` and `fc` the float32 cutoff,
+clamped to [0, 1]. Each stage starts with `state = x` at its first sample after the baseline,
+then `state = (1 − α) · state + α · x`; `order` stages in series. Wired as the moving average,
+with offsets 100: `(base + 100) − (m + 100)`. Ours matches `ema-lp` to 4.9 × 10⁻¹⁵ and `ema-hp`
+and `ema-lphp` to 2.8 × 10⁻¹².
 
-**Butterworth** (M10.7): a port of DSPFilters by Vinnie Falco (MIT,
+**Butterworth:** a port of DSPFilters by Vinnie Falco (MIT,
 https://github.com/vinniefalco/DSPFilters): analog poles `π/2 + (2i + 1)π / (2N)`, prewarped with
 `tan(π fc)`; `setLayout` normalises the gain on stage 0; Direct Form II sections
 `w = (x − a1·v1) − a2·v2`, `y = (b1·v1 + b0·w) + b2·v2`, with no anti-denormal term. Frequencies
 are `cutoff / rate` in double; the parts run in series, low-pass, then high-pass, then band-pass.
-Reproduced `bw-lp`, `bw-lp3`, `bw-hp` and `bw-lphp` to 1.5 × 10⁻¹⁴, 1.4 × 10⁻¹⁴, 3.9 × 10⁻¹¹ and
-3.4 × 10⁻¹¹.
+Ours matches `bw-lp`, `bw-lp3`, `bw-hp` and `bw-lphp` to 2.4 × 10⁻¹⁴, 2.1 × 10⁻¹⁴, 3.5 × 10⁻¹¹ and
+5.2 × 10⁻¹¹ with either method, and `ma_bw` to 1.2 × 10⁻¹³.
 
+- The port was checked against the DSPFilters sources (2026-10-30). It equals scipy's bilinear
+  `butter` for the low-pass, the band-pass and an even-order high-pass.
+- **An odd-order high-pass is sign-inverted.** DSPFilters' `setOnePole` writes the one-pole
+  section's numerator as `−zero + z⁻¹`, so the high-pass zero at +1 gives `−(1 − z⁻¹)`, and the
+  gain normalisation fixes only the magnitude. No export has an odd-order high-pass; the user
+  chose to port it as is (2026-10-30), listed as assumed in both methods.
 - **TS's band-pass is a bug.** Section 0 is the first pole pair with low-pass zeros, `b = k · (1, 2,
-  1)`, `k` from the correct two-section cascade; section 1 writes its pole pair into the numerator
-  too (`b = a`), so it cancels itself. This reproduces `bw-bp` to 2.5 × 10⁻⁸. The user wants both:
-  method `ts_implementation` is TS's form, `dspfilters` DSPFilters' full band-pass.
+  1)`, `k` from the correct two-section cascade (9.533041 × 10⁻⁸ for `bw-bp`); section 1 writes its
+  pole pair into the numerator too (`b = a`), so it cancels itself. Our `ts_implementation` leaves
+  that section out: the output is the same up to rounding, whatever its values. It matches
+  `bw-bp` to 3.3 × 10⁻⁸ (values up to 0.94; poles within 3 × 10⁻⁴ of the unit circle amplify
+  rounding). For an order other than 2 the second section of each pole pair is left out the same
+  way, and an odd order's last section is DSPFilters' (assumed). The user wants both: method
+  `ts_implementation` is TS's form, `dspfilters` DSPFilters' full band-pass.
+- A cutoff or band-pass centre at or above half the processing rate makes the stage unavailable.
 
-**Hb linear detrend** (M10.7; TS's "Enable linear detrending for HbO/Hb data"): one fit per
+**Hb linear detrend** (TS's "Enable linear detrending for HbO/Hb data"): one fit per
 channel and series, first in the bank; `x` is the sample number from the run's start, `y` the
 current value; the fit is fed, then `y − line(x)` is output for the current sample only; the first
 output is 0. TS's own fit is a float32 online update that isn't least squares, and the quoted
 update doesn't reproduce `dt` or `dt-ma`. By the user's bug decision ours is the exact causal
-least-squares fit, with TS's structure (listed as assumed).
+least-squares fit, with TS's structure (listed as assumed): running sums of `x`, `y`, `x²` and
+`x · y` per column, with `x` counted from the first sample after the baseline. It is
+`unverified`, checked by unit tests only.
 
 **SVM** (M11, M12): TS's SVM (LIBSVM) reads per-sample rows built after the baseline: a linear
 term, cosine terms, a channel average, the selected channels' values and a constant; masked

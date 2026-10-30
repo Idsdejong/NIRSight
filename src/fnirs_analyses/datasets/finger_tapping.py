@@ -9,10 +9,14 @@ into a task.
 
 from __future__ import annotations
 
+import math
 import os
 import re
+from collections.abc import Collection
 from dataclasses import dataclass
 from pathlib import Path
+
+from openpyxl import load_workbook
 
 EXCLUDED_SUBJECTS = frozenset({25})  # labels 0–5: never used
 SINGLE_RUN_SUBJECTS = frozenset({15, 23})  # dropped from per-subject schemes
@@ -91,6 +95,64 @@ def find_run(root: str | os.PathLike[str], subject: int, run: int) -> Run:
         if (found.subject, found.run) == (subject, run):
             return found
     raise ValueError(f"No run {run} of subject {subject} under {root}; check the numbers")
+
+
+def read_ages(root: str | os.PathLike[str], subjects: Collection[int]) -> dict[int, int]:
+    """Return whole-year ages for ``subjects`` from ``SubjectDemographics.xlsx`` under root.
+
+    Read the first sheet's Subject and Age columns without modifying the workbook. Subject IDs
+    are case-insensitive S-numbers. Missing, duplicate or invalid requested ages raise ValueError;
+    there is no default age. Excluded subjects cannot be requested.
+    """
+    wanted = set(subjects)
+    if any(type(subject) is not int or subject < 1 for subject in wanted):
+        raise ValueError("Subject numbers must be positive integers")
+    if wanted & EXCLUDED_SUBJECTS:
+        raise ValueError("Subject 25 is excluded (other trigger labels); pick another")
+    path = Path(root) / "SubjectDemographics.xlsx"
+    if not path.is_file():
+        raise ValueError(f"Missing {path}; supply the dataset's demographics workbook")
+    workbook = load_workbook(path, read_only=True, data_only=True)
+    try:
+        rows = workbook.worksheets[0].iter_rows(values_only=True)
+        header = tuple(next(rows, ()))
+        if header.count("Subject") != 1 or header.count("Age") != 1:
+            raise ValueError(f"{path}: expected one Subject and one Age column in the first row")
+        subject_column, age_column = header.index("Subject"), header.index("Age")
+        ages: dict[int, int] = {}
+        for row_number, row in enumerate(rows, start=2):
+            # The published sheet has a totals footer in other columns, with no subject or age.
+            if row[subject_column] is None and row[age_column] is None:
+                continue
+            match = _FOLDER.fullmatch(str(row[subject_column]).strip())
+            if match is None:
+                raise ValueError(
+                    f"{path}: row {row_number} has an invalid Subject; use S01, S02, …"
+                )
+            subject = int(match[1])
+            if subject not in wanted:
+                continue
+            if subject in ages:
+                raise ValueError(f"{path}: duplicate age for S{subject:02d}; keep one row")
+            age = row[age_column]
+            if (
+                isinstance(age, bool)
+                or not isinstance(age, (int, float))
+                or not math.isfinite(age)
+                or age <= 0
+                or int(age) != age
+            ):
+                raise ValueError(
+                    f"{path}: S{subject:02d} Age must be a positive whole number; got {age!r}"
+                )
+            ages[subject] = int(age)
+        missing = sorted(wanted - ages.keys())
+        if missing:
+            names = ", ".join(f"S{subject:02d}" for subject in missing)
+            raise ValueError(f"{path}: missing ages for {names}; complete the workbook")
+        return ages
+    finally:
+        workbook.close()
 
 
 def _notes(subject: int, run: int) -> tuple[str, ...]:

@@ -55,7 +55,14 @@ DATASET_DIR = REPO_ROOT / "data" / "NIRS-FingerTappingDataset_Published2025"
 
 # Top-level scripts of the package; they may import anything and name dataset conditions.
 LAUNCHERS = frozenset(
-    {"analyses_app", "replay_headless", "train_bundle", "batch_run", "export_montage"}
+    {
+        "analyses_app",
+        "replay_headless",
+        "train_bundle",
+        "batch_run",
+        "compare_presets",
+        "export_montage",
+    }
 )
 
 # The reference run (spec "Reference numbers"): train on the first, test on the second; never S25.

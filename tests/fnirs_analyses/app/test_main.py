@@ -25,6 +25,7 @@ from fnirs_analyses.app.views.pairs import PairSelection, select
 from fnirs_analyses.classify.bundle import save_bundle
 from fnirs_analyses.core.baseline import FirstSeconds
 from fnirs_analyses.core.recording import Recording
+from fnirs_analyses.processing.presets import TS_INSPIRED, Preset, save_preset
 from fnirs_analyses.session.factory import FileSpec, SourceSpec, file_session
 from fnirs_analyses.session.runner import SessionRunner
 from fnirs_analyses.session.settings import SessionSettings
@@ -170,6 +171,26 @@ def test_the_window_shows_snapshots(
 
     assert window.header.source_chip.value == "File · synthetic"
     assert window.header.source_chip.details == "8 channels · 4.00 Hz · triggers from file"
+
+
+def test_saved_presets_reach_the_header_without_a_new_snapshot(
+    qtbot: QtBot,
+    themed: QApplication,
+    folders: AppFolders,
+    recording: Recording,
+) -> None:
+    folders.presets.mkdir()
+    save_preset(Preset("Mine", TS_INSPIRED.stages), folders.presets / "mine.json")
+    window = open_window(qtbot, file_session(recording, SETTINGS, speed=MAX_SPEED), folders)
+    wait_finished(qtbot, window)
+    qtbot.waitUntil(lambda: window.header.view is not None, timeout=TIMEOUT_MS)
+
+    assert (window.header.view.presets[-1].group, window.header.view.presets[-1].name) == (
+        "Saved",
+        "Mine",
+    )
+    window.presets.save(Preset("Other", TS_INSPIRED.stages), folders.presets / "other.json")
+    assert window.header.view.presets[-1].name == "Other"
 
 
 def test_a_speed_click_changes_the_speed(

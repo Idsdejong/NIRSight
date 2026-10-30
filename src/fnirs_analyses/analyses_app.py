@@ -55,6 +55,7 @@ def main() -> int:
         DATA,
         REPO_ROOT / "montages",
         REPO_ROOT / "recordings",
+        REPO_ROOT / "presets",
     )
     return run_app(runner, source, folders)
 

@@ -1,5 +1,5 @@
-"""What the per-sample methods share: the processing rate, rounding, sample numbers and the
-baseline gate.
+"""What the per-sample methods share: the processing rate, rounding, sample numbers, the
+baseline gate and running a filter after it.
 
 See spec "Method rules". These methods process one sample at a time: sample 0 is the first one
 pushed, and nothing is computed before the baseline window has passed. The output there is 0, not
@@ -9,6 +9,7 @@ NaN: the one exception to the NaN rule.
 from __future__ import annotations
 
 import math
+from collections.abc import Callable
 
 import numpy as np
 
@@ -69,6 +70,41 @@ class SampleGate:
         if self._first_ready is None:
             return np.zeros(numbers.shape, dtype=bool)
         return numbers >= self._first_ready
+
+
+PartFilter = Callable[[np.ndarray, np.ndarray, np.ndarray], np.ndarray]
+"""A filter's step ``(values (j, m), columns (m,), numbers (j,)) -> (j, m)``: its output for
+finite rows of some of its columns, whose state it keeps; ``numbers`` are the rows' sample
+numbers."""
+
+
+def filter_after_baseline(gate: SampleGate, values: np.ndarray, step: PartFilter) -> np.ndarray:
+    """Return the output ``(k, c)`` for the next ``k`` samples ``values (k, c)``.
+
+    Rows numbered before the end of the baseline are 0 and never reach ``step``. After that,
+    ``step`` gets the columns that are finite throughout at once, and every other column on its
+    own with its finite rows only: a non-finite sample gives NaN and leaves its column's state
+    unchanged.
+    """
+    numbers = gate.take(len(values))
+    out = np.zeros(values.shape)
+    ready = gate.ready(numbers)
+    if not ready.any():
+        return out
+    current, numbers = values[ready], numbers[ready]
+    filtered = np.full(current.shape, np.nan)
+    finite = np.isfinite(current)
+    whole = np.flatnonzero(finite.all(axis=0))
+    if len(whole):
+        filtered[:, whole] = step(current[:, whole], whole, numbers)
+    for column in np.flatnonzero(~finite.all(axis=0)):
+        rows = finite[:, column]
+        if rows.any():
+            filtered[rows, column] = step(
+                current[rows][:, [column]], np.array([column]), numbers[rows]
+            )[:, 0]
+    out[ready] = filtered
+    return out
 
 
 def check_part(label: str, order: int, cutoff_hz: float) -> None:

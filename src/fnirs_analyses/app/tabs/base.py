@@ -9,6 +9,7 @@ from pathlib import Path
 
 from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QScrollArea, QVBoxLayout, QWidget
 
+from fnirs_analyses.app.saved_presets import SavedPresets
 from fnirs_analyses.app.selection import SharedPairs
 from fnirs_analyses.app.theme import TOKENS
 from fnirs_analyses.app.widgets.labels import label, page_title
@@ -19,13 +20,15 @@ from fnirs_analyses.session.snapshot import Snapshot
 
 @dataclass(frozen=True, slots=True)
 class AppFolders:
-    """Where the file dialogs start: protocols, bundles and recordings."""
+    """Where the file dialogs start: protocols, bundles and recordings; saved presets are the
+    files of ``presets``."""
 
     protocols: Path
     bundles: Path
     data: Path
     montages: Path = Path("montages")
     recordings: Path = Path("recordings")
+    presets: Path = Path("presets")
 
 
 @dataclass(frozen=True, slots=True)
@@ -37,6 +40,8 @@ class TabContext:
     - ``source``: returns the current source.
     - ``folders``: where file dialogs start.
     - ``pairs``: app-only selection shared by Signals, Quality and later Response.
+    - ``presets``: the saved presets, shared by the header and the Pipeline tab; by default
+      those of ``folders.presets``.
     - ``show_tab``: selects a named tab (for links back to Session).
     """
 
@@ -45,7 +50,12 @@ class TabContext:
     source: Callable[[], SourceSpec]
     folders: AppFolders
     pairs: SharedPairs = field(default_factory=SharedPairs, kw_only=True)
+    presets: SavedPresets = field(default=None, kw_only=True)
     show_tab: Callable[[str], None] = field(default=lambda name: None, kw_only=True)
+
+    def __post_init__(self) -> None:
+        if self.presets is None:
+            object.__setattr__(self, "presets", SavedPresets(self.folders.presets))
 
 
 class Tab(QWidget):

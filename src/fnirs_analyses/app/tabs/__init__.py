@@ -11,6 +11,7 @@ from collections.abc import Callable
 
 from fnirs_analyses.app.tabs.base import PlaceholderTab, Tab, TabContext
 from fnirs_analyses.app.tabs.classify import ClassifyTab
+from fnirs_analyses.app.tabs.pipeline import PipelineTab
 from fnirs_analyses.app.tabs.quality import QualityTab
 from fnirs_analyses.app.tabs.session import SessionTab
 from fnirs_analyses.app.tabs.signals import SignalsTab
@@ -25,11 +26,7 @@ def _placeholder(title: str, text: str, milestone: str) -> TabFactory:
 TABS: dict[str, TabFactory] = {
     "Session": SessionTab,
     "Signals": SignalsTab,
-    "Pipeline": _placeholder(
-        "Pipeline",
-        "The processing presets: stages, methods and parameters, and saving your own.",
-        "M10.3",
-    ),
+    "Pipeline": PipelineTab,
     "Quality": QualityTab,
     "Response": _placeholder(
         "Response",

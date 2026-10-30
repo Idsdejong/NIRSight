@@ -11,7 +11,7 @@ from fnirs_analyses.session.factory import FileSpec
 
 pytestmark = pytest.mark.qt
 
-PLACEHOLDERS = {"Pipeline": "M10.3", "Response": "M12"}
+PLACEHOLDERS = {"Response": "M12"}
 
 
 def context(folders: AppFolders) -> TabContext:
