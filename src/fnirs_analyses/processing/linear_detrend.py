@@ -1,6 +1,6 @@
 """The linear detrend: each series minus its causal least-squares line.
 
-See spec "Method rules". Each column fits a line to its samples after the baseline, ``x`` the
+See docs/program/methods.md. Each column fits a line to its samples after the baseline, ``x`` the
 sample number and ``y`` the value, adding the current sample before it subtracts the line at
 that sample; the first output is 0. The fit is exact least squares in double, from running sums.
 It is on or off only, so there are no parameters.
@@ -80,7 +80,8 @@ METHOD = Method(
     LinearDetrendParams,
     _build,
     Status.UNVERIFIED,
-    "spec 'Method rules': linear detrend, TS's structure with an exact causal least-squares fit",
+    "docs/program/methods.md: linear detrend, TS's structure with an exact causal "
+    "least-squares fit",
     assumed=(
         "exact causal least squares instead of TS's float32 online update",
         "a non-finite sample: skipped, as the other filters do",

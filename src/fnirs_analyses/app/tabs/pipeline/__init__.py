@@ -1,5 +1,5 @@
 """The Pipeline tab: the preset list in the sidebar; the draft's stage cards with "+ Add stage",
-its frequency response and the actions (ui.md "Pipeline").
+its frequency response and the actions (docs/program/ui.md "Pipeline").
 
 ``PresetEditing`` carries the actions out; the saved presets are shared with the header
 (``TabContext.presets``). Only "Use as view preset" and "Apply and recompute" reach the session

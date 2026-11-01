@@ -1,6 +1,6 @@
 """The exponential moving average (EMA): low-pass and high-pass parts in one stage.
 
-See spec "Method rules". Each part is ``order`` first-order smoothing stages in series, with a
+See docs/program/methods.md. Each part is ``order`` first-order smoothing stages in series, with a
 weight ``α`` derived from the cutoff. Wired as the moving average: the high-pass subtracts its
 stages' output of the stage's input from the low-pass output (or from the input, without the
 low-pass).
@@ -187,7 +187,7 @@ METHOD = Method(
     ExponentialMovingAverageParams,
     _build,
     Status.VERIFIED,
-    "spec 'Method rules': EMA",
+    "docs/program/methods.md: EMA",
     assumed=("a non-finite sample: skipped, as the other filters do",),
     gain=_gain,
 )

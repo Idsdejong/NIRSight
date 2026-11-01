@@ -1,5 +1,5 @@
 """The Session tab: a sidebar with the source and what it provides, then the protocol, montage,
-baseline, method settings and recording cards (ui.md "Session").
+baseline, method settings and recording cards (docs/program/ui.md "Session").
 
 The protocol, the baseline rule, the participant's age and the processing sample rate apply to
 the running session at once (``SetProtocol``, ``SetBaselineRule``, ``SetParticipantAge``,

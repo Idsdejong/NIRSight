@@ -21,7 +21,6 @@ from scipy.signal import lfilter
 
 from fnirs_analyses.classify.bundle import Bundle, load_bundle
 from fnirs_analyses.classify.tasks import Task
-from fnirs_analyses.classify.training import TrainingSettings, train_bundle
 from fnirs_analyses.classify.windows import WindowSpec
 from fnirs_analyses.core.baseline import BaselineRule, BaselineWindow, FirstSeconds
 from fnirs_analyses.core.channels import describe_channels
@@ -47,6 +46,7 @@ from fnirs_analyses.session.settings import DEFAULT_SETTINGS, SessionSettings
 from fnirs_analyses.session.snapshot import Snapshot
 from fnirs_analyses.sources.base import Chunk, FeedStatus, SourceInfo
 from fnirs_analyses.sources.file import FileSource
+from tools.training.training import TrainingSettings, train_bundle
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 PACKAGE_DIR = REPO_ROOT / "src" / "fnirs_analyses"
@@ -58,14 +58,12 @@ LAUNCHERS = frozenset(
     {
         "analyses_app",
         "replay_headless",
-        "train_bundle",
-        "batch_run",
-        "compare_presets",
         "export_montage",
     }
 )
 
-# The reference run (spec "Reference numbers"): train on the first, test on the second; never S25.
+# The reference run: docs/development/experiments/reference-run.md.
+# Train on the first, test on the second; never S25.
 REFERENCE_FILES = tuple(DATASET_DIR / "S01" / f"S01R{run}_TRIM.nirs" for run in (1, 2))
 REFERENCE_SPLIT_SECONDS = 215.0
 
@@ -525,8 +523,8 @@ def reference_run(folder: Path) -> ReferenceRun:
     chunks split just after ``REFERENCE_SPLIT_SECONDS``. Needs the dataset."""
     import pytest
 
-    from fnirs_analyses import train_bundle as train_launcher
     from fnirs_analyses.formats import read_recording
+    from tools.training import train_bundle as train_launcher
 
     train_file, test_file = REFERENCE_FILES
     with pytest.MonkeyPatch.context() as patch:
@@ -616,7 +614,7 @@ def placeholder_preset() -> Preset:
 
 
 # ---------------------------------------------------------------------------
-# Turbo-Satori's exports (data/comparison-data; spec "Method rules")
+# Turbo-Satori's exports (data/comparison-data; docs/program/methods.md)
 # ---------------------------------------------------------------------------
 
 # What TS was set to when it made the exports: the participant's age, its saved "SamplingRate"

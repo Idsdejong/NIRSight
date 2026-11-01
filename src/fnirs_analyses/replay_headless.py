@@ -3,7 +3,7 @@
 Each line shows the replay time, the run state, the backlog, the baseline, the quality flags and
 the latest trigger; with a bundle, also the model's warm-up or its prediction and scores. New
 session messages (baseline found, flags frozen, first prediction, …) are printed above it. Train a
-bundle with train_bundle.py first. Exits 0 when the recording has been replayed and 1 when the
+bundle with tools/training/train_bundle.py first. Exits 0 when replay finishes and 1 when the
 session fails.
 """
 

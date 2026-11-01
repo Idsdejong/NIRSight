@@ -1,7 +1,7 @@
 """What the per-sample methods share: the processing rate, rounding, sample numbers, the
 baseline gate and running a filter after it.
 
-See spec "Method rules". These methods process one sample at a time: sample 0 is the first one
+See docs/program/methods.md. These methods process one sample at a time: sample 0 is the first one
 pushed, and nothing is computed before the baseline window has passed. The output there is 0, not
 NaN: the one exception to the NaN rule.
 """

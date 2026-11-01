@@ -1,7 +1,7 @@
 """Open the app on a finger tapping recording: replay it with a protocol, a baseline rule and a
 classifier bundle, and watch the classification live.
 
-Train a bundle with train_bundle.py first; a missing bundle shows as a message in the app. Another
+Train a bundle with tools/training/train_bundle.py first; a missing bundle shows a message. Another
 file, protocol or bundle can be picked in the app. Exits with the app's exit code, or 1 when the
 file or protocol can't be read.
 """

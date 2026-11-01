@@ -13,13 +13,13 @@ import numpy as np
 import pytest
 
 from fnirs_analyses.core.baseline import BaselineWindow
-from fnirs_analyses.datasets.finger_tapping import read_ages
 from fnirs_analyses.formats import read_recording
 from fnirs_analyses.formats.ntc import read_ntc
 from fnirs_analyses.processing.base import PipelineContext
 from fnirs_analyses.processing.pipeline import Pipeline
 from fnirs_analyses.processing.presets import TS_INSPIRED
 from tests.fnirs_analyses import helpers
+from tools.datasets.finger_tapping import read_ages
 
 pytestmark = pytest.mark.data
 EXPORTS = helpers.REPO_ROOT / "data" / "ts-exports"

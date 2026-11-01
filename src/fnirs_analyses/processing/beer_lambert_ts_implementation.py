@@ -1,9 +1,9 @@
 """The modified Beer–Lambert law as Turbo-Satori 2.2.2 (TS) computes it: ΔA per pair and
 wavelength to scaled HbO, HbR and HbT.
 
-See spec "Method rules". TS builds one matrix per pair from Gratzer's table (``gratzer.tsv``), its
-DPF formula with the participant's age and the pair's distance, and inverts it without a
-threshold.
+See docs/program/methods.md. TS builds one matrix per pair from Gratzer's table (``gratzer.tsv``),
+its DPF formula with the participant's age and the pair's distance, and inverts it without
+a threshold.
 """
 
 from __future__ import annotations
@@ -248,6 +248,6 @@ METHOD = Method(
     BeerLambertTsImplementationParams,
     _build,
     Status.VERIFIED,
-    "spec 'Method rules': Beer–Lambert, with Gratzer's table (omlc.org)",
+    "docs/program/methods.md: Beer–Lambert, with Gratzer's table (omlc.org)",
     assumed=("an odd wavelength's coefficients: the mean of its neighbours in the 2 nm table",),
 )

@@ -1,6 +1,6 @@
-"""Every module imports only along the layer table in docs/plan.md (Layers).
+"""Every module imports only along the layer table in docs/program/architecture.md (Layers).
 
-A new top-level module or subpackage needs a row in ``ALLOWED`` (and in the plan's table) first.
+A new top-level module or subpackage needs a row in ``ALLOWED`` and the architecture table first.
 """
 
 from __future__ import annotations
@@ -17,7 +17,7 @@ from tests.fnirs_analyses.helpers import (
 )
 
 PACKAGE = "fnirs_analyses"
-_BELOW_BATCH = {
+_ENGINE_LAYERS = {
     "core",
     "formats",
     "sources",
@@ -38,10 +38,8 @@ ALLOWED: dict[str, set[str]] = {
     "processing": {"core"},
     "analysis": {"core", "processing"},
     "classify": {"core", "processing", "analysis"},
-    "datasets": {"core", "formats"},
-    "session": _BELOW_BATCH - {"session"},
+    "session": _ENGINE_LAYERS - {"session"},
     "recorder": {"core", "formats", "sources", "processing", "analysis", "classify"},
-    "batch": _BELOW_BATCH | {"datasets"},
     "app": {"core", "session"},
 }
 
@@ -57,7 +55,8 @@ RESTRICTED: dict[str, set[str]] = {
     "sklearn": {"classify"},
     "xgboost": {"classify"},
     "joblib": {"classify"},
-    "openpyxl": {"datasets"},
+    "openpyxl": set(),
+    "tools": set(),
     "torch": {"classify"},
     "mne": set(),
     "textual": set(),
@@ -70,12 +69,16 @@ RESTRICTED: dict[str, set[str]] = {
 def violations(source: str, module: str, is_package: bool = False) -> list[str]:
     """Return a line per import of ``module`` that breaks the layer table."""
     importer = top_level_name(module)
-    if importer in LAUNCHERS:
-        return []
-    if importer not in ALLOWED:
-        return [f"{module}: no layer for '{importer}'; add it to plan.md and to ALLOWED"]
+    if importer not in ALLOWED and importer not in LAUNCHERS:
+        return [f"{module}: no layer for '{importer}'; add it to architecture.md and to ALLOWED"]
     problems = []
     for line, name in imported_names(ast.parse(source), module, is_package):
+        # Even supported launchers must remain usable without repository tooling.
+        if name == "tools" or name.startswith("tools."):
+            problems.append(f"{module}:{line} imports {name}; runtime must not import tools")
+            continue
+        if importer in LAUNCHERS:
+            continue
         if name == PACKAGE or name.startswith(PACKAGE + "."):
             target = top_level_name(name)
             if target and target != importer and target not in ALLOWED[importer]:
@@ -103,7 +106,7 @@ def test_package_follows_the_layer_table() -> None:
         ("from fnirs_analyses.app import main", "fnirs_analyses.core.history"),
         ("from ..app import main", "fnirs_analyses.core.history"),
         ("from fnirs_analyses import classify", "fnirs_analyses.processing.filters"),
-        ("import fnirs_analyses.datasets.finger_tapping", "fnirs_analyses.session.session"),
+        ("import tools.datasets.finger_tapping", "fnirs_analyses.session.session"),
         ("from fnirs_analyses.realtime import channels", "fnirs_analyses.core.channels"),
         ("from PySide6.QtCore import QTimer", "fnirs_analyses.session.runner"),
         ("import pyqtgraph as pg", "fnirs_analyses.core.history"),
@@ -126,7 +129,6 @@ def test_violations_are_found(source: str, module: str) -> None:
         ("from fnirs_analyses.session.snapshot import Snapshot", "fnirs_analyses.app.main", False),
         ("from PySide6.QtWidgets import QWidget", "fnirs_analyses.app.main", False),
         ("from scipy.signal import sosfilt", "fnirs_analyses.processing.filters", False),
-        ("from fnirs_analyses.datasets import finger_tapping", "fnirs_analyses.batch", False),
         ("import fnirs_streaming", "fnirs_analyses.analyses_app", False),
     ],
 )

@@ -1,4 +1,4 @@
-"""The tabs of the main window, in ui.md's order, as a registry from title to factory.
+"""The tabs of the main window, in docs/program/ui.md's order, as a registry from title to factory.
 
 To add a tab: a view-model function in ``app/views/``, a ``Tab`` subclass here built from a
 ``TabContext``, and an entry in ``TABS`` (replacing its placeholder). Only the visible tab gets

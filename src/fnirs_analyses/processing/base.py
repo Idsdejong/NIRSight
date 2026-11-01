@@ -126,7 +126,8 @@ class Status(StrEnum):
 
     STANDARD = "standard"  # our textbook definition
     PLACEHOLDER = "placeholder"  # not written yet; can't be built
-    UNVERIFIED = "unverified"  # written from spec "Method rules"; no reference export compared yet
+    # Written from docs/program/methods.md; no reference export compared yet.
+    UNVERIFIED = "unverified"
     VERIFIED = "verified"  # equals a reference export (a data test)
 
 
@@ -147,8 +148,8 @@ class Method:
     - ``params``: the frozen dataclass of its parameters; ``params()`` gives the defaults.
     - ``build``: the stage factory; None for a placeholder.
     - ``status``: see ``Status``.
-    - ``source``: where the definition comes from (``"scipy.signal.butter, SOS"``, ``"spec
-      'Method rules': moving average"``).
+    - ``source``: where the definition comes from (``"scipy.signal.butter, SOS"``,
+      ``"docs/program/methods.md: moving average"``).
     - ``assumed``: the parts that are published defaults or bug fixes, not checked against the
       reference.
     - ``gain``: the frequency response, for linear filters only.

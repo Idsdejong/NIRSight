@@ -1,6 +1,6 @@
 """The moving average: low-pass and high-pass parts in one stage.
 
-See spec "Method rules". Each part is ``order`` causal boxcars in series, with a window length
+See docs/program/methods.md. Each part is ``order`` causal boxcars in series, with a window length
 derived from the cutoff. The high-pass subtracts its boxcars' output of the stage's input from the
 low-pass output (or from the input, without the low-pass).
 """
@@ -164,7 +164,7 @@ METHOD = Method(
     MovingAverageParams,
     _build,
     Status.VERIFIED,
-    "spec 'Method rules': moving average",
+    "docs/program/methods.md: moving average",
     assumed=("a non-finite sample: skipped, as the other filters do",),
     gain=_gain,
 )

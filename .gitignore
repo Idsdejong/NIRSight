@@ -21,7 +21,7 @@ lsl_api.cfg
 # Recordings, participant data, diagnostics, and generated output
 data/
 recordings/
-diagnostics/
+/diagnostics/
 logs/
 outputs/
 bundles/

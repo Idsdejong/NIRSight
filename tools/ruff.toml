@@ -1,0 +1,6 @@
+# Keep maintained tools under the same numerical and bugbear checks as the runtime.
+extend = "../pyproject.toml"
+src = ["../src", ".."]
+
+[lint]
+extend-select = ["B", "NPY"]

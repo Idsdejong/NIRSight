@@ -79,7 +79,7 @@ class StageSettings:
         if build is None:
             raise NotImplementedError(
                 f"{self.stage_kind.label} method '{self.method}' is a placeholder until it is "
-                "written from spec 'Method rules'; use another method"
+                "written from docs/program/methods.md; use another method"
             )
         return build(self.params, inputs, context)
 
@@ -215,7 +215,7 @@ REFERENCE = Preset(
         StageSettings("butterworth"),
     ),
 )
-# Turbo-Satori 2.2's default preprocessing (spec "Method rules"): its optical density and
+# Turbo-Satori 2.2's default preprocessing (docs/program/methods.md): its optical density and
 # Beer–Lambert (scale 200), then the moving-average low-pass and high-pass.
 TS_INSPIRED = Preset(
     "TS-inspired",

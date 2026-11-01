@@ -1,5 +1,7 @@
-"""The Classify view of the reference run at 215 s: S01R2 with the S01R1 LDA bundle (spec
-"Reference numbers"), as the Classify artboard shows it, with our frozen numbers."""
+"""The Classify view at 215 s: S01R2 with the S01R1 LDA bundle and frozen reference numbers.
+
+See docs/development/experiments/reference-run.md and the Classify artboard.
+"""
 
 from __future__ import annotations
 

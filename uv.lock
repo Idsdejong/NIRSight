@@ -251,7 +251,6 @@ dependencies = [
     { name = "mne" },
     { name = "mne-lsl" },
     { name = "numpy" },
-    { name = "openpyxl" },
     { name = "pyqtgraph" },
     { name = "pyside6-essentials" },
     { name = "scikit-learn" },
@@ -273,9 +272,13 @@ offline = [
 
 [package.dev-dependencies]
 dev = [
+    { name = "openpyxl" },
     { name = "pytest" },
     { name = "pytest-qt" },
     { name = "ruff" },
+]
+tools = [
+    { name = "openpyxl" },
 ]
 
 [package.metadata]
@@ -286,7 +289,6 @@ requires-dist = [
     { name = "mne", specifier = ">=1.12.1,<2" },
     { name = "mne-lsl", specifier = ">=1.14,<2" },
     { name = "numpy", specifier = ">=2,<3" },
-    { name = "openpyxl", specifier = ">=3.1,<4" },
     { name = "pandas", marker = "extra == 'offline'", specifier = ">=2.0,<3" },
     { name = "pyqtgraph", specifier = ">=0.14,<0.15" },
     { name = "pyside6-essentials", specifier = ">=6.12,<7" },
@@ -303,10 +305,12 @@ provides-extras = ["gru", "offline"]
 
 [package.metadata.requires-dev]
 dev = [
+    { name = "openpyxl", specifier = ">=3.1,<4" },
     { name = "pytest", specifier = ">=9,<10" },
     { name = "pytest-qt", specifier = ">=4.5,<5" },
     { name = "ruff", specifier = ">=0.13,<1" },
 ]
+tools = [{ name = "openpyxl", specifier = ">=3.1,<4" }]
 
 [[package]]
 name = "fonttools"

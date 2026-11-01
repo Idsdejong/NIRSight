@@ -1,8 +1,8 @@
 """Optical density as Turbo-Satori 2.2.2 (TS) computes it: ``−log10(v / I0)`` per intensity
 channel, 0 until the baseline ends.
 
-See spec "Method rules": TS clamps each intensity to ``v = max(I + DBL_EPSILON, 1e-6)`` and takes
-``I0`` as the mean of ``v`` over the baseline's samples, counted in its sample numbers.
+See docs/program/methods.md: TS clamps each intensity to ``v = max(I + DBL_EPSILON, 1e-6)``.
+It takes ``I0`` as the mean of ``v`` over the baseline's samples, counted in its sample numbers.
 """
 
 from __future__ import annotations
@@ -100,5 +100,5 @@ METHOD = Method(
     OpticalDensityTsImplementationParams,
     _build,
     Status.VERIFIED,
-    "spec 'Method rules': optical density",
+    "docs/program/methods.md: optical density",
 )

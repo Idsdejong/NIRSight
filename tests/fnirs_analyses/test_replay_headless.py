@@ -9,8 +9,8 @@ from pathlib import Path
 import pytest
 
 from fnirs_analyses import replay_headless
-from fnirs_analyses import train_bundle as train_launcher
 from fnirs_analyses.sources.file import MAX_SPEED
+from tools.training import train_bundle as train_launcher
 
 
 @pytest.mark.data

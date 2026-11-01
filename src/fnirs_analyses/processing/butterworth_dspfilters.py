@@ -1,7 +1,7 @@
 """Butterworth filters ported from DSPFilters: low-pass, high-pass and band-pass parts in one
 stage.
 
-See spec "Method rules". Two methods share the parameters and differ only in the band-pass:
+See docs/program/methods.md. Two methods share the parameters and differ only in the band-pass:
 ``ts_implementation`` computes it as Turbo-Satori 2.2.2 (TS) does, ``dspfilters`` as DSPFilters
 designs it. The parts run in series (low-pass, then high-pass, then band-pass), each a cascade of
 second-order sections in Direct Form II with zero initial state, designed at the processing rate.
@@ -409,7 +409,7 @@ TS_IMPLEMENTATION_METHOD = Method(
     ButterworthParams,
     _build_ts_implementation,
     Status.VERIFIED,
-    "spec 'Method rules': Butterworth, a DSPFilters port with TS's band-pass",
+    "docs/program/methods.md: Butterworth, a DSPFilters port with TS's band-pass",
     assumed=(
         "a band-pass order other than 2: the second section of each pole pair left out, as at "
         "order 2; an odd order's last section as DSPFilters designs it",
@@ -422,7 +422,7 @@ DSPFILTERS_METHOD = Method(
     ButterworthParams,
     _build_dspfilters,
     Status.UNVERIFIED,
-    "spec 'Method rules': Butterworth, a DSPFilters port with its full band-pass (no export; "
+    "docs/program/methods.md: Butterworth, a DSPFilters port with its full band-pass (no export; "
     "the low-pass and high-pass are TS's)",
     assumed=_ASSUMED,
     gain=_dspfilters_gain,

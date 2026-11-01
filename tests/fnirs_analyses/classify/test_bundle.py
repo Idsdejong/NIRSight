@@ -19,13 +19,14 @@ from fnirs_analyses.classify.bundle import (
     save_bundle,
 )
 from fnirs_analyses.classify.features import FeatureInput
-from fnirs_analyses.classify.models import MODEL_KINDS, fit_model
+from fnirs_analyses.classify.models import MODEL_KINDS
 from fnirs_analyses.classify.tasks import Task
 from fnirs_analyses.classify.windows import WindowSpec
 from fnirs_analyses.core.baseline import ProtocolBaseline
 from fnirs_analyses.processing.filters import BandPassParams
 from fnirs_analyses.processing.presets import REFERENCE, Preset, StageSettings
 from tests.fnirs_analyses import helpers
+from tools.training.models import fit_model
 
 TASK = Task.from_scheme("rest vs task", {"rest": ["rest"], "task": ["task"]})
 FEATURE_INPUT = FeatureInput("filtered", ("S1_D1 hbo", "S1_D1 hbr", "S2_D2 hbo"), ("mean",))

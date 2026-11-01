@@ -48,7 +48,7 @@ type GradientStops = tuple[tuple[float, str], ...]
 
 @dataclass(frozen=True, slots=True)
 class Tokens:
-    """ui.md "Tokens": colors as hex, sizes in px and font families, fallbacks last."""
+    """docs/program/ui.md "Tokens": colors as hex, sizes in px and font families, fallbacks last."""
 
     bg_page: str = "#1c1b22"
     bg_card: str = "#23222b"

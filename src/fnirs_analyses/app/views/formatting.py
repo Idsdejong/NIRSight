@@ -1,4 +1,7 @@
-"""Numbers, times and trigger values as ui.md writes them; an unknown value is always ``–``."""
+"""Numbers, times and trigger values as docs/program/ui.md writes them.
+
+An unknown value is always ``–``.
+"""
 
 from __future__ import annotations
 
