@@ -21,8 +21,11 @@ Completed milestones are history, not instructions to rerun or reimplement them.
 
 - Quality's montage map and editable thresholds (including a decision on recomputing frozen flags).
 - Quality flags from an earlier run.
+- Subject-specific finger decoding on Sport 2 with a pretrained fNIRS encoder:
+  [MtReNIRS plan](plans/mtrenirs-classifier.md) (main approach). Proposed.
 - [Timestral](https://mistral.ai/news/timestral/) as another model kind behind the adapter (compare
-  forecasts under each class), or as an artifact detector via forecast error. Exploratory.
+  forecasts under each class), or as an artifact detector via forecast error:
+  [deviation forecasting plan](plans/timestral-deviation.md) (side experiment). Exploratory.
 
 
 The GRU is planned on raw windows (PyTorch, optional extra), with an architecture registry and
