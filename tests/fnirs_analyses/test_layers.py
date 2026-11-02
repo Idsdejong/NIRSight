@@ -61,7 +61,6 @@ RESTRICTED: dict[str, set[str]] = {
     "mne": set(),
     "textual": set(),
     "textual_plotext": set(),
-    "fnirs_offline": set(),
     "fnirs_streaming": set(),
 }
 

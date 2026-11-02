@@ -6,8 +6,7 @@ Working rules for the Qt app, engine and associated tools. Read [program specifi
 
 ## Hard rules
 
-- **No `fnirs_offline` or `fnirs_streaming`.** Don't import from them and don't copy code from
-  them, models included.
+- **No `fnirs_streaming`.** Don't import from it and don't copy code from it, models included.
 - **Data:** develop and replay with
   `data/NIRS-FingerTappingDataset_Published2025/S01/S01R1_TRIM.nirs` (S01R2 to test a model
   trained on R1). **Never S25.** Never commit data, `outputs/`, `bundles/` or recordings.

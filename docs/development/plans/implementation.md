@@ -49,7 +49,6 @@ Response → [M12 plan](response.md). These replace the former sections of `spec
   `pyside6-essentials`, not `pyside6`: the full package pulls in WebEngine. Set
   `QT_QPA_PLATFORM=offscreen` in CI. `uv lock`, then check that `import PySide6, pyqtgraph,
   sklearn, xgboost` works.
-  - Done: xgboost stays at 2.1.4, because the `offline` extra caps it below 3.
 - [x] **M0.2 Test layout and guards.**
   - `tests/fnirs_analyses/` mirroring the package; set `--import-mode=importlib` so equal file
     names in different folders work.
@@ -519,7 +518,7 @@ Read [UI guide](../../program/ui.md) first. Rules for every task:
   - Qt covers pause/freeze, windows, signal kind, All/None/filter, quality, triggers, status,
     reconnect and single-pair raw plotting. Removed realtime/, monitor/, both launchers and their
     three legacy test files. Removed textual/textual-plotext and their unused dependencies.
-  - Dropped the test exemption, updated layers and working rules; matplotlib stays for fnirs_offline.
+  - Dropped the test exemption and updated layers and working rules.
 
 See the [M8 runtime validation](../reviews/runtime-validation.md) for test counts, live-drive
 timings, recording replay equality and the deliberate connection delay.

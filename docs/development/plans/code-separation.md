@@ -9,7 +9,6 @@ separation. This record describes the resulting paths and the checks for the bou
 src/
   fnirs_analyses/       GUI, engine, supported headless replay and shared runtime algorithms
   fnirs_streaming/      supported LSL utilities
-  fnirs_offline/        retained deprecated package and entry point
   scripts/             supported standalone SNIRF-to-NIRS converter
 tools/
   training/            training entry points and training-only support
@@ -32,10 +31,8 @@ reusable orchestration. Shared processing, window/feature computation, bundle co
 inference and scoring remain in program code. Tools import program code; the program must
 not import tools. Supported headless replay remains part of the program.
 
-Preserve maintained streaming utilities. `fnirs_offline` is deprecated but still packaged and
-has an entry point; changing its status is a separate deliberate decision, not an incidental
-effect of this migration. The TS-compatible algorithms used by presets stay in `processing/`;
-the audit and reproduction harnesses belong in tools.
+Preserve maintained streaming utilities. The TS-compatible algorithms used by presets stay in
+`processing/`; the audit and reproduction harnesses belong in tools.
 
 ## Caller inventory and moves
 
@@ -126,7 +123,7 @@ Additional checks on 2026-10-31:
 - Built and installed the wheel into an isolated scratch target. All 173 analysis modules
   imported with `tools`, `tests` and `openpyxl` blocked; eight pre/post-migration batch bundles
   replayed through the installed Session with exactly equal probabilities. `gratzer.tsv`, the
-  streaming package and the deprecated offline package/entry point remain available.
+  streaming package remain available.
 - Both TS/Sport2 audits ran successfully. The shared theme/palette renderer produced all six
   tabs, five control states and layout measurements. M7's replay/UI drive completed. M8's LSL
   recording drive replayed 166 samples and matched all 12 saved predictions exactly. These are

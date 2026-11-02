@@ -22,8 +22,7 @@ Training and batch tools reuse runtime algorithms so their predictions match the
 runtime imports no tools, including from its launchers. Model construction and fitting live in
 `tools/training/models.py`; the runtime owns the inference contract and supported model names.
 The installed program wheel includes no tooling. `fnirs_streaming` remains a separate supported
-LSL utility package; `fnirs_offline` is deprecated and still packaged with its existing entry point.
-The standalone `src/scripts/snirf-nirs.py` converter remains a supported headless utility.
+LSL utility package. The standalone `src/scripts/snirf-nirs.py` converter remains a supported headless utility.
 
 ## Layers
 
@@ -42,7 +41,7 @@ enforces it (M0.2).
 | `app` | core, session. Anything else the GUI needs (checks, scores) reaches it through `session.snapshot`, and preset editing through `session.presets`; protocol, montage and preset files are read by the app, other files are opened by sending a command with the path | PySide6, pyqtgraph |
 | program launchers | runtime layers, never tools | runtime dependencies |
 
-Never: `fnirs_offline` or `fnirs_streaming` imports in analysis layers, Qt outside runtime `app/`,
+Never: `fnirs_streaming` imports in analysis layers, Qt outside runtime `app/`,
 or `tools` imported by any program module. Dataset-specific discovery and demographics live in
 `tools/datasets/`; they are not installed with the program.
 

@@ -6,7 +6,7 @@ development documentation.
 
 | Topic | Decision |
 |---|---|
-| Independence | Nothing in `fnirs_analyses` imports or copies code from `fnirs_offline` or `fnirs_streaming`, models included. Channel-name parsing, stream discovery, file reading and the SNIRF writer are written here. The Qt app replaces the retired Textual monitor and live plot (M8). |
+| Independence | Nothing in `fnirs_analyses` imports or copies code from `fnirs_streaming`, models included. Channel-name parsing, stream discovery, file reading and the SNIRF writer are written here. The Qt app replaces the retired Textual monitor and live plot (M8). |
 | Data-agnostic | The app knows only what the source provides and what the user supplies (protocol, montage, bundle). Dataset knowledge lives in `protocols/*.json`, `montages/*.json` and `tools/datasets/`, never in the engine or the app. |
 | Sources | A file (`.nirs` or `.snirf`, replayed) or an LSL data stream with an optional marker stream. Real live runs may have no marker stream. |
 | Protocol | A JSON file that maps each trigger value to a name, a role (`baseline`, `rest`, `task`, `ignore`) and an optional duration, and defines groups. Without one, triggers are raw values. A block lasts the entry's duration, else until the next strictly later trigger (`core/blocks.py`); Signals shades task blocks and Response's boxcars use the same rule. |

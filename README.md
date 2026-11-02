@@ -6,7 +6,6 @@ Python tools for a NIRx NIRSport2/Aurora fNIRS setup: LSL streaming and analysis
 |---|---|
 | `fnirs_streaming` | LSL transport tools: inspect and validate the Aurora stream, record it to SNIRF, and replay a file or a mock stream over LSL. |
 | `fnirs_analyses` | Qt application and engine for viewing fNIRS signals and running classifiers live or in headless replay. |
-| `fnirs_offline` | **Deprecated.** The earlier offline analysis, kept for reference; nothing new uses it. |
 
 ## Run the program
 

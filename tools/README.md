@@ -57,5 +57,5 @@ One-time data repair scripts in `outputs/sport2-trigger-import/` remain with the
 backups and hash manifests. They modify acquisition files and are not general audit tools.
 Documentation-migration scratch scripts and dependency caches are also not maintained tools.
 The standalone SNIRF-to-NIRS converter remains a supported headless utility at
-`src/scripts/snirf-nirs.py`; streaming utilities and the deprecated offline package retain
-their existing locations and entry points.
+`src/scripts/snirf-nirs.py`; streaming utilities retain their existing locations and entry
+points.

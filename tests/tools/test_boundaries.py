@@ -78,7 +78,7 @@ def test_tool_layers_and_dataset_boundary() -> None:
             top = name.split(".")[0]
             if name.startswith("tools.") and name.split(".")[1] not in allowed:
                 problems.append(f"{module}:{line} imports {name}")
-            if top in {"fnirs_offline", "fnirs_streaming"}:
+            if top in {"fnirs_streaming"}:
                 problems.append(f"{module}:{line} imports legacy/transport code {name}")
             if top in {"PySide6", "pyqtgraph", "shiboken6"} and category != "diagnostics":
                 problems.append(f"{module}:{line} imports GUI dependency {name}")

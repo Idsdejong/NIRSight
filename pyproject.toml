@@ -22,16 +22,6 @@ dependencies = [
 gru = [
     "torch>=2.14,<3",
 ]
-offline = [
-    "pandas>=2.0,<3",
-    "scikit-learn>=1.5,<2",
-    "seaborn>=0.13,<1",
-    "torch>=2.0",
-    "xgboost>=2.0,<3",
-]
-
-[project.scripts]
-fnirs-offline = "fnirs_offline.main:main"
 
 [dependency-groups]
 tools = [
@@ -50,7 +40,7 @@ build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
 # Repository tools are intentionally absent from the installed application.
-packages = ["src/fnirs_streaming", "src/fnirs_offline", "src/fnirs_analyses"]
+packages = ["src/fnirs_streaming", "src/fnirs_analyses"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
