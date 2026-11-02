@@ -39,7 +39,7 @@ from fnirs_analyses.app.widgets.seek_bar import SeekBar
 from fnirs_analyses.app.widgets.segmented import Segmented
 from fnirs_analyses.session.commands import Command, SetViewPreset
 
-APP_TITLE = "fNIRS analyses"
+APP_TITLE = "NIRSight"
 CHOICE_ROLE = Qt.ItemDataRole.UserRole
 
 
