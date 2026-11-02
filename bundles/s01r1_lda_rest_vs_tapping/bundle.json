@@ -1,0 +1,206 @@
+{
+  "format": "fnirs-analyses/bundle",
+  "version": 1,
+  "name": "S01R1 LDA rest vs tapping",
+  "task": {
+    "name": "rest vs tapping",
+    "classes": [
+      {
+        "name": "rest",
+        "labels": [
+          "rest"
+        ]
+      },
+      {
+        "name": "tapping",
+        "labels": [
+          "tapping"
+        ]
+      }
+    ]
+  },
+  "classes": [
+    {
+      "name": "rest",
+      "labels": [
+        "rest"
+      ],
+      "values": [
+        2
+      ]
+    },
+    {
+      "name": "tapping",
+      "labels": [
+        "tapping"
+      ],
+      "values": [
+        3,
+        4,
+        5,
+        6,
+        7
+      ]
+    }
+  ],
+  "model_kind": "lda",
+  "feature_input": {
+    "tap": "filtered",
+    "channels": [
+      "S1_D1 hbo",
+      "S1_D3 hbo",
+      "S2_D1 hbo",
+      "S2_D2 hbo",
+      "S2_D4 hbo",
+      "S3_D1 hbo",
+      "S3_D3 hbo",
+      "S3_D4 hbo",
+      "S3_D5 hbo",
+      "S4_D2 hbo",
+      "S4_D4 hbo",
+      "S4_D6 hbo",
+      "S5_D3 hbo",
+      "S5_D5 hbo",
+      "S5_D7 hbo",
+      "S6_D4 hbo",
+      "S6_D5 hbo",
+      "S6_D6 hbo",
+      "S6_D8 hbo",
+      "S7_D5 hbo",
+      "S7_D7 hbo",
+      "S7_D8 hbo",
+      "S8_D6 hbo",
+      "S8_D8 hbo",
+      "S9_D9 hbo",
+      "S9_D10 hbo",
+      "S9_D11 hbo",
+      "S10_D10 hbo",
+      "S10_D12 hbo",
+      "S11_D9 hbo",
+      "S11_D11 hbo",
+      "S11_D13 hbo",
+      "S12_D10 hbo",
+      "S12_D11 hbo",
+      "S12_D12 hbo",
+      "S12_D14 hbo",
+      "S13_D11 hbo",
+      "S13_D13 hbo",
+      "S13_D14 hbo",
+      "S13_D15 hbo",
+      "S14_D12 hbo",
+      "S14_D14 hbo",
+      "S14_D16 hbo",
+      "S15_D13 hbo",
+      "S15_D15 hbo",
+      "S16_D14 hbo",
+      "S16_D15 hbo",
+      "S16_D16 hbo",
+      "S1_D1 hbr",
+      "S1_D3 hbr",
+      "S2_D1 hbr",
+      "S2_D2 hbr",
+      "S2_D4 hbr",
+      "S3_D1 hbr",
+      "S3_D3 hbr",
+      "S3_D4 hbr",
+      "S3_D5 hbr",
+      "S4_D2 hbr",
+      "S4_D4 hbr",
+      "S4_D6 hbr",
+      "S5_D3 hbr",
+      "S5_D5 hbr",
+      "S5_D7 hbr",
+      "S6_D4 hbr",
+      "S6_D5 hbr",
+      "S6_D6 hbr",
+      "S6_D8 hbr",
+      "S7_D5 hbr",
+      "S7_D7 hbr",
+      "S7_D8 hbr",
+      "S8_D6 hbr",
+      "S8_D8 hbr",
+      "S9_D9 hbr",
+      "S9_D10 hbr",
+      "S9_D11 hbr",
+      "S10_D10 hbr",
+      "S10_D12 hbr",
+      "S11_D9 hbr",
+      "S11_D11 hbr",
+      "S11_D13 hbr",
+      "S12_D10 hbr",
+      "S12_D11 hbr",
+      "S12_D12 hbr",
+      "S12_D14 hbr",
+      "S13_D11 hbr",
+      "S13_D13 hbr",
+      "S13_D14 hbr",
+      "S13_D15 hbr",
+      "S14_D12 hbr",
+      "S14_D14 hbr",
+      "S14_D16 hbr",
+      "S15_D13 hbr",
+      "S15_D15 hbr",
+      "S16_D14 hbr",
+      "S16_D15 hbr",
+      "S16_D16 hbr"
+    ],
+    "features": [
+      "mean",
+      "slope"
+    ]
+  },
+  "window": {
+    "window_seconds": 10.0,
+    "step_seconds": 1.0,
+    "delay_seconds": 5.0
+  },
+  "sfreq": 3.9062499999999964,
+  "wavelengths_nm": [
+    760.0,
+    850.0
+  ],
+  "preset": {
+    "format": "fnirs-analyses/preset",
+    "version": 1,
+    "name": "Reference",
+    "beer_lambert": {
+      "method": "standard",
+      "extinction": "prahl",
+      "dpf": {
+        "760": 6.0,
+        "850": 6.0
+      }
+    },
+    "filters": [
+      {
+        "kind": "bandpass",
+        "enabled": true,
+        "method": "standard",
+        "params": {
+          "low_hz": 0.01,
+          "high_hz": 0.2,
+          "order": 2
+        }
+      }
+    ]
+  },
+  "baseline_rule": {
+    "kind": "protocol"
+  },
+  "protocol_name": "Finger tapping 2025",
+  "training_files": [
+    {
+      "name": "S01R1_TRIM.nirs",
+      "sha256": "d13bf88181da7c8ce2969af2e407ddaea217b706f6741a51e8ac1d594b20ef45"
+    }
+  ],
+  "training_metrics": {
+    "windows": 306.0,
+    "windows rest": 156.0,
+    "windows tapping": 150.0,
+    "training balanced accuracy": 0.9934615384615384
+  },
+  "seed": 0,
+  "git_commit": "cd1b90c053b43076c36e53455d5524286057ba82",
+  "created": "2026-10-28T16:41:21+00:00"
+}

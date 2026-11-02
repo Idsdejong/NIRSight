@@ -1,7 +1,7 @@
 """Tests for app/views/classify: the Classify view in each state, from synthetic sessions.
 
 The synthetic recording has a baseline block (value 1) from 0 s, then task (3) and rest (2)
-blocks; the synthetic bundle is LDA rest vs task with a 10 s window, 1 s step and 5 s delay.
+blocks; the synthetic model is LDA rest vs task with a 10 s window, 1 s step and 5 s delay.
 """
 
 from __future__ import annotations
@@ -16,28 +16,19 @@ from fnirs_analyses.app.theme import DATA_COLORS, NEUTRAL_CLASS
 from fnirs_analyses.app.views.classify import classify_view
 from fnirs_analyses.app.views.classify.now import ExpectedLine, NowKind
 from fnirs_analyses.app.views.common import Definition, Status
-from fnirs_analyses.classify.bundle import save_bundle
 from fnirs_analyses.classify.predictions import Predictions
 from fnirs_analyses.classify.scoring import behaviour
-from fnirs_analyses.core.baseline import BaselineRule, FirstSeconds, ProtocolBaseline
-from fnirs_analyses.core.protocol import Protocol, Role, TriggerEntry
+from fnirs_analyses.core.baseline import BaselineMarkers, BaselineRule, FirstSeconds
+from fnirs_analyses.core.events import MarkerMap
 from fnirs_analyses.core.recording import Recording
-from fnirs_analyses.session.commands import LoadBundle, SetProtocol, StopModel
+from fnirs_analyses.session.commands import LoadModel, SetMarkers, StopModel
 from fnirs_analyses.session.settings import SessionSettings
 from fnirs_analyses.session.snapshot import Snapshot
 from tests.fnirs_analyses import helpers
 
-PROTOCOL = helpers.SYNTHETIC_PROTOCOL
-FIRST_20 = SessionSettings(PROTOCOL, FirstSeconds(20.0))
-BY_PROTOCOL = SessionSettings(PROTOCOL, ProtocolBaseline())
-TIMED = Protocol(
-    "timed",
-    (
-        TriggerEntry(1, "baseline", Role.BASELINE, 20.0),
-        TriggerEntry(2, "rest", Role.REST),
-        TriggerEntry(3, "task", Role.TASK),
-    ),
-)
+MARKERS = helpers.SYNTHETIC_MARKERS
+FIRST_20 = SessionSettings(MARKERS, FirstSeconds(20.0))
+BY_MARKERS = SessionSettings(MARKERS, BaselineMarkers())
 SEED = 20251028
 
 
@@ -46,28 +37,28 @@ def recording() -> Recording:
     return helpers.classify_recording(np.random.default_rng(SEED))
 
 
-def bundle_folder(
+def model_file(
     tmp_path_factory: pytest.TempPathFactory, recording: Recording, rule: BaselineRule
 ) -> Path:
-    folder = tmp_path_factory.mktemp("bundle") / "bundle"
-    save_bundle(helpers.synthetic_bundle(recording, rule=rule), folder)
+    folder = tmp_path_factory.mktemp("models") / "model.json"
+    helpers.fixture_model(folder, recording, rule=rule)
     return folder
 
 
 @pytest.fixture(scope="module")
-def first_20_bundle(tmp_path_factory: pytest.TempPathFactory, recording: Recording) -> Path:
-    return bundle_folder(tmp_path_factory, recording, FirstSeconds(20.0))
+def first_20_model(tmp_path_factory: pytest.TempPathFactory, recording: Recording) -> Path:
+    return model_file(tmp_path_factory, recording, FirstSeconds(20.0))
 
 
 @pytest.fixture(scope="module")
-def protocol_bundle(tmp_path_factory: pytest.TempPathFactory, recording: Recording) -> Path:
-    return bundle_folder(tmp_path_factory, recording, ProtocolBaseline())
+def markers_model(tmp_path_factory: pytest.TempPathFactory, recording: Recording) -> Path:
+    return model_file(tmp_path_factory, recording, BaselineMarkers())
 
 
-def with_bundle(
-    recording: Recording, seconds: float, settings: SessionSettings, bundle: Path
+def with_model(
+    recording: Recording, seconds: float, settings: SessionSettings, model: Path
 ) -> Snapshot:
-    return helpers.session_at(recording, seconds, settings, [LoadBundle(bundle)])
+    return helpers.session_at(recording, seconds, settings, [LoadModel(model)])
 
 
 # no model
@@ -80,15 +71,15 @@ def test_without_a_model_only_the_now_card_shows(recording: Recording) -> None:
     assert view.now.kind is NowKind.NO_MODEL
     assert view.now.headline == "No model"
     assert (view.checks, view.strip, view.scores) == (None, None, None)
-    assert view.sidebar.bundle_name == "No bundle loaded"
+    assert view.sidebar.model_name == "No model loaded"
     assert not view.sidebar.can_stop
 
 
 # warm-up
 
 
-def test_warm_up_under_first_seconds(recording: Recording, first_20_bundle: Path) -> None:
-    now = classify_view(with_bundle(recording, 12.0, FIRST_20, first_20_bundle)).now
+def test_warm_up_under_first_seconds(recording: Recording, first_20_model: Path) -> None:
+    now = classify_view(with_model(recording, 12.0, FIRST_20, first_20_model)).now
 
     assert now.kind is NowKind.WARMING_UP
     assert now.subline == "first prediction at 30.5 s"
@@ -100,67 +91,55 @@ def test_warm_up_under_first_seconds(recording: Recording, first_20_bundle: Path
     assert now.note == "No prediction until the baseline and the first 10 s window are full."
 
 
-def test_warm_up_before_the_baseline_trigger(recording: Recording, protocol_bundle: Path) -> None:
-    late = dataclasses.replace(recording, triggers=recording.triggers[1:])
+def test_warm_up_before_the_baseline_marker(recording: Recording, markers_model: Path) -> None:
+    late = dataclasses.replace(recording, markers=recording.markers[1:])
 
-    now = classify_view(with_bundle(late, 10.0, BY_PROTOCOL, protocol_bundle)).now
+    now = classify_view(with_model(late, 10.0, BY_MARKERS, markers_model)).now
 
-    assert now.subline == "waiting for trigger 1 · baseline"
+    assert now.subline == "waiting for marker 1 · baseline"
     assert now.progress is None
 
 
-def test_warm_up_after_the_baseline_trigger_uses_its_duration(
-    recording: Recording, protocol_bundle: Path
+def test_warm_up_after_the_baseline_marker_waits_for_the_next_one(
+    recording: Recording, markers_model: Path
 ) -> None:
-    settings = SessionSettings(TIMED, ProtocolBaseline())
+    now = classify_view(with_model(recording, 10.0, BY_MARKERS, markers_model)).now
 
-    now = classify_view(with_bundle(recording, 10.0, settings, protocol_bundle)).now
-
-    assert now.subline == "first prediction at about 30.5 s"
-    assert now.progress == pytest.approx(10.0 / 30.5)
+    assert now.subline == "first prediction once the baseline ends at the next other marker"
+    assert now.progress is None
     assert now.definitions == (
-        Definition("Baseline", "10.0 s since 1 · baseline", "· ends at the next trigger"),
-        Definition("First window", "fills from about 20.5 to 30.5 s"),
+        Definition("Baseline", "10.0 s since 1 · baseline", "· ends at the next other marker"),
     )
 
 
-def test_warm_up_after_the_baseline_trigger_without_a_duration(
-    recording: Recording, protocol_bundle: Path
+def test_warm_up_once_the_baseline_markers_are_known(
+    recording: Recording, markers_model: Path
 ) -> None:
-    now = classify_view(with_bundle(recording, 10.0, BY_PROTOCOL, protocol_bundle)).now
-
-    assert now.subline == "first prediction once the baseline ends at the next trigger"
-    assert now.progress is None
-
-
-def test_warm_up_once_the_protocol_baseline_is_known(
-    recording: Recording, protocol_bundle: Path
-) -> None:
-    now = classify_view(with_bundle(recording, 25.0, BY_PROTOCOL, protocol_bundle)).now
+    now = classify_view(with_model(recording, 25.0, BY_MARKERS, markers_model)).now
 
     assert now.subline == "first prediction at 30.5 s"
     assert now.definitions[0] == Definition(
-        "Baseline", "0.0–20.0 s", "· protocol baseline, 1 · baseline"
+        "Baseline", "0.0–20.0 s", "· baseline markers, 1 · baseline"
     )
 
 
-def test_warm_up_under_the_protocol_rule_needs_a_protocol(
-    recording: Recording, protocol_bundle: Path
+def test_warm_up_under_the_markers_rule_needs_a_baseline_role(
+    recording: Recording, markers_model: Path
 ) -> None:
-    settings = SessionSettings(None, ProtocolBaseline())
+    settings = SessionSettings(MarkerMap(), BaselineMarkers())
 
-    now = classify_view(with_bundle(recording, 10.0, settings, protocol_bundle)).now
+    now = classify_view(with_model(recording, 10.0, settings, markers_model)).now
 
     assert now.kind is NowKind.WARMING_UP
-    assert now.subline == "needs a protocol: add one in Session, or use first N s"
+    assert now.subline == "no marker has the baseline role: map one in Session, or use first N s"
 
 
 # running
 
 
 @pytest.fixture(scope="module")
-def running(recording: Recording, first_20_bundle: Path) -> Snapshot:
-    return with_bundle(recording, 60.0, FIRST_20, first_20_bundle)
+def running(recording: Recording, first_20_model: Path) -> Snapshot:
+    return with_model(recording, 60.0, FIRST_20, first_20_model)
 
 
 def test_running_shows_the_prediction_and_the_expected_class(running: Snapshot) -> None:
@@ -168,12 +147,12 @@ def test_running_shows_the_prediction_and_the_expected_class(running: Snapshot) 
     now, model = view.now, running.model
 
     assert now.kind is NowKind.PREDICTING
-    assert now.headline == model.bundle.classes.names[model.now.predicted]
+    assert now.headline == model.info.classes.names[model.now.predicted]
     assert now.probability == f"P {model.now.probability:.2f}"
     assert now.since == f"since {model.now.since_seconds:.1f} s"
-    # The newest end is 59.5 s, so its label is read at 54.5 s, before the 55.0 s rest trigger.
+    # The newest end is 59.5 s, so its label is read at 54.5 s, before the 55.0 s rest marker.
     assert now.expected.class_name == "task"
-    assert now.expected.detail == "trigger 3 · task at 45.0 s + 5 s delay"
+    assert now.expected.detail == "marker 3 · task at 45.0 s + 5 s delay"
     matches = now.headline == "task"
     assert (now.expected.status, now.expected.verdict) == (
         (Status.GOOD, "matches") if matches else (Status.BAD, "differs")
@@ -187,15 +166,15 @@ def test_running_shows_the_prediction_and_the_expected_class(running: Snapshot) 
     )
 
 
-def test_running_lists_the_bundle_in_the_sidebar(running: Snapshot) -> None:
+def test_running_lists_the_model_in_the_sidebar(running: Snapshot) -> None:
     sidebar = classify_view(running).sidebar
 
-    assert sidebar.bundle_name == "synthetic lda"
-    assert sidebar.definitions[0] == Definition("Classes", "rest ← 2 · rest\ntask ← 3 · task")
+    assert sidebar.model_name == "synthetic lda"
+    assert sidebar.definitions[0] == Definition("Classes", "rest ← rest\ntask ← task")
     assert Definition("Window", "10 s, step 1 s") in sidebar.definitions
     assert Definition("Label delay", "5 s") in sidebar.definitions
     assert (sidebar.state, sidebar.can_stop) == ("Running", True)
-    assert sidebar.scoring.startswith("Uses the triggers and protocol synthetic.")
+    assert sidebar.scoring.startswith("Uses the markers, named by the marker map.")
 
 
 def test_running_checks_pass_and_the_flags_are_known(running: Snapshot) -> None:
@@ -229,26 +208,26 @@ def test_running_scores(running: Snapshot) -> None:
         "Recall",
     ]
     assert [row.cells[0].text for row in scores.confusion.rows] == ["rest", "task"]
-    assert scores.blocks.rows[0].cells[1].muted_prefix in ("2 ·", "3 ·")
+    assert scores.blocks.rows[0].cells[1].text in ("rest", "task")
 
 
 # blocked and stopped
 
 
-def test_a_blocked_bundle_says_why(recording: Recording, first_20_bundle: Path) -> None:
-    view = classify_view(with_bundle(recording, 60.0, BY_PROTOCOL, first_20_bundle))
+def test_a_blocked_model_says_why(recording: Recording, first_20_model: Path) -> None:
+    view = classify_view(with_model(recording, 60.0, BY_MARKERS, first_20_model))
 
     assert view.now.kind is NowKind.BLOCKED
-    assert view.now.subline == "Baseline rule: protocol baseline; trained with first 20 s"
+    assert view.now.subline == "Baseline rule: baseline markers; trained with first 20 s"
     assert view.checks.lines[0].label == "Baseline rule"
     assert view.checks.lines[0].status is Status.BAD
     assert view.sidebar.state.startswith("Blocked: Baseline rule")
 
 
 def test_a_stopped_model_keeps_its_last_prediction(
-    recording: Recording, first_20_bundle: Path
+    recording: Recording, first_20_model: Path
 ) -> None:
-    session = helpers.session_until(recording, 60.0, FIRST_20, [LoadBundle(first_20_bundle)])
+    session = helpers.session_until(recording, 60.0, FIRST_20, [LoadModel(first_20_model)])
     session.step([StopModel()])
 
     view = classify_view(session.snapshot())
@@ -260,20 +239,22 @@ def test_a_stopped_model_keeps_its_last_prediction(
     assert (view.sidebar.state, view.sidebar.can_stop) == ("Stopped", False)
 
 
-def test_a_lost_baseline_makes_the_model_wait(recording: Recording, protocol_bundle: Path) -> None:
-    session = helpers.session_until(recording, 60.0, BY_PROTOCOL, [LoadBundle(protocol_bundle)])
-    session.step([SetProtocol(None)])
+def test_a_lost_baseline_makes_the_model_wait(recording: Recording, markers_model: Path) -> None:
+    session = helpers.session_until(recording, 60.0, BY_MARKERS, [LoadModel(markers_model)])
+    session.step([SetMarkers(MarkerMap())])
     model = session.snapshot().model
 
     view = classify_view(session.snapshot())
 
-    name = model.bundle.classes.names[model.now.predicted]
+    name = model.info.classes.names[model.now.predicted]
     assert view.now.kind is NowKind.WAITING
     assert view.now.headline == "Waiting for the baseline"
-    assert view.now.subline == "needs a protocol: add one in Session, or use first N s"
+    assert view.now.subline == (
+        "no marker has the baseline role: map one in Session, or use first N s"
+    )
     assert view.now.progress is None
     assert view.now.definitions == (
-        Definition("Baseline", "unknown", "· protocol baseline"),
+        Definition("Baseline", "unknown", "· baseline markers"),
         Definition(
             "Last prediction",
             f"{name} P {model.now.probability:.2f} at 59.5 s",
@@ -287,12 +268,15 @@ def test_a_lost_baseline_makes_the_model_wait(recording: Recording, protocol_bun
 # scoring off
 
 
-def test_without_a_protocol_scoring_is_off(recording: Recording, first_20_bundle: Path) -> None:
-    settings = SessionSettings(None, FirstSeconds(20.0))
+def test_without_mapped_markers_scoring_is_off(recording: Recording, first_20_model: Path) -> None:
+    settings = SessionSettings(MarkerMap(), FirstSeconds(20.0))
 
-    view = classify_view(with_bundle(recording, 60.0, settings, first_20_bundle))
+    view = classify_view(with_model(recording, 60.0, settings, first_20_model))
 
-    off = "Add a protocol in Session to score"
+    off = (
+        "No marker name matches the model's labels (rest, task): scoring off; map the marker "
+        "values in Session"
+    )
     assert view.scores.off == off
     assert view.scores.tiles == ()
     assert view.now.expected == ExpectedLine(
@@ -307,16 +291,14 @@ def test_without_a_protocol_scoring_is_off(recording: Recording, first_20_bundle
     ]
 
 
-def test_without_a_marker_stream_scoring_is_off(
-    recording: Recording, first_20_bundle: Path
-) -> None:
-    silent = dataclasses.replace(recording, triggers=())
+def test_without_markers_scoring_is_off(recording: Recording, first_20_model: Path) -> None:
+    silent = dataclasses.replace(recording, markers=())
 
-    view = classify_view(with_bundle(silent, 60.0, FIRST_20, first_20_bundle))
+    view = classify_view(with_model(silent, 60.0, FIRST_20, first_20_model))
 
-    assert view.scores.off == "No marker stream: scoring off"
+    assert view.scores.off == "No markers: scoring off"
     assert view.now.expected.term == "Refers to"
-    assert view.now.expected.detail == "5 s label delay · No marker stream: scoring off"
+    assert view.now.expected.detail == "5 s label delay · No markers: scoring off"
     assert view.strip.ticks_note == "no marker stream"
     assert view.strip.ticks == ()
     assert view.scores.behaviour is not None
@@ -376,10 +358,10 @@ def test_a_hand_made_behaviour(running: Snapshot) -> None:
 # channels
 
 
-def test_a_bad_pair_in_use_is_a_warning(first_20_bundle: Path) -> None:
+def test_a_bad_pair_in_use_is_a_warning(first_20_model: Path) -> None:
     noisy = helpers.classify_recording(np.random.default_rng(SEED), uncoupled_pairs=(2,))
 
-    lines = classify_view(with_bundle(noisy, 60.0, FIRST_20, first_20_bundle)).checks.lines
+    lines = classify_view(with_model(noisy, 60.0, FIRST_20, first_20_model)).checks.lines
 
     bad = next(line for line in lines if line.label == "Bad channels")
     assert bad.status is Status.WARNING
@@ -387,9 +369,9 @@ def test_a_bad_pair_in_use_is_a_warning(first_20_bundle: Path) -> None:
 
 
 def test_flags_are_pending_before_the_baseline_ends(
-    recording: Recording, first_20_bundle: Path
+    recording: Recording, first_20_model: Path
 ) -> None:
-    lines = classify_view(with_bundle(recording, 12.0, FIRST_20, first_20_bundle)).checks.lines
+    lines = classify_view(with_model(recording, 12.0, FIRST_20, first_20_model)).checks.lines
 
     bad = next(line for line in lines if line.label == "Bad channels")
     assert bad.status is None

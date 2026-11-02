@@ -1,24 +1,21 @@
-"""Runtime classification: tasks, windows, features, bundles, checks, scoring and live inference.
+"""Runtime classification: models, windows, features, checks, scoring and live inference.
 
-Training and evaluation tools reuse this code, so their numbers match live prediction.
+Training code, when it returns, reuses this code, so its numbers match live prediction.
 
-- ``tasks.py``: ``Task`` (named classes of protocol labels) and ``Classes`` (resolved to values).
-- ``windows.py``: ``WindowSpec``, the grid of window ends, window bounds, the class at ``e − D``.
+- ``model.py``: ``Classes``, ``ModelInfo``, ``Model``, ``save_model`` and ``load_model``.
+- ``windows.py``: ``WindowSpec``, the grid of window ends, window bounds, the marker at ``e − D``.
 - ``features.py``: ``FEATURES``, ``FeatureInput`` and ``extract``.
 - ``feature_stream.py``: ``FeatureStream``, raw chunks in, the features of completed windows out.
-- ``models.py``: supported ``MODEL_KINDS`` identifiers and the ``Classifier`` inference contract.
-- ``bundle.py``: ``BundleInfo``, ``Bundle``, ``save_bundle`` and ``load_bundle``.
 - ``predictions.py``: ``Predictions`` (read-only arrays) and ``PredictionLog`` (append-only).
-- ``scoring.py``: per-second and per-block scores, switch delay and behaviour (pure).
-- ``checks.py``: the six bundle checks and the channels a model fills in (pure).
-- ``live.py``: ``LiveModel``, a bundle predicting on a session's raw chunks.
+- ``scoring.py``: the expected class per end, per-second and per-block scores, switch delay and
+  behaviour (pure).
+- ``checks.py``: the six model checks and the channels a model fills in (pure).
+- ``live.py``: ``LiveModel``, a model predicting on a session's raw chunks.
 
-May import: core, processing, analysis. Third-party: scikit-learn, xgboost, joblib; torch only
-inside the GRU adapter, imported when a GRU bundle is loaded.
+May import: core, processing, analysis. Third-party: scikit-learn, joblib.
 
-Extension point: FEATURES (features.py). Model factories, fitting and prepared runs live in
-tools/training/; folds and evaluation orchestration live in tools/batch/. This package never
-imports them. Add a model's supported identifier here alongside its factory in tools.
+Extension point: FEATURES (features.py). A model's ``algorithm`` is informational: there is no
+list of supported kinds, and any fitted estimator with ``predict_proba`` loads.
 """
 
 from __future__ import annotations

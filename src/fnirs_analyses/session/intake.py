@@ -1,4 +1,4 @@
-"""Intake: chunks onto the session's time axis, as the raw history, the triggers and a gap count.
+"""Intake: chunks onto the session's time axis, as the raw history, the markers and a gap count.
 
 The session axis is seconds since the session's first sample. Sources keep their own clock, so the
 intake subtracts the first sample's source time (the origin) from every sample and marker time.
@@ -9,8 +9,8 @@ from __future__ import annotations
 
 import numpy as np
 
+from fnirs_analyses.core.events import MarkerLog
 from fnirs_analyses.core.history import History
-from fnirs_analyses.core.triggers import TriggerLog
 from fnirs_analyses.sources.base import Chunk
 
 GAP_FACTOR = 1.5  # a step longer than 1.5 sample periods is a gap
@@ -18,10 +18,10 @@ RATE_WINDOW_SECONDS = 10.0  # the received rate is measured over the newest 10 s
 
 
 class Intake:
-    """Puts chunks on the session's time axis: the raw history, the triggers and the gap count.
+    """Puts chunks on the session's time axis: the raw history, the markers and the gap count.
 
     - ``raw``: ``times (n,)`` in session s and ``values (n, n_channels)`` as the source gave them.
-    - ``triggers``: in session s, in time order.
+    - ``markers``: in session s, in time order (a ``MarkerLog``).
     - ``arrival_times``: when each sample's chunk arrived, on the feed's clock.
     """
 
@@ -29,7 +29,7 @@ class Intake:
         if not sfreq > 0:
             raise ValueError(f"The intake needs a sample rate > 0 Hz; got {sfreq}")
         self.raw = History(n_channels)
-        self.triggers = TriggerLog()
+        self.markers = MarkerLog()
         self._arrivals = History(1)
         self._sfreq = sfreq
         self._origin: float | None = None
@@ -54,7 +54,7 @@ class Intake:
         return self._arrivals.values[:, 0]
 
     def receive(self, chunk: Chunk) -> None:
-        """Append a chunk's samples to ``raw`` and its markers to ``triggers``, on the session axis.
+        """Append a chunk's samples to ``raw`` and its markers to ``markers``, on the session axis.
 
         Raise ``ValueError`` when the sample times don't increase. An empty chunk changes nothing.
         """
@@ -94,7 +94,7 @@ class Intake:
 
     def _add_markers(self, marker_times: np.ndarray, marker_values: np.ndarray) -> None:
         if len(marker_times):
-            self.triggers.add(marker_times - self._origin, marker_values)
+            self.markers.add(marker_times - self._origin, marker_values)
 
     def _add_samples(self, times: np.ndarray, values: np.ndarray, arrival_time: float) -> None:
         previous = self.raw.last_time

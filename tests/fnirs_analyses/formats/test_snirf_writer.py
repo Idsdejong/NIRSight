@@ -8,7 +8,7 @@ import numpy as np
 import pytest
 
 from fnirs_analyses.core.channels import describe_channels
-from fnirs_analyses.core.triggers import Trigger
+from fnirs_analyses.core.events import Marker
 from fnirs_analyses.formats.snirf import read_snirf
 from fnirs_analyses.formats.snirf_writer import SnirfWriter
 from tests.fnirs_analyses import helpers
@@ -35,8 +35,8 @@ def test_exact_round_trip(tmp_path, with_montage, chunk_size) -> None:
             recording.times[start : start + chunk_size],
             recording.intensities[start : start + chunk_size],
         )
-    writer.add_triggers(np.array([5.0, 0.0, 2.0, 2.0]), np.array([3, 0, -2, 3]))
-    writer.add_triggers(np.array([1.0, 5.0]), np.array([3, 3]))
+    writer.add_markers(np.array([5.0, 0.0, 2.0, 2.0]), np.array(["3", "0", "-2", "3"]))
+    writer.add_markers(np.array([1.0, 5.0]), ["3", "rest"])
     writer.flush()
     writer.close()
     writer.close()
@@ -46,18 +46,14 @@ def test_exact_round_trip(tmp_path, with_montage, chunk_size) -> None:
     assert found.channels == recording.channels
     assert found.sfreq == recording.sfreq
     assert found.montage == montage
-    assert found.triggers == tuple(
-        sorted(
-            (
-                Trigger(5.0, 3),
-                Trigger(0.0, 0),
-                Trigger(2.0, -2),
-                Trigger(2.0, 3),
-                Trigger(1.0, 3),
-                Trigger(5.0, 3),
-            ),
-            key=lambda t: (t.time, t.value),
-        )
+    # One stim group per value, named by it, so each value reads back as itself.
+    assert found.markers == (
+        Marker(0.0, "0"),
+        Marker(1.0, "3"),
+        Marker(2.0, "3"),
+        Marker(2.0, "-2"),
+        Marker(5.0, "3"),
+        Marker(5.0, "rest"),
     )
 
 

@@ -1,7 +1,7 @@
-"""Dataset knowledge: run discovery, exceptions and label schemes of a published dataset.
+"""Dataset knowledge: run discovery, exceptions and the marker map of a published dataset.
 
-The engine and app know trigger values only and take names from a protocol file. Tool launchers
-and dataset audits import these helpers; training and batch libraries receive runs and tasks.
+The engine and app know marker values only and take names from the session's marker map. Tool
+launchers, dataset audits and the data tests import these helpers.
 
 May import: core, formats.
 """

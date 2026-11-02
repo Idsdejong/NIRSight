@@ -12,7 +12,7 @@ from fnirs_analyses.session.factory import LslSpec, LslStream, SourceSpec, same_
 MARKER_NOTE = (
     "The same-host option picks an irregular stream on the data stream's host, "
     "preferring type Markers. Without markers, signals and predictions still run; "
-    "protocol baseline and scoring need triggers."
+    "the baseline-markers rule and scoring need markers."
 )
 
 

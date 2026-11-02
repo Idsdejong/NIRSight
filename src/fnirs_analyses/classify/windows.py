@@ -1,13 +1,14 @@
-"""Windows: the grid of window ends, the samples in each window and the class at each end.
+"""Windows: the grid of window ends, the samples in each window and the marker at each end.
 
 Training, batch and live use these functions, so their windows are the same. End *k* is always
 computed as ``first_end + k · step_seconds``, never as a running sum, so every path gets the same
 floats. The window for end ``e`` holds the samples with ``e − W ≤ t < e``; it is complete once a
 sample with ``t ≥ e`` exists.
 
-The label of end ``e`` is read at ``e − D``. Those label times sit half a step off the baseline
-end (``b + (k + ½) · S``): protocols put their triggers on whole steps after the baseline, so a
-label time never lands on a trigger, where sample snapping would decide the label by chance.
+The label of end ``e`` is read at ``e − D`` (``scoring.expected_classes``).
+Those label times sit half a step off the baseline end (``b + (k + ½) · S``): experiments put
+their markers on whole steps after the baseline, so a label time never lands on a marker, where
+sample snapping would decide the label by chance.
 """
 
 from __future__ import annotations
@@ -18,9 +19,8 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from fnirs_analyses.classify.tasks import NO_CLASS, Classes
+from fnirs_analyses.core.events import Marker
 from fnirs_analyses.core.json_files import check_keys, require_number
-from fnirs_analyses.core.triggers import Trigger
 
 _FIELDS = ("window_seconds", "step_seconds", "delay_seconds")
 
@@ -109,45 +109,22 @@ def window_bounds(
     return starts, stops
 
 
-def expected_classes(
-    classes: Classes, triggers: Sequence[Trigger], ends: np.ndarray, delay_seconds: float
-) -> np.ndarray:
-    """Return the class index of the label at ``e − D`` per end, ``(m,)`` int.
-
-    The label at ``u`` is the value of the latest trigger with time ≤ ``u``; ``NO_CLASS`` where
-    there is none yet or its value is in no class. ``triggers`` are in time order.
-    """
-    ends = np.asarray(ends, dtype=np.float64)
-    trigger_times = np.array([trigger.time for trigger in triggers], dtype=np.float64)
-    trigger_values = np.array([trigger.value for trigger in triggers], dtype=np.int64)
-    index = np.searchsorted(trigger_times, ends - delay_seconds, side="right") - 1
-    result = np.full(len(ends), NO_CLASS, dtype=np.int64)
-    if not len(triggers):
-        return result
-    labels = trigger_values[np.maximum(index, 0)]
-    for value in np.unique(trigger_values):
-        result[(index >= 0) & (labels == value)] = classes.index_of(int(value))
-    return result
-
-
-def label_margins(
-    triggers: Sequence[Trigger], ends: np.ndarray, delay_seconds: float
-) -> np.ndarray:
-    """Return the distance in s from each label time ``e − D`` to the nearest trigger, ``(m,)``;
-    inf without triggers. Triggers are in time order. A small margin means sample snapping can
+def label_margins(markers: Sequence[Marker], ends: np.ndarray, delay_seconds: float) -> np.ndarray:
+    """Return the distance in s from each label time ``e − D`` to the nearest marker, ``(m,)``;
+    inf without markers. Markers are in time order. A small margin means sample snapping can
     decide the label."""
     labels = np.asarray(ends, dtype=np.float64) - delay_seconds
-    if not len(triggers):
+    if not len(markers):
         return np.full(len(labels), np.inf)
-    trigger_times = np.array([trigger.time for trigger in triggers], dtype=np.float64)
-    after = np.searchsorted(trigger_times, labels)
-    before = trigger_times[np.maximum(after - 1, 0)]
-    later = trigger_times[np.minimum(after, len(trigger_times) - 1)]
+    marker_times = np.array([marker.time for marker in markers], dtype=np.float64)
+    after = np.searchsorted(marker_times, labels)
+    before = marker_times[np.maximum(after - 1, 0)]
+    later = marker_times[np.minimum(after, len(marker_times) - 1)]
     return np.minimum(np.abs(labels - before), np.abs(labels - later))
 
 
-def trigger_in_force(triggers: Sequence[Trigger], time: float) -> Trigger | None:
-    """Return the latest trigger with time ≤ ``time``; None before the first. Triggers in order."""
-    times = [trigger.time for trigger in triggers]
+def marker_in_force(markers: Sequence[Marker], time: float) -> Marker | None:
+    """Return the latest marker with time ≤ ``time``; None before the first. Markers in order."""
+    times = [marker.time for marker in markers]
     index = int(np.searchsorted(times, time, side="right")) - 1
-    return triggers[index] if index >= 0 else None
+    return markers[index] if index >= 0 else None

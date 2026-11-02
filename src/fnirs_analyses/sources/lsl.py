@@ -63,28 +63,36 @@ def same_host_markers(data: LslStream, streams: Sequence[LslStream]) -> LslStrea
 def marker_values(
     samples: Sequence[Sequence[object]] | np.ndarray,
 ) -> tuple[np.ndarray, np.ndarray]:
-    """Return a kept mask (n,) and kept int64 values (k,) for single-channel whole numbers.
+    """Return a kept mask (n,) and the kept values (k,) as str, for single-channel markers.
 
-    Numeric integral floats are accepted; text must contain an integer, not a decimal.
+    Text is kept as sent, without surrounding space; empty text is dropped. A number that is
+    whole is written without a decimal part (``"3"``, not ``"3.0"``), any other finite number as
+    Python's ``repr`` of the float.
     """
     kept = np.zeros(len(samples), dtype=bool)
     values = []
-    limits = np.iinfo(np.int64)
     for index, sample in enumerate(samples):
         if len(sample) != 1:
             continue
-        item = sample[0]
-        try:
-            value = int(item)
-            if not isinstance(item, (str, bytes)) and value != item:
-                continue
-            if not limits.min <= value <= limits.max:
-                continue
-        except ValueError, TypeError, OverflowError:
-            continue
-        kept[index] = True
-        values.append(value)
-    return kept, np.asarray(values, dtype=np.int64)
+        value = _marker_text(sample[0])
+        if value:
+            kept[index] = True
+            values.append(value)
+    return kept, np.asarray(values, dtype=np.str_)
+
+
+def _marker_text(item: object) -> str:
+    if isinstance(item, bytes):
+        item = item.decode("utf-8", errors="replace")
+    if isinstance(item, str):
+        return item.strip()
+    try:
+        number = float(item)
+    except TypeError, ValueError:
+        return ""
+    if not math.isfinite(number):
+        return ""
+    return str(int(number)) if number.is_integer() else repr(number)
 
 
 def _inlet(stream: LslStream, timeout: float) -> Any:
@@ -226,7 +234,8 @@ class LslSource:
                 kept, parsed = marker_values(data)
                 if not np.all(kept):
                     logger.warning(
-                        "Dropped %d LSL markers: expected a whole number", np.count_nonzero(~kept)
+                        "Dropped %d LSL markers: expected one non-empty value",
+                        np.count_nonzero(~kept),
                     )
                 times.append(np.array(stamps, dtype=np.float64, copy=True)[kept])
                 values.append(parsed)
@@ -234,7 +243,7 @@ class LslSource:
                     break
         return (
             np.concatenate(times) if times else np.empty(0),
-            np.concatenate(values) if values else np.empty(0, dtype=np.int64),
+            np.concatenate(values) if values else np.empty(0, dtype=np.str_),
         )
 
     def _refresh_offset(self) -> None:

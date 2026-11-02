@@ -19,13 +19,15 @@ from fnirs_analyses.session.snapshot import Snapshot
 
 @dataclass(frozen=True, slots=True)
 class AppFolders:
-    """Where the file dialogs start: protocols, bundles, data, montages and recordings."""
+    """The data root, whose ``bids/`` holds the datasets, and the recordings root."""
 
-    protocols: Path
-    bundles: Path
     data: Path
-    montages: Path = Path("montages")
     recordings: Path = Path("recordings")
+
+    @property
+    def bids(self) -> Path:
+        """Return the folder of the datasets."""
+        return self.data / "bids"
 
 
 @dataclass(frozen=True, slots=True)
@@ -55,11 +57,6 @@ class Tab(QWidget):
 
     def update_snapshot(self, snapshot: Snapshot) -> None:
         """Show ``snapshot``; the base shows nothing."""
-
-    def unsaved_changes(self) -> str:
-        """Return what closing the window would lose (``"Protocol … has unsaved changes."``), or
-        ``""``; the base has nothing to lose."""
-        return ""
 
 
 def page_layout(tab: QWidget, sidebar: QWidget | None = None) -> QVBoxLayout:

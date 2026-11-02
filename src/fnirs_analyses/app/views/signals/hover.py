@@ -7,7 +7,7 @@ from dataclasses import dataclass
 import numpy as np
 
 from fnirs_analyses.app.theme import CONTEXT_SERIES
-from fnirs_analyses.app.views.formatting import number, trigger_text
+from fnirs_analyses.app.views.formatting import marker_text, number
 from fnirs_analyses.app.views.signals.plots import PlotsView
 from fnirs_analyses.session.snapshot import Snapshot
 
@@ -45,9 +45,9 @@ def hover_view(snapshot: Snapshot, plots: PlotsView, time_seconds: float) -> Hov
         index -= 1
     x = float(times[index])
     title = f"{x:.1f} s"
-    trigger = next((t for t in reversed(snapshot.triggers) if t.time <= x), None)
-    if trigger is not None:
-        title += f" · {trigger_text(trigger.value, snapshot.settings.protocol)}"
+    marker = next((m for m in reversed(snapshot.markers) if m.time <= x), None)
+    if marker is not None:
+        title += f" · {marker_text(marker.value, snapshot.settings.markers)}"
     unit = plots.panels[0].unit
     spec = {"µM": ".3f", "OD": ".4f", "a.u.": ".4g"}.get(unit, ".4g")
     coloured = [curve for curve in plots.panels[0].curves if curve.color != CONTEXT_SERIES]

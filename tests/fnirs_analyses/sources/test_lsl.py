@@ -55,25 +55,24 @@ class Inlet:
         self.closed = True
 
 
-def test_marker_values_keep_whole_numbers_only() -> None:
+def test_marker_values_accept_text_and_numbers() -> None:
     samples = [
         [3],
         [4.0],
-        ["3"],
-        [" 4 "],
-        ["3.5"],
-        ["rest"],
+        [np.int32(-2)],
         [3.5],
+        ["3"],
+        [" rest "],
+        ["3.0"],
+        [b"task"],
         [np.nan],
-        ["-2"],
-        ["0"],
-        [2**64],
+        [""],
         [1, 2],
     ]
     kept, values = marker_values(samples)
-    np.testing.assert_array_equal(kept, [1, 1, 1, 1, 0, 0, 0, 0, 1, 1, 0, 0])
-    np.testing.assert_array_equal(values, [3, 4, 3, 4, -2, 0])
-    assert values.dtype == np.int64
+    np.testing.assert_array_equal(kept, [1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0])
+    assert values.tolist() == ["3", "4", "-2", "3.5", "3", "rest", "3.0", "task"]
+    assert values.dtype.kind == "U"
 
 
 def test_same_host_markers_prefer_type_then_name() -> None:
@@ -90,7 +89,7 @@ def test_poll_drains_copies_drops_times_and_refreshes_clock(monkeypatch, caplog)
     inlet = Inlet(
         [(values, [10.0, 10.25, 10.5]), (values, [10.5, 10.4, 10.75]), (values[:1], [11.0])]
     )
-    markers = Inlet([([["3"], ["bad"]], [9.0, 10.0])])
+    markers = Inlet([([["3"], [""]], [9.0, 10.0])])
     clock = helpers.FakeClock()
     source = LslSource(INFO, inlet, markers, clock=clock)
     result = source.poll()
@@ -108,7 +107,7 @@ def test_poll_drains_copies_drops_times_and_refreshes_clock(monkeypatch, caplog)
     clock.advance(lsl.CLOCK_REFRESH_SECONDS)
     source.poll()
     assert source.clock_offset_seconds == 0.002
-    assert "non-increasing" in caplog.text and "whole number" in caplog.text
+    assert "non-increasing" in caplog.text and "one non-empty value" in caplog.text
     assert not source.exhausted
     source.close()
     assert inlet.closed and markers.closed
@@ -188,7 +187,7 @@ def test_local_discovery_delivery_and_reopening(outlets, marker_index) -> None:
                 return len(received) >= 3 and len(events) >= 1
 
             helpers.wait_for(complete)
-            assert len(received) == 3 and events == [3]
+            assert len(received) == 3 and events == ["3"]
             assert np.all(np.diff(received) > 0)
             assert source.poll().is_empty
         finally:

@@ -1,8 +1,8 @@
-"""The protocol editor: a grid with a row of inputs per trigger value (value, name, role, duration,
-groups) and a remove button, as in the design.
+"""The marker-map editor: a grid with a row of inputs per marker value (value, name, role) and a
+remove button.
 
 It renders an ``EditorView`` and emits each finished edit (``editingFinished``, a role chosen, a
-row removed) as a draft ``Edit``; it holds no protocol of its own. Rows are rebuilt only when their
+row removed) as a draft ``Edit``; it holds no map of its own. Rows are rebuilt only when their
 number changes, and a refresh never writes into the input that has focus, so typing is never
 overwritten.
 """
@@ -20,21 +20,20 @@ from PySide6.QtWidgets import (
 
 from fnirs_analyses.app.theme import TOKENS
 from fnirs_analyses.app.views.session.draft import Column, EditCell, RemoveRow
-from fnirs_analyses.app.views.session.protocol import COLUMN_TITLES, EditorView
+from fnirs_analyses.app.views.session.markers import COLUMN_TITLES, EditorView
 from fnirs_analyses.app.widgets.combo import ComboBox
 from fnirs_analyses.app.widgets.icons import Icon, icon_image
 from fnirs_analyses.app.widgets.labels import font, label
 from fnirs_analyses.app.widgets.outlined import ToolButton as QToolButton
 
 COLUMNS = tuple(Column)
-VALUE_PX = 64
+VALUE_PX = 96
 ROLE_PX = 128
-DURATION_PX = 96
-STRETCH = {Column.NAME: 3, Column.GROUPS: 2}
-MONO = (Column.VALUE, Column.DURATION)
+STRETCH = {Column.NAME: 3}
+MONO = (Column.VALUE,)
 
 
-class ProtocolEditor(QWidget):
+class MarkersEditor(QWidget):
     """The editor grid, rendering an ``EditorView``; ``edited`` carries each ``Edit``."""
 
     edited = Signal(object)
@@ -121,8 +120,6 @@ class ProtocolEditor(QWidget):
         field.setFont(font(mono=column in MONO))
         if column is Column.VALUE:
             field.setFixedWidth(VALUE_PX)
-        elif column is Column.DURATION:
-            field.setFixedWidth(DURATION_PX)
         field.editingFinished.connect(partial(self._finished, index, column))
         return field
 

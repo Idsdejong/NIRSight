@@ -129,8 +129,8 @@ class BeerLambertTsImplementation:
         age_years = context.participant_age_years
         if age_years is None:
             raise StageUnavailable(
-                "Beer–Lambert's TS implementation needs the participant's age for its DPF; set "
-                "it in Session's method settings"
+                "Beer–Lambert's TS implementation needs the participant's age for its DPF; the "
+                "subject's age in participants.tsv is n/a"
             )
         distances_cm = _distances_cm(context.montage, self.pairs)
         self._unmix = np.stack(
@@ -176,21 +176,19 @@ def _distances_cm(montage: Montage | None, pairs: Sequence[str]) -> np.ndarray:
     """Return each pair's distance in cm: TS keeps the distance in mm as a float32."""
     if montage is None:
         raise StageUnavailable(
-            "No optode positions, so no distances: open a file with positions or pick a montage "
-            "file in Session"
+            "No optode positions, so no distances: the dataset has no optodes.tsv for this "
+            "subject and the SNIRF has no positions"
         )
     uncovered = montage.missing(pairs)
     if uncovered:
         raise StageUnavailable(
-            f"Montage '{montage.name}' has no positions for {', '.join(uncovered)}; use a "
-            "montage that covers them"
+            f"No optode positions for {', '.join(uncovered)}; the optode files must cover them"
         )
     distances_mm = montage.distances_mm(pairs)
     for pair, distance_mm in zip(pairs, distances_mm, strict=True):
         if not distance_mm > 0:
             raise StageUnavailable(
-                f"Pair {pair} is {distance_mm:g} mm long in montage '{montage.name}'; check its "
-                "positions"
+                f"Pair {pair} is {distance_mm:g} mm long; check its optode positions"
             )
     return distances_mm.astype(np.float32).astype(float) / 10.0
 

@@ -12,8 +12,8 @@ import numpy as np
 import pytest
 
 from fnirs_analyses.core.channels import describe_channels
+from fnirs_analyses.core.events import Marker
 from fnirs_analyses.core.recording import Recording
-from fnirs_analyses.core.triggers import Trigger
 from fnirs_analyses.sources.base import Chunk
 from fnirs_analyses.sources.file import MAX_SPEED, SEEK_SECONDS_PER_POLL, FileSource, Progress
 from tests.fnirs_analyses import helpers
@@ -93,7 +93,7 @@ def test_max_speed_gives_everything_in_one_poll(recording: Recording) -> None:
 
     np.testing.assert_array_equal(chunk.times, recording.times)
     np.testing.assert_array_equal(chunk.values, recording.intensities)
-    assert len(chunk.marker_times) == len(recording.triggers)
+    assert len(chunk.marker_times) == len(recording.markers)
     assert source.exhausted
     assert source.poll().is_empty
     assert source.progress.position_seconds == recording.duration_seconds
@@ -132,11 +132,11 @@ def test_random_pacing_releases_every_sample_and_marker_once_in_order(
         np.concatenate([chunk.values for chunk in chunks]), recording.intensities
     )
     markers = [
-        Trigger(float(time), int(value))
+        Marker(float(time), str(value))
         for chunk in chunks
         for time, value in zip(chunk.marker_times, chunk.marker_values, strict=True)
     ]
-    assert markers == list(recording.triggers)
+    assert markers == list(recording.markers)
 
 
 def test_a_marker_comes_with_its_packet(recording: Recording) -> None:
@@ -152,7 +152,7 @@ def test_a_marker_comes_with_its_packet(recording: Recording) -> None:
     assert before.marker_times.tolist() == [0.0]
     np.testing.assert_array_equal(with_marker.times, [20.0])
     assert with_marker.marker_times.tolist() == [20.0]
-    assert with_marker.marker_values.tolist() == [3]
+    assert with_marker.marker_values.tolist() == ["3"]
 
 
 def test_chunks_are_read_only(recording: Recording) -> None:
@@ -174,7 +174,7 @@ def test_info(recording: Recording) -> None:
     assert info.length_seconds == recording.duration_seconds
 
 
-def test_a_recording_without_triggers_has_no_marker_source() -> None:
+def test_a_recording_without_markers_has_no_marker_source() -> None:
     synthetic = helpers.synthetic_recording(n_pairs=1)
     channels = describe_channels(synthetic.channel_names)
     recording = Recording("plain", synthetic.times, synthetic.intensities, channels, 4.0)

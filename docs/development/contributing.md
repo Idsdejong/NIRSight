@@ -9,9 +9,11 @@ Working rules for the Qt app, engine and associated tools. Read [program specifi
 - **No `fnirs_streaming`.** Don't import from it and don't copy code from it, models included.
 - **Data:** develop and replay with
   `data/NIRS-FingerTappingDataset_Published2025/S01/S01R1_TRIM.nirs` (S01R2 to test a model
-  trained on R1). **Never S25.** Never commit data, `outputs/`, `bundles/` or recordings.
-- **Data-agnostic.** The engine and the app know trigger values only. Names such as rest, thumb or
-  tapping come from `protocols/*.json`; dataset rules live in `tools/datasets/`. A test fails on
+  trained on R1), imported into a dataset under `data/bids/`. **Never S25.** Never commit data
+  (datasets, with their models and `nirsight.json`, live under `data/`), `outputs/` or recordings.
+- **Data-agnostic.** The engine and the app know marker values only. Names such as rest, thumb or
+  tapping come from the dataset's marker map (the session settings; `finger_tapping.MARKERS` for
+  the published set); dataset rules live in `tools/datasets/`. A test fails on
   dataset words in runtime modules outside the supported launchers. Tool libraries receive
   explicit runs and tasks; dataset-specific launchers and audit harnesses live in `tools/`.
 - **Causal.** The output for sample *t* depends only on input up to *t*, whatever the chunking.
@@ -55,7 +57,7 @@ Working rules for the Qt app, engine and associated tools. Read [program specifi
   - State lives in a few owners: `History`, the pipeline stages, `QualityTracker`, `LiveModel`,
     `Session`.
 - **Data in, data out.**
-  - Settings, bundles, protocols and snapshots are frozen dataclasses with explicit
+  - Settings, models, the marker map and snapshots are frozen dataclasses with explicit
     `to_dict()`/`from_dict()`.
   - Each JSON file has `format` and `version` fields, and a loader rejects unknown versions with a
     clear message. Don't pickle settings.
@@ -114,7 +116,7 @@ The existing package is the reference, e.g. `processing/filters.py` and `session
   frozen view, with all strings and numbers formatted there. Test them without Qt.
 - Colors, fonts and sizes come from `app/theme.py`. Status colors only with an icon and words.
 - Only the visible tab updates on a snapshot tick. Long work never runs on the GUI thread.
-- Follow `docs/program/ui.md`'s text conventions: a protocol name sits next to its raw value (`3 · thumb`),
+- Follow `docs/program/ui.md`'s text conventions: a marker name sits next to its raw value (`3 · thumb`),
   unknown values show `–`, and a short muted line says why something is off.
 
 ## Tests
@@ -212,7 +214,7 @@ For every task:
 - `docs/development/`: tools (including training and batch), dataset rules, experiments, TS
   replication evidence, roadmap, plans and reviews. Keep dates, inputs, settings, code revision
   when known, reproducible commands, outputs, measurements, uncertainty and validation limits.
-- Put generated recordings, model bundles and bulk output in the existing ignored folders;
+- Put generated recordings, models and bulk output in the existing ignored folders;
   keep the explanatory reports and reproducible tool code versioned. Link between a result,
   decision and specification rather than maintaining competing accounts of the same rule.
 - The [code separation](plans/code-separation.md) is implemented. Tools depend on the runtime;

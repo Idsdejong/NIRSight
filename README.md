@@ -16,9 +16,9 @@ uv sync --locked
 uv run python src/fnirs_analyses/analyses_app.py
 ```
 
-The launcher uses editable constants. Its default example needs the local S01R2 recording and
-a bundle saved earlier; set `BUNDLE = None` for replay without a model (training was removed in
-M13.3 and will be re-added). See [setup](docs/program/setup.md) and [usage](docs/program/usage.md).
+The launcher opens `RECORDING` of the BIDS dataset `DATASET` (by default S01R2 in
+`data/bids/finger-tapping-2025`, imported as described in usage) with that dataset's settings and
+model (training was removed in M13.3 and will be re-added). See [setup](docs/program/setup.md) and [usage](docs/program/usage.md).
 
 ## Documentation
 
@@ -31,7 +31,7 @@ M13.3 and will be re-added). See [setup](docs/program/setup.md) and [usage](docs
 - [Complete documentation index](docs/README.md) and [migration map](docs/development/documentation-map.md).
 
 Dataset helpers, Turbo-Satori audits and development utilities live in [tools/](tools/README.md).
-Shared processing, bundle loading, inference, scoring and supported headless replay remain
+Shared processing, model loading, inference, scoring and supported headless replay remain
 program code. Run tools as modules from the repository root (`uv run python -m tools.…`) after
 editing their constants. The default `dev` dependencies include the
 `tools` group; use `uv sync --locked --no-dev --group tools` for tooling without test/lint packages.

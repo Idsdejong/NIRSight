@@ -1,6 +1,6 @@
 """Reading and writing the package's JSON files, with their ``format`` and ``version`` header.
 
-Every JSON file the package writes (protocols, montages, later presets and bundles) starts with
+Every JSON file the package writes (montages and models) starts with
 ``{"format": ..., "version": ...}``. A type's ``to_dict()`` adds the header with ``header()`` and
 its ``from_dict()`` checks it with ``check_header()``, so an unknown file or version is rejected
 with a clear message. ``check_keys()`` and the ``require_*()`` functions check the rest of a strict

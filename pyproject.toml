@@ -29,6 +29,7 @@ tools = [
 ]
 dev = [
     { include-group = "tools" },
+    "bids-validator-deno>=2,<3",
     "pytest>=9,<10",
     "pytest-qt>=4.5,<5",
     "ruff>=0.13,<1",

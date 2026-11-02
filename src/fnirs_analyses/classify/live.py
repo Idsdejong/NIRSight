@@ -1,6 +1,6 @@
-"""The live model: a bundle predicting on a session's raw chunks.
+"""The live model: a model predicting on a session's raw chunks.
 
-It owns a ``FeatureStream`` built from the bundle's preset in the session's context, so its
+It owns a ``FeatureStream`` built from the model's preset in the session's context, so its
 windows and features are those of training. Each completed window gives one prediction, appended
 to a ``PredictionLog`` and never revised.
 """
@@ -12,15 +12,15 @@ from collections.abc import Collection
 
 import numpy as np
 
-from fnirs_analyses.classify.bundle import Bundle
 from fnirs_analyses.classify.feature_stream import FeatureStream
+from fnirs_analyses.classify.model import Model
 from fnirs_analyses.classify.predictions import PredictionLog, Predictions
 from fnirs_analyses.core.baseline import BaselineWindow
 from fnirs_analyses.processing.base import PipelineContext
 
 
 class LiveModel:
-    """A bundle predicting live: its own pipeline from the bundle's preset, windows on the grid,
+    """A model predicting live: its own pipeline from the model's preset, windows on the grid,
     one prediction per completed window, appended to ``log`` and never revised.
 
     Build it once the baseline window is known. A rebuild (a new window, unblocked) gets the
@@ -29,10 +29,10 @@ class LiveModel:
     """
 
     def __init__(
-        self, bundle: Bundle, context: PipelineContext, *, log: PredictionLog | None = None
+        self, model: Model, context: PipelineContext, *, log: PredictionLog | None = None
     ) -> None:
-        info = bundle.info
-        self._bundle = bundle
+        info = model.info
+        self._model = model
         self._log = PredictionLog(len(info.classes)) if log is None else log
         self._stream = FeatureStream(
             info.preset,
@@ -44,9 +44,9 @@ class LiveModel:
         self._mask = np.zeros(len(info.feature_input.names()), dtype=bool)
 
     @property
-    def bundle(self) -> Bundle:
-        """Return the bundle."""
-        return self._bundle
+    def model(self) -> Model:
+        """Return the model."""
+        return self._model
 
     @property
     def window(self) -> BaselineWindow:
@@ -65,7 +65,7 @@ class LiveModel:
 
     def set_imputed_pairs(self, pairs: Collection[str]) -> None:
         """Make the features of these pairs NaN from the next push on, for the imputer to fill."""
-        self._mask = self._bundle.info.feature_input.pair_mask(pairs)
+        self._mask = self._model.info.feature_input.pair_mask(pairs)
 
     def push(
         self,
@@ -87,7 +87,7 @@ class LiveModel:
         if self._mask.any():
             features = features.copy()
             features[:, self._mask] = np.nan
-        probabilities = self._bundle.predict_proba(features)
+        probabilities = self._model.predict_proba(features)
         predictions = Predictions(
             ends,
             probabilities,

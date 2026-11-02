@@ -1,9 +1,9 @@
 """The Classify tab's view: one model's prediction now, its checks, the last 2 minutes and its
 scores, as frozen views built from a snapshot.
 
-- ``sidebar.py``: the bundle summary, its state and the scoring rule.
+- ``sidebar.py``: the model summary, its state and the scoring rule.
 - ``now.py``: the prediction now, the warm-up, or why the model can't run.
-- ``checks.py``: the bundle checks, bad and kept channels, lag and backlog.
+- ``checks.py``: the model checks, bad and kept channels, lag and backlog.
 - ``strip.py``: the class strip and its geometry.
 - ``scores.py``: tiles, the confusion table, the completed blocks and the behaviour.
 
@@ -54,10 +54,10 @@ def classify_view(snapshot: Snapshot) -> ClassifyView:
         return ClassifyView(
             TITLE, context, sidebar_view(snapshot), now_view(snapshot, ()), None, None, None
         )
-    trained_on = ", ".join(file.name for file in model.bundle.training_files)
+    trained_on = ", ".join(model.info.training_recordings)
     if trained_on:
         context += f" · model trained on {trained_on}"
-    colors = class_colors(model.bundle.classes, snapshot.settings.protocol)
+    colors = class_colors(model.info.classes, snapshot.settings.markers)
     return ClassifyView(
         title=TITLE,
         context=context,

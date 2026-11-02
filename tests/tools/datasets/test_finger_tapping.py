@@ -9,21 +9,19 @@ import pytest
 from openpyxl import Workbook
 
 from fnirs_analyses.classify.windows import WindowSpec, grid_ends, label_margins
-from fnirs_analyses.core.baseline import BaselineWindow, ProtocolBaseline, resolve
-from fnirs_analyses.core.protocol import load_protocol
+from fnirs_analyses.core.baseline import BaselineMarkers, BaselineWindow, resolve
+from fnirs_analyses.core.events import Marker
 from fnirs_analyses.core.recording import Recording
-from fnirs_analyses.core.triggers import Trigger
 from fnirs_analyses.formats import read_recording
-from tests.fnirs_analyses.helpers import DATASET_DIR, REPO_ROOT
+from tests.fnirs_analyses.helpers import DATASET_DIR
 from tools.datasets.finger_tapping import (
     LONG_INITIAL_REST,
+    MARKERS,
     REST_AT_BOTH_ENDS,
     discover_runs,
     find_run,
     read_ages,
 )
-
-PROTOCOL_FILE = REPO_ROOT / "protocols" / "finger_tapping_2025.json"
 
 
 def make_tree(root: Path, files: list[str]) -> Path:
@@ -140,10 +138,9 @@ def test_the_dataset_has_no_s25_and_two_s01_runs() -> None:
 
 @pytest.fixture(scope="module")
 def baselines() -> dict[str, tuple[Recording, BaselineWindow]]:
-    """Return every run on the session axis with its protocol baseline window."""
+    """Return every run on the session axis with its baseline-markers window."""
     if not DATASET_DIR.is_dir():
         pytest.skip("needs the dataset")
-    protocol = load_protocol(PROTOCOL_FILE)
     found = {}
     for run in discover_runs(DATASET_DIR):
         recording = read_recording(run.path)
@@ -151,9 +148,9 @@ def baselines() -> dict[str, tuple[Recording, BaselineWindow]]:
         recording = replace(
             recording,
             times=recording.times - origin,
-            triggers=tuple(Trigger(t.time - origin, t.value) for t in recording.triggers),
+            markers=tuple(Marker(m.time - origin, m.value) for m in recording.markers),
         )
-        window = resolve(ProtocolBaseline(), 0.0, recording.triggers, protocol)
+        window = resolve(BaselineMarkers(), 0.0, recording.markers, MARKERS)
         assert window is not None, run.name
         found[run.name] = (recording, window)
     return found
@@ -172,14 +169,14 @@ def test_the_long_initial_rest_is_in_s19(
 
 
 @pytest.mark.data
-def test_no_label_time_lies_near_a_trigger(
+def test_no_label_time_lies_near_a_marker(
     baselines: dict[str, tuple[Recording, BaselineWindow]],
 ) -> None:
     spec = WindowSpec()
     for name, (recording, window) in baselines.items():
         ends = grid_ends(spec.first_end(window.end), spec.step_seconds, 0, recording.times[-1])
 
-        margins = label_margins(recording.triggers, ends, spec.delay_seconds)
+        margins = label_margins(recording.markers, ends, spec.delay_seconds)
 
         assert margins.min() >= 0.3, name
 

@@ -5,11 +5,11 @@
 | Document | Contents |
 |---|---|
 | [Overview](program/overview.md) | Purpose, inputs and workflow |
-| [Setup](program/setup.md) and [usage](program/usage.md) | Environment, app, headless replay, LSL, montages and recording |
+| [Setup](program/setup.md) and [usage](program/usage.md) | Environment, datasets, app, headless replay, LSL and recording |
 | [Specification](program/specification.md) | Current behavior, timing, state, classification and causality |
 | [Architecture](program/architecture.md) | Components, enforced layers, threads and data flow |
 | [Methods](program/methods.md) | Processing algorithms, presets, quality and TS compatibility rules |
-| [Formats](program/formats.md) | Protocols, presets, montages, recordings and model bundles |
+| [Formats](program/formats.md) | The marker map, presets, `nirsight.json`, recordings, BIDS datasets and models |
 | [Decisions](program/decisions.md) | Adopted choices and their rationale |
 | [UI](program/ui.md) | Current layout, tokens, interactions and empty states |
 

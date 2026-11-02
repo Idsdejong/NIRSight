@@ -28,7 +28,7 @@ stylesheet is generated from the tokens.
 | `text` | `#fbfbfe` | primary text |
 | `text_secondary` | `#c6c3ce` | secondary text, unselected tabs |
 | `text_muted` | `#aaa6b5` | labels, captions, axes |
-| `tick` | `#938d9f` | trigger ticks on the class strip |
+| `tick` | `#938d9f` | marker ticks on the class strip |
 | `plot_band` / `plot_grid` / `plot_zero` | `#2e2b37` / `#34323e` / `#5c5869` | scientific overlays, independent of decorative selection colours |
 | `good` / `warning` / `bad` | `#0ca30c` / `#fab219` / `#d03b3b` | status only, always with an icon and words |
 
@@ -66,7 +66,7 @@ Class identities keep the established `DATA_COLORS` slots: `#3987e5`, `#d95926`,
 
 - **Pairs (Signals):** a pair keeps its slot while selected; at most 8 get a color.
 - **Classes (Classify):** a class whose labels all have role `rest` is neutral `#6b6a64`; other
-  classes take slots in bundle order (rest vs tapping: rest gray, tapping blue).
+  classes take slots in the model's class order (rest vs tapping: rest gray, tapping blue).
 - **"Differs from expected"** uses the first slot no class uses (orange for rest vs tapping).
 - Status colors are never used for series.
 
@@ -88,8 +88,8 @@ Class identities keep the established `DATA_COLORS` slots: `#3987e5`, `#d95926`,
 
 ```
 ┌ header (fade)    ─────────────────────────────────────────────────────────────┐
-│ ~ fNIRS analyses  [Source File · S01R2_TRIM.nirs  96 channels · 3.91 Hz · …]   │
-│                   [Protocol Finger tapping 2025]            View preset [▾]   │
+│ ~ fNIRS analyses  [Source File · tapping · sub-01_task-tapping_run-02  96 …]  │
+│                   [Markers 8 mapped]                                          │
 ├ transport row ────────────────────────────────────────────────────────────────┤
 │ [❚❚] [↺] [1×|2×|10×|Max]  ━━━━━━━━━━━━━━━━━━━━━━──────── 215.0 / 349.7 s  Playing · backlog 0.0 s │
 ├ tabs ─────────────────────────────────────────────────────────────────────────┤
@@ -101,16 +101,18 @@ Class identities keep the established `DATA_COLORS` slots: `#3987e5`, `#d95926`,
 ```
 
 - **Header:**
-  - The source chip shows the kind and name, then channels · rate · where triggers come from
-    ("triggers from file", "triggers from marker stream", "no marker stream").
-  - The protocol chip shows the name or "none". The view preset is chosen in Pipeline only.
+  - The source chip shows the kind and name (for a recording, the dataset and the recording
+    without its suffix), then channels · rate · where markers come from ("markers from file",
+    "markers from marker stream", "no marker stream").
+  - The markers chip shows how many values the marker map names ("8 mapped") or "none". The view
+    preset is chosen in Pipeline only.
 - **Transport row:**
   - File: pause, restart, the speed segments, the seek bar, "t / length s", and the state with
     the backlog ("Seeking to 215.0 s · backlog 3.0 s" while a seek catches up).
   - Restart is an icon button like pause, 8 px from it, with a circular arrow and the tooltip
     "Restart: replay this file from the start with the current settings". It starts a new session
-    on the same file at the current speed, carrying the protocol, baseline rule, view preset and
-    bundle; it works after the replay has finished or failed too.
+    on the same file at the current speed, carrying the marker map, baseline rule, view preset and
+    model; it works after the replay has finished or failed too.
   - The seek bar is the progress bar made draggable (file replays only). On hover the track grows
     to 8 px and a 12 px handle shows the position. Dragging previews the target in the position
     label ("→ 120.0 / 349.7 s"); the seek starts on release, Esc cancels. A click seeks to where
@@ -144,7 +146,7 @@ Each is a small class in `app/widgets/`, styled only through theme tokens.
 | Thin progress bar | custom paint, 6 px, `border` track, `progress_gradient` fill |
 | Seek bar | the thin progress bar in a 20 px widget, draggable; a `text` handle on hover |
 | Table | `QTableView` + a small `QAbstractTableModel`; mono numbers, swatches and optional status icons; two-line headers; selectable rows use `bg_highlight`, focus and click/Enter activation |
-| Plot | generic `PlotView` rendered by pyqtgraph: `bg_card`, muted axes without SI prefixes, faint horizontal grid, zero line, antialiased series (Signals: 2.5 px coloured traces, 1.25 px context; other plots default to 2 px), peak downsampling, clipped visible data, linked x axes and fixed window; bands and trigger marks ignore y bounds |
+| Plot | generic `PlotView` rendered by pyqtgraph: `bg_card`, muted axes without SI prefixes, faint horizontal grid, zero line, antialiased series (Signals: 2.5 px coloured traces, 1.25 px context; other plots default to 2 px), peak downsampling, clipped visible data, linked x axes and fixed window; bands and marker marks ignore y bounds |
 | Legend | shared swatches, series bars and gradients; used by Classify and Signals |
 | Pair list | filter, compact All/None over matching pairs, checkable 32 px mono rows with a faint checked-row fade and filled/outline swatches |
 | Hover box | floating nearest-sample table for coloured pairs, synchronized dashed crosshairs and 9 px dots with a 2 px card-colour ring |
@@ -155,14 +157,12 @@ A widget gets data only through `update_view(view)`, where `view` is a frozen vi
 
 ## Text conventions
 
-- A protocol name always appears with its raw value: `3 · thumb`, `2 · rest`. Panels that show
-  names say where they come from: "names from protocol Finger tapping 2025". Without a protocol,
-  values only.
+- A marker name always appears with its raw value: `3 · thumb`, `2 · rest`. Panels that show
+  names say where they come from: "names from the marker map". An unmapped value shows alone.
 - Times: seconds with one decimal and a unit (`215.0 s`). Probabilities: two decimals (`P 1.00`).
   Counts as "16 of 19".
 - An unknown value shows `–`, never a made-up number and never `0`.
-- Explain once, in muted text, why something is off or empty ("Add a protocol in Session to
-  score").
+- Explain once, in muted text, why something is off or empty ("No markers: scoring off").
 
 ## Tabs
 
@@ -172,18 +172,20 @@ placeholder that says what it will show and when. Milestone identifiers below re
 
 ### Classify (M6.2)
 
-One model at a time. The view below is for a run with triggers; "Classify without triggers"
+One model at a time. The view below is for a run with markers; "Classify without markers"
 follows. Built from `app/views/classify/` (one view module per card) and `app/tabs/classify/` (one
 widget module per card).
 
 **Sidebar "Model":**
-- Load bundle… and the bundle name.
-- A definition list: classes with their labels (`rest ← 2 · rest`,
-  `tapping ← 3 · thumb … 7 · little`), trained on, window and step, label delay, preset.
+- A combo of the dataset's models (`derivatives/nirsight/models/*.json`, listed again each time
+  it opens) with None first; choosing one sends `LoadModel`, None stops a running model. Off for
+  a source in no dataset. Then the model name, or "No model loaded".
+- A definition list: classes with their labels (`rest ← rest`, `tapping ← thumb, index, …`),
+  trained on, window and step, label delay, algorithm, preset.
 - Stop, and the state ("Running", "Blocked: …").
-- Muted text: "One model at a time. Load another bundle to switch task. Bundles are trained in
-  Python."
-- A Scoring note: which triggers and protocol are used and the expected-class rule. "Triggers are
+- Muted text: "One model at a time, from the dataset's derivatives/nirsight/models. Models are
+  fitted outside the program for now."
+- A Scoring note: the markers, named by the marker map, and the expected-class rule. "Markers are
   never model input."
 
 **Main**, top to bottom:
@@ -192,55 +194,57 @@ widget module per card).
    S01R1".
 2. **Now** card:
    - The predicted class in 30 px with its color swatch, `P 1.00` and `since 214.0 s`.
-   - **Expected:** the class, with "trigger 7 · little at 209.9 s + 5 s delay", and a status icon
+   - **Expected:** the class, with "marker 7 · little at 209.9 s + 5 s delay", and a status icon
      with "matches" or "differs".
    - **Predicting:** "every 1 s since 30.5 s · after the baseline (0.0–20.0 s) and the first 10 s
      window".
    - **Warm-up state:** "Warming up", "first prediction at 30.5 s", a progress bar towards it,
-     "Baseline 12.0 of 20.0 s · protocol baseline, 1 · initial rest", "First window fills from
-     20.5 to 30.5 s".
+     "Baseline 12.0 of 20.0 s · baseline markers, 1 · initial rest", "First window fills from
+     20.5 to 30.5 s". Under the baseline-markers rule, before the baseline ends: "first prediction
+     once the baseline ends at the next other marker", without a time estimate.
    - **Waiting state** (the baseline became unknown after predictions began): "Waiting for the
-     baseline", why ("needs a protocol: add one in Session, or use first N s"), "Last prediction
+     baseline", why ("no marker has the baseline role: map one in Session, or use first N s"),
+     "Last prediction
      tapping P 1.00 at 212.0 s · 186 predictions", and the note "The baseline window is unknown,
      so nothing is predicted; earlier predictions and scores stay." The sidebar state reads
      "Waiting for the baseline".
 3. **Checks** card:
-   - One status line per bundle check: "Channels 48 of 48 matched", "Rate 3.91 Hz, as trained",
-     "Baseline rule protocol baseline, as trained", "Preset Reference, as trained".
+   - One status line per model check: "Channels 48 of 48 matched", "Rate 3.91 Hz, as trained",
+     "Baseline rule baseline markers, as trained", "Preset Reference, as trained".
    - Then "Bad channels none in use · flags from the baseline", and a warning line per check
      channel ("To check S3_D3 · SCI 0.80, kept").
    - Lag in ms and backlog in s.
-   - Muted note: "A failed bundle check stops the run. A bad channel is filled from training
+   - Muted note: "A failed model check stops the run. A bad channel is filled from training
      statistics, which weakens the result."
    - When blocked, the failed check is first and the Now card says "Blocked".
 4. **Last 2 minutes** card: the class strip.
-   - Title: "Last 2 minutes · one cell per second · names from protocol …". A legend gives the
+   - Title: "Last 2 minutes · one cell per second". A legend gives the
      class swatches and "differs from expected".
-   - Rows: **Triggers** (a tick and `value · name` at each onset), **Predicted** (26 px), **Differs**
+   - Rows: **Markers** (a tick and `value · name` at each onset), **Predicted** (26 px), **Differs**
      (6 px), **Expected** (26 px; empty `bg_track` where the second is not scored).
    - Each cell is 1 s, separated by a 1 px `bg_card` gap. The label column is 90 px and the cells
      fill the remaining width. Axis labels every 20 s; a "now" line and "now 215 s" at the right.
    - Under it: "Prediction changed 6 times · differs from expected in 35 of 120 s" and "Expected
-     switches 5 s after each trigger (the label delay)".
+     switches 5 s after each marker (the label delay)".
    - Geometry is a pure function in the view model (cells → rectangles), tested without Qt.
 5. **Scores so far** card ("up to 215.0 s"):
    - Three tiles:
      - "0.75 chance 0.50 / balanced accuracy / over 186 scored seconds";
      - "16 of 19 / blocks right / mean P(expected) over the block > 0.5";
-     - "5.0 s / median switch delay / from trigger, over the 13 blocks that switched".
+     - "5.0 s / median switch delay / from marker, over the 13 blocks that switched".
    - **Per second** confusion table: rows are the expected class, then a recall column.
-   - **Completed blocks**, newest first: onset, trigger, expected, predicted, mean P(expected),
+   - **Completed blocks**, newest first: onset, marker name, expected, predicted, mean P(expected),
      switched after. Wrong blocks are highlighted; six rows, then "13 earlier blocks".
-   - Without a protocol or markers the card holds one muted line saying why scoring is off.
+   - When scoring is off the card holds one muted line saying why.
    - **Behaviour** follows, with or without scores (see below).
 
-### Classify without triggers (M6.3)
+### Classify without markers (M6.3)
 
-Designed in planning, no artboard. When scoring is off (no marker stream, no protocol, or a
-protocol that can't score the task) the layout stays the same; what changes:
+Designed in planning, no artboard. When scoring is off (no markers, or none whose name is one of
+the model's labels) the layout stays the same; what changes:
 
 - **Strip rows:**
-  - **Triggers:** ticks if there are triggers (raw values without a protocol), else "no marker
+  - **Markers:** ticks if there are markers (raw values when unmapped), else "no marker
     stream".
   - **Time** (10 px): each cell has the hue of its own second on a 2-minute cycle, so a second
     keeps its hue while the strip scrolls. The cells follow the model's grid across the whole
@@ -266,59 +270,49 @@ protocol that can't score the task) the layout stays the same; what changes:
 
 ### Session (M6.4 file, M8.2 LSL)
 
-Built from `app/views/session/` (the sidebar, `protocol` with the `draft`, `baseline`) and
-`app/tabs/session/` (sidebar, protocol card and editor, `ProtocolEditing`, the other cards).
-Protocol files are read, saved and deleted by `app/protocol_files.py`; montage files by
-`app/montage_files.py`. `SessionInputs` contains source, file lists, draft, discovery and choices.
+Built from `app/views/session/` (the sidebar, `markers` with the `draft`, `baseline`) and
+`app/tabs/session/` (sidebar, Markers card and editor, `MarkersEditing`, the New dataset dialog,
+the other cards). `SessionInputs` contains the source, the marker-map draft, discovery and
+choices, and the datasets with the chosen one's recordings (M13.11, through `session.dataset`).
 
 - **Sidebar:**
   - Source: enabled File | LSL stream segments.
-  - For a file: the path, Open… and a note.
+  - For a file: the path of the open recording; "Dataset", a combo of the datasets under
+    `data/bids` (the open recording's chosen); **New dataset…** (a dialog with a name and a task;
+    an invalid one shows why and stays open); "Recordings", the chosen dataset's recordings
+    (`sub-01_task-motor_run-01`, mono), the open one selected; **Open**, enabled while one is
+    selected (a double click also opens); **Open file…** for a dataset file elsewhere; and a note.
+    Choosing a dataset only lists its recordings; Open starts the session.
   - For LSL: the marker-stream choice (same host, pick from the table, none).
   - "What the source provides": channels ("96 · 48 pairs at 760 and 850 nm"), rate, length,
-    positions, triggers ("21 so far, values 1–7", "none yet" or "no marker stream").
-- **Main:** the protocol card beside a column of the other cards from 920 px, stacked below.
+    positions ("48 pairs", or "none: no Hb"), participant age ("30 years" or "unknown"), markers
+    ("21 so far, values 1, 3, 2", "none yet" or "no marker stream").
+- **Main:** the Markers card beside a column of the other cards from 920 px, stacked below.
   - LSL: a Streams card above the cards row, with Discover and a selectable table (Used as, Name,
     Type, Host, Channels, Rate). Discovery runs off the GUI thread, the first time LSL is chosen,
     and again on Discover. Context says "Discovering?", the number found, or the error. Selecting
     a regular row chooses data; in Pick mode an irregular row chooses markers. It never opens a
     source. Connect (Reconnect for the connected choice) deliberately starts the new session.
-  - **Protocol:** the protocol is edited here; JSON files only store protocols and load them.
-    - A combo of the protocol files ("Finger tapping 2025 · protocols/finger_tapping_2025.json"),
-      then None and Other file…. The draft's file is selected, "· edited" while the draft differs
-      from it; a draft in no file shows as "Finger tapping 2025 · not saved". A file that can't be
-      read shows why and changes nothing.
-    - Buttons New, Save, Save as…, Revert and Delete (compact). New starts "New protocol" with a
-      row per trigger value seen so far ("trigger 3", role ignore). Save writes the draft's file;
-      Save as… suggests a free `<name>.json` in `protocols/`. Delete asks first and removes the
-      file; the session keeps the protocol, which becomes "not saved". Revert goes back to the
-      saved version. A failed save or delete shows on the error line ("Not saved", "Not
-      deleted").
-    - The state: "Unsaved changes · in use by the session", or, with a cross, "Not applied: 2
-      problems · the session keeps the last valid version".
-    - A Name field, then the editor: Value, Name, Role (a combo), Duration (s) and Group inputs,
-      30 px high (value and duration in mono), and a × per row. A group cell takes several names,
-      separated by commas. "+ Add value" adds the next value; "Add unlabelled values 9, 10" adds
-      the trigger values seen that have no row. Below: one line per problem ("Row 2 Use a positive
-      number of seconds, or none"), "Groups: tapping (3–7)", the unlabelled values and the note.
+  - **Markers** ("Names and roles for marker values"; M13.7): the marker map is edited here, and
+    there are no files or file buttons.
+    - With a cross, while the draft isn't a valid map: "Not applied: 2 problems · the session keeps
+      the last valid map".
+    - The editor: Value, Name and Role (a combo) inputs, 30 px high (the value in mono), and a ×
+      per row. "+ Add value" adds the next whole number; "Add unmapped values 9, rest" adds the
+      marker values seen that have no row ("marker 9", role ignore). Below: one line per problem
+      ("Row 2 Value 3 is used twice"), "Unmapped values: none" and the note.
     - A finished edit (Enter, leaving the cell, a role chosen, a row added or removed) applies to
-      the session at once when the draft is a valid protocol; a wrong cell gets a `bad` border and
-      its problem as a tooltip, and nothing is sent. While the draft has no unsaved changes it
-      follows the session's protocol. Choosing another protocol, None or New with unsaved changes
-      asks first, and so does closing the window.
-  - **Montage:** "From the file" when source positions exist; otherwise a combo of montage JSON
-    files, None and Other file?. Match count says "48 of 48 channel names match", with a warning
-    for partial coverage. Choosing sends SetMontage immediately. A broken file shows its error
-    and changes nothing. Source positions take precedence.
-  - **Baseline:** "Protocol baseline trigger (1 · initial rest): 0.0–20.0 s" (or why it can't be
-    used) or "First N s after start" with N.
-  - **Method settings:** "Participant age" (whole years, "not set" at the bottom of the range) and
-    "Processing sample rate" (Hz, six decimals, "source's 10.1725 Hz" at 0), each sent when editing
-    ends (`SetParticipantAge`, `SetProcessingSampleRate`). A restart icon next to the rate resets it
-    to the source's ("Reset to the source's rate (10.1725 Hz)"), enabled while a rate is set. While
-    the age is not set, a muted line says "Age not set: Beer–Lambert's TS implementation is
-    unavailable until it is." The note says the age goes into Beer–Lambert's TS implementation, the per-sample methods
-    count samples at the rate, and a change recomputes the history.
+      the session at once when the draft is a valid map (`SetMarkers`); a wrong cell gets a `bad`
+      border and its problem as a tooltip, and nothing is sent. A valid draft follows the session's
+      map; nothing is ever unsaved, so closing never asks.
+  - **Baseline:** "Baseline markers (1 · initial rest): 0.0–20.0 s" (or why it can't be used: "no
+    marker has the baseline role", "needs markers, and this source has no marker stream") or "First
+    N s after start" with N.
+  - **Method settings:** "Processing sample rate" (Hz, six decimals, "source's 10.1725 Hz" at 0),
+    sent when editing ends (`SetProcessingSampleRate`). A restart icon next to it resets it to the
+    source's ("Reset to the source's rate (10.1725 Hz)"), enabled while a rate is set. The note
+    says the per-sample methods count samples at the rate and a change recomputes the history.
+    The participant's age is a fact of the recording (`participants.tsv`), shown in the sidebar.
   - **Recording (LSL):** "Record this session" (on by default for a new connection), root folder
     and Choose?, status with the full recording folder, mm:ss and sample count, and the note that
     raw data, markers and positions are saved as SNIRF. Before connecting it sets the next connection's preference;
@@ -338,17 +332,18 @@ Protocol files are read, saved and deleted by `app/protocol_files.py`; montage f
 - **Main:**
   - One pyqtgraph panel per measure, sharing the x axis ("Seconds since the session's first
     sample").
-  - Task blocks from the protocol are shaded in a faint neutral band.
+  - Task-role blocks are shaded in a faint neutral band; each lasts until the next marker, and the
+    newest until the newest sample.
   - Window: 10, 30, 60, 120 s or the whole run.
-  - Hover shows the nearest sample's time, trigger value and protocol name, and the coloured
+  - Hover shows the nearest sample's time, marker value and name, and the coloured
     pairs' values across all shown measures. Crosshairs and ringed dots are synchronized across
     panels, and refresh under a stationary cursor as the window advances. NaN is “–”.
   - The caption names the unit, baseline, preset when filtered, and exact displayed time window.
     Hb falls back to OD without positions, keeping the Hb choice and explaining its unavailability.
     Pending OD/Hb explains when the baseline will finish. Paused unchanged data skip redraws.
-- **Triggers** card: “Values from the file · names from protocol … · newest first”, or the marker
-  stream's name and “no protocol”. The newest ten rows retain raw values alongside names, with
-  an earlier count; missing markers and no triggers have explicit empty states.
+- **Markers** card: “Values from the file · names from the marker map · newest first”, or the
+  marker stream's name and “no marker map”. The newest ten rows retain raw values alongside names,
+  with an earlier count; no marker stream and no markers yet have explicit empty states.
 - **Stream** card: samples, rate (nominal and received), gaps, backlog, queue, baseline.
 
 ### Quality (M7.3)
@@ -415,7 +410,7 @@ event-average and empty-state behavior.
 | Missing | What shows |
 |---|---|
 | Positions (e.g. LSL) | Signals falls back from Hb to OD with the reason; choose positions in Session; Quality's map comes later |
-| Protocol | Raw trigger values; future Response requires a protocol; Classify scores: "Add a protocol in Session to score"; baseline can only be first N s |
-| Marker stream | No trigger list; Classify shows what each prediction refers to and its behaviour: "No marker stream: scoring off" |
+| Marker map | Raw marker values; no task shading; Classify scores only markers already named like a class label, else "No marker name matches the model's labels (…): scoring off; …"; baseline can only be first N s |
+| Markers | No marker list; Classify shows what each prediction refers to and its behaviour: "No markers: scoring off" |
 | Baseline not complete | OD, Hb and filtered are empty; header and Quality say "flags pending"; Classify shows warm-up |
-| Bundle check failed | Classify: Now card "Blocked", failed check first, no predictions |
+| Model check failed | Classify: Now card "Blocked", failed check first, no predictions |

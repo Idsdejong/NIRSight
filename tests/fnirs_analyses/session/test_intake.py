@@ -9,14 +9,14 @@ from dataclasses import replace
 import numpy as np
 import pytest
 
-from fnirs_analyses.core.triggers import Trigger
+from fnirs_analyses.core.events import Marker
 from fnirs_analyses.session.intake import Intake
 from fnirs_analyses.sources.base import Chunk
 
 
 def chunk(
     times: np.ndarray | list[float],
-    markers: Sequence[tuple[float, int]] = (),
+    markers: Sequence[tuple[float, str]] = (),
     n_channels: int = 2,
 ) -> Chunk:
     times = np.asarray(times, dtype=float)
@@ -24,43 +24,43 @@ def chunk(
         times=times,
         values=np.ones((len(times), n_channels)),
         marker_times=np.array([time for time, _ in markers], dtype=float),
-        marker_values=np.array([value for _, value in markers], dtype=np.int64),
+        marker_values=np.array([value for _, value in markers], dtype=np.str_),
     )
 
 
 def test_times_go_on_the_session_axis() -> None:
     intake = Intake(2, 4.0)
 
-    intake.receive(chunk(1000.0 + np.arange(8) / 4, markers=[(1000.5, 1)]))
-    intake.receive(chunk(1002.0 + np.arange(4) / 4, markers=[(1002.25, 3)]))
+    intake.receive(chunk(1000.0 + np.arange(8) / 4, markers=[(1000.5, "1")]))
+    intake.receive(chunk(1002.0 + np.arange(4) / 4, markers=[(1002.25, "3")]))
 
     assert intake.origin == 1000.0
     np.testing.assert_array_equal(intake.raw.times, np.arange(12) / 4)
-    assert intake.triggers.triggers == (Trigger(0.5, 1), Trigger(2.25, 3))
+    assert intake.markers.markers == (Marker(0.5, "1"), Marker(2.25, "3"))
     assert intake.session_time(1003.0) == 3.0
 
 
 def test_markers_before_the_first_sample_wait_for_it() -> None:
     intake = Intake(2, 4.0)
 
-    intake.receive(chunk([], markers=[(999.0, 1)]))
+    intake.receive(chunk([], markers=[(999.0, "1")]))
 
     assert intake.origin is None
-    assert len(intake.triggers) == 0
+    assert len(intake.markers) == 0
     assert intake.session_time(1000.0) is None
 
-    intake.receive(chunk([1000.0, 1000.25], markers=[(1000.25, 2)]))
+    intake.receive(chunk([1000.0, 1000.25], markers=[(1000.25, "2")]))
 
-    assert intake.triggers.triggers == (Trigger(-1.0, 1), Trigger(0.25, 2))
+    assert intake.markers.markers == (Marker(-1.0, "1"), Marker(0.25, "2"))
 
 
 def test_a_late_marker_is_inserted_in_time_order() -> None:
     intake = Intake(2, 4.0)
 
-    intake.receive(chunk(np.arange(8) / 4, markers=[(1.0, 2)]))
-    intake.receive(chunk(2 + np.arange(4) / 4, markers=[(0.5, 1)]))
+    intake.receive(chunk(np.arange(8) / 4, markers=[(1.0, "2")]))
+    intake.receive(chunk(2 + np.arange(4) / 4, markers=[(0.5, "1")]))
 
-    assert intake.triggers.triggers == (Trigger(0.5, 1), Trigger(1.0, 2))
+    assert intake.markers.markers == (Marker(0.5, "1"), Marker(1.0, "2"))
 
 
 def test_a_step_over_one_and_a_half_periods_is_a_gap() -> None:
@@ -115,7 +115,7 @@ def test_an_empty_chunk_changes_nothing() -> None:
     intake.receive(Chunk.empty(2))
 
     assert len(intake.raw) == 2
-    assert len(intake.triggers) == 0
+    assert len(intake.markers) == 0
     assert intake.gaps == 0
 
 
@@ -141,7 +141,7 @@ def test_unstamped_chunks_arrive_at_nan() -> None:
 def test_a_markers_only_first_chunk_adds_no_arrival_time() -> None:
     intake = Intake(2, 4.0)
 
-    intake.receive(replace(chunk([], markers=[(999.0, 1)]), arrival_time=5.0))
+    intake.receive(replace(chunk([], markers=[(999.0, "1")]), arrival_time=5.0))
     intake.receive(replace(chunk([1000.0, 1000.25]), arrival_time=6.0))
 
     np.testing.assert_array_equal(intake.arrival_times, [6.0, 6.0])

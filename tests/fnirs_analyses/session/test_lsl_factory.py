@@ -60,10 +60,10 @@ def test_open_session_gets_samples_and_markers(tmp_path) -> None:
             lambda: (
                 runner.latest is not None
                 and runner.latest.stream.n_samples == 3
-                and len(runner.latest.triggers) == 1
+                and len(runner.latest.markers) == 1
             )
         )
         assert runner.error is None
         assert runner.latest.source.kind == "lsl"
         assert runner.latest.recording.samples == 3
-        assert runner.latest.triggers[0].value == 3
+        assert runner.latest.markers[0].value == "3"

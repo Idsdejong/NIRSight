@@ -9,9 +9,9 @@ from dataclasses import replace
 import numpy as np
 import pytest
 
-from fnirs_analyses.classify.bundle import save_bundle
-from fnirs_analyses.core.baseline import BaselineWindow, FirstSeconds, ProtocolBaseline
-from fnirs_analyses.session.commands import LoadBundle
+from fnirs_analyses.core.baseline import BaselineMarkers, BaselineWindow, FirstSeconds
+from fnirs_analyses.core.events import MarkerMap
+from fnirs_analyses.session.commands import LoadModel
 from fnirs_analyses.session.session import Session
 from fnirs_analyses.session.settings import SessionSettings
 from fnirs_analyses.session.snapshot import (
@@ -28,7 +28,7 @@ from tests.fnirs_analyses import helpers
 @pytest.fixture
 def finished() -> Snapshot:
     recording = helpers.as_recording(helpers.synthetic_recording())
-    settings = SessionSettings(helpers.SYNTHETIC_PROTOCOL, ProtocolBaseline())
+    settings = SessionSettings(helpers.SYNTHETIC_MARKERS, BaselineMarkers())
     session = Session(helpers.recording_feed(recording, [480]), settings)
     session.step()
     return session.snapshot()
@@ -42,7 +42,7 @@ def test_a_finished_run(finished: Snapshot) -> None:
     # The synthetic baseline is flat, so its SCI is NaN and every pair is flagged bad.
     assert status_line(finished) == (
         "119.8 / 119.8 s · finished · backlog 0.0 s · baseline 0.0–20.0 s · "
-        "0 good, 0 check, 4 bad · trigger 2 · rest at 105.0 s"
+        "0 good, 0 check, 4 bad · marker 2 · rest at 105.0 s"
     )
 
 
@@ -56,11 +56,11 @@ def test_before_any_sample(finished: Snapshot) -> None:
         source=replace(finished.source, length_seconds=None),
         baseline=BaselineStatus(None, complete=False),
         quality=replace(finished.quality, baseline=None),
-        triggers=(),
+        markers=(),
     )
 
     assert status_line(snapshot) == (
-        "– s · waiting · backlog – · baseline pending · flags pending · no triggers"
+        "– s · waiting · backlog – · baseline pending · flags pending · no markers"
     )
 
 
@@ -86,14 +86,14 @@ def test_a_failed_run_shows_its_error(finished: Snapshot) -> None:
     assert parts(replace(finished, stream=stream))[1] == "failed: RuntimeError: device lost"
 
 
-def test_a_trigger_without_a_protocol_shows_its_value(finished: Snapshot) -> None:
+def test_an_unmapped_marker_shows_its_value(finished: Snapshot) -> None:
     snapshot = replace(
         finished,
-        settings=replace(finished.settings, protocol=None),
-        triggers=finished.triggers[:2],
+        settings=replace(finished.settings, markers=MarkerMap()),
+        markers=finished.markers[:2],
     )
 
-    assert parts(snapshot)[-1] == "trigger 3 at 20.0 s"
+    assert parts(snapshot)[-1] == "marker 3 at 20.0 s"
 
 
 # ---------------------------------------------------------------------------
@@ -104,11 +104,11 @@ def test_a_trigger_without_a_protocol_shows_its_value(finished: Snapshot) -> Non
 @pytest.fixture(scope="module")
 def with_model(tmp_path_factory: pytest.TempPathFactory) -> Snapshot:
     recording = helpers.classify_recording(np.random.default_rng(6))
-    path = tmp_path_factory.mktemp("bundles") / "lda"
-    save_bundle(helpers.synthetic_bundle(recording), path)
-    settings = SessionSettings(helpers.SYNTHETIC_PROTOCOL, FirstSeconds(20.0))
+    path = tmp_path_factory.mktemp("models") / "lda"
+    helpers.fixture_model(path, recording)
+    settings = SessionSettings(helpers.SYNTHETIC_MARKERS, FirstSeconds(20.0))
     session = Session(helpers.recording_feed(recording, [480]), settings)
-    session.step([LoadBundle(path)])
+    session.step([LoadModel(path)])
     return session.snapshot()
 
 
@@ -130,7 +130,7 @@ def test_a_running_model_shows_its_prediction_and_scores(with_model: Snapshot) -
 
 
 def test_a_blocked_model_shows_why(with_model: Snapshot) -> None:
-    reason = "Baseline rule: protocol baseline; trained with first 20 s"
+    reason = "Baseline rule: baseline markers; trained with first 20 s"
 
     found = model_parts(with_model, state=ModelState.BLOCKED, blocked_reason=reason)
 

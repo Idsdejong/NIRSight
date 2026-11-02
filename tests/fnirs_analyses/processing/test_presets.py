@@ -136,7 +136,7 @@ def stage(data: dict, index: int) -> dict:
         (lambda d: d.update(name=" "), "A preset needs a name"),
         (lambda d: d.update(format="fnirs-analyses/montage"), "Expected a fnirs-analyses/preset"),
         (lambda d: d.update(version=3), "version 3 is not supported"),
-        (lambda d: d.update(version=1), r"old format \(version 1\).*retrain the bundle"),
+        (lambda d: d.update(version=1), r"old format \(version 1\).*retrain the model"),
         (lambda d: d["stages"].pop(0), "Beer–Lambert, can't take raw data"),
         (lambda d: d["stages"].pop(1), "ends with od data"),
         (lambda d: stage(d, 1).update(enabled=False), "Beer–Lambert can't be turned off"),

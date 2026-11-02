@@ -1,4 +1,4 @@
-"""The Classify tab: a sidebar with the bundle, then the Now and Checks cards, the strip of the last
+"""The Classify tab: a sidebar with the model, then the Now and Checks cards, the strip of the last
 2 minutes and the scores (docs/program/ui.md "Classify").
 
 Each card renders its part of ``ClassifyView``; to add a card, see ``app/views/classify``.
@@ -49,6 +49,7 @@ class ClassifyTab(Tab):
 
     def update_snapshot(self, snapshot: Snapshot) -> None:
         """Show ``snapshot``."""
+        self.sidebar.show_models(snapshot)
         self.update_view(classify_view(snapshot))
 
     def update_view(self, view: ClassifyView) -> None:

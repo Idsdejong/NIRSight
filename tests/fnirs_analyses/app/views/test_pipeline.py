@@ -32,7 +32,7 @@ def recording() -> Recording:
 
 @pytest.fixture(scope="module")
 def snapshot(recording: Recording) -> Snapshot:
-    return helpers.session_at(recording, 50.0, SessionSettings(None, FirstSeconds(20.0)))
+    return helpers.session_at(recording, 50.0, SessionSettings(baseline_rule=FirstSeconds(20.0)))
 
 
 def with_view_preset(snapshot: Snapshot, preset: Preset) -> Snapshot:

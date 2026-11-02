@@ -9,10 +9,9 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from fnirs_analyses.core.baseline import BaselineWindow, ProtocolBaseline, resolve
-from fnirs_analyses.core.protocol import Protocol, load_protocol
+from fnirs_analyses.core.baseline import BaselineMarkers, BaselineWindow, resolve
+from fnirs_analyses.core.events import Marker, Role
 from fnirs_analyses.core.recording import Recording
-from fnirs_analyses.core.triggers import Trigger
 from fnirs_analyses.formats.nirs import read_nirs
 from fnirs_analyses.processing.base import PipelineContext
 from fnirs_analyses.processing.beer_lambert import PRAHL, BeerLambert
@@ -21,6 +20,7 @@ from fnirs_analyses.processing.optical_density import OpticalDensity
 from fnirs_analyses.processing.pipeline import TAPS, Pipeline, Tap
 from fnirs_analyses.processing.presets import REFERENCE, Preset, StageSettings
 from tests.fnirs_analyses import helpers
+from tools.datasets.finger_tapping import MARKERS
 
 N_PAIRS = 4
 OD, BEER_LAMBERT, BANDPASS = REFERENCE.stages
@@ -266,25 +266,24 @@ def test_an_unknown_tap_raises(recording: Recording) -> None:
 # ---------------------------------------------------------------------------
 
 S1_D1_ROW = 391  # t = 100.096 s
-BASELINE_SAMPLES = 78  # the protocol baseline is 0.0–19.968 s
+BASELINE_SAMPLES = 78  # the baseline-markers baseline is 0.0–19.968 s
 
 
 @pytest.fixture
-def s01r1(s01_nirs: Callable[[int], Path]) -> tuple[Recording, PipelineContext, Protocol]:
+def s01r1(s01_nirs: Callable[[int], Path]) -> tuple[Recording, PipelineContext]:
     recording = read_nirs(s01_nirs(1))
     start = float(recording.times[0])
     times = recording.times - start
-    triggers = [Trigger(trigger.time - start, trigger.value) for trigger in recording.triggers]
-    protocol = load_protocol(helpers.REPO_ROOT / "protocols" / "finger_tapping_2025.json")
-    window = resolve(ProtocolBaseline(), 0.0, triggers, protocol)
+    markers = [Marker(marker.time - start, marker.value) for marker in recording.markers]
+    window = resolve(BaselineMarkers(), 0.0, markers, MARKERS)
     context = PipelineContext(recording.channels, recording.sfreq, recording.montage, window)
-    recording = replace(recording, times=times, triggers=tuple(triggers))
-    return recording, context, protocol
+    recording = replace(recording, times=times, markers=tuple(markers))
+    return recording, context
 
 
 @pytest.mark.data
-def test_s01r1_gives_the_planned_hb(s01r1: tuple[Recording, PipelineContext, Protocol]) -> None:
-    recording, context, _ = s01r1
+def test_s01r1_gives_the_planned_hb(s01r1: tuple[Recording, PipelineContext]) -> None:
+    recording, context = s01r1
     pipeline = Pipeline.build(REFERENCE, context)
 
     rows = pipeline.push(recording.times, recording.intensities)
@@ -311,26 +310,27 @@ def test_s01r1_gives_the_planned_hb(s01r1: tuple[Recording, PipelineContext, Pro
 
 
 @pytest.mark.data
-def test_s01r1_hbo_rises_after_tapping(s01r1: tuple[Recording, PipelineContext, Protocol]) -> None:
-    recording, context, protocol = s01r1
+def test_s01r1_hbo_rises_after_tapping(s01r1: tuple[Recording, PipelineContext]) -> None:
+    recording, context = s01r1
     filtered = Pipeline.build(REFERENCE, context).push(recording.times, recording.intensities)
     hbo = filtered["filtered"][:, :48]
 
-    def mean_after(values: tuple[int, ...]) -> np.ndarray:
-        onsets = [trigger.time for trigger in recording.triggers if trigger.value in values]
+    def mean_after(values: tuple[str, ...]) -> np.ndarray:
+        onsets = [marker.time for marker in recording.markers if marker.value in values]
         rows = [(recording.times >= t + 3) & (recording.times < t + 12) for t in onsets]
         return np.mean([hbo[row].mean(axis=0) for row in rows], axis=0)
 
-    task, rest = mean_after(protocol.values_for("tapping")), mean_after(protocol.values_for("rest"))
+    task = mean_after(MARKERS.values_with_role(Role.TASK))
+    rest = mean_after(MARKERS.values_with_role(Role.REST))
 
     assert np.sum(task > rest) >= 40
 
 
 @pytest.mark.data
 def test_s01r1_filtered_does_not_depend_on_chunking(
-    s01r1: tuple[Recording, PipelineContext, Protocol],
+    s01r1: tuple[Recording, PipelineContext],
 ) -> None:
-    recording, context, _ = s01r1
+    recording, context = s01r1
 
     helpers.assert_chunk_invariant(
         lambda: tap_step(context, "filtered"), recording.times, recording.intensities

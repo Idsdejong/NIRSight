@@ -1,31 +1,29 @@
-"""The Session tab's view: the source and what it provides, the protocol and its editor, the
-montage, the baseline rule, the method settings and recording. A module per card:
-``protocol`` (with the draft in ``draft``), ``montage``, ``baseline``, ``method_settings`` and
+"""The Session tab's view: the dataset and its recordings, the source and what it provides, the
+marker map and its editor, the baseline rule, the method settings and recording. A module per
+card: ``markers`` (with the draft in ``draft``), ``baseline``, ``method_settings`` and
 ``recording``; the sidebar is here.
 
-File and LSL sources share protocol and baseline controls; streams add discovery, montage files
-and recording preferences through a frozen SessionInputs bundle.
+File and LSL sources share the marker and baseline controls; streams add discovery and recording
+preferences through a frozen SessionInputs.
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass
+from pathlib import Path
 
-from fnirs_analyses.app.montage_files import MontageFile
-from fnirs_analyses.app.protocol_files import ProtocolFile
 from fnirs_analyses.app.views.common import Definition
 from fnirs_analyses.app.views.formatting import seconds, values_text
 from fnirs_analyses.app.views.session.baseline import (
     BaselineView,
     baseline_view,
 )
-from fnirs_analyses.app.views.session.draft import ProtocolDraft
+from fnirs_analyses.app.views.session.draft import MarkersDraft
+from fnirs_analyses.app.views.session.markers import MarkersView, markers_view
 from fnirs_analyses.app.views.session.method_settings import (
     MethodSettingsView,
     method_settings_view,
 )
-from fnirs_analyses.app.views.session.montage import MontageView, montage_view
-from fnirs_analyses.app.views.session.protocol import ProtocolView, protocol_view
 from fnirs_analyses.app.views.session.recording import RecordingView, recording_view
 from fnirs_analyses.app.views.session.streams import (
     Discovery,
@@ -41,20 +39,31 @@ from fnirs_analyses.session.snapshot import Snapshot, SourceInfo
 TITLE = "Session"
 CONTEXT = "Where the data comes from, and what the app is told about it"
 FILE_NOTE = (
-    "A .nirs or .snirf file, replayed at the speed set in the transport row. Opening a file starts "
-    "a new session; the protocol, baseline rule, view preset and bundle carry over."
+    "A recording of the dataset, replayed at the speed set in the transport row. Another recording "
+    "of the same dataset keeps its settings and model; another dataset brings its own."
 )
+NO_DATASET = "No dataset under data/bids yet: New dataset… makes one."
 
 
 @dataclass(frozen=True, slots=True)
 class SourceView:
-    """The sidebar: the source kind, its path, a note and what the source provides."""
+    """The sidebar: the source kind, its path, a note and what the source provides; for files, the
+    datasets and the chosen one's recordings (``-1``: none chosen)."""
 
     kind: str
     path: str
     note: str
     provides: tuple[Definition, ...]
     marker_mode: MarkerMode = MarkerMode.SAME_HOST
+    datasets: tuple[str, ...] = ()
+    dataset: int = -1
+    recordings: tuple[str, ...] = ()
+    recording: int = -1
+
+    @property
+    def can_open(self) -> bool:
+        """Return whether a recording is chosen, so Open can open it."""
+        return self.recording >= 0
 
 
 @dataclass(frozen=True, slots=True)
@@ -62,14 +71,14 @@ class SessionInputs:
     """App inputs for Session, separate from the live engine snapshot."""
 
     source: SourceSpec
-    protocols: tuple[ProtocolFile, ...] = ()
-    draft: ProtocolDraft | None = None
-    error: tuple[str, str] | None = None
+    draft: MarkersDraft = MarkersDraft()
     kind: str = "file"
     discovery: Discovery = Discovery()
     choice: StreamChoice = StreamChoice()
-    montages: tuple[MontageFile, ...] = ()
-    montage_error: str | None = None
+    datasets: tuple[Path, ...] = ()
+    dataset: Path | None = None
+    recordings: tuple[Path, ...] = ()
+    chosen: Path | None = None
     recording_root: str = "recordings"
     record_to: str | None = None
 
@@ -81,8 +90,7 @@ class SessionView:
     title: str
     context: str
     source: SourceView
-    protocol: ProtocolView
-    montage: MontageView
+    markers: MarkersView
     baseline: BaselineView
     method_settings: MethodSettingsView
     recording: RecordingView
@@ -95,8 +103,8 @@ def session_view(
 ) -> SessionView:
     """Return the Session tab for ``snapshot``.
 
-    ``inputs`` holds the source, file lists, protocol draft/errors, selected source kind,
-    discovery results, stream choices, montage files and recording preferences.
+    ``inputs`` holds the source, the marker-map draft, the selected source kind,
+    discovery results, stream choices, the datasets and recordings, and recording preferences.
     """
     source = inputs.source
     live = inputs.kind == "lsl"
@@ -105,6 +113,8 @@ def session_view(
         "session. Freeze in the transport row holds the display while data keeps arriving."
         if live
         else FILE_NOTE
+        if inputs.datasets
+        else NO_DATASET
     )
     path = (
         source.label
@@ -122,9 +132,12 @@ def session_view(
             note,
             _provides(snapshot),
             inputs.choice.marker_mode,
+            tuple(dataset.name for dataset in inputs.datasets),
+            _index(inputs.datasets, inputs.dataset),
+            tuple(recording_label(recording) for recording in inputs.recordings),
+            _index(inputs.recordings, inputs.chosen),
         ),
-        protocol=protocol_view(snapshot, inputs.protocols, inputs.draft, inputs.error),
-        montage=montage_view(snapshot, inputs.montages, inputs.montage_error),
+        markers=markers_view(snapshot, inputs.draft),
         baseline=baseline_view(snapshot),
         method_settings=method_settings_view(snapshot),
         recording=recording_view(snapshot, inputs.kind, inputs.recording_root, inputs.record_to),
@@ -132,22 +145,27 @@ def session_view(
     )
 
 
+def recording_label(path: Path) -> str:
+    """Return a recording's name without its suffix: ``sub-01_task-motor_run-01``."""
+    return path.name.removesuffix("_nirs.snirf")
+
+
+def _index(items: tuple[Path, ...], item: Path | None) -> int:
+    return items.index(item) if item in items else -1
+
+
 def _provides(snapshot: Snapshot) -> tuple[Definition, ...]:
     info = snapshot.source
-    positions = (
-        "yes"
-        if info.montage is not None
-        else "none"
-        if snapshot.settings.montage is None
-        else f"none · montage {snapshot.settings.montage.name}"
-    )
+    positions = f"{len(info.montage.pairs)} pairs" if info.montage is not None else "none: no Hb"
+    age = "unknown" if info.participant_age_years is None else f"{info.participant_age_years} years"
     length = "live stream" if info.length_seconds is None else seconds(info.length_seconds)
     return (
         Definition("Channels", _channels(info)),
         Definition("Rate", f"{info.sfreq:.2f} Hz"),
         Definition("Length", length),
         Definition("Positions", positions),
-        Definition("Triggers", _triggers(snapshot)),
+        Definition("Participant age", age),
+        Definition("Markers", _markers(snapshot)),
     )
 
 
@@ -162,12 +180,12 @@ def _channels(info: SourceInfo) -> str:
     return f"{text} at {listed} nm"
 
 
-def _triggers(snapshot: Snapshot) -> str:
+def _markers(snapshot: Snapshot) -> str:
     if snapshot.source.marker_source is None:
         return "no marker stream"
     if snapshot.source.kind == "lsl":
         return f"from marker stream {snapshot.source.marker_source}"
-    if not snapshot.triggers:
+    if not snapshot.markers:
         return "none yet"
-    values = sorted({trigger.value for trigger in snapshot.triggers})
-    return f"{len(snapshot.triggers)} so far, values {values_text(values)}"
+    values = list(dict.fromkeys(marker.value for marker in snapshot.markers))
+    return f"{len(snapshot.markers)} so far, values {values_text(values)}"

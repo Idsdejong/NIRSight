@@ -17,8 +17,8 @@ from collections.abc import Callable
 from dataclasses import dataclass
 
 from fnirs_analyses.core.recording import Recording
-from fnirs_analyses.formats import read_recording
-from fnirs_analyses.session.commands import LoadBundle, StartRecording
+from fnirs_analyses.formats.bids.read import read_bids_recording
+from fnirs_analyses.session.commands import LoadModel, StartRecording
 from fnirs_analyses.session.runner import SessionRunner
 from fnirs_analyses.session.session import Session
 from fnirs_analyses.session.settings import SessionSettings
@@ -43,7 +43,8 @@ __all__ = [
 
 @dataclass(frozen=True, slots=True)
 class FileSpec:
-    """A recording file to replay at ``speed`` × real time: a factor > 0, or ``MAX_SPEED``.
+    """A recording in a BIDS dataset to replay at ``speed`` × real time: a factor > 0, or
+    ``MAX_SPEED``.
 
     The replay processes every sample up to ``start_seconds`` (from the first sample) fast, then
     goes on at ``speed``, or stays there when ``paused``.
@@ -103,7 +104,7 @@ def lsl_session(
     source: LslSource,
     settings: SessionSettings,
     *,
-    bundle: str | os.PathLike[str] | None = None,
+    model: str | os.PathLike[str] | None = None,
     clock: Callable[[], float] = time.monotonic,
 ) -> SessionRunner:
     """Return a runner (not started) for live input, with its reader started."""
@@ -111,8 +112,8 @@ def lsl_session(
     session = Session(reader, settings, link=source, clock=clock)
     reader.start()
     runner = SessionRunner(session)
-    if bundle is not None:
-        runner.submit(LoadBundle(bundle))
+    if model is not None:
+        runner.submit(LoadModel(model))
     return runner
 
 
@@ -121,14 +122,14 @@ def file_session(
     settings: SessionSettings,
     *,
     speed: float = 1.0,
-    bundle: str | os.PathLike[str] | None = None,
+    model: str | os.PathLike[str] | None = None,
     start_seconds: float = 0.0,
     paused: bool = False,
     clock: Callable[[], float] = time.monotonic,
 ) -> SessionRunner:
     """Return a runner (not started) replaying ``recording`` at ``speed``, its reader started.
 
-    ``bundle`` is loaded before the first step, so even a max-speed replay runs the model from
+    ``model`` is loaded before the first step, so even a max-speed replay runs the model from
     the first sample. The replay first catches up to ``start_seconds`` (``FileSource.seek``),
     then plays on, or stays paused when ``paused``; both are set before the reader starts, so
     even at max speed nothing past the start comes out early. ``clock`` paces the replay, stamps
@@ -143,8 +144,8 @@ def file_session(
     session = Session(reader, settings, transport=source, clock=clock)
     reader.start()
     runner = SessionRunner(session)
-    if bundle is not None:
-        runner.submit(LoadBundle(bundle))
+    if model is not None:
+        runner.submit(LoadModel(model))
     return runner
 
 
@@ -152,27 +153,28 @@ def open_session(
     source: SourceSpec,
     settings: SessionSettings,
     *,
-    bundle: str | os.PathLike[str] | None = None,
+    model: str | os.PathLike[str] | None = None,
 ) -> SessionRunner:
     """Return a runner (not started) for ``source``; see ``file_session``.
 
-    Raise ``FileNotFoundError`` for a missing file, and pass on the reader's ``OSError`` or
-    ``ValueError`` for a file it can't read.
+    A file is read with its BIDS files (``read_bids_recording``), which writes the ones it lacks
+    first. Raise ``FileNotFoundError`` for a missing file, and pass on the reader's ``OSError`` or
+    ``ValueError`` for a file it can't read or one outside a dataset.
     """
     match source:
         case FileSpec(path=path, speed=speed, start_seconds=start, paused=paused):
             if not os.path.isfile(path):
                 raise FileNotFoundError(f"No file at {path}")
             return file_session(
-                read_recording(path),
+                read_bids_recording(path),
                 settings,
                 speed=speed,
-                bundle=bundle,
+                model=model,
                 start_seconds=start,
                 paused=paused,
             )
         case LslSpec(stream=stream, markers=markers, record_to=root):
-            runner = lsl_session(LslSource.open(stream, markers), settings, bundle=bundle)
+            runner = lsl_session(LslSource.open(stream, markers), settings, model=model)
             if root is not None:
                 runner.submit(StartRecording(root))
             return runner

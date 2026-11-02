@@ -19,7 +19,7 @@ from fnirs_analyses.app.theme import TOKENS
 from fnirs_analyses.app.views.session.baseline import BaselineChoice, BaselineView
 from fnirs_analyses.app.widgets.card import Card
 from fnirs_analyses.app.widgets.labels import font, label
-from fnirs_analyses.core.baseline import FirstSeconds, ProtocolBaseline
+from fnirs_analyses.core.baseline import BaselineMarkers, FirstSeconds
 from fnirs_analyses.session.commands import Command, SetBaselineRule
 
 MIN_FIRST_SECONDS = 1.0
@@ -28,7 +28,7 @@ SECONDS_FIELD_PX = 80
 
 
 class BaselineCard(Card):
-    """The baseline rule: the protocol's baseline trigger, or the first N s. A choice the user
+    """The baseline rule: the baseline markers, or the first N s. A choice the user
     makes is sent at once; N is sent when editing ends, while the first-N-s rule is chosen."""
 
     def __init__(self, submit: Callable[[Command], None], parent: QWidget | None = None) -> None:
@@ -36,10 +36,10 @@ class BaselineCard(Card):
         self.body.setSpacing(6)
         self._submit = submit
         self._view: BaselineView | None = None
-        self._protocol = QRadioButton()
+        self._markers = QRadioButton()
         self._first = QRadioButton("First N s after start:")
         group = QButtonGroup(self)
-        group.addButton(self._protocol)
+        group.addButton(self._markers)
         group.addButton(self._first)
         self._seconds = QDoubleSpinBox()
         self._seconds.setRange(MIN_FIRST_SECONDS, MAX_FIRST_SECONDS)
@@ -49,10 +49,10 @@ class BaselineCard(Card):
         self._seconds.setButtonSymbols(QAbstractSpinBox.ButtonSymbols.NoButtons)
         self._seconds.setFont(font(TOKENS.small_px, mono=True))
         self._seconds.setFixedWidth(SECONDS_FIELD_PX)
-        self._protocol.clicked.connect(self._protocol_clicked)
+        self._markers.clicked.connect(self._markers_clicked)
         self._first.clicked.connect(self._first_clicked)
         self._seconds.editingFinished.connect(self._seconds_edited)
-        self.body.addWidget(self._protocol)
+        self.body.addWidget(self._markers)
         first_row = QHBoxLayout()
         first_row.setSpacing(8)
         first_row.addWidget(self._first)
@@ -63,9 +63,9 @@ class BaselineCard(Card):
         self.body.addWidget(self._note)
 
     @property
-    def protocol_button(self) -> QRadioButton:
-        """Return the protocol rule's radio button, for tests."""
-        return self._protocol
+    def markers_button(self) -> QRadioButton:
+        """Return the baseline-markers rule's radio button, for tests."""
+        return self._markers
 
     @property
     def first_button(self) -> QRadioButton:
@@ -82,18 +82,18 @@ class BaselineCard(Card):
         if view == self._view:
             return
         self._view = view
-        self._protocol.setText(view.protocol_option)
-        self._protocol.setEnabled(view.protocol_enabled)
-        button = self._first if view.selected is BaselineChoice.FIRST else self._protocol
+        self._markers.setText(view.markers_option)
+        self._markers.setEnabled(view.markers_enabled)
+        button = self._first if view.selected is BaselineChoice.FIRST else self._markers
         button.setChecked(True)
         if not self._seconds.hasFocus():
             with QSignalBlocker(self._seconds):
                 self._seconds.setValue(view.first_seconds)
         self._note.setText(view.note)
 
-    def _protocol_clicked(self) -> None:
-        if self._view is not None and self._view.selected is not BaselineChoice.PROTOCOL:
-            self._submit(SetBaselineRule(ProtocolBaseline()))
+    def _markers_clicked(self) -> None:
+        if self._view is not None and self._view.selected is not BaselineChoice.MARKERS:
+            self._submit(SetBaselineRule(BaselineMarkers()))
 
     def _first_clicked(self) -> None:
         if self._view is not None and self._view.selected is not BaselineChoice.FIRST:

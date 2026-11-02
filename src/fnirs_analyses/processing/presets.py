@@ -1,5 +1,5 @@
 """Presets: an ordered list of stages, each a kind, a method and its parameters; the built-in
-presets and their JSON form, embedded in the files that hold a preset (bundles).
+presets and their JSON form, embedded in the files that hold a preset (models).
 
 Optical density converts raw intensities to OD and Beer–Lambert converts OD to Hb. Every preset
 has each exactly once, always on, and every other stage sits in a domain its kind takes
@@ -148,7 +148,7 @@ class Preset:
         if data.get("format") == FORMAT and data.get("version") == 1:
             raise ValueError(
                 "This preset has the old format (version 1), which is no longer read; make it "
-                "again from a built-in preset, or retrain the bundle that holds it"
+                "again from a built-in preset, or retrain the model that holds it"
             )
         check_header(data, FORMAT, VERSION)
         check_keys(data, ("format", "version", "name", "stages"), "A preset")

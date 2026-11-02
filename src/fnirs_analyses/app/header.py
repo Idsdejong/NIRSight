@@ -1,4 +1,4 @@
-"""The header and the transport row: app mark, source and protocol chips, then pause, restart,
+"""The header and the transport row: app mark, source and markers chips, then pause, restart,
 speed, the seek bar, position and state.
 
 File and stream transport rows live in app/transport.py. While the seek bar is dragged the
@@ -108,7 +108,7 @@ class Header(QWidget):
             return
         self._view = view
         self._source.set_text(f"{view.source_kind} · {view.source_name}", view.source_details)
-        self._protocol.set_text(view.protocol)
+        self._markers.set_text(view.markers)
         self.file_transport.setVisible(isinstance(view.transport, FileTransportView))
         self.stream_transport.setVisible(isinstance(view.transport, StreamTransportView))
         if isinstance(view.transport, FileTransportView):
@@ -132,8 +132,8 @@ class Header(QWidget):
         brand.addWidget(label(APP_TITLE, px=TOKENS.app_title_px, weight=SEMIBOLD))
         row.addLayout(brand)
         self._source = Chip("Source", mono=True)
-        self._protocol = Chip("Protocol")
+        self._markers = Chip("Markers")
         row.addWidget(self._source)
-        row.addWidget(self._protocol)
+        row.addWidget(self._markers)
         row.addStretch(1)
         return top

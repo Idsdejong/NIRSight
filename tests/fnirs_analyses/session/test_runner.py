@@ -5,9 +5,9 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from fnirs_analyses.core.baseline import ProtocolBaseline
+from fnirs_analyses.core.baseline import BaselineMarkers
 from fnirs_analyses.core.recording import Recording
-from fnirs_analyses.session.commands import SetProtocol
+from fnirs_analyses.session.commands import SetMarkers
 from fnirs_analyses.session.runner import SessionRunner
 from fnirs_analyses.session.session import Session
 from fnirs_analyses.session.settings import SessionSettings
@@ -17,7 +17,7 @@ from fnirs_analyses.sources.file import MAX_SPEED, FileSource
 from fnirs_analyses.sources.reader import SyncFeed
 from tests.fnirs_analyses import helpers
 
-SETTINGS = SessionSettings(helpers.SYNTHETIC_PROTOCOL, ProtocolBaseline())
+SETTINGS = SessionSettings(helpers.SYNTHETIC_MARKERS, BaselineMarkers())
 
 
 class FailingFeed(helpers.ScriptedFeed):
@@ -56,7 +56,7 @@ def test_the_runner_reaches_the_directly_stepped_result(recording: Recording) ->
     assert list(found.taps) == list(expected.taps)
     for tap, view in found.taps.items():
         np.testing.assert_array_equal(view.values, expected.taps[tap].values, err_msg=tap)
-    assert found.triggers == expected.triggers
+    assert found.markers == expected.markers
     assert found.quality.baseline.flags == expected.quality.baseline.flags
 
 
@@ -85,12 +85,12 @@ def test_submitted_commands_reach_the_session(recording: Recording) -> None:
     session = Session(helpers.recording_feed(recording, [480]))
 
     with SessionRunner(session, step_interval_seconds=0.001) as runner:
-        runner.submit(SetProtocol(helpers.SYNTHETIC_PROTOCOL))
+        runner.submit(SetMarkers(helpers.SYNTHETIC_MARKERS))
 
         helpers.wait_for(
             lambda: (
                 runner.latest is not None
-                and runner.latest.settings.protocol is helpers.SYNTHETIC_PROTOCOL
+                and runner.latest.settings.markers is helpers.SYNTHETIC_MARKERS
             )
         )
 

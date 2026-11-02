@@ -5,23 +5,26 @@ from __future__ import annotations
 import pytest
 
 from fnirs_analyses.core.baseline import (
+    BaselineMarkers,
     BaselineWindow,
     FirstSeconds,
-    ProtocolBaseline,
     baseline_rule_from_dict,
     resolve,
 )
-from fnirs_analyses.core.protocol import Protocol, Role, TriggerEntry
-from fnirs_analyses.core.triggers import Trigger
+from fnirs_analyses.core.events import Marker, MarkerEntry, MarkerMap, Role
 
-PROTOCOL = Protocol(
-    name="p",
-    entries=(
-        TriggerEntry(1, "start", Role.BASELINE),
-        TriggerEntry(2, "rest", Role.REST),
-        TriggerEntry(3, "task A", Role.TASK),
-    ),
+MARKERS = MarkerMap(
+    (
+        MarkerEntry("1", "start", Role.BASELINE),
+        MarkerEntry("2", "rest", Role.REST),
+        MarkerEntry("3", "task A", Role.TASK),
+        MarkerEntry("4", "settle", Role.BASELINE),
+    )
 )
+
+
+def markers(*pairs: tuple[float, str]) -> tuple[Marker, ...]:
+    return tuple(Marker(time, value) for time, value in pairs)
 
 
 @pytest.mark.parametrize(
@@ -29,7 +32,7 @@ PROTOCOL = Protocol(
     [(None, None), (0.0, BaselineWindow(0.0, 20.0)), (5.0, BaselineWindow(5.0, 25.0))],
 )
 def test_first_seconds(first_time: float | None, window: BaselineWindow | None) -> None:
-    assert resolve(FirstSeconds(20.0), first_time, (), None) == window
+    assert resolve(FirstSeconds(20.0), first_time, (), MarkerMap()) == window
 
 
 def test_first_seconds_needs_a_positive_length() -> None:
@@ -37,57 +40,66 @@ def test_first_seconds_needs_a_positive_length() -> None:
         FirstSeconds(0.0)
 
 
-def test_protocol_baseline_without_a_protocol_never_resolves() -> None:
-    triggers = (Trigger(0.0, 1), Trigger(20.0, 2))
+def test_baseline_markers_resolve_once_the_next_other_marker_exists() -> None:
+    assert resolve(BaselineMarkers(), 0.0, (), MARKERS) is None
+    assert resolve(BaselineMarkers(), 0.0, markers((2.0, "1")), MARKERS) is None
 
-    assert resolve(ProtocolBaseline(), 0.0, triggers, None) is None
-
-
-def test_protocol_baseline_resolves_once_the_next_trigger_exists() -> None:
-    assert resolve(ProtocolBaseline(), 0.0, (), PROTOCOL) is None
-    assert resolve(ProtocolBaseline(), 0.0, (Trigger(2.0, 1),), PROTOCOL) is None
-
-    window = resolve(ProtocolBaseline(), 0.0, (Trigger(2.0, 1), Trigger(22.0, 3)), PROTOCOL)
+    window = resolve(BaselineMarkers(), 0.0, markers((2.0, "1"), (22.0, "3")), MARKERS)
 
     assert window == BaselineWindow(2.0, 22.0)
 
 
-def test_triggers_before_the_baseline_trigger_are_skipped() -> None:
-    triggers = (Trigger(0.0, 2), Trigger(5.0, 1), Trigger(25.0, 2))
+def test_markers_before_the_baseline_marker_are_skipped() -> None:
+    found = markers((0.0, "2"), (5.0, "1"), (25.0, "2"))
 
-    assert resolve(ProtocolBaseline(), 0.0, triggers, PROTOCOL) == BaselineWindow(5.0, 25.0)
-
-
-def test_a_trigger_at_the_same_time_is_not_the_next_one() -> None:
-    triggers = (Trigger(2.0, 1), Trigger(2.0, 3))
-
-    assert resolve(ProtocolBaseline(), 0.0, triggers, PROTOCOL) is None
+    assert resolve(BaselineMarkers(), 0.0, found, MARKERS) == BaselineWindow(5.0, 25.0)
 
 
-def test_a_repeated_baseline_value_uses_the_first() -> None:
-    triggers = (Trigger(0.0, 1), Trigger(20.0, 3), Trigger(300.0, 1), Trigger(330.0, 2))
+def test_consecutive_baseline_markers_form_one_baseline() -> None:
+    found = markers((0.0, "1"), (10.0, "4"), (15.0, "1"), (30.0, "3"))
 
-    assert resolve(ProtocolBaseline(), 0.0, triggers, PROTOCOL) == BaselineWindow(0.0, 20.0)
-
-
-def test_a_protocol_without_a_baseline_role_never_resolves() -> None:
-    protocol = Protocol("p", (TriggerEntry(2, "rest", Role.REST),))
-
-    assert resolve(ProtocolBaseline(), 0.0, (Trigger(0.0, 2), Trigger(9.0, 2)), protocol) is None
+    assert resolve(BaselineMarkers(), 0.0, found, MARKERS) == BaselineWindow(0.0, 30.0)
 
 
-@pytest.mark.parametrize("rule", [FirstSeconds(12.5), ProtocolBaseline()])
-def test_rules_round_trip(rule: FirstSeconds | ProtocolBaseline) -> None:
+def test_a_later_baseline_marker_after_a_task_marker_does_not_extend_it() -> None:
+    found = markers((0.0, "1"), (20.0, "3"), (300.0, "1"), (330.0, "2"))
+
+    assert resolve(BaselineMarkers(), 0.0, found, MARKERS) == BaselineWindow(0.0, 20.0)
+
+
+def test_a_non_baseline_marker_at_the_same_time_does_not_end_it() -> None:
+    assert resolve(BaselineMarkers(), 0.0, markers((2.0, "1"), (2.0, "3")), MARKERS) is None
+    found = markers((2.0, "1"), (2.0, "3"), (12.0, "2"))
+
+    assert resolve(BaselineMarkers(), 0.0, found, MARKERS) == BaselineWindow(2.0, 12.0)
+
+
+def test_an_unmapped_marker_ends_it() -> None:
+    found = markers((0.0, "1"), (8.0, "99"))
+
+    assert resolve(BaselineMarkers(), 0.0, found, MARKERS) == BaselineWindow(0.0, 8.0)
+
+
+def test_a_map_without_a_baseline_role_never_resolves() -> None:
+    marker_map = MarkerMap((MarkerEntry("2", "rest", Role.REST),))
+
+    assert resolve(BaselineMarkers(), 0.0, markers((0.0, "2"), (9.0, "2")), marker_map) is None
+    assert resolve(BaselineMarkers(), 0.0, markers((0.0, "1"), (9.0, "2")), MarkerMap()) is None
+
+
+@pytest.mark.parametrize("rule", [FirstSeconds(12.5), BaselineMarkers()])
+def test_rules_round_trip(rule: FirstSeconds | BaselineMarkers) -> None:
     assert baseline_rule_from_dict(rule.to_dict()) == rule
 
 
 def test_an_unknown_kind_raises() -> None:
-    with pytest.raises(ValueError, match="Unknown baseline rule kind 'last_seconds'"):
-        baseline_rule_from_dict({"kind": "last_seconds"})
+    with pytest.raises(ValueError, match="Unknown baseline rule kind 'protocol'"):
+        baseline_rule_from_dict({"kind": "protocol"})
 
 
 def test_describe() -> None:
     assert FirstSeconds(20.0).describe() == "first 20 s"
     assert FirstSeconds(12.5).describe() == "first 12.5 s"
-    assert ProtocolBaseline().describe() == "protocol baseline"
+    assert BaselineMarkers().describe() == "baseline markers"
+    assert BaselineMarkers().to_dict() == {"kind": "baseline_markers"}
     assert BaselineWindow(0.0, 20.0).describe() == "0.0–20.0 s"

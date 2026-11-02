@@ -1,7 +1,7 @@
 """The Qt front end, and the only place that imports PySide6 and pyqtgraph.
 
 May import: core and session. Anything else the GUI needs (presets, checks, scores) reaches it
-through the session snapshot; a bundle is loaded by sending a command with its path, and a source
+through the session snapshot; a model is loaded by sending a command with its path, and a source
 is opened through ``session.factory``.
 
 - ``theme.py``: tokens, data colors and the stylesheet (pure).

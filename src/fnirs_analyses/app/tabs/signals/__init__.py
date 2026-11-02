@@ -7,7 +7,7 @@ from dataclasses import replace
 from PySide6.QtWidgets import QVBoxLayout, QWidget
 
 from fnirs_analyses.app.tabs.base import Tab, TabContext, page_layout
-from fnirs_analyses.app.tabs.signals.cards import StreamCard, TriggersCard
+from fnirs_analyses.app.tabs.signals.cards import MarkersCard, StreamCard
 from fnirs_analyses.app.tabs.signals.plots import SignalPlots
 from fnirs_analyses.app.tabs.signals.sidebar import SignalsSidebar
 from fnirs_analyses.app.theme import TOKENS
@@ -36,9 +36,9 @@ class SignalsTab(Tab):
         cards = QVBoxLayout(side)
         cards.setContentsMargins(0, 0, 0, 0)
         cards.setSpacing(TOKENS.card_gap)
-        self.triggers = TriggersCard()
+        self.markers = MarkersCard()
         self.stream = StreamCard()
-        cards.addWidget(self.triggers)
+        cards.addWidget(self.markers)
         cards.addWidget(self.stream)
         cards.addStretch(1)
         self.row.add(side)
@@ -69,7 +69,7 @@ class SignalsTab(Tab):
         self._view = view
         self.sidebar.update_view(view.sidebar, self._choice)
         self.plots.update_view(view.plots, self._snapshot)
-        self.triggers.update_view(view.triggers)
+        self.markers.update_view(view.markers)
         self.stream.update_view(view.stream)
 
     def _choose(self, choice: SignalsChoice) -> None:

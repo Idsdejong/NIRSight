@@ -1,4 +1,4 @@
-"""Windowed signal panels: zero-copy histories, protocol overlays and stable equality keys."""
+"""Windowed signal panels: zero-copy histories, marker overlays and stable equality keys."""
 
 from __future__ import annotations
 
@@ -8,7 +8,7 @@ import numpy as np
 
 from fnirs_analyses.app.theme import CHANNEL_COLORS, CONTEXT_SERIES, TOKENS
 from fnirs_analyses.app.views.common import LegendItem
-from fnirs_analyses.app.views.formatting import baseline_text, trigger_text
+from fnirs_analyses.app.views.formatting import baseline_text, marker_text
 from fnirs_analyses.app.views.pairs import PairSelection, pair_color
 from fnirs_analyses.app.views.plot import Band, Curve, Mark, PlotView
 from fnirs_analyses.app.views.signals.choice import (
@@ -17,9 +17,8 @@ from fnirs_analyses.app.views.signals.choice import (
     chosen_tap,
     shown_tap,
 )
-from fnirs_analyses.core.blocks import protocol_blocks
 from fnirs_analyses.core.channels import measure_label, measures
-from fnirs_analyses.core.protocol import Role
+from fnirs_analyses.core.events import Role, blocks
 from fnirs_analyses.session.snapshot import Snapshot, Tap, TapView
 
 TITLES = {
@@ -85,22 +84,16 @@ def _overlays(
 ) -> tuple[tuple[Band, ...], tuple[Mark, ...]]:
     start, end = bounds
     newest = snapshot.stream.newest_time or 0.0
-    protocol = snapshot.settings.protocol
+    marker_map = snapshot.settings.markers
     marks = tuple(
-        Mark(t.time, trigger_text(t.value, protocol), TOKENS.tick)
-        for t in snapshot.triggers
-        if start <= t.time <= end
+        Mark(m.time, marker_text(m.value, marker_map), TOKENS.tick)
+        for m in snapshot.markers
+        if start <= m.time <= end
     )
-    if protocol is None:
-        return (), marks
     bands = tuple(
-        Band(
-            max(start, block.start),
-            min(end, block.end if block.end is not None else newest),
-            TOKENS.plot_band,
-        )
-        for block in protocol_blocks(snapshot.triggers, protocol, Role.TASK)
-        if block.start < end and (block.end if block.end is not None else newest) > start
+        Band(max(start, block.start), min(end, block.end), TOKENS.plot_band)
+        for block in blocks(snapshot.markers, newest)
+        if marker_map.role(block.value) == Role.TASK and block.start < end and block.end > start
     )
     return bands, marks
 
@@ -185,8 +178,8 @@ def plots_view(snapshot: Snapshot, choice: SignalsChoice, selection: PairSelecti
         snapshot.stream.newest_time,
         snapshot.baseline,
         snapshot.settings.view_preset,
-        snapshot.settings.protocol,
-        snapshot.triggers,
+        snapshot.settings.markers,
+        snapshot.markers,
         choice,
         selection,
         tuple(snapshot.unavailable_taps.items()),

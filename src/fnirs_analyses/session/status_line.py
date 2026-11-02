@@ -1,7 +1,7 @@
 """A one-line summary of a snapshot, for headless runs.
 
 ``141.0 / 349.7 s · running · backlog 0.0 s · baseline 0.0–20.0 s · 47 good, 1 check, 0 bad ·
-trigger 3 · task at 140.0 s``, followed by the model's parts when a bundle is loaded:
+marker 3 · task at 140.0 s``, followed by the model's parts when a model is loaded:
 ``task P 1.00 since 134.0 s · bal. acc 0.75 (chance 0.50, 111 s) · 8 of 9 blocks``. To show more,
 add a part to ``status_line``.
 """
@@ -17,7 +17,7 @@ SEPARATOR = " · "
 
 def status_line(snapshot: Snapshot) -> str:
     """Return a one-line summary of a snapshot for headless runs: time, state, backlog, baseline,
-    quality flags, the latest trigger and the model's parts, joined by " · "."""
+    quality flags, the latest marker and the model's parts, joined by " · "."""
     return SEPARATOR.join(
         [
             _time(snapshot),
@@ -25,7 +25,7 @@ def status_line(snapshot: Snapshot) -> str:
             _backlog(snapshot),
             _baseline(snapshot),
             _quality(snapshot),
-            _trigger(snapshot),
+            _marker(snapshot),
             *([] if snapshot.model is None else _model(snapshot.model)),
         ]
     )
@@ -71,13 +71,11 @@ def _quality(snapshot: Snapshot) -> str:
     return ", ".join(f"{n} {flag}" for flag, n in quality.baseline.counts().items())
 
 
-def _trigger(snapshot: Snapshot) -> str:
-    if not snapshot.triggers:
-        return "no triggers"
-    trigger = snapshot.triggers[-1]
-    protocol = snapshot.settings.protocol
-    value = str(trigger.value) if protocol is None else protocol.display(trigger.value)
-    return f"trigger {value} at {trigger.time:.1f} s"
+def _marker(snapshot: Snapshot) -> str:
+    if not snapshot.markers:
+        return "no markers"
+    marker = snapshot.markers[-1]
+    return f"marker {snapshot.settings.markers.display(marker.value)} at {marker.time:.1f} s"
 
 
 def _model(model: ModelStatus) -> list[str]:
@@ -90,7 +88,7 @@ def _model(model: ModelStatus) -> list[str]:
             return ["warming up, waiting for the baseline"]
         return [f"warming up, first prediction at {model.first_end_seconds:.1f} s"]
     parts = ["stopped"] if model.state is ModelState.STOPPED else []
-    names = model.bundle.classes.names
+    names = model.info.classes.names
     if model.state is ModelState.WAITING:
         now = model.now
         parts.append("waiting for the baseline")

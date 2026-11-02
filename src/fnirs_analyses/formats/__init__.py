@@ -1,4 +1,5 @@
-"""File formats: readers that return a core Recording, and the incremental SNIRF writer.
+"""File formats: readers that return a core Recording, the incremental SNIRF writer and BIDS
+datasets (``bids/``).
 
 May import: core. Third-party: numpy, scipy.io, h5py. No other module reads or writes these files.
 
@@ -12,7 +13,6 @@ import os
 from collections.abc import Callable
 from pathlib import Path
 
-from fnirs_analyses.core.montage import Montage
 from fnirs_analyses.core.recording import Recording
 from fnirs_analyses.formats.nirs import read_nirs
 from fnirs_analyses.formats.snirf import read_snirf
@@ -30,11 +30,3 @@ def read_recording(path: str | os.PathLike[str]) -> Recording:
         supported = ", ".join(READERS)
         raise ValueError(f"Can't read {Path(path).name}: supported file types are {supported}")
     return READERS[suffix](path)
-
-
-def montage_from_recording(path: str | os.PathLike[str]) -> Montage:
-    """Return a recording's positions; raise when it has none."""
-    montage = read_recording(path).montage
-    if montage is None:
-        raise ValueError(f"{path} has no optode positions; choose a recording with positions")
-    return montage

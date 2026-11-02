@@ -1,60 +1,87 @@
-"""The Classify sidebar: Load bundle…, the bundle's summary, Stop and the state, and the scoring
-rule."""
+"""The Classify sidebar: the model combo (the dataset's models, or None), the model's summary,
+Stop and the state, and the scoring rule."""
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from pathlib import Path
 
-from PySide6.QtWidgets import (
-    QFileDialog,
-    QFrame,
-    QHBoxLayout,
-    QVBoxLayout,
-    QWidget,
-)
+from PySide6.QtCore import QSignalBlocker
+from PySide6.QtWidgets import QFrame, QHBoxLayout, QVBoxLayout, QWidget
 
 from fnirs_analyses.app.tabs.base import TabContext, sidebar_layout
 from fnirs_analyses.app.theme import TOKENS
-from fnirs_analyses.app.views.classify.sidebar import SidebarView
+from fnirs_analyses.app.views.classify.sidebar import SidebarView, model_choices
+from fnirs_analyses.app.widgets.combo import ComboBox
 from fnirs_analyses.app.widgets.definitions import Definitions
 from fnirs_analyses.app.widgets.labels import SEMIBOLD, label, section_label
 from fnirs_analyses.app.widgets.outlined import PushButton as QPushButton
-from fnirs_analyses.session.commands import LoadBundle, StopModel
+from fnirs_analyses.session.commands import LoadModel, StopModel
+from fnirs_analyses.session.dataset import dataset_of, model_path, models
+from fnirs_analyses.session.factory import FileSpec
+from fnirs_analyses.session.snapshot import ModelState, Snapshot
 
 
-def choose_bundle_folder(parent: QWidget, start: Path) -> str:
-    """Return the bundle folder the user picks, starting in ``start``; ``""`` when cancelled."""
-    return QFileDialog.getExistingDirectory(parent, "Load bundle", str(start))
+class ModelCombo(ComboBox):
+    """A combo that lists the models again each time it opens."""
+
+    def __init__(self, refresh: Callable[[], None], parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self._refresh = refresh
+
+    def showPopup(self) -> None:
+        self._refresh()
+        super().showPopup()
 
 
 class ClassifySidebar(QFrame):
-    """The sidebar, rendering a ``SidebarView``; its buttons send commands."""
+    """The sidebar, rendering a ``SidebarView``; choosing a model or Stop sends a command."""
 
     def __init__(self, context: TabContext, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self._context = context
         self._view: SidebarView | None = None
+        self._snapshot: Snapshot | None = None
+        self._dataset: Path | None = None
+        self._names: tuple[str, ...] = ()
         layout = sidebar_layout(self)
         layout.addLayout(self._build_model())
         layout.addLayout(self._build_scoring())
         layout.addStretch(1)
 
     @property
-    def load_button(self) -> QPushButton:
-        """Return the Load bundle… button, for tests."""
-        return self._load
+    def model_combo(self) -> ModelCombo:
+        """Return the model combo, for tests."""
+        return self._models
 
     @property
     def stop_button(self) -> QPushButton:
         """Return the Stop button, for tests."""
         return self._stop
 
+    def show_models(self, snapshot: Snapshot) -> None:
+        """List the current dataset's models (again when the dataset changed) and show the one in
+        use."""
+        self._snapshot = snapshot
+        source = self._context.source()
+        dataset = dataset_of(source.path) if isinstance(source, FileSpec) else self._dataset
+        if dataset != self._dataset:
+            self._dataset = dataset
+            self._names = () if dataset is None else tuple(models(dataset))
+        items, current = model_choices(self._names, snapshot)
+        with QSignalBlocker(self._models):
+            if [self._models.itemText(i) for i in range(self._models.count())] != list(items):
+                self._models.clear()
+                self._models.addItems(items)
+            self._models.setCurrentIndex(current)
+        self._models.setEnabled(self._dataset is not None)
+
     def update_view(self, view: SidebarView) -> None:
         """Show ``view``."""
         if view == self._view:
             return
         self._view = view
-        self._name.setText(view.bundle_name)
+        self._name.setText(view.model_name)
         self._definitions.update_view(view.definitions)
         self._definitions.setVisible(bool(view.definitions))
         self._stop.setEnabled(view.can_stop)
@@ -67,14 +94,10 @@ class ClassifySidebar(QFrame):
     def _build_model(self) -> QVBoxLayout:
         section = QVBoxLayout()
         section.setSpacing(10)
-        header = QHBoxLayout()
-        header.addWidget(section_label("Model"))
-        header.addStretch(1)
-        self._load = QPushButton("Load bundle…")
-        self._load.setProperty("compact", True)
-        self._load.clicked.connect(self._load_clicked)
-        header.addWidget(self._load)
-        section.addLayout(header)
+        section.addWidget(section_label("Model"))
+        self._models = ModelCombo(self._refresh)
+        self._models.activated.connect(self._choose)
+        section.addWidget(self._models)
         self._name = label(px=TOKENS.card_title_px, weight=SEMIBOLD, wrap=True)
         section.addWidget(self._name)
         self._definitions = Definitions()
@@ -101,7 +124,17 @@ class ClassifySidebar(QFrame):
         section.addWidget(self._scoring_note)
         return section
 
-    def _load_clicked(self) -> None:
-        path = choose_bundle_folder(self, self._context.folders.bundles)
-        if path:
-            self._context.submit(LoadBundle(path))
+    def _refresh(self) -> None:
+        if self._dataset is not None and self._snapshot is not None:
+            self._names = tuple(models(self._dataset))
+            self.show_models(self._snapshot)
+
+    def _choose(self, index: int) -> None:
+        if self._dataset is None or self._snapshot is None:
+            return
+        model = self._snapshot.model
+        if index == 0:
+            if model is not None and model.state is not ModelState.STOPPED:
+                self._context.submit(StopModel())
+        elif 0 < index <= len(self._names):
+            self._context.submit(LoadModel(model_path(self._dataset, self._names[index - 1])))

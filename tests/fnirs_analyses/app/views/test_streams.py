@@ -1,13 +1,10 @@
-"""Stream choices, marker modes, discovery context and montage matches."""
+"""Stream choices, marker modes, discovery context and a stream session's view."""
 
 from __future__ import annotations
 
 from dataclasses import replace
 
-from fnirs_analyses.app.montage_files import find_montages
-from fnirs_analyses.app.views.common import Status
 from fnirs_analyses.app.views.session import SessionInputs, session_view
-from fnirs_analyses.app.views.session.montage import montage_view
 from fnirs_analyses.app.views.session.streams import (
     Discovery,
     MarkerMode,
@@ -17,7 +14,6 @@ from fnirs_analyses.app.views.session.streams import (
     lsl_spec,
     streams_view,
 )
-from fnirs_analyses.core.montage import save_montage
 from fnirs_analyses.session.factory import FileSpec, LslSpec, LslStream
 from tests.fnirs_analyses import helpers
 
@@ -58,29 +54,13 @@ def test_streams_view_connection_and_context() -> None:
     assert streams_view(Discovery(error="failed"), choice, FileSpec("run.nirs")).context == "failed"
 
 
-def test_montage_files_and_match_counts(tmp_path) -> None:
+def test_a_stream_session_offers_recording_and_has_no_positions() -> None:
     recording = helpers.as_recording(helpers.synthetic_recording())
     snapshot = helpers.session_at(recording, 25.0)
-    partial = replace(recording.montage, name="partial", pairs=recording.montage.pairs[:2])
-    save_montage(partial, tmp_path / "partial.json")
-    (tmp_path / "broken.json").write_text("{}", encoding="utf-8")
-    files = find_montages(tmp_path)
-    assert files[0].error and files[0].montage is None
-    assert find_montages(tmp_path / "missing") == ()
-    stream = replace(
-        snapshot,
-        source=replace(snapshot.source, kind="lsl", montage=None),
-        settings=replace(snapshot.settings, montage=partial),
-    )
-    view = montage_view(stream, files)
-    assert view.match == "2 of 4 channel names match"
-    assert view.status is Status.WARNING
-    assert view.choices[view.selected].montage == partial
-    assert montage_view(snapshot).from_source
-    assert recording.montage.missing(["S1_D1", "missing", "S2_D2"]) == ("missing",)
-    composed = session_view(
-        stream, SessionInputs(LslSpec(DATA, MARKERS), kind="lsl", montages=files)
-    )
+    stream = replace(snapshot, source=replace(snapshot.source, kind="lsl", montage=None))
+
+    composed = session_view(stream, SessionInputs(LslSpec(DATA, MARKERS), kind="lsl"))
+
     assert composed.source.kind == "LSL stream"
     assert composed.recording.offered
-    assert "partial" in composed.source.provides[3].text
+    assert composed.source.provides[3].text == "none: no Hb"

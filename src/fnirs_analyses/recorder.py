@@ -1,6 +1,6 @@
-"""Recordings: a session's raw samples, triggers and montage, written incrementally to SNIRF.
+"""Recordings: a session's raw samples, markers and montage, written incrementally to SNIRF.
 
-The recorder knows no Session. Its caller supplies raw arrays, triggers and the montage in use.
+The recorder knows no Session. Its caller supplies raw arrays, markers and the montage in use.
 """
 
 from __future__ import annotations
@@ -27,7 +27,7 @@ class RecordingStatus:
     folder: str | None
     seconds: float
     samples: int
-    triggers: int
+    markers: int
     error: str | None = None
 
 
@@ -71,7 +71,7 @@ class Recorder:
         )
         self.montage = montage
         self.samples = 0
-        self.triggers = 0
+        self.markers = 0
         self.seconds = 0.0
         self._flushed = -math.inf
 
@@ -91,15 +91,15 @@ class Recorder:
                 self.writer.flush()
                 self._flushed = self.seconds
 
-    def add_triggers(self, times: np.ndarray, values: np.ndarray) -> None:
-        """Append new triggers, including late ones."""
-        self.writer.add_triggers(times, values)
-        self.triggers += len(times)
+    def add_markers(self, times: np.ndarray, values: np.ndarray) -> None:
+        """Append new markers, including late ones."""
+        self.writer.add_markers(times, values)
+        self.markers += len(times)
 
     def status(self, error: str | None = None) -> RecordingStatus:
         """Return a frozen progress view."""
         return RecordingStatus(
-            str(self.root), str(self.folder), self.seconds, self.samples, self.triggers, error
+            str(self.root), str(self.folder), self.seconds, self.samples, self.markers, error
         )
 
     def close(self) -> None:

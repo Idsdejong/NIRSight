@@ -7,8 +7,8 @@ from collections.abc import Callable
 
 import numpy as np
 
+from fnirs_analyses.core.events import Marker
 from fnirs_analyses.core.montage import Montage
-from fnirs_analyses.core.triggers import Trigger
 from fnirs_analyses.recorder import Recorder, RecordingStatus
 from fnirs_analyses.session.intake import Intake
 from fnirs_analyses.session.snapshot import Level
@@ -16,13 +16,13 @@ from fnirs_analyses.sources.base import SourceInfo
 
 
 class RecordingSlot:
-    """Write the raw history and triggers so far on start, then only new rows and late markers."""
+    """Write the raw history and markers so far on start, then only new rows and late markers."""
 
     def __init__(self, post: Callable[[Level, str], None]) -> None:
         self._post = post
         self._recorder: Recorder | None = None
         self._status: RecordingStatus | None = None
-        self._triggers: Counter[Trigger] = Counter()
+        self._markers: Counter[Marker] = Counter()
 
     @property
     def active(self) -> bool:
@@ -40,12 +40,12 @@ class RecordingSlot:
             self._status = RecordingStatus(root, None, 0.0, 0, 0, str(error))
             self._post(Level.ERROR, f"Recording stopped: {error}")
             return
-        self._triggers = Counter()
+        self._markers = Counter()
         self._post(Level.INFO, f"Recording started: {self._recorder.folder}")
         self.update(intake, montage)
 
     def update(self, intake: Intake, montage: Montage | None) -> None:
-        """Append rows not yet written. A Counter keeps duplicate and late triggers exact."""
+        """Append rows not yet written. A Counter keeps duplicate and late markers exact."""
         recorder = self._recorder
         if recorder is None:
             return
@@ -53,13 +53,13 @@ class RecordingSlot:
             recorder.set_montage(montage)
             raw = intake.raw
             recorder.append(raw.times[recorder.samples :], raw.values[recorder.samples :])
-            current = Counter(intake.triggers.triggers)
-            new = list((current - self._triggers).elements())
-            recorder.add_triggers(
-                np.asarray([t.time for t in new]),
-                np.asarray([t.value for t in new], dtype=np.int64),
+            current = Counter(intake.markers.markers)
+            new = list((current - self._markers).elements())
+            recorder.add_markers(
+                np.asarray([m.time for m in new], dtype=np.float64),
+                np.asarray([m.value for m in new], dtype=np.str_),
             )
-            self._triggers = current
+            self._markers = current
             self._status = recorder.status()
         except (OSError, ValueError) as error:
             self._status = recorder.status(str(error))

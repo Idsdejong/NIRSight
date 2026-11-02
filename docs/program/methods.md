@@ -57,7 +57,7 @@ stage sits where its kind allows. The pipeline exposes four taps, each with its 
   with a reason the UI shows: no positions (raw and OD only), an unknown wavelength, a pair
   missing a wavelength or a position, a band edge above the Nyquist frequency.
 - **Placeholders:** a preset with an enabled placeholder method can't be built
-  (`NotImplementedError`); `Preset.unimplemented()` lists those stages for the bundle check.
+  (`NotImplementedError`); `Preset.unimplemented()` lists those stages for the model check.
 - **Optical density (standard):** `-ln(I / I0)`, `I0` the mean intensity over the session's
   baseline window.
   - Without a baseline window, OD and every later tap stay NaN.

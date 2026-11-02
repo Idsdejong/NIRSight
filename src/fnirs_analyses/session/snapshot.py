@@ -18,9 +18,9 @@ import numpy as np
 
 from fnirs_analyses.analysis.quality import Flag, QualityMetrics, QualityThresholds
 from fnirs_analyses.analysis.quality_tracker import BaselineQuality
-from fnirs_analyses.classify.bundle import BundleInfo
 from fnirs_analyses.classify.checks import ChannelUse, Check
 from fnirs_analyses.classify.features import FeatureInput
+from fnirs_analyses.classify.model import NO_CLASS, Classes, ModelInfo
 from fnirs_analyses.classify.predictions import Predictions
 from fnirs_analyses.classify.scoring import (
     UNCERTAIN_PROBABILITY,
@@ -32,11 +32,10 @@ from fnirs_analyses.classify.scoring import (
     Switch,
     SwitchKind,
 )
-from fnirs_analyses.classify.tasks import NO_CLASS, Classes, Task, TaskClass
 from fnirs_analyses.classify.windows import WindowSpec
 from fnirs_analyses.core.baseline import BaselineWindow
 from fnirs_analyses.core.channels import ChannelInfo
-from fnirs_analyses.core.triggers import Trigger
+from fnirs_analyses.core.events import Marker
 from fnirs_analyses.processing.pipeline import TAPS, Tap
 from fnirs_analyses.processing.presets import Preset
 from fnirs_analyses.recorder import RecordingStatus
@@ -53,7 +52,7 @@ __all__ = [
     "Behaviour",
     "BlockScore",
     "BlockScores",
-    "BundleInfo",
+    "ModelInfo",
     "ChannelUse",
     "Check",
     "Classes",
@@ -83,8 +82,6 @@ __all__ = [
     "SwitchKind",
     "Tap",
     "TapView",
-    "Task",
-    "TaskClass",
     "WindowSpec",
 ]
 
@@ -187,7 +184,7 @@ class QualityStatus:
 class ModelState(StrEnum):
     """Where the loaded model is: blocked, warming up, running, waiting or stopped."""
 
-    BLOCKED = "blocked"  # a bundle check failed, or the model could not be built
+    BLOCKED = "blocked"  # a model check failed, or the model could not be built
     WARMING_UP = "warming up"  # no prediction yet
     # predictions began, then the baseline window became unknown: nothing is predicted until it
     # resolves; earlier predictions and scores stay
@@ -215,15 +212,15 @@ class ModelNow:
 
 @dataclass(frozen=True, slots=True)
 class ExpectedNow:
-    """The class the protocol expects at the newest end: the label at ``end − D``.
+    """The class the markers expect at the newest end: the label at ``end − D``.
 
-    ``expected`` is ``NO_CLASS`` when that label is in no class or there is none; ``trigger`` is
-    the trigger in force at ``end − D``.
+    ``expected`` is ``NO_CLASS`` when that label is in no class or there is none; ``marker`` is
+    the raw marker in force at ``end − D``.
     """
 
     end_seconds: float
     expected: int
-    trigger: Trigger | None
+    marker: Marker | None
 
 
 @dataclass(frozen=True, slots=True, eq=False)
@@ -236,12 +233,12 @@ class ModelStatus:
       baseline window is known.
     - ``predictions``: read-only views of every prediction issued, also by earlier builds.
     - ``expected``: None while scoring is off or before any prediction.
-    - ``scoring_off``: why there are no scores (no marker stream, no protocol, a protocol that
-      can't score the task).
+    - ``scoring_off``: why there are no scores (no markers, or none whose name is a class
+      label).
     - ``behaviour``: the share per class and the switches; None without predictions.
     """
 
-    bundle: BundleInfo
+    info: ModelInfo
     path: str
     state: ModelState
     blocked_reason: str | None
@@ -262,8 +259,8 @@ class Snapshot:
 
     - ``taps``: the available taps in ``TAPS`` order, ``"raw"`` first; a read-only mapping.
     - ``unavailable_taps``: why each missing tap is missing.
-    - ``triggers``: in session s, in time order.
-    - ``model``: the loaded model; None without a bundle.
+    - ``markers``: raw, in session s, in time order.
+    - ``model``: the loaded model; None without a model.
     - ``messages``: the newest messages, oldest first.
     - ``recording``: active progress or the last recording error; None while off.
     """
@@ -274,7 +271,7 @@ class Snapshot:
     baseline: BaselineStatus
     taps: Mapping[Tap, TapView]
     unavailable_taps: Mapping[Tap, str]
-    triggers: tuple[Trigger, ...]
+    markers: tuple[Marker, ...]
     quality: QualityStatus
     model: ModelStatus | None
     messages: tuple[Message, ...]

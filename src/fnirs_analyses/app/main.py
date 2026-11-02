@@ -2,11 +2,15 @@
 
 The window owns the session runner. Every ``interval_ms`` it shows the runner's newest snapshot in
 the header, the message bar and the visible tab only, and skips ticks that bring nothing new.
-Opening a source builds a new runner with the current settings and bundle, and stops the old one;
-if the source can't be read the old session keeps running and the message bar says why. Closing
-asks first when a tab has unsaved changes (a protocol being edited). A seek
-forward goes to the running session; a seek back starts a new session that replays the file up to
-the position, so nothing after it is known.
+Opening a source builds a new runner and stops the old one; if the source can't be read the old
+session keeps running and the message bar says why. A seek forward goes to the running session; a
+seek back starts a new session that replays the file up to the position, so nothing after it is
+known.
+
+The window also keeps the dataset's ``nirsight.json``: a recording of the same dataset opens with
+the current settings and model, one of another dataset with that dataset's. The config is saved
+when the settings (a new object after a command) or the model change, and once more before
+switching datasets or closing.
 """
 
 from __future__ import annotations
@@ -14,13 +18,13 @@ from __future__ import annotations
 import sys
 from collections.abc import Callable
 from dataclasses import replace
+from pathlib import Path
 
 from PySide6.QtCore import Qt, QTimer
 from PySide6.QtGui import QCloseEvent, QColor, QCursor, QPalette
 from PySide6.QtWidgets import (
     QApplication,
     QMainWindow,
-    QMessageBox,
     QTabWidget,
     QVBoxLayout,
     QWidget,
@@ -39,22 +43,20 @@ from fnirs_analyses.app.widgets.message_bar import MessageBar
 from fnirs_analyses.app.widgets.outlined import TabBar
 from fnirs_analyses.core.channels import pairs
 from fnirs_analyses.session.commands import Command, Seek
+from fnirs_analyses.session.dataset import (
+    DatasetConfig,
+    dataset_of,
+    load_config,
+    model_path,
+    save_config,
+)
 from fnirs_analyses.session.factory import FileSpec, LslSpec, SourceSpec, open_session
 from fnirs_analyses.session.runner import SessionRunner
-from fnirs_analyses.session.settings import DEFAULT_SETTINGS
-from fnirs_analyses.session.snapshot import Snapshot
+from fnirs_analyses.session.settings import DEFAULT_SETTINGS, SessionSettings
+from fnirs_analyses.session.snapshot import ModelState, Snapshot
 
 INITIAL_TAB = "Classify"
 WINDOW_SIZE = (1440, 960)
-
-
-def confirm_close(parent: QWidget, text: str) -> bool:
-    """Return whether the user closes the window anyway after ``text`` (what would be lost)."""
-    box = QMessageBox(QMessageBox.Icon.Warning, APP_TITLE, text, parent=parent)
-    close = box.addButton("Close without saving", QMessageBox.ButtonRole.DestructiveRole)
-    box.addButton(QMessageBox.StandardButton.Cancel)
-    box.exec()
-    return box.clickedButton() is close
 
 
 class MainWindow(QMainWindow):
@@ -83,6 +85,9 @@ class MainWindow(QMainWindow):
         self._seen: tuple[int, int, str | None] | None = None
         self._app_message: MessageView | None = None
         self._frozen: Snapshot | None = None
+        self._dataset = _dataset(source)
+        self._task = None if self._dataset is None else load_config(self._dataset).task
+        self._saved: tuple[SessionSettings, str | None] | None = None
         self._header = Header(
             self._submit, restart=lambda: self.open_source(None), seek=self.seek, freeze=self.freeze
         )
@@ -143,12 +148,30 @@ class MainWindow(QMainWindow):
         """Return the message bar."""
         return self._message_bar
 
+    @property
+    def dataset(self) -> Path | None:
+        """Return the dataset of the current recording, or None."""
+        return self._dataset
+
     def open_source(self, source: SourceSpec | None) -> None:
         """Start a new session on ``source`` (None: the current source again from the start, at
-        the current speed) with the current settings and bundle; the old session stops."""
+        the current speed); the old session stops. Within a dataset the settings and model carry
+        over; a recording of another dataset opens with that dataset's."""
         latest = self._runner.latest
         settings = DEFAULT_SETTINGS if latest is None else latest.settings
-        bundle = None if latest is None or latest.model is None else latest.model.path
+        model = None if latest is None or latest.model is None else latest.model.path
+        dataset, task = self._dataset, self._task
+        if source is not None and _dataset(source) not in (None, self._dataset):
+            dataset = _dataset(source)
+            try:
+                config = load_config(dataset)
+            except (OSError, ValueError) as error:
+                self._show_error(f"Could not open {source.label}: {error}", latest)
+                return
+            if latest is not None:
+                self._save_config(latest, force=True)
+            settings, task = config.settings, config.task
+            model = config.model_file(dataset)
         if source is None:
             progress = None if latest is None else latest.stream.progress
             source = (
@@ -168,16 +191,15 @@ class MainWindow(QMainWindow):
                 )
         QApplication.setOverrideCursor(QCursor(Qt.CursorShape.WaitCursor))
         try:
-            runner = self._opener(source, settings, bundle=bundle)
+            runner = self._opener(source, settings, model=model)
         except (OSError, ValueError) as error:
-            number = 0 if latest is None or not latest.messages else latest.messages[-1].number
-            text = f"Could not open {source.label}: {error}"
-            self._app_message = MessageView(number, Status.BAD, text, "", (text,))
-            self._message_bar.update_view(self._app_message)
+            self._show_error(f"Could not open {source.label}: {error}", latest)
             return
         finally:
             QApplication.restoreOverrideCursor()
         old, self._runner, self._source = self._runner, runner, source
+        if dataset != self._dataset:
+            self._dataset, self._task, self._saved = dataset, task, None
         self._app_message = None
         self._seen = None
         self._frozen = None
@@ -225,12 +247,10 @@ class MainWindow(QMainWindow):
                 return
 
     def closeEvent(self, event: QCloseEvent) -> None:
-        tabs = [self._tabs.widget(index) for index in range(self._tabs.count())]
-        lost = " ".join(text for tab in tabs if (text := tab.unsaved_changes()))
-        if lost and not confirm_close(self, lost):
-            event.ignore()
-            return
         self._timer.stop()
+        latest = self._runner.latest
+        if latest is not None:
+            self._save_config(latest, force=True)
         self._runner.stop()
         super().closeEvent(event)
 
@@ -248,10 +268,32 @@ class MainWindow(QMainWindow):
         self._seen = seen
         self._pairs.follow(pairs(snapshot.source.channels))
         frozen_at = None if self._frozen is None else (self._frozen.stream.newest_time or 0.0)
-        self._header.update_view(header_view(snapshot, runner.error, frozen_at))
+        dataset = None if self._dataset is None else self._dataset.name
+        self._header.update_view(header_view(snapshot, runner.error, frozen_at, dataset))
+        self._save_config(snapshot)
         self._message_bar.update_view(self._message(snapshot))
         self._current_tab().update_snapshot(self._tab_snapshot(snapshot))
         self._shown += 1
+
+    def _save_config(self, snapshot: Snapshot, *, force: bool = False) -> None:
+        """Write the dataset's config when the settings or the model changed since the last save
+        (or always, with ``force``). The first snapshot of a session is what was loaded."""
+        if self._dataset is None or self._task is None:
+            return
+        model = _model_name(snapshot, self._dataset)
+        saved = self._saved
+        self._saved = (snapshot.settings, model)
+        if not force and (saved is None or (saved[0] is snapshot.settings and saved[1] == model)):
+            return
+        try:
+            save_config(self._dataset, DatasetConfig(self._task, snapshot.settings, model))
+        except OSError as error:
+            self._show_error(f"Could not save {self._dataset.name}'s settings: {error}", snapshot)
+
+    def _show_error(self, text: str, latest: Snapshot | None) -> None:
+        number = 0 if latest is None or not latest.messages else latest.messages[-1].number
+        self._app_message = MessageView(number, Status.BAD, text, "", (text,))
+        self._message_bar.update_view(self._app_message)
 
     def _message(self, snapshot: Snapshot) -> MessageView | None:
         """Return the newest session message, or the app's own until a newer one comes."""
@@ -273,6 +315,20 @@ class MainWindow(QMainWindow):
         if snapshot is not None:
             self._pairs.follow(pairs(snapshot.source.channels))
             self._current_tab().update_snapshot(self._tab_snapshot(snapshot))
+
+
+def _dataset(source: SourceSpec) -> Path | None:
+    """Return the dataset of a file source, or None (a stream, or a file in no dataset)."""
+    return dataset_of(source.path) if isinstance(source, FileSpec) else None
+
+
+def _model_name(snapshot: Snapshot, dataset: Path) -> str | None:
+    """Return the name of the dataset model in use, or None (none, stopped, or from elsewhere)."""
+    model = snapshot.model
+    if model is None or model.state is ModelState.STOPPED:
+        return None
+    path = Path(model.path)
+    return path.stem if path.absolute() == model_path(dataset, path.stem).absolute() else None
 
 
 def apply_theme(app: QApplication, tokens: Tokens = TOKENS) -> None:

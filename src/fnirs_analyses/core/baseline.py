@@ -1,10 +1,11 @@
 """Baseline rules: which stretch of the session is the reference for OD and the quality flags.
 
-The rule is a session setting (and part of a bundle), not a preset. ``FirstSeconds`` works without
-triggers; ``ProtocolBaseline`` takes the block started by the protocol's ``baseline`` trigger.
-``resolve()`` turns a rule into a window once its bounds are known.
+The rule is a session setting (and part of a model), not a preset. ``FirstSeconds`` works without
+markers; ``BaselineMarkers`` takes the stretch from the first baseline-role marker to the first
+strictly later marker that isn't baseline-role. ``resolve()`` turns a rule into a window once its
+bounds are known.
 
-A rule is embedded in bundles and session settings, so it has no file header of its own.
+A rule is embedded in models and session settings, so it has no file header of its own.
 """
 
 from __future__ import annotations
@@ -12,8 +13,7 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 
-from fnirs_analyses.core.protocol import Protocol, Role
-from fnirs_analyses.core.triggers import Trigger
+from fnirs_analyses.core.events import Marker, MarkerMap, Role
 
 
 @dataclass(frozen=True, slots=True)
@@ -48,19 +48,20 @@ class FirstSeconds:
 
 
 @dataclass(frozen=True, slots=True)
-class ProtocolBaseline:
-    """The block started by the first trigger whose protocol role is ``baseline``."""
+class BaselineMarkers:
+    """From the first baseline-role marker to the first strictly later marker that isn't
+    baseline-role: consecutive baseline markers form one baseline."""
 
     def describe(self) -> str:
-        """Return the rule as the user reads it: ``"protocol baseline"``."""
-        return "protocol baseline"
+        """Return the rule as the user reads it: ``"baseline markers"``."""
+        return "baseline markers"
 
     def to_dict(self) -> dict[str, object]:
-        """Return ``{"kind": "protocol"}``."""
-        return {"kind": "protocol"}
+        """Return ``{"kind": "baseline_markers"}``."""
+        return {"kind": "baseline_markers"}
 
 
-BaselineRule = FirstSeconds | ProtocolBaseline
+BaselineRule = FirstSeconds | BaselineMarkers
 
 
 def baseline_rule_from_dict(data: Mapping[str, object]) -> BaselineRule:
@@ -68,41 +69,44 @@ def baseline_rule_from_dict(data: Mapping[str, object]) -> BaselineRule:
     kind = data.get("kind")
     if kind == "first_seconds":
         return FirstSeconds(float(data.get("seconds", 20.0)))
-    if kind == "protocol":
-        return ProtocolBaseline()
-    raise ValueError(f"Unknown baseline rule kind {kind!r}; use 'first_seconds' or 'protocol'")
+    if kind == "baseline_markers":
+        return BaselineMarkers()
+    raise ValueError(
+        f"Unknown baseline rule kind {kind!r}; use 'first_seconds' or 'baseline_markers'"
+    )
 
 
 def resolve(
     rule: BaselineRule,
     first_time: float | None,
-    triggers: Sequence[Trigger],
-    protocol: Protocol | None,
+    markers: Sequence[Marker],
+    marker_map: MarkerMap,
 ) -> BaselineWindow | None:
     """Return the baseline window once its bounds are known, else None.
 
     - ``first_time``: the session's first sample time, or None before any sample.
-    - ``triggers``: in time order, as ``TriggerLog.triggers`` gives them.
+    - ``markers``: in time order, as ``MarkerLog.markers`` gives them.
 
-    ``FirstSeconds(n)`` gives ``[first_time, first_time + n)``. ``ProtocolBaseline`` takes the
-    first trigger whose value has the role ``baseline`` and ends at the next trigger with a later
-    time; it is None without a protocol, and while either trigger is missing.
+    ``FirstSeconds(n)`` gives ``[first_time, first_time + n)``. ``BaselineMarkers`` starts at the
+    first marker whose value has the role ``baseline`` and ends at the first strictly later marker
+    whose value doesn't; it is None while either marker is missing.
 
     Whether the data have reached ``end`` is up to the caller: output that needs the baseline stays
     NaN until a sample with ``t >= end`` exists.
     """
     if isinstance(rule, FirstSeconds):
         return None if first_time is None else BaselineWindow(first_time, first_time + rule.seconds)
-    if protocol is None:
-        return None
-    return _protocol_window(triggers, set(protocol.values_with_role(Role.BASELINE)))
+    return _marker_window(markers, set(marker_map.values_with_role(Role.BASELINE)))
 
 
-def _protocol_window(triggers: Sequence[Trigger], values: set[int]) -> BaselineWindow | None:
-    start = next((trigger for trigger in triggers if trigger.value in values), None)
+def _marker_window(markers: Sequence[Marker], values: set[str]) -> BaselineWindow | None:
+    start = next((marker for marker in markers if marker.value in values), None)
     if start is None:
         return None
-    end = next((trigger for trigger in triggers if trigger.time > start.time), None)
+    end = next(
+        (marker for marker in markers if marker.time > start.time and marker.value not in values),
+        None,
+    )
     if end is None:
         return None
     return BaselineWindow(start.time, end.time)

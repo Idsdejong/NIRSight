@@ -11,13 +11,13 @@ from fnirs_analyses.app.views.pairs import PairSelection, select
 from fnirs_analyses.app.views.quality import quality_view
 from fnirs_analyses.app.views.signals.choice import SignalsChoice
 from fnirs_analyses.app.views.signals.hover import hover_view
+from fnirs_analyses.app.views.signals.markers import markers_view
 from fnirs_analyses.app.views.signals.plots import plots_view
-from fnirs_analyses.app.views.signals.triggers import triggers_view
-from fnirs_analyses.core.baseline import ProtocolBaseline
-from fnirs_analyses.core.protocol import load_protocol
+from fnirs_analyses.core.baseline import BaselineMarkers
 from fnirs_analyses.formats import read_recording
 from fnirs_analyses.session.settings import SessionSettings
 from tests.fnirs_analyses import helpers
+from tools.datasets.finger_tapping import MARKERS
 
 pytestmark = pytest.mark.data
 
@@ -26,8 +26,7 @@ DESIGN_PAIRS = ("S2_D2", "S2_D4", "S1_D1", "S2_D1", "S13_D15", "S6_D4")
 
 def test_reference_hover_and_trigger_card(s01_nirs: Callable[[int], Path]) -> None:
     recording = read_recording(s01_nirs(1))
-    protocol = load_protocol(helpers.REPO_ROOT / "protocols/finger_tapping_2025.json")
-    snapshot = helpers.session_at(recording, 141, SessionSettings(protocol, ProtocolBaseline()))
+    snapshot = helpers.session_at(recording, 141, SessionSettings(MARKERS, BaselineMarkers()))
     selection = select(PairSelection(), DESIGN_PAIRS)
     plots = plots_view(snapshot, SignalsChoice(), selection)
     hover = hover_view(snapshot, plots, 118)
@@ -41,7 +40,7 @@ def test_reference_hover_and_trigger_card(s01_nirs: Callable[[int], Path]) -> No
         ("0.085", "-0.029"),
         ("0.022", "0.005"),
     ]
-    triggers = triggers_view(snapshot).table
+    triggers = markers_view(snapshot).table
     assert triggers.footer == "4 earlier"
     assert [row.cells[0].text for row in triggers.rows] == [
         "140.0 s",
@@ -59,8 +58,7 @@ def test_reference_hover_and_trigger_card(s01_nirs: Callable[[int], Path]) -> No
 
 def test_reference_quality(s01_nirs: Callable[[int], Path]) -> None:
     recording = read_recording(s01_nirs(1))
-    protocol = load_protocol(helpers.REPO_ROOT / "protocols/finger_tapping_2025.json")
-    snapshot = helpers.session_at(recording, 60, SessionSettings(protocol, ProtocolBaseline()))
+    snapshot = helpers.session_at(recording, 60, SessionSettings(MARKERS, BaselineMarkers()))
     view = quality_view(snapshot, PairSelection())
     assert [tile.number for tile in view.counts] == ["47", "1", "0"]
     assert view.row_pairs[0] == "S3_D3"

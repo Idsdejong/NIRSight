@@ -93,7 +93,7 @@ class Tokens:
     section_gap: int = 20
     control_height: int = 36
     compact_height: int = 32
-    cell_height: int = 30  # the protocol editor's inputs
+    cell_height: int = 30  # the marker editor's inputs
     control_radius: int = 6
     tab_radius: int = 18
     tab_gap: int = 6
@@ -171,7 +171,7 @@ def stylesheet(tokens: Tokens = TOKENS) -> str:
     Object names: ``header``, ``transport``, ``card``, ``chip``, ``tile``, ``sidebar``,
     ``segmented``, ``messageBar``, ``page``, ``iconButton``, ``hoverBox``. Label property ``tone``:
     ``secondary`` or ``muted``; button properties ``compact``, ``primary`` and ``emphasis``
-    (outlined main actions). Inputs and icon buttons with ``cell`` are the protocol editor's
+    (outlined main actions). Inputs and icon buttons with ``cell`` are the marker editor's
     compact cells; an input with ``invalid`` keeps its ``bad`` border even when focused.
     """
     t = tokens

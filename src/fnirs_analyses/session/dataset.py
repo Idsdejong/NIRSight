@@ -1,0 +1,173 @@
+"""Datasets for the app: the BIDS datasets under one root, their recordings and models, and each
+dataset's program settings in ``nirsight.json``.
+
+``app/`` imports only ``core`` and ``session``, so this is its door to ``formats.bids``. The
+session itself stays dataset-free: the app loads a dataset's config to open a recording and saves
+it when the settings or the model change.
+
+``nirsight.json`` holds what BIDS has no place for, and nothing else::
+
+    {"schema_version": 1, "task": "motor", "markers": {…}, "baseline": {…},
+     "processing": {"pipeline": {…}, "sample_rate_hz": null}, "quality": {…}, "model": null}
+"""
+
+from __future__ import annotations
+
+import os
+import re
+from collections.abc import Mapping
+from dataclasses import dataclass, field
+from pathlib import Path
+
+from fnirs_analyses.analysis.quality import QualityThresholds
+from fnirs_analyses.core.baseline import baseline_rule_from_dict
+from fnirs_analyses.core.events import MarkerMap
+from fnirs_analyses.core.json_files import (
+    check_keys,
+    read_json,
+    require_object,
+    require_text,
+    write_json,
+)
+from fnirs_analyses.formats.bids.paths import dataset_root, list_recordings, parse_name
+from fnirs_analyses.formats.bids.write import create_dataset
+from fnirs_analyses.processing.presets import Preset
+from fnirs_analyses.session.settings import SessionSettings
+
+__all__ = [
+    "CONFIG_NAME",
+    "DatasetConfig",
+    "dataset_of",
+    "list_datasets",
+    "list_recordings",
+    "load_config",
+    "model_path",
+    "models",
+    "new_dataset",
+    "save_config",
+]
+
+CONFIG_NAME = "nirsight.json"
+SCHEMA_VERSION = 1
+MODELS = Path("derivatives") / "nirsight" / "models"
+_KEYS = ("schema_version", "task", "markers", "baseline", "processing", "quality", "model")
+_LABEL = re.compile(r"^[A-Za-z0-9]+$")
+
+
+@dataclass(frozen=True, slots=True)
+class DatasetConfig:
+    """A dataset's program settings: the task label for new recordings, the session settings and
+    the selected model's name (None: no model)."""
+
+    task: str
+    settings: SessionSettings = field(default_factory=SessionSettings)
+    model: str | None = None
+
+    def model_file(self, dataset: str | os.PathLike[str]) -> Path | None:
+        """Return the selected model's JSON file in ``dataset``, or None without a model."""
+        return None if self.model is None else model_path(dataset, self.model)
+
+    def to_dict(self) -> dict[str, object]:
+        """Return the ``nirsight.json`` content."""
+        settings = self.settings
+        return {
+            "schema_version": SCHEMA_VERSION,
+            "task": self.task,
+            "markers": settings.markers.to_dict(),
+            "baseline": settings.baseline_rule.to_dict(),
+            "processing": {
+                "pipeline": settings.view_preset.to_dict(),
+                "sample_rate_hz": settings.processing_sample_rate_hz,
+            },
+            "quality": settings.thresholds.to_dict(),
+            "model": self.model,
+        }
+
+    @classmethod
+    def from_dict(cls, data: Mapping[str, object]) -> DatasetConfig:
+        """Return the config in ``data``; raise ``ValueError`` for an unknown schema version."""
+        version = data.get("schema_version")
+        if version != SCHEMA_VERSION:
+            raise ValueError(
+                f"schema_version {version!r} is not supported; this program reads version "
+                f"{SCHEMA_VERSION}"
+            )
+        check_keys(data, _KEYS, "nirsight.json")
+        processing = require_object(data["processing"], "processing")
+        check_keys(processing, ("pipeline", "sample_rate_hz"), "processing")
+        model = data["model"]
+        return cls(
+            task=require_text(data["task"], "task"),
+            settings=SessionSettings(
+                markers=MarkerMap.from_dict(require_object(data["markers"], "markers")),
+                baseline_rule=baseline_rule_from_dict(require_object(data["baseline"], "baseline")),
+                view_preset=Preset.from_dict(require_object(processing["pipeline"], "pipeline")),
+                thresholds=QualityThresholds.from_dict(require_object(data["quality"], "quality")),
+                processing_sample_rate_hz=processing.get("sample_rate_hz"),
+            ),
+            model=None if model is None else require_text(model, "model"),
+        )
+
+
+def load_config(dataset: str | os.PathLike[str]) -> DatasetConfig:
+    """Return a dataset's config. A missing ``nirsight.json`` is written with the default
+    settings and the task of the first recording."""
+    path = Path(dataset) / CONFIG_NAME
+    if not path.is_file():
+        recordings = list_recordings(dataset)
+        if not recordings:
+            raise ValueError(
+                f"{dataset} has no {CONFIG_NAME} and no recording to take the task from"
+            )
+        config = DatasetConfig(parse_name(recordings[0].name)[0].get("task", "task"))
+        save_config(dataset, config)
+        return config
+    try:
+        return DatasetConfig.from_dict(read_json(path))
+    except ValueError as error:
+        raise ValueError(f"{path}: {error}") from error
+
+
+def save_config(dataset: str | os.PathLike[str], config: DatasetConfig) -> None:
+    """Write ``nirsight.json`` through a temporary file, so a failed write leaves the old one."""
+    path = Path(dataset) / CONFIG_NAME
+    temporary = path.with_name(CONFIG_NAME + ".tmp")
+    write_json(temporary, config.to_dict())
+    os.replace(temporary, path)
+
+
+def new_dataset(root: str | os.PathLike[str], name: str, task: str) -> Path:
+    """Create the dataset ``<root>/<name>`` with its config; return it."""
+    if not name.strip() or Path(name).name != name or name in (".", ".."):
+        raise ValueError(f"A dataset name is one folder name; got {name!r}")
+    if not _LABEL.match(task):
+        raise ValueError(f"A task label has only letters and digits (BIDS); got {task!r}")
+    dataset = create_dataset(Path(root) / name, name)
+    save_config(dataset, DatasetConfig(task))
+    return dataset
+
+
+def list_datasets(root: str | os.PathLike[str]) -> list[Path]:
+    """Return the datasets directly under ``root``, sorted by name."""
+    root = Path(root)
+    if not root.is_dir():
+        return []
+    return sorted(path for path in root.iterdir() if (path / "dataset_description.json").is_file())
+
+
+def dataset_of(path: str | os.PathLike[str]) -> Path | None:
+    """Return the dataset holding ``path``, or None when it is in none."""
+    try:
+        return dataset_root(path)
+    except ValueError:
+        return None
+
+
+def models(dataset: str | os.PathLike[str]) -> list[str]:
+    """Return the names of the dataset's models, sorted."""
+    return sorted(path.stem for path in (Path(dataset) / MODELS).glob("*.json"))
+
+
+def model_path(dataset: str | os.PathLike[str], name: str) -> Path:
+    """Return the JSON file of the dataset's model ``name``."""
+    return Path(dataset) / MODELS / f"{name}.json"

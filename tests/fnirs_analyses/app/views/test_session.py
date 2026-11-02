@@ -1,8 +1,8 @@
-"""Tests for app/views/session: what the source provides, the protocol card (choices, editor,
-actions and state), the montage and the baseline options, from synthetic sessions.
+"""Tests for app/views/session: the datasets and recordings, what the source provides, the Markers
+card (editor, state and unmapped values) and the baseline options, from synthetic sessions.
 
 The synthetic recording has 8 channels (4 pairs at 760 and 850 nm) at 4 Hz with a montage, and
-triggers 1 (baseline) at 0 s, 3 (task) at 20 s, 2 (rest) at 30 s, 3 at 45 s, …
+markers 1 (baseline) at 0 s, 3 (task) at 20 s, 2 (rest) at 30 s, 3 at 45 s, …
 """
 
 from __future__ import annotations
@@ -13,45 +13,27 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from fnirs_analyses.app.protocol_files import ProtocolFile
 from fnirs_analyses.app.views.common import Definition, Status, StatusLineView
 from fnirs_analyses.app.views.session import SessionInputs, SessionView, session_view
 from fnirs_analyses.app.views.session.baseline import BaselineChoice
 from fnirs_analyses.app.views.session.draft import (
     Column,
     EditCell,
-    ProtocolDraft,
-    Rename,
+    MarkersDraft,
     apply_edit,
     draft_of,
-    new_draft,
 )
-from fnirs_analyses.app.views.session.protocol import (
-    ChoiceKind,
-    EditorRow,
-    ProtocolActions,
-    ProtocolChoice,
-)
-from fnirs_analyses.core.baseline import FirstSeconds, ProtocolBaseline
-from fnirs_analyses.core.protocol import Group, Protocol, Role, TriggerEntry
+from fnirs_analyses.app.views.session.markers import EditorRow
+from fnirs_analyses.core.baseline import BaselineMarkers, FirstSeconds
+from fnirs_analyses.core.events import MarkerMap
 from fnirs_analyses.core.recording import Recording
 from fnirs_analyses.session.factory import FileSpec
 from fnirs_analyses.session.settings import SessionSettings
 from fnirs_analyses.session.snapshot import Snapshot
 from tests.fnirs_analyses import helpers
 
-PROTOCOL = helpers.SYNTHETIC_PROTOCOL
+MARKERS = helpers.SYNTHETIC_MARKERS
 SOURCE = FileSpec(Path("data") / "run.nirs")
-FOLDER = Path("protocols")
-GROUPED = Protocol(
-    "grouped",
-    (
-        TriggerEntry(1, "baseline", Role.BASELINE, 20.0),
-        TriggerEntry(2, "rest", Role.REST),
-        TriggerEntry(3, "task", Role.TASK, 10.0),
-    ),
-    (Group("active", (3,)),),
-)
 
 
 @pytest.fixture(scope="module")
@@ -62,26 +44,18 @@ def recording() -> Recording:
 def at(
     recording: Recording,
     seconds: float,
-    protocol: Protocol | None = PROTOCOL,
-    rule: FirstSeconds | ProtocolBaseline | None = None,
+    markers: MarkerMap = MARKERS,
+    rule: FirstSeconds | BaselineMarkers | None = None,
 ) -> Snapshot:
-    settings = SessionSettings(protocol, rule or FirstSeconds(20.0))
+    settings = SessionSettings(markers, rule or FirstSeconds(20.0))
     return helpers.session_at(recording, seconds, settings)
 
 
-def view_of(
-    snapshot: Snapshot,
-    protocols: tuple[ProtocolFile, ...] = (),
-    error: tuple[str, str] | None = None,
-    draft: ProtocolDraft | None | bool = True,
-) -> SessionView:
-    """Return the tab's view; by default the draft mirrors the session's protocol, in the file
-    that holds it."""
-    if draft is True:
-        protocol = snapshot.settings.protocol
-        path = next((str(f.path) for f in protocols if f.protocol == protocol), "")
-        draft = None if protocol is None else draft_of(protocol, path)
-    return session_view(snapshot, SessionInputs(SOURCE, protocols, draft, error))
+def view_of(snapshot: Snapshot, draft: MarkersDraft | None = None) -> SessionView:
+    """Return the tab's view; by default the draft mirrors the session's marker map."""
+    if draft is None:
+        draft = draft_of(snapshot.settings.markers)
+    return session_view(snapshot, SessionInputs(SOURCE, draft))
 
 
 # source
@@ -97,225 +71,156 @@ def test_the_sidebar_lists_what_the_source_provides(recording: Recording) -> Non
         Definition("Channels", "8 · 4 pairs at 760 and 850 nm"),
         Definition("Rate", "4.00 Hz"),
         Definition("Length", f"{snapshot.source.length_seconds:.1f} s"),
-        Definition("Positions", "yes"),
-        Definition("Triggers", "4 so far, values 1–3"),
+        Definition("Positions", "4 pairs"),
+        Definition("Participant age", "unknown"),
+        Definition("Markers", "4 so far, values 1, 3, 2"),
     )
 
 
-def test_triggers_before_any_and_without_a_marker_stream(recording: Recording) -> None:
-    snapshot = at(recording, 50.0)
-    silent = at(dataclasses.replace(recording, triggers=()), 50.0)
-
-    none_yet = view_of(dataclasses.replace(snapshot, triggers=())).source.provides[-1]
-    no_stream = view_of(silent).source.provides[-1]
-
-    assert none_yet == Definition("Triggers", "none yet")
-    assert no_stream == Definition("Triggers", "no marker stream")
-
-
-def test_values_with_a_gap_are_listed(recording: Recording) -> None:
-    triggers = (*recording.triggers[:3], dataclasses.replace(recording.triggers[3], value=9))
-    snapshot = dataclasses.replace(at(recording, 50.0), triggers=triggers)
-
-    assert view_of(snapshot).source.provides[-1].text == "4 so far, values 1, 2, 3, 9"
-
-
-def test_without_a_montage_there_are_no_positions(recording: Recording) -> None:
-    snapshot = at(recording, 50.0)
-    source = dataclasses.replace(snapshot.source, montage=None)
-
-    view = view_of(dataclasses.replace(snapshot, source=source))
-
-    assert view.source.provides[3] == Definition("Positions", "none")
-    assert view.montage.text == "None: this source has no optode positions"
-    assert view_of(snapshot).montage.text == "From the file"
-
-
-# protocol
-
-
-def test_the_session_protocol_is_matched_by_value(recording: Recording) -> None:
-    same = dataclasses.replace(PROTOCOL, entries=tuple(PROTOCOL.entries))  # equal, not the same
-    files = (
-        ProtocolFile(FOLDER / "a.json", GROUPED, None),
-        ProtocolFile(FOLDER / "b.json", same, None),
-    )
-
-    protocol = view_of(at(recording, 50.0), files).protocol
-
-    assert protocol.choices == (
-        ProtocolChoice("grouped · protocols/a.json", ChoiceKind.FILE, str(FOLDER / "a.json")),
-        ProtocolChoice("synthetic · protocols/b.json", ChoiceKind.FILE, str(FOLDER / "b.json")),
-        ProtocolChoice("None", ChoiceKind.NONE),
-        ProtocolChoice("Other file…", ChoiceKind.OTHER),
-    )
-    assert protocol.selected == 1
-
-
-def test_a_protocol_in_no_file_shows_as_not_saved(recording: Recording) -> None:
-    broken = ProtocolFile(FOLDER / "broken.json", None, "broken.json: Expecting value")
-
-    protocol = view_of(at(recording, 50.0), (broken,)).protocol
-
-    assert [(choice.label, choice.kind) for choice in protocol.choices] == [
-        ("protocols/broken.json · can't be read", ChoiceKind.FILE),
-        ("synthetic · not saved", ChoiceKind.IN_USE),
-        ("None", ChoiceKind.NONE),
-        ("Other file…", ChoiceKind.OTHER),
-    ]
-    assert protocol.selected == 1
-
-
-def test_without_a_protocol_none_is_selected_and_there_is_no_editor(
+def test_the_sidebar_lists_the_datasets_and_the_chosen_ones_recordings(
     recording: Recording,
 ) -> None:
-    files = (ProtocolFile(FOLDER / "a.json", PROTOCOL, None),)
+    datasets = (Path("bids") / "a", Path("bids") / "b")
+    runs = tuple(
+        datasets[1] / "sub-01" / "nirs" / f"sub-01_task-x_run-0{n}_nirs.snirf" for n in (1, 2)
+    )
+    snapshot = at(recording, 50.0)
 
-    protocol = view_of(at(recording, 50.0, protocol=None), files).protocol
+    chosen = session_view(
+        snapshot,
+        SessionInputs(
+            SOURCE, datasets=datasets, dataset=datasets[1], recordings=runs, chosen=runs[1]
+        ),
+    ).source
+    unchosen = session_view(snapshot, SessionInputs(SOURCE, datasets=datasets)).source
 
-    assert protocol.choices[protocol.selected].kind is ChoiceKind.NONE
-    assert (protocol.editor, protocol.state, protocol.unlabelled) == (None, None, "")
-    assert protocol.actions == ProtocolActions(False, False, False, False)
-    assert protocol.note.startswith("Without a protocol, triggers show as raw values")
+    assert (chosen.datasets, chosen.dataset) == (("a", "b"), 1)
+    assert chosen.recordings == ("sub-01_task-x_run-01", "sub-01_task-x_run-02")
+    assert (chosen.recording, chosen.can_open) == (1, True)
+    assert (unchosen.dataset, unchosen.recording, unchosen.can_open) == (-1, -1, False)
+    assert view_of(snapshot).source.note.startswith("No dataset under data/bids yet")
+
+
+def test_markers_before_any_and_without_a_marker_stream(recording: Recording) -> None:
+    snapshot = at(recording, 50.0)
+    silent = at(dataclasses.replace(recording, markers=()), 50.0)
+
+    none_yet = view_of(dataclasses.replace(snapshot, markers=())).source.provides[-1]
+    no_stream = view_of(silent).source.provides[-1]
+
+    assert none_yet == Definition("Markers", "none yet")
+    assert no_stream == Definition("Markers", "no marker stream")
+
+
+def test_positions_and_age_come_from_the_source(recording: Recording) -> None:
+    snapshot = at(recording, 50.0)
+    source = dataclasses.replace(snapshot.source, montage=None, participant_age_years=30)
+
+    provides = view_of(dataclasses.replace(snapshot, source=source)).source.provides
+
+    assert provides[3:5] == (
+        Definition("Positions", "none: no Hb"),
+        Definition("Participant age", "30 years"),
+    )
+
+
+# markers
 
 
 def test_the_editor_shows_the_draft(recording: Recording) -> None:
-    files = (ProtocolFile(FOLDER / "g.json", GROUPED, None),)
+    markers = view_of(at(recording, 50.0)).markers
+    editor = markers.editor
 
-    protocol = view_of(at(recording, 50.0, protocol=GROUPED), files).protocol
-    editor = protocol.editor
-
-    assert editor.name == "grouped"
     assert editor.rows == (
-        EditorRow(("1", "baseline", "baseline", "20", ""), ("",) * 5),
-        EditorRow(("2", "rest", "rest", "", ""), ("",) * 5),
-        EditorRow(("3", "task", "task", "10", "active"), ("",) * 5),
+        EditorRow(("1", "baseline", "baseline"), ("",) * 3),
+        EditorRow(("2", "rest", "rest"), ("",) * 3),
+        EditorRow(("3", "task", "task"), ("",) * 3),
     )
     assert editor.roles == ("baseline", "rest", "task", "ignore")
-    assert editor.groups == "Groups: active (3)"
     assert (editor.problems, editor.add_values) == ((), ())
-    assert protocol.state is None
-    assert protocol.actions == ProtocolActions(
-        can_save=False, can_save_as=True, can_delete=True, can_revert=False
-    )
-
-
-def test_an_edited_draft_is_unsaved_and_in_use(recording: Recording) -> None:
-    files = (ProtocolFile(FOLDER / "a.json", PROTOCOL, None),)
-    draft = apply_edit(draft_of(PROTOCOL, str(FOLDER / "a.json")), Rename("renamed"))
-
-    protocol = view_of(at(recording, 50.0), files, draft=draft).protocol
-
-    assert protocol.choices[protocol.selected].label == "synthetic · protocols/a.json · edited"
-    assert protocol.state == StatusLineView(None, "Unsaved changes", "in use by the session")
-    assert protocol.actions == ProtocolActions(
-        can_save=True, can_save_as=True, can_delete=True, can_revert=True
-    )
+    assert markers.state is None
+    assert markers.unmapped == "Unmapped values: none"
+    assert markers.note.startswith("Names and roles for the marker values")
 
 
 def test_an_invalid_draft_marks_its_cells_and_is_not_applied(recording: Recording) -> None:
-    draft = draft_of(PROTOCOL, "")
-    draft = apply_edit(draft, EditCell(1, Column.DURATION, "-3"))
-    draft = apply_edit(draft, Rename(" "))
+    draft = apply_edit(draft_of(MARKERS), EditCell(1, Column.VALUE, "3"))
 
-    protocol = view_of(at(recording, 50.0), draft=draft).protocol
-    editor = protocol.editor
+    markers = view_of(at(recording, 50.0), draft).markers
+    editor = markers.editor
 
-    assert protocol.state == StatusLineView(
-        Status.BAD, "Not applied", "2 problems · the session keeps the last valid version"
+    assert markers.state == StatusLineView(
+        Status.BAD, "Not applied", "2 problems · the session keeps the last valid map"
     )
-    assert editor.name_problem == "Give the protocol a name"
-    assert editor.rows[1].problems == ("", "", "", "Use a positive number of seconds, or none", "")
+    assert editor.rows[1].problems == ("Value 3 is used twice", "", "")
     assert editor.problems == (
-        StatusLineView(Status.BAD, "Protocol", "Give the protocol a name"),
-        StatusLineView(Status.BAD, "Row 2", "Use a positive number of seconds, or none"),
-    )
-    assert protocol.actions == ProtocolActions(
-        can_save=False, can_save_as=False, can_delete=False, can_revert=True
+        StatusLineView(Status.BAD, "Row 2", "Value 3 is used twice"),
+        StatusLineView(Status.BAD, "Row 3", "Value 3 is used twice"),
     )
 
 
-def test_a_new_draft_is_not_saved(recording: Recording) -> None:
-    draft = new_draft([1, 2])
+def test_unmapped_values_seen_in_the_recording(recording: Recording) -> None:
+    partial = MarkerMap(MARKERS.entries[:2])
 
-    protocol = view_of(at(recording, 50.0), draft=draft).protocol
+    markers = view_of(at(recording, 50.0, partial)).markers
 
-    assert protocol.choices[protocol.selected] == ProtocolChoice(
-        "New protocol · not saved", ChoiceKind.IN_USE
-    )
-    assert protocol.editor.add_values == (3,)
-    assert protocol.unlabelled == "Unlabelled values: 3"
-    assert protocol.actions == ProtocolActions(
-        can_save=False, can_save_as=True, can_delete=False, can_revert=False
-    )
-
-
-def test_unlabelled_values(recording: Recording) -> None:
-    partial = Protocol("partial", PROTOCOL.entries[:2])
-
-    assert view_of(at(recording, 50.0)).protocol.unlabelled == "Unlabelled values: none"
-    assert (
-        view_of(at(recording, 50.0, protocol=partial)).protocol.unlabelled == "Unlabelled values: 3"
-    )
-
-
-def test_a_file_that_cannot_be_used_shows_why(recording: Recording) -> None:
-    failed = ("Not used", "broken.json: Expecting value")
-
-    error = view_of(at(recording, 50.0), error=failed).protocol.error
-
-    assert error == StatusLineView(Status.BAD, "Not used", "broken.json: Expecting value")
-    assert view_of(at(recording, 50.0)).protocol.error is None
+    assert markers.unmapped == "Unmapped values: 3"
+    assert markers.editor.add_values == ("3",)
+    empty = view_of(at(recording, 50.0, MarkerMap())).markers
+    assert empty.unmapped == "Unmapped values: 1, 3, 2"
+    assert empty.editor.rows == ()
 
 
 # baseline
 
 
-def test_the_protocol_baseline_option_shows_its_window(recording: Recording) -> None:
+def test_the_baseline_markers_option_shows_its_window(recording: Recording) -> None:
     baseline = view_of(at(recording, 50.0)).baseline
 
-    assert baseline.protocol_option == "Protocol baseline trigger (1 · baseline): 0.0–20.0 s"
-    assert baseline.protocol_enabled
+    assert baseline.markers_option == "Baseline markers (1 · baseline): 0.0–20.0 s"
+    assert baseline.markers_enabled
     assert (baseline.selected, baseline.first_seconds) == (BaselineChoice.FIRST, 20.0)
 
 
-def test_the_protocol_baseline_before_its_end_and_before_its_trigger(recording: Recording) -> None:
-    running = view_of(at(recording, 10.0, rule=ProtocolBaseline())).baseline
-    late = dataclasses.replace(recording, triggers=recording.triggers[1:])
-    waiting = view_of(at(late, 10.0, rule=ProtocolBaseline())).baseline
+def test_the_baseline_markers_before_their_end_and_before_their_marker(
+    recording: Recording,
+) -> None:
+    running = view_of(at(recording, 10.0, rule=BaselineMarkers())).baseline
+    late = dataclasses.replace(recording, markers=recording.markers[1:])
+    waiting = view_of(at(late, 10.0, rule=BaselineMarkers())).baseline
 
-    assert running.protocol_option == (
-        "Protocol baseline trigger (1 · baseline): from 0.0 s to the next trigger"
+    assert running.markers_option == (
+        "Baseline markers (1 · baseline): from 0.0 s to the next other marker"
     )
-    assert running.selected is BaselineChoice.PROTOCOL
+    assert running.selected is BaselineChoice.MARKERS
     assert running.first_seconds == 20.0
-    assert waiting.protocol_option == "Protocol baseline trigger (1 · baseline): not found yet"
+    assert waiting.markers_option == "Baseline markers (1 · baseline): not found yet"
 
 
 @pytest.mark.parametrize(
-    ("protocol", "silent", "option"),
+    ("markers", "silent", "option"),
     [
-        (None, False, "Protocol baseline trigger: needs a protocol"),
+        (MarkerMap(), False, "Baseline markers: no marker has the baseline role"),
         (
-            Protocol("plain", PROTOCOL.entries[1:]),
+            MarkerMap(MARKERS.entries[1:]),
             False,
-            "Protocol baseline trigger: protocol plain has no baseline trigger",
+            "Baseline markers: no marker has the baseline role",
         ),
         (
-            PROTOCOL,
+            MARKERS,
             True,
-            "Protocol baseline trigger: needs triggers, and this source has no marker stream",
+            "Baseline markers: needs markers, and this source has no marker stream",
         ),
     ],
 )
-def test_the_protocol_baseline_option_says_why_it_is_off(
-    recording: Recording, protocol: Protocol | None, silent: bool, option: str
+def test_the_baseline_markers_option_says_why_it_is_off(
+    recording: Recording, markers: MarkerMap, silent: bool, option: str
 ) -> None:
-    source = dataclasses.replace(recording, triggers=()) if silent else recording
+    source = dataclasses.replace(recording, markers=()) if silent else recording
 
-    baseline = view_of(at(source, 50.0, protocol=protocol)).baseline
+    baseline = view_of(at(source, 50.0, markers)).baseline
 
-    assert (baseline.protocol_option, baseline.protocol_enabled) == (option, False)
+    assert (baseline.markers_option, baseline.markers_enabled) == (option, False)
 
 
 def test_the_first_seconds_option_shows_the_current_n(recording: Recording) -> None:
@@ -327,25 +232,20 @@ def test_the_first_seconds_option_shows_the_current_n(recording: Recording) -> N
 # Method settings
 
 
-def test_the_method_settings_card_shows_unset_settings_with_a_note(recording: Recording) -> None:
+def test_the_method_settings_card_shows_the_source_rate_while_unset(recording: Recording) -> None:
     card = view_of(at(recording, 50.0)).method_settings
 
-    assert (card.age_years, card.rate_hz) == (None, None)
+    assert card.rate_hz is None
     assert card.unset_rate == "source's 4 Hz"
     assert not card.can_reset_rate
     assert card.reset_rate_tip == "Reset to the source's rate (4 Hz)"
-    assert card.age_note == (
-        "Age not set: Beer–Lambert's TS implementation is unavailable until it is."
-    )
-    assert card.note.startswith("The age goes into the DPF of Beer–Lambert's TS implementation.")
+    assert card.note.startswith("The per-sample methods")
 
 
-def test_the_method_settings_card_shows_the_session_settings(recording: Recording) -> None:
-    settings = SessionSettings(
-        PROTOCOL, FirstSeconds(20.0), participant_age_years=30, processing_sample_rate_hz=10.172772
-    )
+def test_the_method_settings_card_shows_the_session_rate(recording: Recording) -> None:
+    settings = SessionSettings(MARKERS, FirstSeconds(20.0), processing_sample_rate_hz=10.172772)
 
     card = view_of(helpers.session_at(recording, 50.0, settings)).method_settings
 
-    assert (card.age_years, card.rate_hz, card.age_note) == (30, 10.172772, "")
+    assert card.rate_hz == 10.172772
     assert card.can_reset_rate

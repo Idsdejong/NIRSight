@@ -20,12 +20,12 @@ from fnirs_analyses.app.views.classify.strip import (
     strip_height,
     strip_view,
 )
-from fnirs_analyses.classify.bundle import save_bundle
+from fnirs_analyses.classify.model import NO_CLASS
 from fnirs_analyses.classify.predictions import Predictions
 from fnirs_analyses.classify.scoring import BlockScores, Scores, score_seconds
-from fnirs_analyses.classify.tasks import NO_CLASS
 from fnirs_analyses.core.baseline import FirstSeconds
-from fnirs_analyses.session.commands import LoadBundle
+from fnirs_analyses.core.events import MarkerMap
+from fnirs_analyses.session.commands import LoadModel
 from fnirs_analyses.session.settings import SessionSettings
 from fnirs_analyses.session.snapshot import Snapshot
 from tests.fnirs_analyses import helpers
@@ -33,16 +33,16 @@ from tests.fnirs_analyses import helpers
 COLORS = (NEUTRAL_CLASS, DATA_COLORS[0])  # rest, task
 REST, TASK = 0, 1
 # Every block start of the synthetic recording: 0, 20, 30, 45, 55, 70, 80, 95, 105 s.
-TRIGGERS = helpers.as_recording(helpers.synthetic_recording()).triggers
+TRIGGERS = helpers.as_recording(helpers.synthetic_recording()).markers
 
 
 @pytest.fixture(scope="module")
 def snapshot(tmp_path_factory: pytest.TempPathFactory) -> Snapshot:
     recording = helpers.classify_recording(np.random.default_rng(0))
-    folder = tmp_path_factory.mktemp("bundle") / "bundle"
-    save_bundle(helpers.synthetic_bundle(recording), folder)
-    settings = SessionSettings(helpers.SYNTHETIC_PROTOCOL, FirstSeconds(20.0))
-    return helpers.session_at(recording, 60.0, settings, [LoadBundle(folder)])
+    folder = tmp_path_factory.mktemp("models") / "model.json"
+    helpers.fixture_model(folder, recording)
+    settings = SessionSettings(helpers.SYNTHETIC_MARKERS, FirstSeconds(20.0))
+    return helpers.session_at(recording, 60.0, settings, [LoadModel(folder)])
 
 
 def with_predictions(
@@ -66,7 +66,7 @@ def with_predictions(
         scoring_off=None if expected is not None else "Add a protocol in Session to score",
     )
     stream = dataclasses.replace(snapshot.stream, newest_time=newest)
-    return dataclasses.replace(snapshot, model=model, stream=stream, triggers=TRIGGERS)
+    return dataclasses.replace(snapshot, model=model, stream=stream, markers=TRIGGERS)
 
 
 @pytest.fixture
@@ -125,7 +125,7 @@ def test_the_summary_counts_changes_and_differing_seconds(scored: Snapshot) -> N
     view = strip_view(scored, scored.model, COLORS)
 
     assert view.summary == "Prediction changed 1 time · differs from expected in 5 of 120 s"
-    assert view.note == "Expected switches 5 s after each trigger (the label delay)"
+    assert view.note == "Expected switches 5 s after each marker (the label delay)"
 
 
 def test_the_legend_has_the_classes_and_differs(scored: Snapshot) -> None:
@@ -148,7 +148,7 @@ def test_the_axis_and_ticks_lie_inside_the_window(scored: Snapshot) -> None:
         StripTick(105.0, "2 · rest"),
     )
     assert view.now_label == "now 200 s"
-    assert view.subtitle == "· one cell per second · names from protocol synthetic"
+    assert view.subtitle == "· one cell per second"
 
 
 # without scores (delay 5 s, first end 30 s)
@@ -249,8 +249,8 @@ def test_the_legend_has_the_classes_confidence_and_time(plain: Snapshot) -> None
     assert legend[3].colors[0] == legend[3].colors[-1]  # one whole cycle
 
 
-def test_without_a_protocol_the_ticks_are_raw_values(scored: Snapshot) -> None:
-    settings = dataclasses.replace(scored.settings, protocol=None)
+def test_without_a_marker_map_the_ticks_are_raw_values(scored: Snapshot) -> None:
+    settings = dataclasses.replace(scored.settings, markers=MarkerMap())
     raw = dataclasses.replace(scored, settings=settings)
 
     view = strip_view(raw, raw.model, COLORS)
@@ -329,7 +329,7 @@ def test_row_labels_are_centred_on_their_rows() -> None:
 
     labels = {box.text: box.rect for box in geometry.texts if box.role is TextRole.LABEL}
     assert labels == {
-        "Triggers": Rect(0, 0, 86, 18),
+        "Markers": Rect(0, 0, 86, 18),
         "Predicted": Rect(0, 27, 86, 16),
         "Differs": Rect(0, 49, 86, 16),
     }

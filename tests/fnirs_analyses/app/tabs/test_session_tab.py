@@ -1,10 +1,12 @@
-"""Tests for app/tabs/session: the protocol combo, the protocol editor and its actions, and the
-baseline controls send their commands; a file that can't be used changes nothing; protocol files
-are saved and deleted in a temporary protocols folder; Open… opens a source."""
+"""Tests for app/tabs/session: the Markers editor applies valid edits at once and marks invalid
+ones, the draft follows the session, the baseline and method controls send their commands, the
+sidebar lists the datasets and recordings, Open and Open file… open a source, and New dataset…
+makes one."""
 
 from __future__ import annotations
 
 import dataclasses
+from collections.abc import Callable
 from pathlib import Path
 
 import numpy as np
@@ -15,18 +17,18 @@ from pytestqt.qtbot import QtBot
 from fnirs_analyses.app.tabs import session as session_module
 from fnirs_analyses.app.tabs.base import AppFolders, TabContext
 from fnirs_analyses.app.tabs.session import SessionTab
-from fnirs_analyses.app.tabs.session import protocol_editing as editing_module
+from fnirs_analyses.app.tabs.session.new_dataset_dialog import NewDatasetDialog
 from fnirs_analyses.app.views.session.draft import Column
-from fnirs_analyses.core.baseline import FirstSeconds, ProtocolBaseline
-from fnirs_analyses.core.protocol import Protocol, Role, TriggerEntry, load_protocol, save_protocol
+from fnirs_analyses.core.baseline import BaselineMarkers, FirstSeconds
+from fnirs_analyses.core.events import MarkerEntry, MarkerMap, Role
 from fnirs_analyses.core.recording import Recording
 from fnirs_analyses.session.commands import (
     Command,
     SetBaselineRule,
-    SetParticipantAge,
+    SetMarkers,
     SetProcessingSampleRate,
-    SetProtocol,
 )
+from fnirs_analyses.session.dataset import list_recordings, new_dataset
 from fnirs_analyses.session.factory import FileSpec, SourceSpec
 from fnirs_analyses.session.settings import SessionSettings
 from fnirs_analyses.session.snapshot import Snapshot
@@ -35,7 +37,7 @@ from tests.fnirs_analyses import helpers
 
 pytestmark = pytest.mark.qt
 
-PROTOCOL = helpers.SYNTHETIC_PROTOCOL
+MARKERS = helpers.SYNTHETIC_MARKERS
 SOURCE = FileSpec("run.nirs", 2.0)
 
 
@@ -46,21 +48,12 @@ def recording() -> Recording:
 
 @pytest.fixture(scope="module")
 def first_20(recording: Recording) -> Snapshot:
-    return helpers.session_at(recording, 50.0, SessionSettings(PROTOCOL, FirstSeconds(20.0)))
+    return helpers.session_at(recording, 50.0, SessionSettings(MARKERS, FirstSeconds(20.0)))
 
 
 @pytest.fixture(scope="module")
-def by_protocol(recording: Recording) -> Snapshot:
-    return helpers.session_at(recording, 50.0, SessionSettings(PROTOCOL, ProtocolBaseline()))
-
-
-@pytest.fixture
-def protocols(folders: AppFolders) -> Path:
-    """The protocols folder: a.json holds the synthetic protocol, broken.json can't be read."""
-    folders.protocols.mkdir()
-    save_protocol(PROTOCOL, folders.protocols / "a.json")
-    (folders.protocols / "broken.json").write_text("{", encoding="utf-8")
-    return folders.protocols
+def by_markers(recording: Recording) -> Snapshot:
+    return helpers.session_at(recording, 50.0, SessionSettings(MARKERS, BaselineMarkers()))
 
 
 class Calls:
@@ -81,7 +74,6 @@ def tab(
     qtbot: QtBot,
     themed: QApplication,
     folders: AppFolders,
-    protocols: Path,
     calls: Calls,
     first_20: Snapshot,
 ) -> SessionTab:
@@ -93,313 +85,133 @@ def tab(
     return tab
 
 
-def choose(tab: SessionTab, label: str) -> None:
-    """Pick the protocol choice whose label starts with ``label``, as the user would."""
-    labels = [choice.label for choice in tab.view.protocol.choices]
-    index = next(index for index, text in enumerate(labels) if text.startswith(label))
-    tab.protocol.combo.setCurrentIndex(index)
-    tab.protocol.combo.activated.emit(index)
-
-
 def type_into(tab: SessionTab, row: int, column: Column, text: str) -> None:
     """Type ``text`` into a cell of the editor and finish editing, as the user would."""
-    field = tab.protocol.editor.cell(row, column)
+    field = tab.markers.editor.cell(row, column)
     field.setText(text)
     field.editingFinished.emit()
 
 
-def answer(monkeypatch: pytest.MonkeyPatch, yes: bool) -> list[str]:
-    """Answer every confirmation with ``yes``; return the texts asked."""
-    asked: list[str] = []
-
-    def confirm(parent: object, title: str, text: str, action: str) -> bool:
-        asked.append(text)
-        return yes
-
-    monkeypatch.setattr(editing_module, "confirm", confirm)
-    return asked
+# markers
 
 
-# protocol
-
-
-def test_the_tab_renders_the_session(tab: SessionTab, protocols: Path) -> None:
+def test_the_tab_renders_the_session(tab: SessionTab) -> None:
     assert not tab.grab().isNull()
-    assert tab.protocol.combo.currentText() == "synthetic · protocols/a.json"
     assert tab.sidebar.path == "run.nirs"
-    assert tab.protocol.editor.row_count == 3
-    assert tab.protocol.name_field.text() == "synthetic"
-    assert tab.protocol.editor.cell(1, Column.NAME).text() == PROTOCOL.entries[1].name
-
-
-def test_choosing_a_protocol_file_submits_it(tab: SessionTab, calls: Calls) -> None:
-    choose(tab, "synthetic")  # the session's protocol already: nothing to send
-    choose(tab, "None")
-    choose(tab, "synthetic")
-
-    assert calls.commands == [SetProtocol(None), SetProtocol(PROTOCOL)]
-
-
-def test_choosing_none_submits_no_protocol(tab: SessionTab, calls: Calls) -> None:
-    choose(tab, "None")
-
-    assert calls.commands == [SetProtocol(None)]
-
-
-def test_a_broken_file_shows_why_and_changes_nothing(tab: SessionTab, calls: Calls) -> None:
-    choose(tab, "protocols/broken.json")
-
-    assert calls.commands == []
-    assert tab.protocol.error.view[0].label == "Not used"
-    assert "broken.json" in tab.protocol.error.view[0].value
-    assert tab.protocol.combo.currentText() == "synthetic · protocols/a.json"
-
-
-def test_a_good_choice_clears_the_error(tab: SessionTab, calls: Calls, first_20: Snapshot) -> None:
-    choose(tab, "protocols/broken.json")
-    choose(tab, "None")
-
-    tab.update_snapshot(first_20)
-
-    assert calls.commands == [SetProtocol(None)]
-    assert tab.view.protocol.error is None
-
-
-def test_another_file_is_read_and_listed(
-    tab: SessionTab,
-    calls: Calls,
-    monkeypatch: pytest.MonkeyPatch,
-    tmp_path: Path,
-    first_20: Snapshot,
-) -> None:
-    other = tmp_path / "elsewhere" / "other.json"
-    other.parent.mkdir()
-    renamed = dataclasses.replace(PROTOCOL, name="other")
-    save_protocol(renamed, other)
-    monkeypatch.setattr(editing_module, "choose_protocol_file", lambda parent, start: str(other))
-
-    choose(tab, "Other file…")
-    tab.update_snapshot(first_20)
-
-    assert calls.commands == [SetProtocol(renamed)]
-    assert "other · elsewhere/other.json" in [choice.label for choice in tab.view.protocol.choices]
-
-
-def test_a_cancelled_other_file_changes_nothing(
-    tab: SessionTab, calls: Calls, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setattr(editing_module, "choose_protocol_file", lambda parent, start: "")
-
-    choose(tab, "Other file…")
-
-    assert calls.commands == []
-    assert tab.protocol.combo.currentText() == "synthetic · protocols/a.json"
-
-
-# editing
+    assert tab.markers.editor.row_count == 3
+    assert tab.markers.editor.cell(1, Column.NAME).text() == MARKERS.entries[1].name
 
 
 def test_a_finished_edit_applies_at_once(tab: SessionTab, calls: Calls) -> None:
     type_into(tab, 1, Column.NAME, "pause")
 
-    renamed = calls.commands[-1].protocol
+    renamed = calls.commands[-1].markers
     assert renamed.entries[1].name == "pause"
-    assert renamed.entries[0] == PROTOCOL.entries[0]
-    assert tab.view.protocol.state.label == "Unsaved changes"
-    assert tab.protocol.combo.currentText() == "synthetic · protocols/a.json · edited"
-    assert tab.unsaved_changes() == "Protocol synthetic has unsaved changes."
+    assert renamed.entries[0] == MARKERS.entries[0]
+    assert tab.view.markers.state is None
 
 
 def test_an_edit_that_changes_nothing_sends_nothing(tab: SessionTab, calls: Calls) -> None:
-    type_into(tab, 1, Column.NAME, PROTOCOL.entries[1].name)
+    type_into(tab, 1, Column.NAME, MARKERS.entries[1].name)
 
     assert calls.commands == []
 
 
 def test_an_invalid_cell_is_marked_and_not_applied(tab: SessionTab, calls: Calls) -> None:
-    type_into(tab, 0, Column.VALUE, "one")
+    type_into(tab, 0, Column.VALUE, "2")
 
-    field = tab.protocol.editor.cell(0, Column.VALUE)
+    field = tab.markers.editor.cell(0, Column.VALUE)
     assert calls.commands == []
     assert field.property("invalid")
-    assert field.toolTip() == "Use a whole number"
-    assert tab.view.protocol.state.value.startswith("1 problem · the session keeps")
+    assert field.toolTip() == "Value 2 is used twice"
+    assert tab.view.markers.state.value.startswith("2 problems · the session keeps")
 
     type_into(tab, 0, Column.VALUE, "1")
 
     assert not field.property("invalid")
-    assert calls.commands == []  # back to the protocol the session has
+    assert calls.commands == []  # back to the map the session has
 
 
 def test_a_role_choice_applies(tab: SessionTab, calls: Calls) -> None:
-    combo = tab.protocol.editor.cell(2, Column.ROLE)
+    combo = tab.markers.editor.cell(2, Column.ROLE)
 
     combo.setCurrentIndex(combo.findText("ignore"))
     combo.activated.emit(combo.currentIndex())
 
-    assert calls.commands[-1].protocol.entries[2].role is Role.IGNORE
+    assert calls.commands[-1].markers.entries[2].role is Role.IGNORE
 
 
 def test_rows_can_be_added_and_removed(tab: SessionTab, calls: Calls) -> None:
-    tab.protocol.add_button.click()
+    tab.markers.add_button.click()
 
-    assert tab.protocol.editor.row_count == 4
-    assert calls.commands[-1].protocol.entries[-1] == TriggerEntry(4, "trigger 4", Role.IGNORE)
+    assert tab.markers.editor.row_count == 4
+    assert calls.commands[-1].markers.entries[-1] == MarkerEntry("4", "marker 4", Role.IGNORE)
 
-    tab.protocol.editor.remove_button(0).click()
+    tab.markers.editor.remove_button(0).click()
 
-    assert tab.protocol.editor.row_count == 3
-    assert [entry.value for entry in calls.commands[-1].protocol.entries] == [2, 3, 4]
+    assert tab.markers.editor.row_count == 3
+    assert [entry.value for entry in calls.commands[-1].markers.entries] == ["2", "3", "4"]
 
 
-def test_unlabelled_values_can_be_added(tab: SessionTab, calls: Calls, first_20: Snapshot) -> None:
-    type_into(tab, 2, Column.VALUE, "7")  # leaves the triggers with value 3 unlabelled
-    button = tab.protocol.add_unlabelled_button
+def test_unmapped_values_can_be_added(tab: SessionTab, calls: Calls) -> None:
+    type_into(tab, 2, Column.VALUE, "7")  # leaves the markers with value 3 unmapped
+    button = tab.markers.add_unmapped_button
     assert button.isVisibleTo(tab)
-    assert button.text() == "Add unlabelled values 3"
+    assert button.text() == "Add unmapped values 3"
 
     button.click()
 
-    assert [entry.value for entry in calls.commands[-1].protocol.entries] == [1, 2, 7, 3]
+    assert [entry.value for entry in calls.commands[-1].markers.entries] == ["1", "2", "7", "3"]
     assert not button.isVisibleTo(tab)
 
 
-def test_new_is_prefilled_from_the_triggers(tab: SessionTab, calls: Calls) -> None:
-    tab.protocol.new_button.click()
-
-    new = calls.commands[-1].protocol
-    assert new.name == "New protocol"
-    assert [(entry.value, entry.name) for entry in new.entries] == [
-        (1, "trigger 1"),
-        (2, "trigger 2"),
-        (3, "trigger 3"),
-    ]
-    assert tab.protocol.combo.currentText() == "New protocol · not saved"
-    assert not tab.protocol.save_button.isEnabled()
-    assert tab.protocol.save_as_button.isEnabled()
-
-
-def test_save_writes_the_file(tab: SessionTab, calls: Calls, protocols: Path) -> None:
-    type_into(tab, 1, Column.NAME, "pause")
-
-    tab.protocol.save_button.click()
-
-    assert load_protocol(protocols / "a.json") == calls.commands[-1].protocol
-    assert tab.view.protocol.state is None
-    assert tab.protocol.combo.currentText() == "synthetic · protocols/a.json"
-    assert tab.unsaved_changes() == ""
-
-
-def test_save_as_writes_a_new_file_and_lists_it(
-    tab: SessionTab, calls: Calls, protocols: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    suggested: list[Path] = []
-
-    def choose(parent: object, start: Path) -> str:
-        suggested.append(start)
-        return str(protocols / "mine.json")
-
-    monkeypatch.setattr(editing_module, "choose_protocol_save", choose)
-    tab.protocol.new_button.click()
-
-    tab.protocol.save_as_button.click()
-
-    assert suggested == [protocols / "new_protocol.json"]
-    assert load_protocol(protocols / "mine.json") == calls.commands[-1].protocol
-    assert tab.protocol.combo.currentText() == "New protocol · protocols/mine.json"
-    assert tab.protocol.delete_button.isEnabled()
-
-
-def test_a_failed_save_says_why(
-    tab: SessionTab, protocols: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setattr(
-        editing_module, "choose_protocol_save", lambda parent, start: str(protocols)
-    )
-
-    tab.protocol.save_as_button.click()
-
-    assert tab.protocol.error.view[0].label == "Not saved"
-
-
-def test_delete_removes_the_file_and_the_session_keeps_the_protocol(
-    tab: SessionTab, calls: Calls, protocols: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    asked = answer(monkeypatch, yes=True)
-
-    tab.protocol.delete_button.click()
-
-    assert len(asked) == 1
-    assert not (protocols / "a.json").exists()
-    assert calls.commands == []
-    assert tab.protocol.combo.currentText() == "synthetic · not saved"
-    assert tab.unsaved_changes() == "Protocol synthetic has unsaved changes."
-
-
-def test_a_cancelled_delete_keeps_the_file(
-    tab: SessionTab, protocols: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    answer(monkeypatch, yes=False)
-
-    tab.protocol.delete_button.click()
-
-    assert (protocols / "a.json").exists()
-
-
-def test_revert_goes_back_to_the_saved_protocol(tab: SessionTab, calls: Calls) -> None:
-    type_into(tab, 1, Column.NAME, "pause")
-
-    tab.protocol.revert_button.click()
-
-    assert calls.commands[-1] == SetProtocol(PROTOCOL)
-    assert tab.protocol.editor.cell(1, Column.NAME).text() == PROTOCOL.entries[1].name
-    assert tab.view.protocol.state is None
-
-
-def test_choosing_another_protocol_asks_before_dropping_changes(
-    tab: SessionTab, calls: Calls, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    type_into(tab, 1, Column.NAME, "pause")
-    asked = answer(monkeypatch, yes=False)
-
-    choose(tab, "None")
-
-    assert asked == ["Discard the unsaved changes to protocol synthetic?"]
-    assert calls.commands[-1].protocol.entries[1].name == "pause"
-    assert tab.protocol.editor.cell(1, Column.NAME).text() == "pause"
-    assert tab.protocol.combo.currentText() == "synthetic · protocols/a.json · edited"
-
-    answer(monkeypatch, yes=True)
-    choose(tab, "None")
-
-    assert calls.commands[-1] == SetProtocol(None)
-    assert tab.view.protocol.editor is None
-
-
-def test_the_draft_follows_the_session_until_it_is_edited(
+def test_the_draft_follows_the_session_while_it_is_valid(
     tab: SessionTab, recording: Recording
 ) -> None:
-    other = Protocol("other", (TriggerEntry(1, "start", Role.BASELINE),))
+    other = MarkerMap((MarkerEntry("1", "start", Role.BASELINE),))
 
     tab.update_snapshot(helpers.session_at(recording, 50.0, SessionSettings(other)))
 
-    assert tab.protocol.name_field.text() == "other"
-    assert tab.protocol.combo.currentText() == "other · not saved"
+    assert tab.markers.editor.row_count == 1
+    assert tab.markers.editor.cell(0, Column.NAME).text() == "start"
+
+
+def test_an_invalid_draft_is_kept_when_the_session_changes(
+    tab: SessionTab, calls: Calls, recording: Recording
+) -> None:
+    type_into(tab, 0, Column.NAME, "")
+    other = MarkerMap((MarkerEntry("1", "start", Role.BASELINE),))
+
+    tab.update_snapshot(helpers.session_at(recording, 50.0, SessionSettings(other)))
+
+    assert tab.markers.editor.row_count == 3
+    assert calls.commands == []
+
+
+def test_an_edit_waits_for_the_session_before_following_it(
+    tab: SessionTab, calls: Calls, first_20: Snapshot
+) -> None:
+    type_into(tab, 1, Column.NAME, "pause")
+
+    tab.update_snapshot(first_20)  # the session hasn't applied it yet
+
+    assert tab.markers.editor.cell(1, Column.NAME).text() == "pause"
+    assert calls.commands == [SetMarkers(calls.commands[-1].markers)]
 
 
 # baseline
 
 
-def test_the_protocol_radio_submits_the_protocol_rule(tab: SessionTab, calls: Calls) -> None:
-    tab.baseline.protocol_button.click()
+def test_the_markers_radio_submits_the_markers_rule(tab: SessionTab, calls: Calls) -> None:
+    tab.baseline.markers_button.click()
 
-    assert calls.commands == [SetBaselineRule(ProtocolBaseline())]
+    assert calls.commands == [SetBaselineRule(BaselineMarkers())]
 
 
 def test_the_first_radio_submits_first_n_seconds(
-    tab: SessionTab, calls: Calls, by_protocol: Snapshot
+    tab: SessionTab, calls: Calls, by_markers: Snapshot
 ) -> None:
-    tab.update_snapshot(by_protocol)
+    tab.update_snapshot(by_markers)
 
     tab.baseline.first_button.click()
 
@@ -407,13 +219,13 @@ def test_the_first_radio_submits_first_n_seconds(
 
 
 def test_editing_n_submits_it_while_first_n_seconds_is_chosen(
-    tab: SessionTab, calls: Calls, by_protocol: Snapshot
+    tab: SessionTab, calls: Calls, by_markers: Snapshot
 ) -> None:
     field = tab.baseline.seconds_field
 
     field.setValue(30.0)
     field.editingFinished.emit()
-    tab.update_snapshot(by_protocol)
+    tab.update_snapshot(by_markers)
     field.setValue(40.0)
     field.editingFinished.emit()
 
@@ -423,31 +235,13 @@ def test_editing_n_submits_it_while_first_n_seconds_is_chosen(
 # Method settings
 
 
-def test_the_age_and_rate_are_sent_when_editing_ends(tab: SessionTab, calls: Calls) -> None:
+def test_the_rate_is_sent_when_editing_ends(tab: SessionTab, calls: Calls) -> None:
     card = tab.method_settings
 
-    card.age_field.setValue(30)
-    card.age_field.editingFinished.emit()
     card.rate_field.setValue(10.172772)
     card.rate_field.editingFinished.emit()
 
-    assert calls.commands == [SetParticipantAge(30), SetProcessingSampleRate(10.172772)]
-    assert card.age_note == (
-        "Age not set: Beer–Lambert's TS implementation is unavailable until it is."
-    )
-
-
-def test_the_lowest_value_unsets_a_setting(
-    tab: SessionTab, calls: Calls, recording: Recording
-) -> None:
-    settings = SessionSettings(PROTOCOL, FirstSeconds(20.0), participant_age_years=30)
-    tab.update_snapshot(helpers.session_at(recording, 50.0, settings))
-
-    tab.method_settings.age_field.setValue(tab.method_settings.age_field.minimum())
-    tab.method_settings.age_field.editingFinished.emit()
-
-    assert calls.commands == [SetParticipantAge(None)]
-    assert tab.method_settings.age_field.text() == "not set"
+    assert calls.commands == [SetProcessingSampleRate(10.172772)]
 
 
 def test_the_reset_button_sets_ts_rate_back_to_the_sources(
@@ -455,7 +249,7 @@ def test_the_reset_button_sets_ts_rate_back_to_the_sources(
 ) -> None:
     card = tab.method_settings
     assert not card.reset_rate_button.isEnabled()
-    settings = SessionSettings(PROTOCOL, FirstSeconds(20.0), processing_sample_rate_hz=10.172772)
+    settings = SessionSettings(MARKERS, FirstSeconds(20.0), processing_sample_rate_hz=10.172772)
     tab.update_snapshot(helpers.session_at(recording, 50.0, settings))
 
     card.reset_rate_button.click()
@@ -464,28 +258,110 @@ def test_the_reset_button_sets_ts_rate_back_to_the_sources(
     assert card.rate_field.text() == "source's 4 Hz"
 
 
-# sources
+# datasets and sources
 
 
-def test_open_starts_a_session_on_the_chosen_file(
-    tab: SessionTab, calls: Calls, monkeypatch: pytest.MonkeyPatch, first_20: Snapshot
+@pytest.fixture
+def runs(dataset: Path) -> list[Path]:
+    return [path.absolute() for path in list_recordings(dataset)]
+
+
+@pytest.fixture
+def in_dataset(
+    qtbot: QtBot,
+    themed: QApplication,
+    folders: AppFolders,
+    calls: Calls,
+    first_20: Snapshot,
+    runs: list[Path],
+) -> SessionTab:
+    """The tab on the first run of the ``dataset`` fixture."""
+    source = FileSpec(runs[0], 2.0)
+    context = TabContext(calls.commands.append, calls.opened.append, lambda: source, folders)
+    tab = SessionTab(context)
+    qtbot.addWidget(tab)
+    tab.update_snapshot(first_20)
+    return tab
+
+
+def test_the_sidebar_shows_the_dataset_and_its_recordings(in_dataset: SessionTab) -> None:
+    sidebar = in_dataset.sidebar
+
+    assert sidebar.datasets.currentText() == "study"
+    assert [sidebar.recordings.item(i).text() for i in range(2)] == [
+        "sub-01_task-motor_run-01",
+        "sub-01_task-motor_run-02",
+    ]
+    assert sidebar.recordings.currentRow() == 0
+    assert sidebar.open_button.isEnabled()
+
+
+def test_open_starts_a_session_on_the_chosen_recording(
+    in_dataset: SessionTab, calls: Calls, first_20: Snapshot, runs: list[Path]
 ) -> None:
-    monkeypatch.setattr(session_module, "choose_recording", lambda parent, start: "next.nirs")
-
-    tab.sidebar.open_button.click()
+    in_dataset.sidebar.recordings.setCurrentRow(1)
+    in_dataset.sidebar.open_button.click()
     progress = Progress(10.0, 100.0, 10.0, paused=False)
     stream = dataclasses.replace(first_20.stream, progress=progress)
-    tab.update_snapshot(dataclasses.replace(first_20, stream=stream))
-    tab.sidebar.open_button.click()
+    in_dataset.update_snapshot(dataclasses.replace(first_20, stream=stream))
+    in_dataset.sidebar.open_button.click()
 
-    assert calls.opened == [FileSpec("next.nirs", 2.0), FileSpec("next.nirs", 10.0)]
+    assert calls.opened == [FileSpec(runs[1], 2.0), FileSpec(runs[1], 10.0)]
 
 
-def test_a_cancelled_open_does_nothing(
+def test_a_new_dataset_is_created_and_shown(
+    in_dataset: SessionTab, folders: AppFolders, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    class Accepting:
+        def __init__(self, create: Callable[[str, str], Path], parent: object) -> None:
+            self.dataset = create("other", "motor")
+
+        def exec(self) -> bool:
+            return True
+
+    monkeypatch.setattr(session_module, "NewDatasetDialog", Accepting)
+
+    in_dataset.sidebar.new_dataset_button.click()
+
+    sidebar = in_dataset.sidebar
+    assert sidebar.datasets.currentText() == "other"
+    assert sidebar.recordings.count() == 0
+    assert not sidebar.open_button.isEnabled()
+    assert (folders.bids / "other" / "nirsight.json").is_file()
+
+
+def test_the_new_dataset_dialog_shows_why_it_cant_create(
+    qtbot: QtBot, themed: QApplication, folders: AppFolders
+) -> None:
+    dialog = NewDatasetDialog(lambda name, task: new_dataset(folders.bids, name, task))
+    qtbot.addWidget(dialog)
+    dialog.name.setText("study")
+    dialog.task.setText("finger tap")
+
+    dialog.accept()
+
+    assert dialog.dataset is None
+    assert "only letters and digits" in dialog.error.text()
+    dialog.task.setText("motor")
+    dialog.accept()
+    assert dialog.dataset == folders.bids / "study"
+
+
+def test_open_file_starts_a_session_on_the_chosen_file(
+    tab: SessionTab, calls: Calls, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(session_module, "choose_recording", lambda parent, start: "next.snirf")
+
+    tab.sidebar.open_file_button.click()
+
+    assert calls.opened == [FileSpec("next.snirf", 2.0)]
+
+
+def test_a_cancelled_open_file_does_nothing(
     tab: SessionTab, calls: Calls, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(session_module, "choose_recording", lambda parent, start: "")
 
-    tab.sidebar.open_button.click()
+    tab.sidebar.open_file_button.click()
 
     assert calls.opened == []

@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 import os
 from collections.abc import Sequence
 from datetime import datetime
@@ -15,7 +14,7 @@ from fnirs_analyses.core.montage import Montage
 
 
 class SnirfWriter:
-    """Append samples and late triggers; close explicitly to finish a recording."""
+    """Append samples and late markers; close explicitly to finish a recording."""
 
     def __init__(
         self,
@@ -25,7 +24,7 @@ class SnirfWriter:
         *,
         name: str,
         montage: Montage | None,
-        created: datetime,
+        created: datetime | None,
     ) -> None:
         if not channels or any(
             parse_pair(c.pair) is None or c.wavelength_nm is None for c in channels
@@ -39,8 +38,9 @@ class SnirfWriter:
             tags = self._nirs.create_group("metaDataTags")
             for key, value in {
                 "SubjectID": name,
-                "MeasurementDate": created.date().isoformat(),
-                "MeasurementTime": created.time().isoformat(),
+                # SNIRF's word for an unknown date or time.
+                "MeasurementDate": created.date().isoformat() if created else "unknown",
+                "MeasurementTime": created.time().isoformat() if created else "unknown",
                 "LengthUnit": "mm",
                 "TimeUnit": "s",
                 "FrequencyUnit": "Hz",
@@ -70,7 +70,7 @@ class SnirfWriter:
                     "dataTypeIndex": 1,
                 }.items():
                     measurement.create_dataset(key, data=value)
-            self._stims: dict[int, h5py.Dataset] = {}
+            self._stims: dict[str, h5py.Dataset] = {}
             self.set_montage(montage)
         except Exception:
             self._file.close()
@@ -95,17 +95,19 @@ class SnirfWriter:
             dataset.resize(start + len(times), axis=0)
             dataset[start:] = rows
 
-    def add_triggers(self, times: np.ndarray, values: np.ndarray) -> None:
-        """Append triggers, including late or unsorted ones; each value has a stim group."""
-        for value in np.unique(values):
-            number = int(value)
-            if number not in self._stims:
+    def add_markers(self, times: np.ndarray, values: Sequence[str] | np.ndarray) -> None:
+        """Append markers, including late or unsorted ones. Each value has a stim group named by
+        it, so it reads back as the same value (the condition rule)."""
+        times = np.asarray(times, dtype=np.float64)
+        values = np.asarray(values, dtype=np.str_)
+        for value in dict.fromkeys(values.tolist()):
+            if value not in self._stims:
                 group = self._nirs.create_group(f"stim{len(self._stims) + 1}")
-                group.create_dataset("name", data=str(number))
-                self._stims[number] = group.create_dataset(
+                group.create_dataset("name", data=value)
+                self._stims[value] = group.create_dataset(
                     "data", shape=(0, 3), maxshape=(None, 3), dtype="f8"
                 )
-            dataset = self._stims[number]
+            dataset = self._stims[value]
             onsets = times[values == value]
             start = len(dataset)
             dataset.resize(start + len(onsets), axis=0)
@@ -113,19 +115,13 @@ class SnirfWriter:
 
     def set_montage(self, montage: Montage | None) -> None:
         """Replace probe positions in mm, or remove them when positions are unknown."""
-        probe, tags = self._nirs["probe"], self._nirs["metaDataTags"]
-        for group, keys in (
-            (probe, ("sourcePos3D", "detectorPos3D")),
-            (tags, ("MontageName", "MontagePairs")),
-        ):
-            for key in keys:
-                if key in group:
-                    del group[key]
+        probe = self._nirs["probe"]
+        for key in ("sourcePos3D", "detectorPos3D"):
+            if key in probe:
+                del probe[key]
         if montage is not None:
             probe.create_dataset("sourcePos3D", data=np.asarray(montage.sources).reshape(-1, 3))
             probe.create_dataset("detectorPos3D", data=np.asarray(montage.detectors).reshape(-1, 3))
-            tags.create_dataset("MontageName", data=montage.name)
-            tags.create_dataset("MontagePairs", data=json.dumps(montage.pairs))
 
     def flush(self) -> None:
         """Flush HDF5 data to disk."""

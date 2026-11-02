@@ -1,4 +1,4 @@
-"""Live app controls: threaded discovery, deliberate connection, montage, recording and freeze."""
+"""Live app controls: threaded discovery, deliberate connection, recording and freeze."""
 
 from __future__ import annotations
 
@@ -15,9 +15,8 @@ from fnirs_analyses.app.tabs.session import SessionTab
 from fnirs_analyses.app.views.common import Status
 from fnirs_analyses.app.views.header import StreamTransportView, header_view
 from fnirs_analyses.app.views.session.streams import Discovery, MarkerMode
-from fnirs_analyses.core.montage import save_montage
 from fnirs_analyses.recorder import RecordingStatus
-from fnirs_analyses.session.commands import SetMontage, StartRecording, StopRecording
+from fnirs_analyses.session.commands import StartRecording, StopRecording
 from fnirs_analyses.session.factory import FileSpec, LslSpec, LslStream
 from fnirs_analyses.session.snapshot import RunState
 from tests.fnirs_analyses import helpers
@@ -97,13 +96,9 @@ def test_discovery_is_threaded_and_ignores_overlap(qtbot) -> None:
     assert len(calls) == 1 and calls[0] != get_ident()
 
 
-def test_stream_choices_connect_recording_and_montage(qtbot, themed, folders, tmp_path) -> None:
+def test_stream_choices_connect_and_recording(qtbot, themed, folders) -> None:
     source = FileSpec("source.nirs")
     commands, opened = [], []
-    folders = replace(folders, montages=tmp_path / "montages", recordings=tmp_path / "recordings")
-    folders.montages.mkdir()
-    montage = helpers.as_recording(helpers.synthetic_recording()).montage
-    save_montage(montage, folders.montages / "montage.json")
     discovery = FakeDiscovery()
     tab = SessionTab(
         TabContext(commands.append, opened.append, lambda: source, folders), discovery=discovery
@@ -124,8 +119,6 @@ def test_stream_choices_connect_recording_and_montage(qtbot, themed, folders, tm
     assert opened == [LslSpec(DATA, None, str(folders.recordings))]
     source = LslSpec(DATA, MARKERS)
     tab.update_snapshot(current)
-    tab.montage.combo.activated.emit(1)
-    assert commands[-1] == SetMontage(montage)
     tab.recording.checkbox.click()
     assert commands[-1] == StartRecording(str(folders.recordings))
     active = RecordingStatus(str(folders.recordings), "session-folder", 312.0, 1220, 10)
@@ -141,7 +134,7 @@ def test_freeze_keeps_analysis_still_session_live_and_reconnects(qtbot, themed, 
     runner = Runner(first)
     opened = []
 
-    def opener(source, settings, *, bundle=None):
+    def opener(source, settings, *, model=None):
         opened.append(source)
         return Runner(runner.latest)
 

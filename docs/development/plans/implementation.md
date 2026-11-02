@@ -793,7 +793,7 @@ milestone removes; re-plan them after M13.
   - Done (2026-11-02). Without an age a TS model is blocked by the bundle checks, naming the
     missing age; `synthetic_bundle` takes an age for TS presets. Old bundles whose preset holds
     `distance_source` no longer load; M13.8 replaces the format anyway.
-- [ ] **M13.7 Markers and blocks.** **interface**
+- [x] **M13.7 Markers and blocks.** **interface**
   - Add `core/events.py`: `Marker(time, value: str)`; `MarkerLog` (`add(times, values)`, a cached
     `markers` tuple whose identity holds until a change, which the model slot's cache relies on);
     `Block(start, end | None, value)` and `blocks(markers, end)`, the one block rule; `Role`,
@@ -830,7 +830,12 @@ milestone removes; re-plan them after M13.
     (taps, quality, predictions and scores identical).
   - Docs: formats (marker map, condition rule), spec (settings, commands, task and classes,
     blocks), overview, the data-agnostic rule in contributing.
-- [ ] **M13.8 Models.** **interface**
+  - Done (2026-11-02). The Session tab's card is "Markers", and with nothing left to save the
+    window no longer asks before closing (`unsaved_changes` and `confirm_close` went). Two values
+    may share a name. Scoring no longer needs a marker stream: markers already named like a class
+    label score without a map. The Signals trigger card, the strip row and the header chip are
+    "Markers"; `marker_in_force` replaces `trigger_in_force`. `bundle.json` is version 2.
+- [x] **M13.8 Models.** **interface**
   - Add `classify/model.py` (about 120 lines): `ModelInfo` (header; `name`, `classes`,
     `algorithm`, `feature_input`, `window`, `sfreq`, `wavelengths_nm`, `preset`, `baseline_rule`,
     `training_recordings`), `Classes`, `Model(info, estimator).predict_proba` (one row, feature
@@ -843,7 +848,11 @@ milestone removes; re-plan them after M13.
     `status_line.py`. "Load model…" opens a `*.json` until M13.11.
   - Tests: `helpers.fixture_model` uses `save_model`; `test_bundle.py` → `test_model.py`. Docs:
     Bundle → Model in formats, spec checks and messages, Classify in ui.
-- [ ] **M13.9 BIDS reader and writer.** **interface** `formats/bids/`, not wired into the app yet;
+  - Done (2026-11-02). `expected_classes` moved to `scoring.py` (it needs `Classes`, and
+    `model.py` needs `WindowSpec`). The sidebar shows the algorithm; the messages are "Model ⟨name⟩
+    loaded: rest vs task, lda" and "Model checks pass". The launchers' `MODEL` points at
+    `models/<name>.json`, and `models/` is ignored by git until M13.11 moves models into datasets.
+- [x] **M13.9 BIDS reader and writer.** **interface** `formats/bids/`, not wired into the app yet;
   only `core`, the SNIRF/`.nirs` formats and the standard library.
   - `paths.py`: entity parse/build (`sub`, `ses`, `task`, `acq`, `run`; new runs as `run-NN`),
     `dataset_root`, `recording_path`, `capture_path`, `next_run`, `list_recordings`, and
@@ -868,7 +877,17 @@ milestone removes; re-plan them after M13.
     sidecars leaves the capture, and a retry completes it; never overwrite; `find_sidecar`
     doesn't shadow a shared file; `next_run`; no `value` column rejected.
   - Docs: a "BIDS dataset" section in formats in place of recording folders.
-- [ ] **M13.10 Sport2 through the importer.**
+  - Done (2026-11-02). `bids-validator-deno` 2.4.1 installs on Windows with Python 3.14; on the
+    test dataset it reports no errors, only recommended fields. Also `tsv.py` for the TSV files.
+    `read_bids_recording` completes the missing files itself, and `complete_recording` also writes
+    `nirs.json` (a required file), so a recording placed in a dataset by hand reads and validates;
+    import and finalize add only the `scans.tsv` row (acq_time from the SNIRF tags). A given
+    optode file is copied with its `coordsystem.json`, so fields like landmarks survive.
+    `SnirfWriter` accepts no creation time (`unknown`, for converted `.nirs` files), and
+    `snirf.read_measurement_time` reads it back. SNIRF keeps one stim group per value, so markers
+    at one time come back grouped by value. The recording-folder section stays until the capture
+    replaces the recorder (M13.13). `helpers.write_nirs` moved out of `test_nirs.py`.
+- [x] **M13.10 Sport2 through the importer.**
   - `tools/datasets/sport2_to_bids.py` (constants: source and target): `create_dataset`, then
     import each subject's SNIRF with that subject's `optodes.tsv`/`coordsystem.json` and the
     names from `finger_tapping.MARKERS`. Carry over `participants.tsv`/`.json` whole, the
@@ -878,7 +897,15 @@ milestone removes; re-plan them after M13.
   - Run until the report shows no unexplained loss, run the validator, then move the original
     to `data/raw/Sport2FingerTapping` by hand. Point `TS_SOURCE` in `tests/conftest.py` at it;
     delete `tools/turbosatori/audit_sport2.py`.
-- [ ] **M13.11 Dataset context.** **interface**
+  - Done (2026-11-02). The run carried every original file and lost no JSON key or TSV column;
+    the validator reports no errors (705 warnings: recommended fields, and the original
+    `optodes.json` redefining x, y and z). The original numbers each subject's only run by the
+    subject (`sub-Sub9` has `run-9`), so runs are numbered per subject from `run-01`. Its
+    `events.tsv` holds one row of zeros and is written again from the stim groups; null
+    `participants.json` descriptions are filled. A test converts a one-subject dataset shaped like
+    Sport2. Moving the original to `data/raw/` is left to you; until then the 17 data tests that
+    read `TS_SOURCE` skip.
+- [x] **M13.11 Dataset context.** **interface**
   - Add `session/dataset.py`: `DatasetConfig(task, settings, model)` ↔ `nirsight.json`
     (`schema_version` 1, `task`, `markers`, `baseline`, `processing: {pipeline,
     sample_rate_hz}`, `quality`, `model`); `load_config` (missing file written with defaults,
@@ -901,6 +928,20 @@ milestone removes; re-plan them after M13.
   - Tests: `session/test_dataset.py`; the factory opens a recording from a temporary dataset;
     `app/conftest.py` builds a temporary dataset with `import_recording`.
   - Docs: usage, overview, Session in ui, spec "Factory", the app row in architecture.
+  - Done (2026-11-03). `open_session(FileSpec)` refuses a file in no dataset (`ValueError`), and
+    `read_bids_recording` refuses a name that isn't `…_nirs.snirf`; tests and tools replay a
+    `Recording` with `file_session`. The model combo replaces "Load model…" (None stops a running
+    model), lists `derivatives/nirsight/models/*.json` again each time it opens, and is off for a
+    source in no dataset. The Session sidebar keeps **Open file…** for a dataset file elsewhere;
+    outside files wait for the import form (M13.12). The window derives the dataset from the
+    recording's path, skips saving the first snapshot of a session (what was loaded), and keeps
+    the task from the loaded config. `replay_headless.py` keeps `SPEED` besides `DATASET` and
+    `RECORDING` (it has no transport row); both default to `data/bids/finger-tapping-2025`
+    (S01R2), imported from the published `.nirs` files as usage describes. The participant's age
+    shows in "What the source provides". `AppFolders` is the data root (`bids` under it) and the
+    recordings root. `import_recording`, `finalize_capture` and `complete_recording` take relative
+    targets (a bug found on the first real import). Until M13.13 a stream has no positions.
+    `models/` and `bundles/` left `.gitignore`; models live in datasets under `data/`.
 - [ ] **M13.12 Import form.**
   - Opening a file outside `data/bids/` shows a dialog: dataset (or "New dataset…"), subject, run
     (`next_run`), age, and an optode file only when neither the subject nor the SNIRF has

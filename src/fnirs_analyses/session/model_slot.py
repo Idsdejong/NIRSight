@@ -1,13 +1,14 @@
-"""The model slot: a loaded bundle in a session, with its checks, channel use, LiveModel and log.
+"""The model slot: a loaded model in a session, with its checks, channel use, LiveModel and log.
 
 The session calls ``update()`` once per step, after its own processing, and ``status()`` for each
-snapshot. Checks run on load and whenever the baseline rule, the montage, the participant's age
-or the processing sample rate changes; any failure blocks the model.
+snapshot. Checks run on load and whenever the baseline rule or the processing sample rate
+changes; any failure blocks the model.
 The LiveModel is built from the raw history when the model starts, when the baseline window
 changes and when it is unblocked; while the window is unknown there is none, and the model waits.
 The ``PredictionLog`` belongs to the slot and carries over every
 rebuild, so issued predictions are never revised. Scores are pure and cached until the log, the
-triggers or the protocol change.
+markers or the marker map change. Scoring translates the markers with the map and compares the
+names with the model's classes; when no marker translates to a class label, scoring is off.
 """
 
 from __future__ import annotations
@@ -15,22 +16,20 @@ from __future__ import annotations
 from collections.abc import Callable
 
 from fnirs_analyses.analysis.quality_tracker import BaselineQuality
-from fnirs_analyses.classify.bundle import Bundle
 from fnirs_analyses.classify.checks import (
     ChannelUse,
     Check,
     channel_use,
-    check_bundle,
+    check_model,
     first_failure,
 )
 from fnirs_analyses.classify.live import LiveModel
+from fnirs_analyses.classify.model import NO_CLASS, Classes, Model
 from fnirs_analyses.classify.predictions import PredictionLog, Predictions
 from fnirs_analyses.classify.scoring import Behaviour, Scores, behaviour, held_since, score
-from fnirs_analyses.classify.tasks import Classes
-from fnirs_analyses.classify.windows import trigger_in_force
+from fnirs_analyses.classify.windows import marker_in_force
 from fnirs_analyses.core.baseline import BaselineRule
-from fnirs_analyses.core.protocol import Protocol
-from fnirs_analyses.core.triggers import Trigger
+from fnirs_analyses.core.events import Marker, MarkerMap
 from fnirs_analyses.processing.base import PipelineContext, StageUnavailable
 from fnirs_analyses.session.intake import Intake
 from fnirs_analyses.session.snapshot import (
@@ -42,11 +41,11 @@ from fnirs_analyses.session.snapshot import (
 )
 
 _Scoring = tuple[str | None, Scores | None, ExpectedNow | None]
-_CacheKey = tuple[int, tuple[Trigger, ...], Protocol | None, str | None]
+_CacheKey = tuple[int, tuple[Marker, ...], MarkerMap]
 
 
 class ModelSlot:
-    """The loaded bundle: its checks, its channel use, its LiveModel and every prediction it issued.
+    """The loaded model: its checks, its channel use, its LiveModel and every prediction it issued.
 
     The session calls ``update()`` once per step after its own processing. The LiveModel is built
     from the raw history when the model starts, when the baseline window changes and when it is
@@ -54,11 +53,11 @@ class ModelSlot:
     message to the session's log.
     """
 
-    def __init__(self, bundle: Bundle, path: str, post: Callable[[Level, str], None]) -> None:
-        self._bundle = bundle
+    def __init__(self, model: Model, path: str, post: Callable[[Level, str], None]) -> None:
+        self._model = model
         self._path = path
         self._post = post
-        self._log = PredictionLog(len(bundle.info.classes))
+        self._log = PredictionLog(len(model.info.classes))
         self._live: LiveModel | None = None
         self._stopped = False
         self._checks: tuple[Check, ...] = ()
@@ -67,16 +66,16 @@ class ModelSlot:
         self._failed: Check | None = None
         self._build_error: str | None = None
         self._flags: BaselineQuality | None = None
-        self._channels = ChannelUse(bundle.info.feature_input.pairs())
+        self._channels = ChannelUse(model.info.feature_input.pairs())
         self._first_end: float | None = None
         self._window_known = False
         self._cache_key: _CacheKey | None = None
         self._cache: tuple[ModelNow | None, Behaviour | None, _Scoring] | None = None
 
     @property
-    def bundle(self) -> Bundle:
-        """Return the loaded bundle."""
-        return self._bundle
+    def model(self) -> Model:
+        """Return the loaded model."""
+        return self._model
 
     @property
     def predictions(self) -> Predictions:
@@ -117,7 +116,7 @@ class ModelSlot:
         baseline flags (None while pending or unavailable); ``now`` the session clock.
         """
         window = context.baseline
-        info = self._bundle.info
+        info = self._model.info
         self._first_end = None if window is None else info.window.first_end(window.end)
         if rule != self._checked_rule or _setup(context) != self._checked_setup:
             self._live = None
@@ -142,25 +141,21 @@ class ModelSlot:
             first_end = self._log.view().ends[0]
             self._post(Level.INFO, f"First prediction at {first_end:.1f} s")
 
-    def status(
-        self,
-        protocol: Protocol | None,
-        triggers: tuple[Trigger, ...],
-        marker_source: str | None,
-    ) -> ModelStatus:
-        """Return the model's status, with scores against ``triggers`` through ``protocol``."""
+    def status(self, marker_map: MarkerMap, markers: tuple[Marker, ...]) -> ModelStatus:
+        """Return the model's status, with scores against ``markers`` translated by
+        ``marker_map``."""
         predictions = self._log.view()
-        key = (len(predictions), triggers, protocol, marker_source)
+        key = (len(predictions), markers, marker_map)
         if self._cache is None or not _same_key(self._cache_key, key):
             self._cache_key = key
             self._cache = (
                 _now(predictions),
                 behaviour(predictions, self._log.n_classes),
-                self._scoring(predictions, protocol, triggers, marker_source),
+                self._scoring(predictions, marker_map, markers),
             )
         now, behaviour_now, (scoring_off, scores, expected) = self._cache
         return ModelStatus(
-            bundle=self._bundle.info,
+            info=self._model.info,
             path=self._path,
             state=self.state,
             blocked_reason=self._blocked_reason(),
@@ -181,13 +176,13 @@ class ModelSlot:
         was_blocked = self._checked_rule is None or self._failed is not None
         self._checked_rule = rule
         self._checked_setup = _setup(context)
-        self._checks = check_bundle(self._bundle.info, context, rule)
+        self._checks = check_model(self._model.info, context, rule)
         self._failed = first_failure(self._checks)
         self._build_error = None
         if self._failed is not None:
             self._post(Level.WARNING, f"Model blocked: {self._blocked_reason()}")
         elif was_blocked:
-            self._post(Level.INFO, "Bundle checks pass")
+            self._post(Level.INFO, "Model checks pass")
 
     def _note_window(self, known: bool) -> None:
         was_waiting = self.state is ModelState.WAITING
@@ -199,7 +194,7 @@ class ModelSlot:
 
     def _use_flags(self, flags: BaselineQuality | None) -> None:
         self._flags = flags
-        self._channels = channel_use(self._bundle.info, flags)
+        self._channels = channel_use(self._model.info, flags)
         if self._live is not None:
             self._live.set_imputed_pairs(self._channels.imputed)
         if self._channels.imputed:
@@ -209,7 +204,7 @@ class ModelSlot:
     def _rebuild(self, context: PipelineContext, intake: Intake, now: float) -> None:
         """Build a LiveModel for the current window and push it the whole raw history."""
         try:
-            live = LiveModel(self._bundle, context, log=self._log)
+            live = LiveModel(self._model, context, log=self._log)
         except (StageUnavailable, ValueError, NotImplementedError) as error:
             self._live = None
             self._build_error = str(error)
@@ -230,35 +225,33 @@ class ModelSlot:
         return self._build_error
 
     def _scoring(
-        self,
-        predictions: Predictions,
-        protocol: Protocol | None,
-        triggers: tuple[Trigger, ...],
-        marker_source: str | None,
+        self, predictions: Predictions, marker_map: MarkerMap, markers: tuple[Marker, ...]
     ) -> _Scoring:
         """Return why scoring is off, or the scores and the expected class at the newest end."""
-        info = self._bundle.info
-        if marker_source is None:
-            return "No marker stream: scoring off", None, None
-        if protocol is None:
-            return "Add a protocol in Session to score", None, None
-        try:
-            classes = info.task.resolve(protocol)
-        except ValueError as error:
-            return f"Protocol {protocol.name} can't score this task: {error}", None, None
+        info = self._model.info
+        classes = info.classes
+        if not markers:
+            return "No markers: scoring off", None, None
+        translated = marker_map.translate(markers)
+        if all(classes.index_of(marker.value) == NO_CLASS for marker in translated):
+            labels = ", ".join(label for _, labels in classes.classes for label in labels)
+            return (
+                f"No marker name matches the model's labels ({labels}): scoring off; map the "
+                "marker values in Session",
+                None,
+                None,
+            )
         delay = info.window.delay_seconds
-        scores = score(predictions, classes, triggers, delay)
-        return None, scores, _expected(predictions, classes, triggers, delay)
+        scores = score(predictions, classes, translated, delay)
+        return None, scores, _expected(predictions, classes, markers, translated, delay)
 
 
 def _same_key(cached: _CacheKey | None, key: _CacheKey) -> bool:
-    """Return True for the same log length, triggers, protocol and marker source; the triggers
-    tuple and the protocol are compared by identity, as both are replaced, never changed."""
+    """Return True for the same log length, markers and marker map; the markers tuple and the
+    map are compared by identity, as both are replaced, never changed."""
     if cached is None:
         return False
-    return (
-        cached[0] == key[0] and cached[1] is key[1] and cached[2] is key[2] and cached[3] == key[3]
-    )
+    return cached[0] == key[0] and cached[1] is key[1] and cached[2] is key[2]
 
 
 def _now(predictions: Predictions) -> ModelNow | None:
@@ -275,14 +268,18 @@ def _now(predictions: Predictions) -> ModelNow | None:
 
 
 def _expected(
-    predictions: Predictions, classes: Classes, triggers: tuple[Trigger, ...], delay: float
+    predictions: Predictions,
+    classes: Classes,
+    markers: tuple[Marker, ...],
+    translated: tuple[Marker, ...],
+    delay: float,
 ) -> ExpectedNow | None:
     if len(predictions) == 0:
         return None
     end = float(predictions.ends[-1])
-    trigger = trigger_in_force(triggers, end - delay)
-    expected = classes.index_of(None if trigger is None else trigger.value)
-    return ExpectedNow(end, expected, trigger)
+    named = marker_in_force(translated, end - delay)
+    expected = classes.index_of(None if named is None else named.value)
+    return ExpectedNow(end, expected, marker_in_force(markers, end - delay))
 
 
 def _setup(context: PipelineContext) -> tuple[object, ...]:

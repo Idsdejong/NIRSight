@@ -3,12 +3,13 @@
 
 The invariant behind every step: each processed tap equals the view preset's pipeline, built with
 the current baseline window, run over the whole raw history (causality rule 5). The window is
-resolved again every step, so a late marker, a protocol change under the protocol rule, a rule
+resolved again every step, so a late marker, a marker-map change under the marker rule, a rule
 change and the first sample are one code path: a window change rebuilds the view pipeline and the
 quality tracker from the raw history; otherwise only the step's new rows are pushed, which chunk
 invariance makes equal. A view-preset change rebuilds the view pipeline only, since quality uses
-the raw intensities. A protocol change that keeps the window only relabels, and rescores the model.
-After processing, the model slot checks, builds or pushes the loaded bundle's LiveModel. A step
+the raw intensities. A marker-map change that keeps the window only relabels, and rescores the
+model.
+After processing, the model slot checks, builds or pushes the loaded model's LiveModel. A step
 receives at most ``MAX_STEP_SECONDS`` of data, so a large backlog (after a seek) is processed over
 several short steps.
 
@@ -24,24 +25,20 @@ from types import MappingProxyType
 
 from fnirs_analyses.analysis.quality import QualityMetrics
 from fnirs_analyses.analysis.quality_tracker import QualityTracker
-from fnirs_analyses.classify.bundle import load_bundle
+from fnirs_analyses.classify.model import load_model
 from fnirs_analyses.core.baseline import BaselineWindow, resolve
-from fnirs_analyses.core.channels import pairs
-from fnirs_analyses.core.montage import Montage
 from fnirs_analyses.processing.base import PipelineContext, StageUnavailable
 from fnirs_analyses.processing.pipeline import Pipeline, Tap
 from fnirs_analyses.processing.presets import Preset
 from fnirs_analyses.session.commands import (
     Command,
-    LoadBundle,
+    LoadModel,
     Pause,
     Resume,
     Seek,
     SetBaselineRule,
-    SetMontage,
-    SetParticipantAge,
+    SetMarkers,
     SetProcessingSampleRate,
-    SetProtocol,
     SetSpeed,
     SetViewPreset,
     StartRecording,
@@ -96,7 +93,6 @@ class Session:
         info = feed.info
         self._intake = Intake(len(info.channels), info.sfreq)
         self._pending = PendingChunks(max(1, round(MAX_STEP_SECONDS * info.sfreq)))
-        self._montage = info.montage if info.montage is not None else settings.montage
         self._window: BaselineWindow | None = None
         self._feed_status = FeedStatus()
         self._messages = MessageLog()
@@ -154,14 +150,14 @@ class Session:
             len(self._intake.raw),
         )
         if self._recording.active:
-            self._recording.update(self._intake, self._montage)
+            self._recording.update(self._intake, self.info.montage)
 
     def snapshot(self) -> Snapshot:
         """Return the state after the last step, as views and frozen objects."""
         pipeline = self._view.pipeline
         last_time = self._intake.raw.last_time
         window = self._window
-        triggers = self._intake.triggers.triggers
+        markers = self._intake.markers.markers
         model = self._model
         return Snapshot(
             source=self.info,
@@ -181,15 +177,13 @@ class Session:
             ),
             taps=self._tap_views(),
             unavailable_taps=pipeline.unavailable,
-            triggers=triggers,
+            markers=markers,
             quality=QualityStatus(
                 baseline=None if self._tracker is None else self._tracker.baseline,
                 now=self._now_quality(),
                 unavailable=self._quality_unavailable,
             ),
-            model=None
-            if model is None
-            else model.status(self._settings.protocol, triggers, self.info.marker_source),
+            model=None if model is None else model.status(self._settings.markers, markers),
             messages=self._messages.messages,
             recording=self._recording.status(),
         )
@@ -203,29 +197,21 @@ class Session:
 
     def _apply(self, command: Command) -> None:
         match command:
-            case SetProtocol(protocol=protocol):
-                self._settings = replace(self._settings, protocol=protocol)
-                if protocol is None:
-                    self._post(Level.INFO, "No protocol: trigger values only")
-                else:
-                    self._post(Level.INFO, f"Protocol {protocol.name}")
+            case SetMarkers(markers=markers):
+                self._settings = replace(self._settings, markers=markers)
+                self._post(Level.INFO, f"Marker map: {len(markers.entries)} value(s) mapped")
             case SetBaselineRule(rule=rule):
                 self._settings = replace(self._settings, baseline_rule=rule)
                 self._post(Level.INFO, f"Baseline rule: {rule.describe()}")
             case SetViewPreset(preset=preset):
                 self._set_view_preset(preset)
-            case SetMontage(montage=montage):
-                self._set_montage(montage)
-            case SetParticipantAge(age_years=age):
-                described = "not set" if age is None else f"{age} years"
-                self._recompute(f"Participant age {described}", participant_age_years=age)
             case SetProcessingSampleRate(rate_hz=rate):
                 described = f"the source's {self.info.sfreq:g}" if rate is None else f"{rate:g}"
                 self._recompute(
                     f"Processing sample rate {described} Hz", processing_sample_rate_hz=rate
                 )
             case StartRecording(root=root):
-                self._recording.start(root, self.info, self._intake, self._montage)
+                self._recording.start(root, self.info, self._intake, self.info.montage)
             case StopRecording():
                 self._recording.stop()
             case Pause() | Resume() | SetSpeed() | Seek() if self._transport is None:
@@ -238,8 +224,8 @@ class Session:
                 self._transport.set_speed(speed)
             case Seek(position_seconds=position):
                 self._seek(position)
-            case LoadBundle(path=path):
-                self._load_bundle(path)
+            case LoadModel(path=path):
+                self._load_model(path)
             case StopModel() if self._model is None:
                 self._post(Level.WARNING, "No model to stop")
             case StopModel():
@@ -260,25 +246,6 @@ class Session:
         self._post(Level.INFO, f"View preset {preset.name}; recomputed {n_samples} samples")
         self._notes.unavailable(self._view.pipeline.unavailable)
 
-    def _set_montage(self, montage: Montage | None) -> None:
-        if self.info.montage is not None:
-            self._post(
-                Level.WARNING, "This source has its own positions; a montage file isn't used"
-            )
-            return
-        self._montage = montage
-        self._settings = replace(self._settings, montage=montage)
-        self._view = ViewPipeline(self._settings.view_preset, self._context(), self._intake.raw)
-        requested = pairs(self.info.channels)
-        matched = 0 if montage is None else len(requested) - len(montage.missing(requested))
-        name = "none" if montage is None else montage.name
-        self._post(
-            Level.INFO,
-            f"Montage {name}: {matched} of {len(requested)} pairs; "
-            f"recomputed {len(self._intake.raw)} samples",
-        )
-        self._notes.unavailable(self._view.pipeline.unavailable)
-
     def _recompute(self, change: str, **settings: object) -> None:
         """Change settings the pipelines read and recompute the view; the model follows."""
         self._settings = replace(self._settings, **settings)
@@ -297,15 +264,16 @@ class Session:
         else:
             self._post(Level.INFO, f"Seek to {position:.1f} s: every sample up to it is processed")
 
-    def _load_bundle(self, path: str) -> None:
+    def _load_model(self, path: str) -> None:
         try:
-            bundle = load_bundle(path)
+            model = load_model(path)
         except (OSError, ValueError) as error:
-            self._post(Level.ERROR, f"Could not load bundle {path}: {error}")
+            self._post(Level.ERROR, f"Could not load model {path}: {error}")
             return
-        self._model = ModelSlot(bundle, path, self._post)
-        info = bundle.info
-        self._post(Level.INFO, f"Bundle {info.name} loaded: {info.task.name}, {info.model_kind}")
+        self._model = ModelSlot(model, path, self._post)
+        info = model.info
+        names = " vs ".join(info.classes.names)
+        self._post(Level.INFO, f"Model {info.name} loaded: {names}, {info.algorithm}")
 
     # processing
 
@@ -314,9 +282,9 @@ class Session:
         return PipelineContext(
             info.channels,
             info.sfreq,
-            self._montage,
+            info.montage,
             self._window,
-            self._settings.participant_age_years,
+            info.participant_age_years,
             self._settings.processing_sample_rate_hz,
         )
 
@@ -326,8 +294,8 @@ class Session:
         return resolve(
             self._settings.baseline_rule,
             first_time,
-            self._intake.triggers.triggers,
-            self._settings.protocol,
+            self._intake.markers.markers,
+            self._settings.markers,
         )
 
     def _change_window(self, window: BaselineWindow | None) -> None:

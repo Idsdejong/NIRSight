@@ -73,14 +73,15 @@ class FileSource:
             channels=recording.channels,
             sfreq=recording.sfreq,
             montage=recording.montage,
-            marker_source="file" if recording.triggers else None,
+            marker_source="file" if recording.markers else None,
             length_seconds=recording.duration_seconds,
+            participant_age_years=recording.participant_age_years,
         )
 
         start = float(recording.times[0])
-        self._marker_times = _read_only(np.array([t.time for t in recording.triggers], dtype=float))
+        self._marker_times = _read_only(np.array([m.time for m in recording.markers], dtype=float))
         self._marker_values = _read_only(
-            np.array([t.value for t in recording.triggers], dtype=np.int64)
+            np.array([m.value for m in recording.markers], dtype=np.str_)
         )
         self._sample_packets = np.floor((recording.times - start) / chunk_seconds)
         self._marker_packets = np.floor((self._marker_times - start) / chunk_seconds)

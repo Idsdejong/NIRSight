@@ -25,6 +25,7 @@ TS_EXPORT_DIR = REPO_ROOT / "data" / "comparison-data"
 TS_SOURCE = (
     REPO_ROOT
     / "data"
+    / "raw"
     / "Sport2FingerTapping"
     / "sub-Sub1"
     / "nirs"

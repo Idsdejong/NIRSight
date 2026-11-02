@@ -1,7 +1,7 @@
 # Finger tapping 2025 dataset
 
-Used by `tools/datasets/finger_tapping.py`, `protocols/finger_tapping_2025.json` and the training
-scripts only.
+Used by `tools/datasets/finger_tapping.py` (run discovery, demographics and the marker map
+`MARKERS`) and the data tests only.
 
 - 96 channels: 48 pairs at 760 and 850 nm; 3.91 Hz. Files in
   `data/NIRS-FingerTappingDataset_Published2025/Sxx/SxxRy_TRIM.nirs` (SNIRF copies in

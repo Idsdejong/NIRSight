@@ -15,7 +15,7 @@ def test_an_empty_chunk() -> None:
 
     assert chunk.is_empty
     assert chunk.values.shape == (0, 3)
-    assert chunk.marker_values.dtype == np.int64
+    assert chunk.marker_values.dtype.kind == "U"
     assert math.isnan(chunk.arrival_time)
 
 

@@ -28,8 +28,9 @@ class SourceInfo:
     - ``name``: the file name or the LSL stream's name.
     - ``sfreq``: the nominal sample rate in Hz.
     - ``montage``: None when the source has no optode positions.
-    - ``marker_source``: ``"file"``, a marker stream's name, or None when no triggers can come.
+    - ``marker_source``: ``"file"``, a marker stream's name, or None when no markers can come.
     - ``length_seconds``: the recording's length for files, None for streams.
+    - ``participant_age_years``: from the dataset's ``participants.tsv``; None when unknown.
     """
 
     name: str
@@ -39,6 +40,7 @@ class SourceInfo:
     montage: Montage | None
     marker_source: str | None
     length_seconds: float | None
+    participant_age_years: int | None = None
 
 
 @dataclass(frozen=True, slots=True, eq=False)
@@ -46,7 +48,7 @@ class Chunk:
     """Samples and markers that are new since the previous poll; arrays are not to be changed.
 
     - ``times``: ``(n,)`` s on the source's clock; ``values``: ``(n, n_channels)``.
-    - ``marker_times``: ``(m,)`` s on the source's clock; ``marker_values``: ``(m,)`` int64.
+    - ``marker_times``: ``(m,)`` s on the source's clock; ``marker_values``: ``(m,)`` str.
     - ``arrival_time``: when the feed received the chunk, on the feed's clock; NaN until stamped.
     """
 
@@ -75,7 +77,7 @@ class Chunk:
             times=np.empty(0),
             values=np.empty((0, n_channels)),
             marker_times=np.empty(0),
-            marker_values=np.empty(0, dtype=np.int64),
+            marker_values=np.empty(0, dtype=np.str_),
         )
 
     @property

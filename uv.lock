@@ -3,6 +3,19 @@ revision = 3
 requires-python = "==3.14.*"
 
 [[package]]
+name = "bids-validator-deno"
+version = "2.4.1"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/3e/f9/d536d65bf268275710e567ea335c1dfd6dd6b62d19899f4a76b9ee109e56/bids_validator_deno-2.4.1.tar.gz", hash = "sha256:a79b4af2818a200ff5a597715a3c1050ae93be7cb523bcfef54b93af057d8466", size = 83474, upload-time = "2026-02-20T15:13:26.518Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/61/f2/4e42217b9c522c2a5bcfeb5bd19950be85a928ab447ebb1ca8b6987ae603/bids_validator_deno-2.4.1-py2.py3-none-macosx_10_12_x86_64.whl", hash = "sha256:18126fed28115efbe767fc3cb558c7ebb4d215b443ac8f005c78faaaf13e0518", size = 43472933, upload-time = "2026-02-20T15:13:11.14Z" },
+    { url = "https://files.pythonhosted.org/packages/e4/61/455215eb2379d32bb5e1b8526ddeef3998e3ed7a8d425d816829b6f3a704/bids_validator_deno-2.4.1-py2.py3-none-macosx_11_0_arm64.whl", hash = "sha256:45ecc93d9e6da8ff23529dc03c128ecc5f6527155dc0a10ec00aca020bcd250f", size = 41237486, upload-time = "2026-02-20T15:13:14.121Z" },
+    { url = "https://files.pythonhosted.org/packages/4c/6f/7a8f0255e802b57ab40732264a5ee5b7cdf5910981ac6ca7338ea3559ce5/bids_validator_deno-2.4.1-py2.py3-none-manylinux_2_27_aarch64.manylinux_2_28_aarch64.whl", hash = "sha256:f09c1e600cae71293ab5ae9ddc30aa56a871463837a020eb23b246fa2024c462", size = 43649133, upload-time = "2026-02-20T15:13:17.144Z" },
+    { url = "https://files.pythonhosted.org/packages/28/15/4c2b1758ab7a628d9f1f401e6883ead26087a15940705a575e37450a0637/bids_validator_deno-2.4.1-py2.py3-none-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:5087fcd13341f529b5404792a74e22f570e50f17e5ea4cabe9c91b1caf74cbf4", size = 44965143, upload-time = "2026-02-20T15:13:20.946Z" },
+    { url = "https://files.pythonhosted.org/packages/3c/0e/f269e72642df5cc110720828f2477c4b9c6dadaf0c347d9c97ab248ee880/bids_validator_deno-2.4.1-py2.py3-none-win_amd64.whl", hash = "sha256:24106f32e5c9dcdcec095527300e0bf683f6f4df5fb19b49a91586491eaaee5e", size = 43994665, upload-time = "2026-02-20T15:13:23.956Z" },
+]
+
+[[package]]
 name = "certifi"
 version = "2026.7.22"
 source = { registry = "https://pypi.org/simple" }
@@ -265,6 +278,7 @@ gru = [
 
 [package.dev-dependencies]
 dev = [
+    { name = "bids-validator-deno" },
     { name = "openpyxl" },
     { name = "pytest" },
     { name = "pytest-qt" },
@@ -293,6 +307,7 @@ provides-extras = ["gru"]
 
 [package.metadata.requires-dev]
 dev = [
+    { name = "bids-validator-deno", specifier = ">=2,<3" },
     { name = "openpyxl", specifier = ">=3.1,<4" },
     { name = "pytest", specifier = ">=9,<10" },
     { name = "pytest-qt", specifier = ">=4.5,<5" },

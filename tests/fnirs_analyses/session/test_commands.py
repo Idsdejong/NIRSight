@@ -1,4 +1,4 @@
-"""Tests for session/commands.py: the speed, seek, age and rate checks and the bundle path."""
+"""Tests for session/commands.py: the speed, seek and rate checks and the model path."""
 
 from __future__ import annotations
 
@@ -9,9 +9,8 @@ import pytest
 
 from fnirs_analyses.session.commands import (
     MAX_SPEED,
-    LoadBundle,
+    LoadModel,
     Seek,
-    SetParticipantAge,
     SetProcessingSampleRate,
     SetSpeed,
 )
@@ -27,10 +26,10 @@ def test_max_speed_is_a_speed() -> None:
     assert SetSpeed(MAX_SPEED).speed == MAX_SPEED
 
 
-def test_load_bundle_takes_a_path() -> None:
-    command = LoadBundle(Path("bundles") / "model")
+def test_load_model_takes_a_path() -> None:
+    command = LoadModel(Path("models") / "model")
 
-    assert command.path == str(Path("bundles") / "model")
+    assert command.path == str(Path("models") / "model")
     assert isinstance(command.path, str)
 
 
@@ -38,12 +37,6 @@ def test_load_bundle_takes_a_path() -> None:
 def test_a_seek_needs_a_finite_position_from_0(position: float) -> None:
     with pytest.raises(ValueError, match="Seek: position must be finite and ≥ 0 s"):
         Seek(position)
-
-
-def test_an_age_is_whole_years_or_unknown() -> None:
-    assert SetParticipantAge(None).age_years is None
-    with pytest.raises(ValueError, match="whole number of years"):
-        SetParticipantAge(30.5)  # type: ignore[arg-type]
 
 
 def test_ts_rate_is_positive_or_unset() -> None:

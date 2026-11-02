@@ -1,10 +1,11 @@
 """Replay a recording through the session engine without a GUI, printing one status line a second.
 
+The settings and the model come from the dataset's ``nirsight.json``.
+
 Each line shows the replay time, the run state, the backlog, the baseline, the quality flags and
-the latest trigger; with a bundle, also the model's warm-up or its prediction and scores. New
-session messages (baseline found, flags frozen, first prediction, …) are printed above it. Train a
-bundle with tools/training/train_bundle.py first. Exits 0 when replay finishes and 1 when the
-session fails.
+the latest marker; with a model, also the model's warm-up or its prediction and scores. New
+session messages (baseline found, flags frozen, first prediction, …) are printed above it. Exits
+0 when replay finishes and 1 when the session fails.
 """
 
 from __future__ import annotations
@@ -12,10 +13,8 @@ from __future__ import annotations
 import time
 from pathlib import Path
 
-from fnirs_analyses.core.baseline import FirstSeconds, ProtocolBaseline
-from fnirs_analyses.core.protocol import load_protocol
+from fnirs_analyses.session.dataset import load_config
 from fnirs_analyses.session.factory import FileSpec, open_session
-from fnirs_analyses.session.settings import SessionSettings
 from fnirs_analyses.session.snapshot import RunState, Snapshot
 from fnirs_analyses.session.status_line import status_line
 from fnirs_analyses.sources.file import MAX_SPEED  # noqa: F401 - for SPEED
@@ -23,10 +22,8 @@ from fnirs_analyses.sources.file import MAX_SPEED  # noqa: F401 - for SPEED
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
 # EDIT THESE CONSTANTS
-FILE = REPO_ROOT / "data" / "NIRS-FingerTappingDataset_Published2025" / "S01" / "S01R2_TRIM.nirs"
-BUNDLE: Path | None = REPO_ROOT / "bundles" / "s01r1_lda_rest_vs_tapping"  # None: no model
-PROTOCOL: Path | None = REPO_ROOT / "protocols" / "finger_tapping_2025.json"  # None: raw values
-BASELINE: FirstSeconds | ProtocolBaseline = ProtocolBaseline()  # or FirstSeconds(20.0)
+DATASET = REPO_ROOT / "data" / "bids" / "finger-tapping-2025"
+RECORDING = "sub-01/nirs/sub-01_task-tapping_run-02_nirs.snirf"  # S01R2; never S25
 SPEED = 10.0  # × real time: 1.0, 2.0, 10.0 or MAX_SPEED
 PRINT_INTERVAL_SECONDS = 1.0
 
@@ -34,10 +31,10 @@ _ENDED = {RunState.FINISHED: 0, RunState.FAILED: 1}
 
 
 def main() -> int:
-    protocol = None if PROTOCOL is None else load_protocol(PROTOCOL)
-    settings = SessionSettings(protocol=protocol, baseline_rule=BASELINE)
+    config = load_config(DATASET)
+    source = FileSpec(DATASET / RECORDING, SPEED)
     printed = 0
-    with open_session(FileSpec(FILE, SPEED), settings, bundle=BUNDLE) as runner:
+    with open_session(source, config.settings, model=config.model_file(DATASET)) as runner:
         while True:
             time.sleep(PRINT_INTERVAL_SECONDS)
             snapshot = runner.latest

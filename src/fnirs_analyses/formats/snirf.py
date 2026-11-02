@@ -8,7 +8,7 @@ What is read, from the group ``nirs`` (or ``nirs1``):
 - ``probe/wavelengths`` (nm), and ``probe/sourcePos3D``/``detectorPos3D`` in
   ``metaDataTags/LengthUnit``.
 - ``stim<k>``: ``name`` and ``data`` rows of onset (s), duration (s) and amplitude; rows with
-  amplitude > 0 are triggers.
+  amplitude > 0 are markers, valued by the condition rule (``conditions.py``).
 
 Scalars are often stored as 1-element arrays and strings as bytes; ``_text`` and ``_integer``
 accept both.
@@ -16,19 +16,19 @@ accept both.
 
 from __future__ import annotations
 
-import json
 import logging
 import os
 import re
+from datetime import datetime
 from pathlib import Path
 
 import h5py
 import numpy as np
 
 from fnirs_analyses.core.channels import describe_channels, pair_name
+from fnirs_analyses.core.events import Marker
 from fnirs_analyses.core.montage import Montage, millimetres_per
 from fnirs_analyses.core.recording import Recording, sfreq_from_times
-from fnirs_analyses.core.triggers import Trigger
 from fnirs_analyses.formats.conditions import condition_values
 
 logger = logging.getLogger(__name__)
@@ -58,7 +58,7 @@ def read_snirf(path: str | os.PathLike[str]) -> Recording:
             f"{pair_name(source, detector)} {wavelengths_nm[index - 1]:g}"
             for (source, detector), index in zip(optodes, wavelength_indices, strict=True)
         ]
-        triggers, stim_names = _triggers(nirs, path.name)
+        markers = _markers(nirs, path.name)
         names = [
             (
                 _text(data[f"measurementList{column + 1}/channelName"], trim=False)
@@ -79,10 +79,24 @@ def read_snirf(path: str | os.PathLike[str]) -> Recording:
         intensities=series[:, columns],
         channels=describe_channels(names),
         sfreq=rate,
-        triggers=triggers,
-        stim_names=stim_names,
+        markers=markers,
         montage=montage,
     )
+
+
+def read_measurement_time(path: str | os.PathLike[str]) -> datetime | None:
+    """Return the ``MeasurementDate`` and ``MeasurementTime`` tags as a datetime; None when either
+    is missing, ``unknown`` or unreadable."""
+    path = Path(path)
+    with h5py.File(path, "r") as file:
+        tags = _nirs_group(file, path.name).get("metaDataTags")
+        if tags is None or "MeasurementDate" not in tags or "MeasurementTime" not in tags:
+            return None
+        text = f"{_text(tags['MeasurementDate'])}T{_text(tags['MeasurementTime'])}"
+    try:
+        return datetime.fromisoformat(text)
+    except ValueError:
+        return None
 
 
 def _nirs_group(file: h5py.File, file_name: str) -> h5py.Group:
@@ -133,19 +147,18 @@ def _is_raw(measurement: h5py.Group) -> bool:
     return label is not None and _text(label).upper() == "RAW"
 
 
-def _triggers(nirs: h5py.Group, file_name: str) -> tuple[tuple[Trigger, ...], dict[int, str]]:
+def _markers(nirs: h5py.Group, file_name: str) -> tuple[Marker, ...]:
     stims = _numbered(nirs, _STIM)
-    names = [_text(stim["name"]) if "name" in stim else str(number) for number, stim in stims]
-    values, stim_names = condition_values(
-        [(number, name) for (number, _), name in zip(stims, names, strict=True)], file_name
+    values = condition_values(
+        [(number, _text(stim["name"]) if "name" in stim else "") for number, stim in stims],
+        file_name,
     )
-    triggers = [
-        Trigger(onset, value)
+    return tuple(
+        Marker(onset, value)
         for (_, stim), value in zip(stims, values, strict=True)
         if "data" in stim
         for onset in _onsets(stim["data"], file_name)
-    ]
-    return tuple(triggers), stim_names
+    )
 
 
 def _onsets(data: h5py.Dataset, file_name: str) -> list[float]:
@@ -178,18 +191,9 @@ def _montage(nirs: h5py.Group, optodes: list[tuple[int, int]], file_name: str) -
     sources = np.asarray(probe["sourcePos3D"][()], dtype=np.float64) * scale
     detectors = np.asarray(probe["detectorPos3D"][()], dtype=np.float64) * scale
     return Montage(
-        name=(
-            _text(nirs["metaDataTags/MontageName"])
-            if "metaDataTags/MontageName" in nirs
-            else f"positions from {file_name}"
-        ),
         sources=tuple(map(tuple, sources)),
         detectors=tuple(map(tuple, detectors)),
-        pairs=(
-            tuple(json.loads(_text(nirs["metaDataTags/MontagePairs"])))
-            if "metaDataTags/MontagePairs" in nirs
-            else tuple(dict.fromkeys(pair_name(source, detector) for source, detector in optodes))
-        ),
+        pairs=tuple(dict.fromkeys(pair_name(source, detector) for source, detector in optodes)),
     )
 
 

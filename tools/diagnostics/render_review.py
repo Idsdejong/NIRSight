@@ -25,11 +25,12 @@ from fnirs_analyses.app.theme import TOKENS
 from fnirs_analyses.app.widgets.outlined import PushButton as QPushButton
 from fnirs_analyses.app.widgets.outlined import ToolButton as QToolButton
 from fnirs_analyses.app.widgets.segmented import Segmented
-from fnirs_analyses.core.baseline import ProtocolBaseline
-from fnirs_analyses.core.protocol import load_protocol
-from fnirs_analyses.session.factory import FileSpec, open_session
+from fnirs_analyses.core.baseline import BaselineMarkers
+from fnirs_analyses.formats import read_recording
+from fnirs_analyses.session.factory import FileSpec, file_session
 from fnirs_analyses.session.runner import SessionRunner
 from fnirs_analyses.session.settings import SessionSettings
+from tools.datasets.finger_tapping import MARKERS
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -45,18 +46,16 @@ def render_review(
     os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
     app = QApplication.instance() or QApplication([])
     apply_theme(app)
+    # The published file, outside any dataset: the window can't reopen it, which a review
+    # doesn't need.
     source = FileSpec(
         ROOT / "data/NIRS-FingerTappingDataset_Published2025/S01/S01R2_TRIM.nirs",
         start_seconds=215,
         paused=True,
     )
-    settings = SessionSettings(
-        load_protocol(ROOT / "protocols/finger_tapping_2025.json"), ProtocolBaseline()
-    )
-    runner = open_session(source, settings)
-    folders = AppFolders(
-        ROOT / "protocols", ROOT / "bundles", ROOT / "data", ROOT / "montages", ROOT / "recordings"
-    )
+    settings = SessionSettings(MARKERS, BaselineMarkers())
+    runner = file_session(read_recording(source.path), settings, start_seconds=215, paused=True)
+    folders = AppFolders(ROOT / "data", ROOT / "recordings")
     window = MainWindow(runner, source, folders, interval_ms=10)
     window.resize(1440, 960)
     window.show()

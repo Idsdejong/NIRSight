@@ -11,30 +11,27 @@ import numpy as np
 import pytest
 
 from fnirs_analyses.analysis.quality import Flag
-from fnirs_analyses.classify.bundle import save_bundle
 from fnirs_analyses.core.baseline import (
+    BaselineMarkers,
     BaselineRule,
     BaselineWindow,
     FirstSeconds,
-    ProtocolBaseline,
 )
-from fnirs_analyses.core.protocol import Protocol, load_protocol
+from fnirs_analyses.core.events import Marker, MarkerMap
 from fnirs_analyses.core.recording import Recording
-from fnirs_analyses.core.triggers import Trigger
 from fnirs_analyses.formats.nirs import read_nirs
 from fnirs_analyses.processing.base import PipelineContext
 from fnirs_analyses.processing.pipeline import Pipeline, Tap
 from fnirs_analyses.processing.presets import REFERENCE, TS_INSPIRED, Preset
 from fnirs_analyses.session.commands import (
     MAX_SPEED,
-    LoadBundle,
+    LoadModel,
     Pause,
     Resume,
     Seek,
     SetBaselineRule,
-    SetParticipantAge,
+    SetMarkers,
     SetProcessingSampleRate,
-    SetProtocol,
     SetSpeed,
     SetViewPreset,
     StopModel,
@@ -47,9 +44,10 @@ from fnirs_analyses.sources.base import Chunk
 from fnirs_analyses.sources.file import FileSource
 from fnirs_analyses.sources.reader import SyncFeed
 from tests.fnirs_analyses import helpers
+from tools.datasets import finger_tapping
 
-PROTOCOL = helpers.SYNTHETIC_PROTOCOL
-RULES = [FirstSeconds(20.0), ProtocolBaseline()]
+MARKERS = helpers.SYNTHETIC_MARKERS
+RULES = [FirstSeconds(20.0), BaselineMarkers()]
 TWO_SECONDS = [8] * 60  # 2 s chunks of the 120 s synthetic recording at 4 Hz
 
 
@@ -63,8 +61,8 @@ def noisy(rng: np.random.Generator) -> Recording:
     return helpers.as_recording(helpers.synthetic_recording(noise=0.01, rng=rng))
 
 
-def settings_with(rule: BaselineRule, protocol: Protocol | None = PROTOCOL) -> SessionSettings:
-    return SessionSettings(protocol=protocol, baseline_rule=rule)
+def settings_with(rule: BaselineRule, markers: MarkerMap = MARKERS) -> SessionSettings:
+    return SessionSettings(markers=markers, baseline_rule=rule)
 
 
 def started(recording: Recording, settings: SessionSettings, steps: int) -> Session:
@@ -107,7 +105,7 @@ def assert_taps_equal(found: Snapshot, expected: Snapshot | dict[Tap, np.ndarray
 
 def assert_same_result(found: Snapshot, expected: Snapshot) -> None:
     assert_taps_equal(found, expected)
-    assert found.triggers == expected.triggers
+    assert found.markers == expected.markers
     assert found.baseline == expected.baseline
     assert found.stream.gaps == expected.stream.gaps
     found_flags, expected_flags = found.quality.baseline, expected.quality.baseline
@@ -128,7 +126,7 @@ def texts(session: Session, level: Level | None = None) -> list[str]:
 # ---------------------------------------------------------------------------
 
 
-@pytest.mark.parametrize("rule", RULES, ids=["first seconds", "protocol"])
+@pytest.mark.parametrize("rule", RULES, ids=["first seconds", "markers"])
 def test_every_chunking_gives_the_one_chunk_result(noisy: Recording, rule: BaselineRule) -> None:
     whole = run(noisy, [480], settings_with(rule)).snapshot()
 
@@ -142,36 +140,36 @@ def test_every_chunking_gives_the_one_chunk_result(noisy: Recording, rule: Basel
             raise AssertionError(f"{name}: {error}") from error
 
 
-def test_a_protocol_change_keeps_the_pipeline_under_first_seconds(recording: Recording) -> None:
-    session = run(recording, TWO_SECONDS, settings_with(FirstSeconds(20.0), protocol=None))
+def test_a_marker_map_change_keeps_the_pipeline_under_first_seconds(recording: Recording) -> None:
+    session = run(recording, TWO_SECONDS, settings_with(FirstSeconds(20.0), MarkerMap()))
     pipeline = session.pipeline
 
-    session.step([SetProtocol(PROTOCOL)])
+    session.step([SetMarkers(MARKERS)])
 
     assert session.pipeline is pipeline
-    assert session.snapshot().settings.protocol is PROTOCOL
-    assert texts(session)[-1] == "Protocol synthetic"
+    assert session.snapshot().settings.markers is MARKERS
+    assert texts(session)[-1] == "Marker map: 3 value(s) mapped"
 
 
-def test_a_protocol_resolves_the_protocol_baseline(recording: Recording) -> None:
-    session = run(recording, TWO_SECONDS, settings_with(ProtocolBaseline(), protocol=None))
+def test_a_marker_map_resolves_the_baseline_markers(recording: Recording) -> None:
+    session = run(recording, TWO_SECONDS, settings_with(BaselineMarkers(), MarkerMap()))
     assert session.snapshot().baseline.window is None
 
-    session.step([SetProtocol(PROTOCOL)])
+    session.step([SetMarkers(MARKERS)])
     snapshot = session.snapshot()
 
     window = BaselineWindow(0.0, 20.0)
     assert snapshot.baseline.window == window
     assert_taps_equal(snapshot, {"raw": recording.intensities, **oracle(recording, window)})
     assert texts(session)[-3:] == [
-        "Protocol synthetic",
+        "Marker map: 3 value(s) mapped",
         "Baseline 0.0–20.0 s",
         "Quality flags from the baseline: 0 good, 0 check, 4 bad",
     ]
 
 
 def test_without_markers_first_seconds_still_gives_od_and_flags(recording: Recording) -> None:
-    recording = dataclasses.replace(recording, triggers=())
+    recording = dataclasses.replace(recording, markers=())
 
     snapshot = run(recording, TWO_SECONDS, settings_with(FirstSeconds(20.0))).snapshot()
 
@@ -179,13 +177,13 @@ def test_without_markers_first_seconds_still_gives_od_and_flags(recording: Recor
     assert np.all(np.isnan(od.values[od.times < 20]))
     assert np.all(np.isfinite(od.values[od.times >= 20]))
     assert snapshot.quality.baseline is not None
-    assert snapshot.triggers == ()
+    assert snapshot.markers == ()
 
 
-def test_without_markers_the_protocol_baseline_stays_unknown(recording: Recording) -> None:
-    recording = dataclasses.replace(recording, triggers=())
+def test_without_markers_the_baseline_markers_stay_unknown(recording: Recording) -> None:
+    recording = dataclasses.replace(recording, markers=())
 
-    snapshot = run(recording, TWO_SECONDS, settings_with(ProtocolBaseline())).snapshot()
+    snapshot = run(recording, TWO_SECONDS, settings_with(BaselineMarkers())).snapshot()
 
     assert snapshot.baseline == dataclasses.replace(snapshot.baseline, window=None, complete=False)
     assert np.all(np.isnan(snapshot.taps["od"].values))
@@ -200,10 +198,10 @@ def test_a_late_baseline_marker_recomputes_to_the_on_time_result(noisy: Recordin
         chunks[20], marker_times=chunks[10].marker_times, marker_values=chunks[10].marker_values
     )
     chunks[10] = dataclasses.replace(
-        chunks[10], marker_times=np.empty(0), marker_values=np.empty(0, np.int64)
+        chunks[10], marker_times=np.empty(0), marker_values=np.empty(0, np.str_)
     )
     session = Session(
-        helpers.ScriptedFeed(FileSource(noisy).info, chunks), settings_with(ProtocolBaseline())
+        helpers.ScriptedFeed(FileSource(noisy).info, chunks), settings_with(BaselineMarkers())
     )
 
     for _ in range(18):
@@ -219,7 +217,7 @@ def test_a_late_baseline_marker_recomputes_to_the_on_time_result(noisy: Recordin
 
     for _ in range(40):
         session.step()
-    on_time = run(noisy, TWO_SECONDS, settings_with(ProtocolBaseline())).snapshot()
+    on_time = run(noisy, TWO_SECONDS, settings_with(BaselineMarkers())).snapshot()
     assert_same_result(session.snapshot(), on_time)
 
 
@@ -228,7 +226,7 @@ def test_markers_before_the_first_sample_land_on_the_session_axis(recording: Rec
         times=np.empty(0),
         values=np.empty((0, len(recording.channels))),
         marker_times=np.array([recording.times[0] - 1.0]),
-        marker_values=np.array([9]),
+        marker_values=np.array(["9"]),
     )
     chunks = [early, *helpers.recording_chunks(recording, [480])]
     session = Session(helpers.ScriptedFeed(FileSource(recording).info, chunks))
@@ -237,19 +235,19 @@ def test_markers_before_the_first_sample_land_on_the_session_axis(recording: Rec
     assert session.snapshot().stream.state is RunState.WAITING
     session.step()
 
-    assert session.snapshot().triggers[:2] == (Trigger(-1.0, 9), Trigger(0.0, 1))
+    assert session.snapshot().markers[:2] == (Marker(-1.0, "9"), Marker(0.0, "1"))
 
 
 def test_shifted_source_times_give_the_same_result(recording: Recording) -> None:
     shifted = dataclasses.replace(
         recording,
         times=recording.times + 1000.0,
-        triggers=tuple(Trigger(t.time + 1000.0, t.value) for t in recording.triggers),
+        markers=tuple(Marker(m.time + 1000.0, m.value) for m in recording.markers),
     )
 
-    found = run(shifted, TWO_SECONDS, settings_with(ProtocolBaseline())).snapshot()
+    found = run(shifted, TWO_SECONDS, settings_with(BaselineMarkers())).snapshot()
 
-    expected = run(recording, TWO_SECONDS, settings_with(ProtocolBaseline())).snapshot()
+    expected = run(recording, TWO_SECONDS, settings_with(BaselineMarkers())).snapshot()
     assert_same_result(found, expected)
 
 
@@ -287,41 +285,29 @@ def test_a_placeholder_preset_gives_a_warning_and_changes_nothing(
     )
 
 
-def test_age_and_ts_rate_reach_the_view_pipeline_and_recompute(recording: Recording) -> None:
+def test_the_sources_age_and_the_ts_rate_reach_the_view_pipeline(recording: Recording) -> None:
     settings = dataclasses.replace(settings_with(FirstSeconds(20.0)), view_preset=TS_INSPIRED)
-    session = started(recording, settings, 30)
-    assert "needs the participant's age" in session.snapshot().unavailable_taps["hb"]
-
-    session.step([SetParticipantAge(0)])
+    unknown = started(recording, settings, 30)
+    assert "age in participants.tsv is n/a" in unknown.snapshot().unavailable_taps["hb"]
+    session = started(dataclasses.replace(recording, participant_age_years=30), settings, 30)
     before = session.snapshot().taps["hb"].values.copy()
-    session.step([SetParticipantAge(30), SetProcessingSampleRate(4.5)])
+
+    session.step([SetProcessingSampleRate(4.5)])
     snapshot = session.snapshot()
 
     assert session.pipeline.context.participant_age_years == 30
     assert session.pipeline.context.processing_sample_rate_hz == 4.5
-    assert (
-        snapshot.settings.participant_age_years,
-        snapshot.settings.processing_sample_rate_hz,
-    ) == (
-        30,
-        4.5,
-    )
-    assert not np.array_equal(snapshot.taps["hb"].values, before)
-    assert texts(session)[-2:] == [
-        "Participant age 30 years; recomputed 248 samples",
-        "Processing sample rate 4.5 Hz; recomputed 248 samples",
-    ]
+    assert snapshot.settings.processing_sample_rate_hz == 4.5
+    assert not np.array_equal(snapshot.taps["hb"].values[: len(before)], before)
+    assert texts(session)[-1] == "Processing sample rate 4.5 Hz; recomputed 240 samples"
 
 
-def test_unsetting_age_and_rate_says_what_is_used_instead(recording: Recording) -> None:
+def test_unsetting_the_rate_says_the_sources_is_used(recording: Recording) -> None:
     session = started(recording, settings_with(FirstSeconds(20.0)), 30)
 
-    session.step([SetParticipantAge(None), SetProcessingSampleRate(None)])
+    session.step([SetProcessingSampleRate(None)])
 
-    assert texts(session)[-2:] == [
-        "Participant age not set; recomputed 240 samples",
-        "Processing sample rate the source's 4 Hz; recomputed 240 samples",
-    ]
+    assert texts(session)[-1] == "Processing sample rate the source's 4 Hz; recomputed 240 samples"
 
 
 def test_a_rule_change_mid_run_recomputes_to_the_new_window(recording: Recording) -> None:
@@ -339,7 +325,7 @@ def test_a_rule_change_mid_run_recomputes_to_the_new_window(recording: Recording
 
 
 def test_a_rule_change_to_the_same_window_keeps_the_pipeline(recording: Recording) -> None:
-    session = run(recording, TWO_SECONDS, settings_with(ProtocolBaseline()))
+    session = run(recording, TWO_SECONDS, settings_with(BaselineMarkers()))
     pipeline = session.pipeline
 
     session.step([SetBaselineRule(FirstSeconds(20.0))])
@@ -469,12 +455,12 @@ def test_a_step_processes_at_most_max_step_seconds(recording: Recording) -> None
 
 def test_a_seek_gives_the_played_through_result(rng: np.random.Generator, tmp_path: Path) -> None:
     recording = helpers.classify_recording(rng)
-    save_bundle(helpers.synthetic_bundle(recording), tmp_path / "bundle")
+    helpers.fixture_model(tmp_path / "model.json", recording)
     settings = settings_with(FirstSeconds(20.0))
     clock = helpers.FakeClock()
     source = FileSource(recording, clock=clock)
     session = Session(SyncFeed(source, clock=clock), settings, transport=source, clock=clock)
-    session.step([LoadBundle(tmp_path / "bundle")])
+    session.step([LoadModel(tmp_path / "model.json")])
     clock.advance(5.0)
     session.step()
 
@@ -483,7 +469,7 @@ def test_a_seek_gives_the_played_through_result(rng: np.random.Generator, tmp_pa
     while source.progress.seek_to_seconds is not None or session.behind:
         session.step()
 
-    played = helpers.session_at(recording, 59.75, settings, [LoadBundle(tmp_path / "bundle")])
+    played = helpers.session_at(recording, 59.75, settings, [LoadModel(tmp_path / "model.json")])
     found = session.snapshot()
     assert found.stream.newest_time == 59.75
     assert found.stream.state is RunState.RUNNING
@@ -602,53 +588,53 @@ def model_recording() -> Recording:
 
 
 @pytest.fixture(scope="module")
-def bundle_paths(
+def model_paths(
     model_recording: Recording, tmp_path_factory: pytest.TempPathFactory
 ) -> dict[str, Path]:
     paths = {}
     for name in ("first", "second"):
-        paths[name] = tmp_path_factory.mktemp("bundles") / name
-        save_bundle(helpers.synthetic_bundle(model_recording, name=name), paths[name])
+        paths[name] = tmp_path_factory.mktemp("models") / f"{name}.json"
+        helpers.fixture_model(paths[name], model_recording, name=name)
     return paths
 
 
-def test_without_a_bundle_there_is_no_model(recording: Recording) -> None:
+def test_without_a_model_file_there_is_no_model(recording: Recording) -> None:
     assert run(recording, [480]).snapshot().model is None
 
 
-def test_a_bundle_that_cannot_be_loaded_gives_an_error(
-    model_recording: Recording, bundle_paths: dict[str, Path], tmp_path: Path
+def test_a_model_that_cannot_be_loaded_gives_an_error(
+    model_recording: Recording, model_paths: dict[str, Path], tmp_path: Path
 ) -> None:
     session = Session(helpers.recording_feed(model_recording, [480]), settings_with(RULES[0]))
     missing = tmp_path / "missing"
 
-    session.step([LoadBundle(missing)])
+    session.step([LoadModel(missing)])
 
     assert session.snapshot().model is None
     [error] = texts(session, Level.ERROR)
-    assert error.startswith(f"Could not load bundle {missing}: ")
+    assert error.startswith(f"Could not load model {missing}: ")
 
-    session.step([LoadBundle(bundle_paths["first"]), LoadBundle(missing)])
+    session.step([LoadModel(model_paths["first"]), LoadModel(missing)])
 
-    assert session.snapshot().model.path == str(bundle_paths["first"])
+    assert session.snapshot().model.path == str(model_paths["first"])
 
 
-def test_a_second_bundle_replaces_the_first_with_a_new_log(
-    model_recording: Recording, bundle_paths: dict[str, Path]
+def test_a_second_model_replaces_the_first_with_a_new_log(
+    model_recording: Recording, model_paths: dict[str, Path]
 ) -> None:
     session = Session(helpers.recording_feed(model_recording, [480]), settings_with(RULES[0]))
-    session.step([LoadBundle(bundle_paths["first"])])
+    session.step([LoadModel(model_paths["first"])])
     first = session.snapshot().model
 
-    session.step([LoadBundle(bundle_paths["second"])])
+    session.step([LoadModel(model_paths["second"])])
     second = session.snapshot().model
 
-    assert first.bundle.name == "first"
-    assert second.bundle.name == "second"
-    assert second.path == str(bundle_paths["second"])
+    assert first.info.name == "first"
+    assert second.info.name == "second"
+    assert second.path == str(model_paths["second"])
     np.testing.assert_array_equal(second.predictions.ends, first.predictions.ends)
     assert not np.shares_memory(second.predictions.probabilities, first.predictions.probabilities)
-    assert "Bundle second loaded: rest vs task, lda" in texts(session, Level.INFO)
+    assert "Model second loaded: rest vs task, lda" in texts(session, Level.INFO)
     assert texts(session).count("First prediction at 30.5 s") == 2
 
 
@@ -661,7 +647,7 @@ def test_stopping_without_a_model_gives_a_warning(recording: Recording) -> None:
 
 
 def test_lag_is_measured_on_the_session_clock(
-    model_recording: Recording, bundle_paths: dict[str, Path]
+    model_recording: Recording, model_paths: dict[str, Path]
 ) -> None:
     chunks = [
         dataclasses.replace(chunk, arrival_time=1000.0 + 2 * index + 0.1)
@@ -670,7 +656,7 @@ def test_lag_is_measured_on_the_session_clock(
     clock = helpers.FakeClock(1000.0)
     feed = helpers.ScriptedFeed(FileSource(model_recording).info, chunks)
     session = Session(feed, settings_with(RULES[0]), clock=clock)
-    session.step([LoadBundle(bundle_paths["first"])])
+    session.step([LoadModel(model_paths["first"])])
 
     for index in range(1, len(chunks)):
         clock.now = 1000.0 + 2 * index + 0.35
@@ -691,9 +677,8 @@ def test_lag_is_measured_on_the_session_clock(
 @pytest.mark.data
 def test_s01r1_at_max_speed(s01_nirs: Callable[[int], Path]) -> None:
     recording = read_nirs(s01_nirs(1))
-    protocol = load_protocol(helpers.REPO_ROOT / "protocols" / "finger_tapping_2025.json")
     feed = SyncFeed(FileSource(recording, speed=MAX_SPEED))
-    session = Session(feed, SessionSettings(protocol, ProtocolBaseline()))
+    session = Session(feed, SessionSettings(finger_tapping.MARKERS, BaselineMarkers()))
 
     session.step()
     snapshot = session.snapshot()
@@ -709,6 +694,6 @@ def test_s01r1_at_max_speed(s01_nirs: Callable[[int], Path]) -> None:
     assert flags.counts() == {Flag.GOOD: 47, Flag.CHECK: 1, Flag.BAD: 0}
     assert flags.pairs_with(Flag.CHECK) == ("S3_D3",)
     assert "Quality flags from the baseline: 47 good, 1 check, 0 bad" in texts(session)
-    assert len(snapshot.triggers) == 33
+    assert len(snapshot.markers) == 33
     expected = oracle(recording, snapshot.baseline.window)
     np.testing.assert_array_equal(snapshot.taps["filtered"].values, expected["filtered"])

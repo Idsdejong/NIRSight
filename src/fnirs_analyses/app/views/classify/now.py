@@ -1,7 +1,7 @@
 """The Now card: what the model says now, its warm-up, why it waits, or why it can't run.
 
-Under the protocol rule the baseline ends only at the next trigger, so until then the warm-up gives
-"about" times from the protocol's baseline duration, when it has one.
+Under the baseline-markers rule the baseline ends only at the next non-baseline marker, so until
+then the warm-up can't say when the first prediction comes; it estimates it for first N s only.
 """
 
 from __future__ import annotations
@@ -10,13 +10,12 @@ from dataclasses import dataclass
 from enum import StrEnum
 
 from fnirs_analyses.app.views.common import Definition, Status
-from fnirs_analyses.app.views.formatting import probability, seconds, trigger_text
-from fnirs_analyses.core.baseline import BaselineWindow, ProtocolBaseline
-from fnirs_analyses.core.protocol import Role
-from fnirs_analyses.core.triggers import Trigger
+from fnirs_analyses.app.views.formatting import marker_text, probability, seconds
+from fnirs_analyses.core.baseline import BaselineMarkers, BaselineWindow
+from fnirs_analyses.core.events import Marker, Role
 from fnirs_analyses.session.snapshot import NO_CLASS, ModelState, ModelStatus, Snapshot
 
-BLOCKED_NOTE = "Load another bundle, or change the session to match."
+BLOCKED_NOTE = "Load another model, or change the session to match."
 WAITING_NOTE = (
     "The baseline window is unknown, so nothing is predicted; earlier predictions and scores stay."
 )
@@ -83,8 +82,8 @@ def now_view(snapshot: Snapshot, colors: tuple[str, ...]) -> NowView:
             NowKind.NO_MODEL,
             time,
             "No model",
-            subline="Load a bundle to classify",
-            note="Bundles are trained in Python with train_bundle.py.",
+            subline="Load a model to classify",
+            note="Models are fitted outside the program for now.",
         )
     if model.state is ModelState.BLOCKED:
         reason = model.blocked_reason or ""
@@ -105,8 +104,8 @@ def _predicting(
     snapshot: Snapshot, model: ModelStatus, colors: tuple[str, ...], time: str
 ) -> NowView:
     now = model.now
-    names = model.bundle.classes.names
-    window = model.bundle.window
+    names = model.info.classes.names
+    window = model.info.window
     ends = model.predictions.ends
     if model.state is ModelState.STOPPED:
         predicting = Definition(
@@ -136,7 +135,7 @@ def _predicting(
 
 
 def _expected(snapshot: Snapshot, model: ModelStatus) -> ExpectedLine:
-    delay = model.bundle.window.delay_seconds
+    delay = model.info.window.delay_seconds
     if model.scoring_off is not None:
         moment = seconds(model.now.end_seconds - delay)
         detail = f"{delay:g} s label delay · {model.scoring_off}"
@@ -144,15 +143,15 @@ def _expected(snapshot: Snapshot, model: ModelStatus) -> ExpectedLine:
     if model.expected is None:
         return ExpectedLine("–", "", None, "")
     expected = model.expected
-    trigger = expected.trigger
-    if trigger is None:
-        detail = "no trigger yet"
+    marker = expected.marker
+    if marker is None:
+        detail = "no marker yet"
     else:
-        value = trigger_text(trigger.value, snapshot.settings.protocol)
-        detail = f"trigger {value} at {seconds(trigger.time)} + {delay:g} s delay"
+        value = marker_text(marker.value, snapshot.settings.markers)
+        detail = f"marker {value} at {seconds(marker.time)} + {delay:g} s delay"
     if expected.expected == NO_CLASS:
         return ExpectedLine("–", f"{detail} · not scored", None, "")
-    name = model.bundle.classes.names[expected.expected]
+    name = model.info.classes.names[expected.expected]
     if expected.expected == model.now.predicted:
         return ExpectedLine(name, detail, Status.GOOD, "matches")
     return ExpectedLine(name, detail, Status.BAD, "differs")
@@ -162,9 +161,9 @@ def _expected(snapshot: Snapshot, model: ModelStatus) -> ExpectedLine:
 
 
 def _waiting(snapshot: Snapshot, model: ModelStatus, time: str) -> NowView:
-    subline, _, definitions = _unresolved(snapshot, model)
+    subline, _, definitions = _unresolved(snapshot)
     now = model.now
-    name = model.bundle.classes.names[now.predicted]
+    name = model.info.classes.names[now.predicted]
     last = Definition(
         "Last prediction",
         f"{name} {probability(now.probability)} at {seconds(now.end_seconds)}",
@@ -184,7 +183,7 @@ def _waiting(snapshot: Snapshot, model: ModelStatus, time: str) -> NowView:
 
 
 def _warm_up(snapshot: Snapshot, model: ModelStatus, time: str) -> NowView:
-    window = model.bundle.window
+    window = model.info.window
     note = (
         f"No prediction until the baseline and the first {window.window_seconds:g} s window "
         "are full."
@@ -192,7 +191,7 @@ def _warm_up(snapshot: Snapshot, model: ModelStatus, time: str) -> NowView:
     baseline = snapshot.baseline.window
     first_end = model.first_end_seconds
     if baseline is None or first_end is None:
-        subline, progress, definitions = _unresolved(snapshot, model)
+        subline, progress, definitions = _unresolved(snapshot)
         return NowView(
             NowKind.WARMING_UP,
             time,
@@ -227,58 +226,38 @@ def _baseline(snapshot: Snapshot, window: BaselineWindow) -> Definition:
 
 def _rule_text(snapshot: Snapshot) -> str:
     rule = snapshot.settings.baseline_rule
-    protocol = snapshot.settings.protocol
-    trigger = _baseline_trigger(snapshot)
-    if isinstance(rule, ProtocolBaseline) and trigger is not None:
-        return f"{rule.describe()}, {trigger_text(trigger.value, protocol)}"
+    marker = _baseline_marker(snapshot)
+    if isinstance(rule, BaselineMarkers) and marker is not None:
+        return f"{rule.describe()}, {marker_text(marker.value, snapshot.settings.markers)}"
     return rule.describe()
 
 
-def _baseline_trigger(snapshot: Snapshot) -> Trigger | None:
-    protocol = snapshot.settings.protocol
-    if protocol is None:
-        return None
-    values = set(protocol.values_with_role(Role.BASELINE))
-    return next((trigger for trigger in snapshot.triggers if trigger.value in values), None)
+def _baseline_marker(snapshot: Snapshot) -> Marker | None:
+    values = set(snapshot.settings.markers.values_with_role(Role.BASELINE))
+    return next((marker for marker in snapshot.markers if marker.value in values), None)
 
 
-def _unresolved(
-    snapshot: Snapshot, model: ModelStatus
-) -> tuple[str, float | None, tuple[Definition, ...]]:
+def _unresolved(snapshot: Snapshot) -> tuple[str, float | None, tuple[Definition, ...]]:
     """Return the subline, progress and definitions while the baseline window is unknown."""
     rule = snapshot.settings.baseline_rule
-    protocol = snapshot.settings.protocol
+    marker_map = snapshot.settings.markers
     newest = snapshot.stream.newest_time
-    if newest is None or not isinstance(rule, ProtocolBaseline):
+    if newest is None or not isinstance(rule, BaselineMarkers):
         return "waiting for data", None, (Definition("Baseline", "waiting for data"),)
-    if protocol is None:
-        text = "needs a protocol: add one in Session, or use first N s"
-        return text, None, (Definition("Baseline", "unknown", "· protocol baseline"),)
-    values = protocol.values_with_role(Role.BASELINE)
+    values = marker_map.values_with_role(Role.BASELINE)
     if not values:
-        text = f"protocol {protocol.name} has no baseline trigger: use first N s in Session"
-        return text, None, (Definition("Baseline", "unknown", "· protocol baseline"),)
-    trigger = _baseline_trigger(snapshot)
-    if trigger is None:
-        text = f"waiting for trigger {trigger_text(values[0], protocol)}"
-        return text, None, (Definition("Baseline", text, "· protocol baseline"),)
-    elapsed = max(newest - trigger.time, 0.0)
-    value = trigger_text(trigger.value, protocol)
+        text = "no marker has the baseline role: map one in Session, or use first N s"
+        return text, None, (Definition("Baseline", "unknown", "· baseline markers"),)
+    marker = _baseline_marker(snapshot)
+    if marker is None:
+        text = f"waiting for marker {marker_text(values[0], marker_map)}"
+        return text, None, (Definition("Baseline", text, "· baseline markers"),)
+    elapsed = max(newest - marker.time, 0.0)
+    value = marker_text(marker.value, marker_map)
     baseline = Definition(
-        "Baseline", f"{elapsed:.1f} s since {value}", "· ends at the next trigger"
+        "Baseline", f"{elapsed:.1f} s since {value}", "· ends at the next other marker"
     )
-    entry = protocol.entry(trigger.value)
-    if entry is None or entry.duration_seconds is None:
-        return "first prediction once the baseline ends at the next trigger", None, (baseline,)
-    window = model.bundle.window
-    first = window.first_end(trigger.time + entry.duration_seconds)
-    start = first - window.window_seconds
-    first_window = Definition("First window", f"fills from about {start:.1f} to {first:.1f} s")
-    return (
-        f"first prediction at about {first:.1f} s",
-        _fraction(newest, first),
-        (baseline, first_window),
-    )
+    return "first prediction once the baseline ends at the next other marker", None, (baseline,)
 
 
 def _fraction(newest: float | None, target: float) -> float:

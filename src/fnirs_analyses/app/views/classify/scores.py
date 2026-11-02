@@ -11,7 +11,6 @@ from dataclasses import dataclass
 
 from fnirs_analyses.app.views.common import Align, TableCell, TableRow, TableView, TileView
 from fnirs_analyses.app.views.formatting import count, number, percent, seconds
-from fnirs_analyses.core.protocol import Protocol
 from fnirs_analyses.session.snapshot import (
     UNCERTAIN_PROBABILITY,
     Behaviour,
@@ -57,7 +56,7 @@ class ScoresView:
 def scores_view(snapshot: Snapshot, model: ModelStatus, colors: tuple[str, ...]) -> ScoresView:
     """Return the Scores card for the loaded ``model``; ``colors`` are the class colors."""
     up_to = f"up to {seconds(snapshot.stream.newest_time)}"
-    names = model.bundle.classes.names
+    names = model.info.classes.names
     behaviour = (
         None
         if model.behaviour is None
@@ -65,21 +64,19 @@ def scores_view(snapshot: Snapshot, model: ModelStatus, colors: tuple[str, ...])
     )
     if model.scores is None:
         return ScoresView(up_to, model.scoring_off or "Scoring is off", behaviour=behaviour)
-    protocol = snapshot.settings.protocol
     seconds_scores, blocks = model.scores.seconds, model.scores.blocks
-    names_from = "" if protocol is None else f" · names from protocol {protocol.name}"
     return ScoresView(
         up_to=up_to,
         off=None,
         tiles=(
-            _accuracy_tile(seconds_scores, model.bundle.window.step_seconds),
+            _accuracy_tile(seconds_scores, model.info.window.step_seconds),
             _blocks_tile(blocks, len(names)),
             _switch_tile(blocks),
         ),
         confusion=_confusion(seconds_scores, names),
         confusion_note="rows = expected class",
-        blocks=_blocks(blocks, names, protocol),
-        blocks_note=f"newest first{names_from}",
+        blocks=_blocks(blocks, names),
+        blocks_note="newest first · marker names from the marker map",
         behaviour=behaviour,
     )
 
@@ -109,7 +106,7 @@ def _switch_tile(blocks: BlockScores) -> TileView:
         seconds(blocks.median_switch_seconds),
         "",
         "median switch delay",
-        f"from trigger, over the {n} {which}",
+        f"from marker, over the {n} {which}",
     )
 
 
@@ -137,7 +134,7 @@ def _confusion(scores: SecondScores, names: tuple[str, ...]) -> TableView:
 
 _BLOCK_COLUMNS = (
     TableCell("Onset"),
-    TableCell("Trigger"),
+    TableCell("Marker"),
     TableCell("Expected"),
     TableCell("Predicted"),
     TableCell("Mean P(expected)", Align.RIGHT),
@@ -145,28 +142,23 @@ _BLOCK_COLUMNS = (
 )
 
 
-def _blocks(blocks: BlockScores, names: tuple[str, ...], protocol: Protocol | None) -> TableView:
+def _blocks(blocks: BlockScores, names: tuple[str, ...]) -> TableView:
     completed = blocks.completed
     shown = completed[::-1][:BLOCK_ROWS]
     earlier = len(completed) - len(shown)
     footer = "wrong blocks are highlighted"
     if earlier:
         footer = f"{earlier} earlier block{'' if earlier == 1 else 's'} · {footer}"
-    rows = tuple(_block_row(block, names, protocol) for block in shown)
+    rows = tuple(_block_row(block, names) for block in shown)
     return TableView(_BLOCK_COLUMNS, rows, footer if completed else "no completed block yet")
 
 
-def _block_row(block: BlockScore, names: tuple[str, ...], protocol: Protocol | None) -> TableRow:
-    value = block.trigger.value
-    entry = None if protocol is None else protocol.entry(value)
-    trigger = (
-        TableCell(str(value)) if entry is None else TableCell(entry.name, muted_prefix=f"{value} ·")
-    )
+def _block_row(block: BlockScore, names: tuple[str, ...]) -> TableRow:
     predicted = "–" if block.predicted is None else names[block.predicted]
     return TableRow(
         (
-            TableCell(seconds(block.trigger.time), mono=True),
-            trigger,
+            TableCell(seconds(block.marker.time), mono=True),
+            TableCell(block.marker.value),
             TableCell(names[block.expected]),
             TableCell(predicted, bold=not block.right),
             TableCell(number(block.mean_probability), Align.RIGHT),

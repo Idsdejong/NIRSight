@@ -25,7 +25,7 @@ pytestmark = pytest.mark.qt
 @pytest.fixture(scope="module")
 def snapshot() -> Snapshot:
     recording: Recording = helpers.classify_recording(np.random.default_rng(0))
-    return helpers.session_at(recording, 50.0, SessionSettings(None, FirstSeconds(20.0)))
+    return helpers.session_at(recording, 50.0, SessionSettings(baseline_rule=FirstSeconds(20.0)))
 
 
 @pytest.fixture
@@ -85,7 +85,6 @@ def test_starting_from_a_built_in_and_editing_it_then_apply_sends_it(
     assert draft.preset.name == "TS-inspired (edited)"
     assert draft.preset.stages[2].params.high_pass_hz == 0.05
     assert [button.isChecked() for button in tab.sidebar.buttons()] == [False, False]
-    assert tab.unsaved_changes() == ""
     tab.actions.apply_button.click()
     assert sent == [SetViewPreset(draft.preset)]
 

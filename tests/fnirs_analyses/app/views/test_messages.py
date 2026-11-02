@@ -33,10 +33,10 @@ def test_the_level_sets_the_status(snapshot: Snapshot, level: Level, status: Sta
 
 
 def test_a_message_before_any_sample_has_no_time(snapshot: Snapshot) -> None:
-    view = message_view(with_messages(snapshot, Message(1, Level.INFO, "Bundle loaded", None)))
+    view = message_view(with_messages(snapshot, Message(1, Level.INFO, "Model loaded", None)))
 
     assert view.time == ""
-    assert view.history == ("#1 info: Bundle loaded",)
+    assert view.history == ("#1 info: Model loaded",)
 
 
 def test_the_history_holds_the_newest_messages_newest_first(snapshot: Snapshot) -> None:

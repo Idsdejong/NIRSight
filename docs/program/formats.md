@@ -2,32 +2,26 @@
 
 All JSON files carry `"format"` and `"version"`; loaders reject unknown versions with a message.
 
-**Protocol** (`protocols/<name>.json`):
+**Marker map** (`MarkerMap`, M13.7): the name and role of each marker value, keyed by the raw
+value as a string. It is never a file of its own: it is embedded where it is used (the session
+settings; `nirsight.json` from M13.11), so it has no header.
 
 ```json
 {
-  "format": "fnirs-analyses/protocol",
-  "version": 1,
-  "name": "Finger tapping 2025",
-  "triggers": [
-    {"value": 1, "name": "initial rest", "role": "baseline", "duration_seconds": 20},
-    {"value": 2, "name": "rest", "role": "rest", "duration_seconds": 10},
-    {"value": 3, "name": "thumb", "role": "task", "duration_seconds": 10},
-    {"value": 8, "name": "final rest", "role": "ignore", "duration_seconds": 20}
-  ],
-  "groups": {"tapping": [3, 4, 5, 6, 7]}
+  "1": {"name": "initial rest", "role": "baseline"},
+  "2": {"name": "rest", "role": "rest"},
+  "3": {"name": "thumb", "role": "task"},
+  "8": {"name": "final rest", "role": "ignore"}
 }
 ```
 
-(Values 4–7 omitted here: index, middle, ring, little.)
-
-- `duration_seconds` is optional; other entry fields are rejected.
-- Values are unique, and entry and group names are unique together.
-- Every group value needs an entry.
+- Roles: `baseline`, `rest`, `task`, `ignore`. Each entry has exactly `name` and `role`.
+- Values are unique; two values may share a name. There are no durations and no groups: a block
+  lasts until the next strictly later marker, and a model's classes group the names.
 
 **Preset**, version 2: name and the ordered stages, each with `kind`, `method`, `enabled` and
 its method's `params`. A preset is never a file of its own: it is embedded where it is used
-(a bundle's `preset`).
+(a model's `preset`).
 
 ```json
 {
@@ -45,42 +39,51 @@ its method's `params`. A preset is never a file of its own: it is embedded where
 ```
 
 - Presets are strict: unknown keys anywhere and missing params are errors, and defaults never fill
-  gaps, because a bundle keeps a preset snapshot.
+  gaps, because a model keeps a preset snapshot.
 - `kind` is a key of `STAGES` and `method` one of its methods; `params` are that method's fields.
   A placeholder method loads and saves, but a pipeline can't be built from it.
 - The chain is checked by walking the domains from `raw`: every stage must take the domain it is
   in, and the preset must end in Hb. So optical density and Beer–Lambert come exactly once, in
   that order, and can't be turned off.
 - Version 1 (a Beer–Lambert object and a filter list) is refused: "make it again from a built-in
-  preset, or retrain the bundle that holds it".
+  preset, or retrain the model that holds it".
 
-**Montage** (`montages/<name>.json`): name, units (`mm`), source and detector positions, and the
-channel pairs. Chosen in Session for a source without positions. `montage_from_recording` and
-`export_montage.py` export a `.nirs` or `.snirf` that has positions; missing positions raise ValueError.
-The versioned reference file is montages/finger_tapping_2025.json (S01R1).
+**Montage** (`Montage`): source and detector positions in mm and the pairs they cover. It has no
+file of its own (M13.11): a recording's positions come from its dataset's `optodes.tsv` and
+`coordsystem.json` ([BIDS dataset](#bids-dataset)). Source *k* in a pair name is
+`sources[k − 1]`; readers convert a file's unit (`mm`, `cm`, `m`) to mm.
+
+**`nirsight.json`** (M13.11), in each dataset's root and listed in `.bidsignore`: the program's
+settings for that dataset, and nothing BIDS has a place for. Written by the app when the settings
+or the model change; a missing file is written with the defaults and the first recording's task.
 
 ```json
 {
-  "format": "fnirs-analyses/montage",
-  "version": 1,
-  "name": "positions from S01R1_TRIM.nirs",
-  "units": "mm",
-  "sources": [[x, y, z], ...],
-  "detectors": [[x, y, z], ...],
-  "pairs": ["S1_D1", "S1_D3", ...]
+  "schema_version": 1,
+  "task": "tapping",
+  "markers": {"1": {"name": "initial rest", "role": "baseline"}, "...": {}},
+  "baseline": {"kind": "baseline_markers"},
+  "processing": {"pipeline": {"format": "fnirs-analyses/preset", "...": "..."},
+                 "sample_rate_hz": null},
+  "quality": {"sci_good": 0.8, "sci_bad": 0.6, "cv_check_percent": 7.5, "cv_bad_percent": 15.0},
+  "model": "rest-vs-tapping-lda"
 }
 ```
 
-Source *k* in a pair name is `sources[k − 1]`. Only `mm` is accepted; readers convert a file's
-unit (`mm`, `cm`, `m`) on reading.
+- `schema_version` other than 1 is an error; unknown or missing keys are errors.
+- `task`: the task label of new recordings. `markers`: the marker map. `baseline`: the baseline
+  rule. `processing`: the view preset (the embedded preset) and the processing sample rate (null:
+  the source's). `quality`: the thresholds. `model`: the name of a model in
+  `derivatives/nirsight/models/`, or null.
+- It is written through a temporary file, so a failed write keeps the old one.
 
 **Recordings** (`.nirs`, `.snirf`; incremental SNIRF writing in formats/snirf_writer.py):
 
-- **Trigger values.** One rule serves both formats (`formats/conditions.py`). A condition's value
-  is its name when the name is an integer (`"3"`). Otherwise it is the condition's number: the
-  column of `s` + 1 in `.nirs`, or *k* of `stim<k>` in SNIRF.
-  - A name that isn't just the value is kept as a stim name, for the Session tab.
+- **Marker values.** One rule serves both formats (`formats/conditions.py`). A condition's value
+  is its name when it has one (`"3"`, `"rest"`), else its number as a string: the column of `s` + 1
+  in `.nirs`, or *k* of `stim<k>` in SNIRF. A captured text marker therefore reads back as itself.
   - Two conditions with the same value are an error.
+  - Stim durations are ignored.
   - A stim counts only when its `s` entry or its amplitude is > 0.
 - **`.nirs`:**
   - channels follow `SD.MeasList`;
@@ -96,27 +99,103 @@ unit (`mm`, `cm`, `m`) on reading.
 **Recording folders:** `<date_time>_<stream>/recording.snirf`, nothing else. Settings,
 messages and predictions aren't saved (M13.4); a replay gets its settings from the app. The
 nominal rate is stored as metaDataTags/SamplingRate in SNIRF, so replay uses exactly the rate used
-for live processing; older files infer it from sample times.
-MontageName and MontagePairs preserve the montage identity/coverage, alongside the standard probe
-position datasets and LengthUnit mm. Each measurementList stores channelName to preserve the
-sender's original parsed spelling. Raw time/data datasets are resizable float64.
+for live processing; older files infer it from sample times. Markers are written one stim group
+per value, named by the value, so each reads back as itself. Positions are the standard probe
+datasets with LengthUnit mm (the MontageName and MontagePairs tags went in M13.11; the pairs are
+read from the measurement list). Each measurementList stores channelName to preserve the
+sender's original parsed spelling. Raw time/data datasets are resizable float64. Without a
+creation time (a converted `.nirs`), MeasurementDate and MeasurementTime are `unknown`.
 
-## Bundle
+## BIDS dataset
 
-**Bundle** (a folder; in code `Bundle(info, model)`, and snapshots carry the `BundleInfo` only):
+`formats/bids/` (M13.9) reads and writes BIDS NIRS datasets with the project's own code: no MNE,
+only NIRS, and only the files below. It is the app's working context from M13.11
+([design](../development/plans/bids-datasets.md)): every opened recording is read through it.
 
-- `bundle.json` (`BundleInfo`), keys in this order: `format`, `version`, `name`, `task`
-  (`{name, classes: [{name, labels}]}`), `classes` (`[{name, labels, values}]`, the model's
-  column order), `model_kind`, `feature_input` (`{tap, channels, features}`), `window`
-  (`{window_seconds, step_seconds, delay_seconds}`), `sfreq`, `wavelengths_nm`, `preset` (the full
-  preset, header included), `baseline_rule`, `protocol_name`, `training_files`
-  (`[{name, sha256}]`), `training_metrics` (`{name: number}`), `seed`, `git_commit` (or null),
-  `created` (ISO 8601, UTC). Strict: unknown and missing keys are errors.
-- Saving refuses a folder that already holds a bundle unless told to overwrite. Every load
-  problem, a broken `model.joblib` included, is an error naming the folder.
-- The current model file next to it is `model.joblib` (the whole sklearn pipeline).
-  The planned GRU format is recorded with [M11](../development/plans/implementation.md#m11-gru-leave-one-run-out-ts-comparison).
-- joblib files can run code when loaded: load only bundles you made.
+```text
+<dataset>/
+  dataset_description.json        Name, BIDSVersion 1.10.0, DatasetType raw
+  participants.tsv / .json        participant_id, age (years; n/a when unknown)
+  .bidsignore                     nirsight.json
+  sub-01/sub-01_scans.tsv         filename, acq_time
+  sub-01/nirs/
+    sub-01_task-<task>_run-01_nirs.snirf
+    sub-01_task-<task>_run-01_nirs.json / _channels.tsv / _events.tsv / _events.json
+    sub-01_optodes.tsv / sub-01_coordsystem.json
+  sourcedata/nirsight/            LSL captures until they are finalized
+  derivatives/nirsight/dataset_description.json
+  derivatives/nirsight/models/<name>.json and <name>.joblib   the dataset's models
+  nirsight.json                   the program's settings (above)
+```
+
+- **Names.** A recording is `sub-<label>[_ses-<label>]_task-<label>[_acq-<label>]_run-<index>_nirs.snirf`.
+  New recordings use subject, task and run, written as `run-01`; the next free run counts
+  existing recordings and captures of that subject and task. Existing session and acquisition
+  entities are kept.
+- **Which file applies** (`find_sidecar`): from the recording's folder up to the dataset root,
+  the first folder with a file whose entities are a subset of the recording's wins; two such files
+  in one folder are an error. Nothing is merged, so a subject's `optodes.tsv` serves all its runs
+  and a dataset-level `task-<task>_events.tsv` serves every run of that task.
+- **Read** (`read_bids_recording`): samples, channels and the rate from the SNIRF; markers from
+  `events.tsv` (`onset` and `value` only; a file without both columns is an error naming it; rows
+  with value `n/a` are skipped) at first sample time + onset; positions from `optodes.tsv` (optodes
+  `S<k>`/`D<k>`, numbered without gaps, else no positions) in the `NIRSCoordinateUnits` of
+  `coordsystem.json`, converted to mm; the age from the subject's `participants.tsv` row.
+  Embedded SNIRF stimuli and positions are never read directly.
+- **Missing files are written first.** Reading, importing and finalizing write whichever of these
+  doesn't apply yet, and never replace one that does: `events.tsv`/`.json` (from the recording's
+  markers), `channels.tsv`, `nirs.json`, the subject's `optodes.tsv`/`coordsystem.json` (from the
+  given optode file, else the SNIRF's positions, else none) and the participant row (age `n/a`
+  unless given; columns the program doesn't know are `n/a`). So opening a recording can write
+  into its dataset.
+- **`events.tsv`**, one row per marker:
+  - `onset`: the marker time minus the first sample time, written with `repr()`, so it reads back
+    bit for bit;
+  - `duration`: until the next strictly later marker, the last until the last sample (the block
+    rule);
+  - `trial_type`: the marker's name from the given names, else the raw value;
+  - `value`: the raw marker.
+
+  `events.json` describes `trial_type` (with its levels) and `value`. SNIRF keeps one stim group
+  per value, so markers at one time come back grouped by value.
+- **`channels.tsv`**: one row per raw column (`name` as in the SNIRF, type `NIRSCWAMPLITUDE`,
+  source `S<k>`, detector `D<k>`, `wavelength_nominal`, units `n/a`). **`nirs.json`**: TaskName,
+  SamplingFrequency, the channel, source and detector counts, PowerLineFrequency and
+  SoftwareFilters `n/a`, RecordingDuration. Both are written, never read.
+- **Import** (`import_recording(source, target, *, age, optodes, names)`): refuses a target whose
+  SNIRF exists, writes the missing files and the `scans.tsv` row (acq_time from the SNIRF's
+  MeasurementDate and MeasurementTime, else `n/a`), then puts the SNIRF in place last: a `.snirf`
+  is copied byte for byte, a `.nirs` converted. BIDS files around the source are ignored. The
+  optode file is an `optodes.tsv` with its `coordsystem.json` next to it; both are copied.
+- **Finalize** (`finalize_capture(capture, …)`): the same with a move from
+  `sourcedata/nirsight/<file name>` as the last step; the file name gives the target.
+- **The SNIRF is the commit point.** A failure before it leaves no SNIRF at the target, and
+  calling again writes only what is still missing.
+- **Validation.** A test runs the official validator (`bids-validator-deno`, a dev dependency) on
+  a SNIRF import with positions, a `.nirs` import and a finalized capture, and expects no errors;
+  it is skipped when the validator is missing. Its warnings are recommended fields the program
+  can't know (manufacturer, cap, authors, …).
+
+## Model
+
+**Model**: two files with one name, `<name>.json` and `<name>.joblib`. In code it is
+`Model(info, estimator)`, and snapshots carry the `ModelInfo` only.
+
+- `<name>.json` (`ModelInfo`), version 1, keys in this order: `format`
+  (`fnirs-analyses/model`), `version`, `name`, `classes` (`[{name, labels}]`: the marker names
+  each class accepts, in the estimator's column order), `algorithm`, `feature_input`
+  (`{tap, channels, features}`), `window` (`{window_seconds, step_seconds, delay_seconds}`),
+  `sfreq`, `wavelengths_nm`, `preset` (the full preset, header included), `baseline_rule`
+  (`first_seconds` or `baseline_markers`) and `training_recordings` (file names). Strict: unknown
+  and missing keys are errors.
+- `algorithm` and `training_recordings` are informational: the program shows them and never acts
+  on them.
+- `<name>.joblib` is the fitted estimator (an sklearn pipeline); its `predict_proba` gives one
+  column per class.
+- Saving never overwrites: when either file exists it refuses ("… exists; choose another model
+  name"). Every load problem, a missing or broken `.joblib` included, is an error naming the file.
+- The planned GRU format is recorded with [M11](../development/plans/implementation.md#m11-gru-leave-one-run-out-ts-comparison).
+- joblib files can run code when loaded: load only models you made.
 
 
 The comparison-only NTC format is documented with the

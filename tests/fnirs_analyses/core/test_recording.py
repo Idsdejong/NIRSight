@@ -6,8 +6,8 @@ import numpy as np
 import pytest
 
 from fnirs_analyses.core.channels import describe_channels
+from fnirs_analyses.core.events import Marker
 from fnirs_analyses.core.recording import Recording, sfreq_from_times
-from fnirs_analyses.core.triggers import Trigger
 
 CHANNELS = describe_channels(["S1_D1 760", "S1_D1 850"])
 
@@ -39,17 +39,12 @@ def test_arrays_are_read_only_float64_copies() -> None:
         result.intensities[0, 0] = 1.0
 
 
-def test_triggers_are_sorted_and_stim_names_are_read_only() -> None:
-    triggers = (Trigger(3.0, 2), Trigger(1.0, 5), Trigger(1.0, 4))
-    names = {4: "task A"}
+def test_markers_are_sorted_stably_by_time() -> None:
+    markers = (Marker(3.0, "2"), Marker(1.0, "5"), Marker(1.0, "4"))
 
-    result = recording(triggers=list(triggers), stim_names=names)
-    names[5] = "changed"
+    result = recording(markers=list(markers))
 
-    assert result.triggers == (Trigger(1.0, 4), Trigger(1.0, 5), Trigger(3.0, 2))
-    assert dict(result.stim_names) == {4: "task A"}
-    with pytest.raises(TypeError):
-        result.stim_names[1] = "x"
+    assert result.markers == (Marker(1.0, "5"), Marker(1.0, "4"), Marker(3.0, "2"))
 
 
 def test_duration_and_wavelengths() -> None:
@@ -58,7 +53,7 @@ def test_duration_and_wavelengths() -> None:
     assert result.duration_seconds == 0.75
     assert result.wavelengths == [760.0, 850.0]
     assert result.montage is None
-    assert result.triggers == ()
+    assert result.markers == ()
 
 
 @pytest.mark.parametrize(

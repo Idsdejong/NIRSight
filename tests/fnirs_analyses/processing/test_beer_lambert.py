@@ -153,8 +153,8 @@ def mne_hbo(montage: Montage, synthetic: helpers.SyntheticRecording, od: np.ndar
         (["S1_D1 760", "S1_D1 850"], {"dpf": {760.0: 6.0}}, "No DPF for 850 nm"),
         (["S1_D1 760", "S1_D1 850", "S2_D2 760"], {}, "Pair S2_D2 has no 850 nm channel"),
         (["S1_D1 760", "S1_D1 760", "S1_D1 850"], {}, "S1_D1 760 appears twice"),
-        (["S1_D1 760", "S1_D1 850", "S2_D1 760", "S2_D1 850"], {}, "no positions for S2_D1"),
-        (["S2_D2 760", "S2_D2 850"], {}, "Pair S2_D2 is 0 mm long in montage 'm'"),
+        (["S1_D1 760", "S1_D1 850", "S2_D1 760", "S2_D1 850"], {}, "positions for S2_D1"),
+        (["S2_D2 760", "S2_D2 850"], {}, "Pair S2_D2 is 0 mm long; check its optode positions"),
     ],
     ids=[
         "no montage",
@@ -171,7 +171,6 @@ def test_data_it_cannot_handle_makes_it_unavailable(
     names: list[str], kwargs: dict, message: str
 ) -> None:
     montage = Montage(
-        "m",
         sources=((0.0, 0.0, 0.0), (50.0, 0.0, 0.0)),
         detectors=((30.0, 0.0, 0.0), (50.0, 0.0, 0.0)),
         pairs=("S1_D1", "S2_D2"),

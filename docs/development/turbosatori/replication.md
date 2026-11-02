@@ -11,7 +11,7 @@ Processing assumptions and deliberate deviations remain explicit in those method
 ## Export experiments
 
 **The exports** (`data/comparison-data/<name>/`, git-ignored; the `data` tests read them): TS
-playing back `data/Sport2FingerTapping/sub-Sub1/nirs/sub-Sub1_task-Motor_run-1_nirs.nirs` (20
+playing back `data/raw/Sport2FingerTapping/sub-Sub1/nirs/sub-Sub1_task-Motor_run-1_nirs.nirs` (20
 pairs at 760 and 850 nm, 5734 samples, 3-D positions in mm), participant age 30, TS restarted
 before each.
 

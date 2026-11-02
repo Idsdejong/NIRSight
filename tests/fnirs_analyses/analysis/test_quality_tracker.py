@@ -17,13 +17,13 @@ from fnirs_analyses.analysis.quality import (
     measure_quality,
 )
 from fnirs_analyses.analysis.quality_tracker import BaselineQuality, QualityTracker
-from fnirs_analyses.core.baseline import BaselineWindow, ProtocolBaseline, resolve
+from fnirs_analyses.core.baseline import BaselineMarkers, BaselineWindow, resolve
 from fnirs_analyses.core.channels import describe_channels, wavelength_columns
-from fnirs_analyses.core.protocol import load_protocol
 from fnirs_analyses.core.recording import Recording
 from fnirs_analyses.formats.nirs import read_nirs
 from fnirs_analyses.processing.base import StageUnavailable
 from tests.fnirs_analyses import helpers
+from tools.datasets.finger_tapping import MARKERS
 
 WINDOW = BaselineWindow(0.0, 30.0)
 METRIC_NAMES = ("cv_percent", "sci", "cardiac_percent")
@@ -290,8 +290,7 @@ def test_baseline_quality_needs_one_flag_per_pair() -> None:
 @pytest.mark.data
 def test_s01r1_streamed_gives_the_pure_flags(s01_nirs: Callable[[int], Path]) -> None:
     recording = read_nirs(s01_nirs(1))
-    protocol = load_protocol(helpers.REPO_ROOT / "protocols" / "finger_tapping_2025.json")
-    window = resolve(ProtocolBaseline(), recording.times[0], recording.triggers, protocol)
+    window = resolve(BaselineMarkers(), recording.times[0], recording.markers, MARKERS)
     inside = (recording.times >= window.start) & (recording.times < window.end)
     layout = wavelength_columns(recording.channels)
     pure = measure_quality(recording.intensities[inside], layout, recording.sfreq)

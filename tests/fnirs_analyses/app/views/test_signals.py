@@ -16,12 +16,11 @@ from fnirs_analyses.app.views.signals.choice import (
     shown_tap,
 )
 from fnirs_analyses.app.views.signals.hover import hover_view
+from fnirs_analyses.app.views.signals.markers import markers_view
 from fnirs_analyses.app.views.signals.plots import plots_view
 from fnirs_analyses.app.views.signals.stream import stream_definitions
-from fnirs_analyses.app.views.signals.triggers import triggers_view
-from fnirs_analyses.core.baseline import ProtocolBaseline
-from fnirs_analyses.core.protocol import Protocol, Role, TriggerEntry
-from fnirs_analyses.core.triggers import Trigger
+from fnirs_analyses.core.baseline import BaselineMarkers
+from fnirs_analyses.core.events import Marker, MarkerEntry, MarkerMap, Role
 from fnirs_analyses.session.settings import SessionSettings
 from fnirs_analyses.session.snapshot import Snapshot
 from tests.fnirs_analyses import helpers
@@ -30,7 +29,7 @@ from tests.fnirs_analyses import helpers
 @pytest.fixture
 def snapshot() -> Snapshot:
     recording = helpers.as_recording(helpers.synthetic_recording(n_pairs=10))
-    return helpers.session_at(recording, 100, SessionSettings(helpers.SYNTHETIC_PROTOCOL))
+    return helpers.session_at(recording, 100, SessionSettings(helpers.SYNTHETIC_MARKERS))
 
 
 def test_choices_panels_and_fallback(snapshot: Snapshot) -> None:
@@ -78,12 +77,13 @@ def test_windows_curves_legend_and_key(snapshot: Snapshot) -> None:
 
 def test_marks_bands_and_empty_text(snapshot: Snapshot) -> None:
     selection = select(PairSelection(), ("S1_D1",))
-    protocol = Protocol("short", (TriggerEntry(3, "A", Role.TASK, 4),))
-    changed = replace(snapshot, settings=replace(snapshot.settings, protocol=protocol))
+    markers = MarkerMap((MarkerEntry("3", "A", Role.TASK),))
+    changed = replace(snapshot, settings=replace(snapshot.settings, markers=markers))
     view = plots_view(changed, SignalsChoice(), selection)
-    assert [(b.start, b.end) for b in view.panels[0].bands] == [(45, 49), (70, 74), (95, 99)]
+    # A block lasts until the next marker; the newest still runs at 100 s.
+    assert [(b.start, b.end) for b in view.panels[0].bands] == [(45, 55), (70, 80), (95, 100)]
     assert "3 · A" in [m.label for m in view.panels[0].marks]
-    plain = replace(snapshot, settings=replace(snapshot.settings, protocol=None))
+    plain = replace(snapshot, settings=replace(snapshot.settings, markers=MarkerMap()))
     assert all(
         m.label in ("2", "3") for m in plots_view(plain, SignalsChoice(), selection).panels[0].marks
     )
@@ -94,10 +94,10 @@ def test_marks_bands_and_empty_text(snapshot: Snapshot) -> None:
     )
     recording = helpers.as_recording(helpers.synthetic_recording())
     pending = helpers.session_at(
-        recording, 5, SessionSettings(helpers.SYNTHETIC_PROTOCOL, ProtocolBaseline())
+        recording, 5, SessionSettings(helpers.SYNTHETIC_MARKERS, BaselineMarkers())
     )
     assert (
-        "waiting for its trigger" in plots_view(pending, SignalsChoice(), selection).panels[0].empty
+        "waiting for its markers" in plots_view(pending, SignalsChoice(), selection).panels[0].empty
     )
     known = helpers.session_at(recording, 5)
     assert "0.0–20.0 s" in plots_view(known, SignalsChoice(), selection).panels[0].empty
@@ -106,7 +106,7 @@ def test_marks_bands_and_empty_text(snapshot: Snapshot) -> None:
     assert stream_definitions(waiting)[-1].text == "first 20 s, waiting for its first sample"
 
 
-def test_hover_values_nan_trigger_and_bounds(snapshot: Snapshot) -> None:
+def test_hover_values_nan_marker_and_bounds(snapshot: Snapshot) -> None:
     selection = select(PairSelection(), (f"S{i}_D{i}" for i in range(1, 11)))
     plots = plots_view(snapshot, SignalsChoice(), selection)
     hover = hover_view(snapshot, plots, 89.9)
@@ -125,22 +125,24 @@ def test_hover_values_nan_trigger_and_bounds(snapshot: Snapshot) -> None:
     ].values == ("–", "–")
 
 
-def test_triggers_and_stream(snapshot: Snapshot) -> None:
-    triggers = tuple(Trigger(i, 3) for i in range(14))
-    view = triggers_view(replace(snapshot, triggers=triggers))
+def test_markers_and_stream(snapshot: Snapshot) -> None:
+    markers = tuple(Marker(i, "3") for i in range(14))
+    view = markers_view(replace(snapshot, markers=markers))
     assert len(view.table.rows) == 10 and view.table.footer == "4 earlier"
     assert view.table.rows[0].cells[0].text == "13.0 s"
-    assert "names from protocol synthetic" in view.context
-    no_protocol = replace(snapshot, settings=replace(snapshot.settings, protocol=None))
-    assert "no protocol" in triggers_view(no_protocol).context
+    assert view.table.rows[0].cells[1].text == "task"
+    assert view.table.rows[0].cells[1].muted_prefix == "3 ·"
+    assert "names from the marker map" in view.context
+    unmapped = replace(snapshot, settings=replace(snapshot.settings, markers=MarkerMap()))
+    assert "no marker map" in markers_view(unmapped).context
     marker = replace(snapshot, source=replace(snapshot.source, marker_source="markers", kind="lsl"))
-    assert "Values from marker stream markers" in triggers_view(marker).context
-    assert triggers_view(replace(snapshot, triggers=())).empty == "None yet"
+    assert "Values from marker stream markers" in markers_view(marker).context
+    assert markers_view(replace(snapshot, markers=())).empty == "None yet"
     assert (
-        triggers_view(
-            replace(marker, source=replace(marker.source, marker_source=None), triggers=())
+        markers_view(
+            replace(marker, source=replace(marker.source, marker_source=None), markers=())
         ).empty
-        == "No marker stream: no triggers"
+        == "No marker stream: no markers"
     )
     definitions = {item.term: item.text for item in stream_definitions(snapshot)}
     assert definitions["Samples"] == "401"
@@ -148,24 +150,15 @@ def test_triggers_and_stream(snapshot: Snapshot) -> None:
     assert definitions["Queue"] == "1 chunks"
 
 
-def test_running_band_duration_and_hover_unit_formats(snapshot: Snapshot) -> None:
+def test_running_band_and_hover_unit_formats(snapshot: Snapshot) -> None:
     selection = select(PairSelection(), ("S1_D1",))
-    protocol = Protocol("long", (TriggerEntry(3, "A", Role.TASK, 20),))
-    early = replace(
+    running = replace(
         snapshot,
         stream=replace(snapshot.stream, newest_time=25),
-        triggers=(Trigger(20, 3),),
-        settings=replace(snapshot.settings, protocol=protocol),
+        markers=(Marker(20, "3"),),
     )
-    plots = plots_view(early, SignalsChoice(), selection)
-    assert [(band.start, band.end) for band in plots.panels[0].bands] == [(20, 40)]
-    running = replace(
-        early,
-        settings=replace(
-            early.settings, protocol=Protocol("running", (TriggerEntry(3, "A", Role.TASK),))
-        ),
-    )
-    assert plots_view(running, SignalsChoice(), selection).panels[0].bands[0].end == 25
+    plots = plots_view(running, SignalsChoice(), selection)
+    assert [(band.start, band.end) for band in plots.panels[0].bands] == [(20, 25)]
     for kind, tap, spec in ((SignalKind.RAW, "raw", ".4g"), (SignalKind.OD, "od", ".4f")):
         view = plots_view(snapshot, SignalsChoice(kind=kind), selection)
         hover = hover_view(snapshot, view, 90)
@@ -187,12 +180,10 @@ def test_fallback_choice_recovers_and_key_tracks_relabeling(snapshot: Snapshot) 
     assert (
         view.context == "µM vs first 20 s 0.0–20.0 s · preset Reference · last 60 s (40.0–100.0 s)"
     )
-    renamed = replace(
-        snapshot,
-        settings=replace(
-            snapshot.settings, protocol=replace(snapshot.settings.protocol, name="renamed")
-        ),
+    renamed_map = MarkerMap(
+        (*snapshot.settings.markers.entries[:2], MarkerEntry("3", "go", Role.TASK))
     )
+    renamed = replace(snapshot, settings=replace(snapshot.settings, markers=renamed_map))
     assert plots_view(renamed, choice, selection) != view
 
 
@@ -206,7 +197,7 @@ def test_missing_filter_and_marker_context_explain_the_actual_state(snapshot: Sn
     view = plots_view(missing_filter, SignalsChoice(), selection)
     assert view.title == "Hemoglobin"
     assert "Filtered hemoglobin unavailable: Band exceeds Nyquist" in view.context
-    markers = triggers_view(
-        replace(snapshot, source=replace(snapshot.source, marker_source=None), triggers=())
+    markers = markers_view(
+        replace(snapshot, source=replace(snapshot.source, marker_source=None), markers=())
     )
     assert markers.context.startswith("No marker stream ·")

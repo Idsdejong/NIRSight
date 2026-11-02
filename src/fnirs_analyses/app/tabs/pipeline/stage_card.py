@@ -12,7 +12,7 @@ from __future__ import annotations
 from PySide6.QtCore import QSignalBlocker, Signal
 from PySide6.QtWidgets import QCheckBox, QGridLayout, QLineEdit, QVBoxLayout, QWidget
 
-from fnirs_analyses.app.tabs.session.protocol_editor import set_invalid
+from fnirs_analyses.app.tabs.session.markers_editor import set_invalid
 from fnirs_analyses.app.theme import TOKENS
 from fnirs_analyses.app.views.pipeline.draft import (
     MoveStage,

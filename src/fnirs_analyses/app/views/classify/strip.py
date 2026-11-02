@@ -23,8 +23,7 @@ import numpy as np
 from fnirs_analyses.app.theme import TOKENS, mix, time_color
 from fnirs_analyses.app.views.colors import differs_color
 from fnirs_analyses.app.views.common import LegendItem
-from fnirs_analyses.app.views.formatting import probability, trigger_text
-from fnirs_analyses.core.protocol import Protocol
+from fnirs_analyses.app.views.formatting import marker_text, probability
 from fnirs_analyses.session.snapshot import (
     NO_CLASS,
     UNCERTAIN_PROBABILITY,
@@ -76,7 +75,7 @@ class StripRow:
 
 @dataclass(frozen=True, slots=True)
 class StripTick:
-    """A trigger onset: its time in session s and its label (``"7 · name"``)."""
+    """A marker onset: its time in session s and its label (``"7 · name"``)."""
 
     time_seconds: float
     label: str
@@ -116,15 +115,14 @@ def strip_view(snapshot: Snapshot, model: ModelStatus, colors: tuple[str, ...]) 
     """
     end = snapshot.stream.newest_time or 0.0
     start = end - STRIP_SECONDS
-    window = model.bundle.window
+    window = model.info.window
     step, delay = window.step_seconds, window.delay_seconds
-    protocol = snapshot.settings.protocol
     predictions = model.predictions
     first = int(np.searchsorted(predictions.ends, start, side="right"))
     ends = predictions.ends[first:]
     predicted = predictions.predicted[first:]
     predicted_row = StripRow("Predicted", CLASS_ROW_PX, _cells(ends, _colors_of(predicted, colors)))
-    names = model.bundle.classes.names
+    names = model.info.classes.names
     legend = [
         LegendItem("swatch", (color,), name) for name, color in zip(names, colors, strict=True)
     ]
@@ -137,7 +135,7 @@ def strip_view(snapshot: Snapshot, model: ModelStatus, colors: tuple[str, ...]) 
         legend.append(differ_legend)
         scored = np.count_nonzero(expected != NO_CLASS)
         summary += f" · differs from expected in {differs * step:g} of {scored * step:g} s"
-        note = f"Expected switches {delay:g} s after each trigger (the label delay)"
+        note = f"Expected switches {delay:g} s after each marker (the label delay)"
     else:
         chosen = predictions.probabilities[first:][np.arange(len(predicted)), predicted]
         time_row = StripRow("Time", TIME_ROW_PX, _time_cells(model, start, end))
@@ -154,14 +152,14 @@ def strip_view(snapshot: Snapshot, model: ModelStatus, colors: tuple[str, ...]) 
             "(the label delay)"
         )
     ticks = tuple(
-        StripTick(trigger.time, trigger_text(trigger.value, protocol))
-        for trigger in snapshot.triggers
-        if start <= trigger.time <= end
+        StripTick(marker.time, marker_text(marker.value, snapshot.settings.markers))
+        for marker in snapshot.markers
+        if start <= marker.time <= end
     )
     no_markers = snapshot.source.marker_source is None and not ticks
     return StripView(
         title="Last 2 minutes",
-        subtitle=_subtitle(window.step_seconds, protocol),
+        subtitle=_subtitle(window.step_seconds),
         legend=tuple(legend),
         start_seconds=start,
         end_seconds=end,
@@ -225,7 +223,7 @@ def _time_cells(model: ModelStatus, start: float, end: float) -> tuple[StripCell
     The grid is the model's, ``first end + k · step``, also before the first prediction; whole
     steps while the first end is unknown. No cell starts before the session.
     """
-    step = model.bundle.window.step_seconds
+    step = model.info.window.step_seconds
     anchor = model.first_end_seconds or 0.0
     k = np.arange(math.floor((start - anchor) / step), math.floor((end - anchor) / step) + 1)
     times = anchor + k * step
@@ -233,10 +231,9 @@ def _time_cells(model: ModelStatus, start: float, end: float) -> tuple[StripCell
     return tuple(StripCell(float(time), time_color(float(time))) for time in times)
 
 
-def _subtitle(step_seconds: float, protocol: Protocol | None) -> str:
+def _subtitle(step_seconds: float) -> str:
     cell = "second" if step_seconds == 1 else f"{step_seconds:g} s"
-    names_from = "" if protocol is None else f" · names from protocol {protocol.name}"
-    return f"· one cell per {cell}{names_from}"
+    return f"· one cell per {cell}"
 
 
 def _cells(
@@ -280,7 +277,7 @@ class TextRole(StrEnum):
     """What a text is, which sets its color and alignment in the widget."""
 
     LABEL = "label"  # a row label: muted, right-aligned
-    TICK = "tick"  # a trigger label: secondary, left-aligned
+    TICK = "tick"  # a marker label: secondary, left-aligned
     NOTE = "note"  # in place of the ticks: muted, left-aligned
     AXIS = "axis"  # muted, centred
     NOW = "now"  # primary, right-aligned
@@ -331,7 +328,7 @@ def strip_geometry(
     def x_of(time: float) -> float:
         return left + (time - view.start_seconds) * px_per_second
 
-    texts = [TextBox(Rect(0, 0, left - LABEL_GAP_PX, TICKS_HEIGHT_PX), "Triggers", TextRole.LABEL)]
+    texts = [TextBox(Rect(0, 0, left - LABEL_GAP_PX, TICKS_HEIGHT_PX), "Markers", TextRole.LABEL)]
     tracks, cells = [], []
     y = FIRST_ROW_PX
     cell_px = view.step_seconds * px_per_second

@@ -1,6 +1,6 @@
 """The Checks card: can the model be trusted right now.
 
-The bundle checks come in their fixed order with failed ones first; then the bad channels the
+The model checks come in their fixed order with failed ones first; then the bad channels the
 model fills in, a line per kept (check) channel with its baseline SCI, the lag and the backlog.
 """
 
@@ -14,7 +14,7 @@ from fnirs_analyses.app.views.formatting import UNKNOWN, number, seconds
 from fnirs_analyses.session.snapshot import ModelStatus, Snapshot
 
 NOTE = (
-    "A failed bundle check stops the run. A bad channel is filled from training statistics, "
+    "A failed model check stops the run. A bad channel is filled from training statistics, "
     "which weakens the result."
 )
 
@@ -31,7 +31,7 @@ def checks_view(snapshot: Snapshot, model: ModelStatus) -> ChecksView:
     """Return the Checks card for the loaded ``model``."""
     return ChecksView(
         (
-            *_bundle_checks(model),
+            *_model_checks(model),
             _bad_channels(snapshot, model),
             *_kept(snapshot, model),
             _lag(model),
@@ -41,7 +41,7 @@ def checks_view(snapshot: Snapshot, model: ModelStatus) -> ChecksView:
     )
 
 
-def _bundle_checks(model: ModelStatus) -> list[StatusLineView]:
+def _model_checks(model: ModelStatus) -> list[StatusLineView]:
     ordered = sorted(model.checks, key=lambda check: check.ok)  # stable: failed first
     return [
         StatusLineView(Status.GOOD if check.ok else Status.BAD, check.name, check.text)

@@ -1,7 +1,7 @@
-"""Bundle checks: can this bundle run on this session's data, and which channels it fills in.
+"""Model checks: can this model run on this session's data, and which channels it fills in.
 
-``check_bundle()`` returns six checks in a fixed order; any failure blocks the model. It is pure:
-the session runs it when a bundle is loaded and whenever the baseline rule changes.
+``check_model()`` returns six checks in a fixed order; any failure blocks the model. It is pure:
+the session runs it when a model is loaded and whenever the baseline rule changes.
 ``channel_use()`` lists the pairs the model reads that were flagged bad (their features become NaN
 and the imputer fills them from training statistics) or check (kept).
 """
@@ -13,8 +13,8 @@ from dataclasses import dataclass, replace
 
 from fnirs_analyses.analysis.quality import Flag
 from fnirs_analyses.analysis.quality_tracker import BaselineQuality
-from fnirs_analyses.classify.bundle import BundleInfo
 from fnirs_analyses.classify.features import FeatureInput
+from fnirs_analyses.classify.model import ModelInfo
 from fnirs_analyses.core.baseline import BaselineRule
 from fnirs_analyses.processing.base import PipelineContext
 from fnirs_analyses.processing.pipeline import Pipeline
@@ -25,7 +25,7 @@ MAX_NAMED = 5  # missing pairs named in the Channels check before "and N more"
 
 @dataclass(frozen=True, slots=True)
 class Check:
-    """One bundle check: its name (``"Channels"``), whether it passed and what it found."""
+    """One model check: its name (``"Channels"``), whether it passed and what it found."""
 
     name: str
     ok: bool
@@ -47,9 +47,7 @@ class ChannelUse:
     flags_known: bool = False
 
 
-def check_bundle(
-    info: BundleInfo, context: PipelineContext, rule: BaselineRule
-) -> tuple[Check, ...]:
+def check_model(info: ModelInfo, context: PipelineContext, rule: BaselineRule) -> tuple[Check, ...]:
     """Return the Channels, Wavelengths, Rate, Baseline rule, Preset and Processing checks.
 
     ``context`` describes the session's raw data; its baseline is ignored.
@@ -77,8 +75,8 @@ def imputed_pairs(feature_input: FeatureInput, flags: BaselineQuality | None) ->
     return tuple(pair for pair in feature_input.pairs() if pair in bad)
 
 
-def channel_use(info: BundleInfo, flags: BaselineQuality | None) -> ChannelUse:
-    """Return the pairs the bundle reads, with those flagged bad (imputed) and check (kept)."""
+def channel_use(info: ModelInfo, flags: BaselineQuality | None) -> ChannelUse:
+    """Return the pairs the model reads, with those flagged bad (imputed) and check (kept)."""
     pairs = info.feature_input.pairs()
     if flags is None:
         return ChannelUse(pairs)
@@ -91,7 +89,7 @@ def channel_use(info: BundleInfo, flags: BaselineQuality | None) -> ChannelUse:
     )
 
 
-def _channels(info: BundleInfo, context: PipelineContext) -> Check:
+def _channels(info: ModelInfo, context: PipelineContext) -> Check:
     found: dict[str, set[float]] = {}
     for channel in context.channels:
         if channel.wavelength_nm is not None:
@@ -107,14 +105,14 @@ def _channels(info: BundleInfo, context: PipelineContext) -> Check:
     return Check("Channels", False, f"{text}; missing {named}{more}")
 
 
-def _wavelengths(info: BundleInfo, context: PipelineContext) -> Check:
+def _wavelengths(info: ModelInfo, context: PipelineContext) -> Check:
     found = {c.wavelength_nm for c in context.channels if c.wavelength_nm is not None}
     if found == set(info.wavelengths_nm):
         return Check("Wavelengths", True, f"{_nm(found)}, as trained")
     return Check("Wavelengths", False, f"{_nm(found)}; trained with {_nm(info.wavelengths_nm)}")
 
 
-def _rate(info: BundleInfo, context: PipelineContext) -> Check:
+def _rate(info: ModelInfo, context: PipelineContext) -> Check:
     if abs(context.sfreq - info.sfreq) <= RATE_TOLERANCE * info.sfreq:
         return Check("Rate", True, f"{context.sfreq:.2f} Hz, as trained")
     return Check(
@@ -125,7 +123,7 @@ def _rate(info: BundleInfo, context: PipelineContext) -> Check:
     )
 
 
-def _baseline_rule(info: BundleInfo, rule: BaselineRule) -> Check:
+def _baseline_rule(info: ModelInfo, rule: BaselineRule) -> Check:
     if rule == info.baseline_rule:
         return Check("Baseline rule", True, f"{rule.describe()}, as trained")
     return Check(
@@ -133,7 +131,7 @@ def _baseline_rule(info: BundleInfo, rule: BaselineRule) -> Check:
     )
 
 
-def _preset(info: BundleInfo) -> Check:
+def _preset(info: ModelInfo) -> Check:
     missing = info.preset.unimplemented()
     if missing:
         return Check(
@@ -142,7 +140,7 @@ def _preset(info: BundleInfo) -> Check:
     return Check("Preset", True, f"{info.preset.name}, as trained")
 
 
-def _processing(info: BundleInfo, context: PipelineContext) -> Check:
+def _processing(info: ModelInfo, context: PipelineContext) -> Check:
     tap = info.feature_input.tap
     if info.preset.unimplemented():
         return Check("Processing", False, "not built: the preset uses placeholder methods")

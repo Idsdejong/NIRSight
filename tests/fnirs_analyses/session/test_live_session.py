@@ -1,4 +1,4 @@
-"""Live session status, montage replacement and recording/replay equivalence."""
+"""Live session status and recording/replay equivalence."""
 
 from __future__ import annotations
 
@@ -9,12 +9,10 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
-from fnirs_analyses.classify.bundle import save_bundle
 from fnirs_analyses.core.baseline import FirstSeconds
 from fnirs_analyses.formats import read_recording
 from fnirs_analyses.session.commands import (
-    LoadBundle,
-    SetMontage,
+    LoadModel,
     StartRecording,
     StopRecording,
 )
@@ -26,7 +24,7 @@ from fnirs_analyses.sources.file import MAX_SPEED, FileSource
 from fnirs_analyses.sources.reader import SyncFeed
 from tests.fnirs_analyses import helpers
 
-SETTINGS = SessionSettings(helpers.SYNTHETIC_PROTOCOL, FirstSeconds(20.0))
+SETTINGS = SessionSettings(helpers.SYNTHETIC_MARKERS, FirstSeconds(20.0))
 
 
 def finish(session: Session) -> None:
@@ -77,46 +75,10 @@ def test_idle_is_unknown_before_the_first_sample_even_with_markers() -> None:
     session.close()
 
 
-def test_montage_rebuilds_hb_keeps_quality_and_unblocks_model(tmp_path, rng) -> None:
-    recording = helpers.classify_recording(rng)
-    bundle_path = tmp_path / "bundle"
-    save_bundle(helpers.synthetic_bundle(recording), bundle_path)
-    stripped = replace(recording, montage=None)
-    session = Session(SyncFeed(FileSource(stripped, speed=MAX_SPEED)), SETTINGS)
-    session.step([LoadBundle(bundle_path)])
-    finish(session)
-    before = session.snapshot()
-    assert "hb" not in before.taps
-    assert before.model.state is ModelState.BLOCKED
-    session.step([SetMontage(recording.montage)])
-    after = session.snapshot()
-    assert after.quality.baseline is before.quality.baseline
-    assert after.model.state is ModelState.RUNNING
-    expected = Session(SyncFeed(FileSource(recording, speed=MAX_SPEED)), SETTINGS)
-    expected.step([LoadBundle(bundle_path)])
-    finish(expected)
-    np.testing.assert_array_equal(after.taps["hb"].values, expected.snapshot().taps["hb"].values)
-    np.testing.assert_array_equal(
-        after.model.predictions.probabilities, expected.snapshot().model.predictions.probabilities
-    )
-    assert any("4 of 4 pairs; recomputed" in m.text for m in after.messages)
-    session.close()
-    expected.close()
-
-
-def test_a_source_with_positions_refuses_a_montage() -> None:
-    recording = helpers.as_recording(helpers.synthetic_recording())
-    session = Session(SyncFeed(FileSource(recording, speed=MAX_SPEED)), SETTINGS)
-    session.step([SetMontage(None)])
-    assert session.settings.montage is None
-    assert any("has its own positions" in m.text for m in session.snapshot().messages)
-    session.close()
-
-
-def recorded_replay(recording, bundle_path, root):
+def recorded_replay(recording, model_path, root):
     """Record a whole replay, then replay its SNIRF with exactly the same settings."""
     session = Session(SyncFeed(FileSource(recording, speed=MAX_SPEED)), SETTINGS)
-    session.step([LoadBundle(bundle_path), StartRecording(root)])
+    session.step([LoadModel(model_path), StartRecording(root)])
     finish(session)
     original = session.snapshot()
     folder = Path(original.recording.folder)
@@ -125,13 +87,13 @@ def recorded_replay(recording, bundle_path, root):
     replay = Session(
         SyncFeed(FileSource(read_recording(folder / "recording.snirf"), speed=MAX_SPEED)), SETTINGS
     )
-    replay.step([LoadBundle(bundle_path)])
+    replay.step([LoadModel(model_path)])
     finish(replay)
     found = replay.snapshot()
     replay.close()
     np.testing.assert_array_equal(found.taps["raw"].times, original.taps["raw"].times)
     np.testing.assert_array_equal(found.taps["raw"].values, original.taps["raw"].values)
-    assert found.triggers == original.triggers
+    assert found.markers == original.markers
     np.testing.assert_array_equal(found.model.predictions.ends, original.model.predictions.ends)
     np.testing.assert_array_equal(
         found.model.predictions.probabilities, original.model.predictions.probabilities
@@ -141,11 +103,11 @@ def recorded_replay(recording, bundle_path, root):
 
 def test_recording_replay_predictions_are_exact(tmp_path, rng) -> None:
     recording = helpers.classify_recording(rng)
-    bundle_path = tmp_path / "bundle"
-    save_bundle(helpers.synthetic_bundle(recording), bundle_path)
-    found, original, folder = recorded_replay(recording, bundle_path, tmp_path / "recordings")
+    model_path = tmp_path / "model.json"
+    helpers.fixture_model(model_path, recording)
+    found, original, folder = recorded_replay(recording, model_path, tmp_path / "recordings")
     assert original.recording.samples == len(recording.times)
-    assert original.recording.triggers == len(recording.triggers)
+    assert original.recording.markers == len(recording.markers)
     assert found.model.state is ModelState.RUNNING
     assert [path.name for path in folder.iterdir()] == ["recording.snirf"]
 
@@ -165,7 +127,7 @@ def test_mid_session_start_includes_history_and_late_duplicate_markers(tmp_path)
     session.close()
     found = read_recording(Path(status.folder) / "recording.snirf")
     assert len(found.times) == len(recording.times)
-    assert found.triggers.count(helpers.Trigger(1.0, 9)) == 2
+    assert found.markers.count(helpers.Marker(1.0, "9")) == 2
 
 
 def test_recording_warnings_and_errors(tmp_path) -> None:

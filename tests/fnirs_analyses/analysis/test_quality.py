@@ -21,12 +21,12 @@ from fnirs_analyses.analysis.quality import (
     measure_quality,
     scalp_coupling_index,
 )
-from fnirs_analyses.core.baseline import ProtocolBaseline, resolve
+from fnirs_analyses.core.baseline import BaselineMarkers, resolve
 from fnirs_analyses.core.channels import wavelength_columns
-from fnirs_analyses.core.protocol import load_protocol
 from fnirs_analyses.core.recording import Recording
 from fnirs_analyses.formats.nirs import read_nirs
 from tests.fnirs_analyses import helpers
+from tools.datasets.finger_tapping import MARKERS
 
 SFREQ = 4.0
 TIMES = np.arange(240) / SFREQ
@@ -260,8 +260,7 @@ def test_metrics_reject_a_wrong_shape() -> None:
 
 def baseline_metrics(path: Path) -> QualityMetrics:
     recording = read_nirs(path)
-    protocol = load_protocol(helpers.REPO_ROOT / "protocols" / "finger_tapping_2025.json")
-    window = resolve(ProtocolBaseline(), recording.times[0], recording.triggers, protocol)
+    window = resolve(BaselineMarkers(), recording.times[0], recording.markers, MARKERS)
     inside = (recording.times >= window.start) & (recording.times < window.end)
     assert inside.sum() == 78
     layout = wavelength_columns(recording.channels)

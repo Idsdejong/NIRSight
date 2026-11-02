@@ -14,25 +14,22 @@ import os
 from dataclasses import dataclass
 
 from fnirs_analyses.core.baseline import BaselineRule
-from fnirs_analyses.core.montage import Montage
-from fnirs_analyses.core.protocol import Protocol
-from fnirs_analyses.processing.base import check_participant_age, check_processing_sample_rate
+from fnirs_analyses.core.events import MarkerMap
+from fnirs_analyses.processing.base import check_processing_sample_rate
 from fnirs_analyses.processing.presets import Preset
 from fnirs_analyses.sources.file import MAX_SPEED
 
 __all__ = [
     "MAX_SPEED",
     "Command",
-    "LoadBundle",
+    "LoadModel",
     "Pause",
     "Resume",
     "Seek",
     "SetBaselineRule",
-    "SetProtocol",
+    "SetMarkers",
     "SetSpeed",
     "SetViewPreset",
-    "SetMontage",
-    "SetParticipantAge",
     "SetProcessingSampleRate",
     "StartRecording",
     "StopRecording",
@@ -41,10 +38,10 @@ __all__ = [
 
 
 @dataclass(frozen=True, slots=True)
-class SetProtocol:
-    """Use ``protocol`` for trigger names and roles; None shows raw values."""
+class SetMarkers:
+    """Use ``markers`` for the names and roles of marker values; it applies to every marker."""
 
-    protocol: Protocol | None
+    markers: MarkerMap
 
 
 @dataclass(frozen=True, slots=True)
@@ -59,23 +56,6 @@ class SetViewPreset:
     """Process the views with ``preset``; recomputes the history."""
 
     preset: Preset
-
-
-@dataclass(frozen=True, slots=True)
-class SetMontage:
-    """Use positions for a source without its own; recompute the view and model pipelines."""
-
-    montage: Montage | None
-
-
-@dataclass(frozen=True, slots=True)
-class SetParticipantAge:
-    """Use ``age_years`` for the DPF (None: unknown, as 0); recompute the view and model."""
-
-    age_years: int | None
-
-    def __post_init__(self) -> None:
-        check_participant_age(self.age_years)
 
 
 @dataclass(frozen=True, slots=True)
@@ -141,8 +121,9 @@ class Seek:
 
 
 @dataclass(frozen=True, slots=True)
-class LoadBundle:
-    """Load the bundle folder at ``path`` on the session thread and run it; replaces any model."""
+class LoadModel:
+    """Load the model ``<name>.json`` (with ``<name>.joblib``) at ``path`` on the session thread
+    and run it; replaces any model."""
 
     path: str
 
@@ -156,11 +137,9 @@ class StopModel:
 
 
 Command = (
-    SetProtocol
+    SetMarkers
     | SetBaselineRule
     | SetViewPreset
-    | SetMontage
-    | SetParticipantAge
     | SetProcessingSampleRate
     | StartRecording
     | StopRecording
@@ -168,6 +147,6 @@ Command = (
     | Resume
     | SetSpeed
     | Seek
-    | LoadBundle
+    | LoadModel
     | StopModel
 )

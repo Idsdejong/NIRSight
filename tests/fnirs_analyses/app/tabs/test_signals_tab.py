@@ -58,7 +58,7 @@ def test_controls_shared_selection_and_hover(
     )
     tab.update_snapshot(missing)
     assert not tab.sidebar.kinds[SignalKind.HB].isEnabled()
-    assert tab.triggers.view is not None and tab.stream.definitions.view
+    assert tab.markers.view is not None and tab.stream.definitions.view
 
 
 def test_stationary_cursor_follows_moving_data(

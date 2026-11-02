@@ -24,7 +24,6 @@ recordings/
 /diagnostics/
 logs/
 outputs/
-bundles/
 *.xdf
 *.snirf
 *.nirs

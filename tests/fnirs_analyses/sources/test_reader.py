@@ -60,7 +60,7 @@ class ScriptedSource:
 
 
 def samples(*times: float) -> Chunk:
-    return Chunk(np.array(times), np.ones((len(times), 2)), np.empty(0), np.empty(0, np.int64))
+    return Chunk(np.array(times), np.ones((len(times), 2)), np.empty(0), np.empty(0, np.str_))
 
 
 def test_all_chunks_arrive_in_order_stamped_by_the_clock() -> None:
@@ -145,7 +145,7 @@ def test_a_file_source_at_max_speed_delivers_the_whole_recording() -> None:
 
     assert reader.info.name == recording.name
     np.testing.assert_array_equal(np.concatenate([c.times for c in received]), recording.times)
-    assert sum(len(c.marker_times) for c in received) == len(recording.triggers)
+    assert sum(len(c.marker_times) for c in received) == len(recording.markers)
 
 
 def test_sync_feed_polls_once_per_drain() -> None:

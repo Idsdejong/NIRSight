@@ -20,7 +20,7 @@ from fnirs_analyses.session.settings import SessionSettings
 from fnirs_analyses.session.snapshot import Progress, RunState, Snapshot
 from tests.fnirs_analyses import helpers
 
-SETTINGS = SessionSettings(helpers.SYNTHETIC_PROTOCOL, FirstSeconds(20.0))
+SETTINGS = SessionSettings(helpers.SYNTHETIC_MARKERS, FirstSeconds(20.0))
 
 
 @pytest.fixture
@@ -47,21 +47,21 @@ def replaying(
     return with_stream(snapshot, progress=Progress(position, 120.0, speed, paused, seek_to))
 
 
-def test_the_chips_name_the_source_and_protocol(snapshot: Snapshot) -> None:
+def test_the_chips_name_the_source_and_the_marker_map(snapshot: Snapshot) -> None:
     view = header_view(snapshot, None)
 
     assert (view.source_kind, view.source_name) == ("File", "synthetic")
-    assert view.source_details == "8 channels · 4.00 Hz · triggers from file"
-    assert view.protocol == "synthetic"
+    assert view.source_details == "8 channels · 4.00 Hz · markers from file"
+    assert view.markers == "3 mapped"
 
 
-def test_a_source_without_triggers_has_no_marker_stream(recording: Recording) -> None:
-    silent = dataclasses.replace(recording, triggers=())
+def test_a_source_without_markers_has_no_marker_stream(recording: Recording) -> None:
+    silent = dataclasses.replace(recording, markers=())
 
     view = header_view(helpers.session_at(silent, 50.0), None)
 
     assert view.source_details == "8 channels · 4.00 Hz · no marker stream"
-    assert view.protocol == "none"
+    assert view.markers == "none"
 
 
 def test_a_marker_stream_is_named(snapshot: Snapshot) -> None:
@@ -69,9 +69,7 @@ def test_a_marker_stream_is_named(snapshot: Snapshot) -> None:
         snapshot, source=dataclasses.replace(snapshot.source, marker_source="Markers")
     )
 
-    assert header_view(streamed, None).source_details.endswith(
-        "triggers from marker stream Markers"
-    )
+    assert header_view(streamed, None).source_details.endswith("markers from marker stream Markers")
 
 
 def test_a_session_without_a_file_source_has_stream_transport(snapshot: Snapshot) -> None:

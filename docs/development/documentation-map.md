@@ -18,7 +18,7 @@ documents retain the plans and evidence formerly mixed into it.
 | Purpose; Where information comes from; Program flow | [Program overview](../program/overview.md) |
 | Decisions | [Program decisions](../program/decisions.md), with the newly accepted repository boundary |
 | Causality and recomputation rules | [Specification](../program/specification.md#causality-and-recomputation-rules), retaining rule numbers |
-| Engine: Time, Input and buffering, History, Session, Classification, Recording | [Specification](../program/specification.md); the Bundle subsection is in [formats](../program/formats.md#bundle) |
+| Engine: Time, Input and buffering, History, Session, Classification, Recording | [Specification](../program/specification.md); the Model subsection is in [formats](../program/formats.md#model) |
 | Engine: Processing and Quality | [Methods](../program/methods.md); measured baseline values are in [reference results](experiments/reference-run.md#quality-regression) |
 | Engine: Response (built later) | [Response plan](plans/response.md), explicitly unimplemented |
 | Engine: Training, evaluation and batch | Removed in M13.3; [development tools](tools.md) says where the code and results are |

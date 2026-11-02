@@ -1,4 +1,4 @@
-"""The header and the transport row: the source and protocol chips, and the replay's pause,
+"""The header and the transport row: the source and markers chips, and the replay's pause,
 speed, seek bar, position and state.
 
 The seek bar's positions come from ``seek_seconds`` (a fraction of the bar), ``step_seconds`` (the
@@ -48,8 +48,10 @@ class FileTransportView:
 class HeaderView:
     """The header and transport row.
 
-    - ``source_details``: ``"96 channels · 3.91 Hz · triggers from file"``.
-    - ``protocol``: its name, or ``"none"``.
+    - ``source_name``: the dataset and the recording (``"sport2 · sub-Sub1_task-Motor_run-01"``),
+      or the stream's name.
+    - ``source_details``: ``"96 channels · 3.91 Hz · markers from file"``.
+    - ``markers``: how many values the marker map names (``"8 mapped"``), or ``"none"``.
     - ``state``: ``"Playing · backlog 0.0 s"``, ``"Finished"``, ``"Failed: …"``, …; with
       ``state_status`` BAD when failed.
     """
@@ -57,7 +59,7 @@ class HeaderView:
     source_kind: str
     source_name: str
     source_details: str
-    protocol: str
+    markers: str
     transport: FileTransportView | StreamTransportView | None
     state: str
     state_status: Status | None
@@ -89,16 +91,20 @@ def header_view(
     snapshot: Snapshot,
     runner_error: str | None,
     frozen_at: float | None = None,
+    dataset: str | None = None,
 ) -> HeaderView:
     """Return the header for ``snapshot``; ``runner_error`` (the session thread died) wins over
-    the stream's state."""
+    the stream's state. ``dataset`` names the dataset a file recording is in."""
     state, status = _state(snapshot, runner_error)
-    protocol = snapshot.settings.protocol
+    mapped = len(snapshot.settings.markers.entries)
+    name = snapshot.source.name
+    if dataset is not None and snapshot.source.kind == "file":
+        name = f"{dataset} · {name.removesuffix('_nirs.snirf')}"
     return HeaderView(
         source_kind=_KINDS.get(snapshot.source.kind, snapshot.source.kind),
-        source_name=snapshot.source.name,
+        source_name=name,
         source_details=_details(snapshot.source),
-        protocol="none" if protocol is None else protocol.name,
+        markers=f"{mapped} mapped" if mapped else "none",
         transport=(
             _transport(snapshot)
             if snapshot.stream.progress is not None
@@ -138,12 +144,12 @@ def _stream_transport(
 
 def _details(source: SourceInfo) -> str:
     if source.marker_source is None:
-        triggers = "no marker stream"
+        markers = "no marker stream"
     elif source.marker_source == "file":
-        triggers = "triggers from file"
+        markers = "markers from file"
     else:
-        triggers = f"triggers from marker stream {source.marker_source}"
-    return f"{len(source.channels)} channels · {source.sfreq:.2f} Hz · {triggers}"
+        markers = f"markers from marker stream {source.marker_source}"
+    return f"{len(source.channels)} channels · {source.sfreq:.2f} Hz · {markers}"
 
 
 def _transport(snapshot: Snapshot) -> FileTransportView:

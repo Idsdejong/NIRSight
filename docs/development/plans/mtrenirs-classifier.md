@@ -53,7 +53,7 @@ The [Timestral plan](timestral-deviation.md) uses this section unchanged.
 
 ### Sport 2
 
-* `data/Sport2FingerTapping/` (BIDS): 20 subjects (sub-Sub1..Sub20), one run each, NIRSport 2 at
+* `data/raw/Sport2FingerTapping/` (BIDS; converted into `data/bids/sport2/` in M13.10): 20 subjects (sub-Sub1..Sub20), one run each, NIRSport 2 at
   10.1725 Hz.
 * 20 source–detector pairs × 760/850 nm, raw intensity (`AU`), 3 cm spacing over both motor
   cortices. No short-separation channels. Optode positions are 10-10 template coordinates, not

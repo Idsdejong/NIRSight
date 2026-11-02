@@ -65,8 +65,8 @@ class BeerLambert:
     ) -> None:
         if montage is None:
             raise StageUnavailable(
-                "No optode positions, so no Hb: open a file with positions or pick a montage file "
-                "in Session"
+                "No optode positions, so no Hb: the dataset has no optodes.tsv for this subject "
+                "and the SNIRF has no positions"
             )
         for channel in channels:
             if channel.wavelength_nm is None:
@@ -128,15 +128,13 @@ def _distances_cm(montage: Montage, pair_names: Sequence[str]) -> np.ndarray:
     uncovered = [pair for pair in pair_names if pair not in covered]
     if uncovered:
         raise StageUnavailable(
-            f"Montage '{montage.name}' has no positions for {', '.join(uncovered)}; use a "
-            "montage that covers them"
+            f"No optode positions for {', '.join(uncovered)}; the optode files must cover them"
         )
     distances_cm = montage.distances_mm(pair_names) / 10
     for pair, distance in zip(pair_names, distances_cm, strict=True):
         if not distance > 0:
             raise StageUnavailable(
-                f"Pair {pair} is {distance * 10:g} mm long in montage '{montage.name}'; check "
-                "its positions"
+                f"Pair {pair} is {distance * 10:g} mm long; check its optode positions"
             )
     return distances_cm
 

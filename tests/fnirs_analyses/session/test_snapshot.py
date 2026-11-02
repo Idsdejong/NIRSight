@@ -23,7 +23,7 @@ def test_the_model_types_app_needs_are_exported() -> None:
         "ModelState",
         "ModelNow",
         "ExpectedNow",
-        "BundleInfo",
+        "ModelInfo",
         "Check",
         "ChannelUse",
         "Classes",
@@ -35,4 +35,4 @@ def test_the_model_types_app_needs_are_exported() -> None:
         "NO_CLASS",
     }
     assert model_types <= set(snapshot.__all__)
-    assert {"LoadBundle", "StopModel"} <= set(commands.__all__)
+    assert {"LoadModel", "StopModel"} <= set(commands.__all__)

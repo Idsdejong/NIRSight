@@ -14,7 +14,7 @@ from tests.fnirs_analyses.helpers import REPO_ROOT
     "module",
     (
         "tools.turbosatori.verify_exports",
-        "tools.turbosatori.audit_sport2",
+        "tools.datasets.sport2_to_bids",
         "tools.diagnostics.render_review",
         "tools.diagnostics.colour_spacing_review",
     ),

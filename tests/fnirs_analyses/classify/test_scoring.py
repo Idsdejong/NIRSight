@@ -1,7 +1,8 @@
 """Tests for classify/scoring.py, one hand-made sequence per rule.
 
-Classes: rest (value 2) is 0, task (value 3) is 1; the label delay is 5 s. Blocks: task from 20 s
-(ends 25–34), rest from 30 s (ends 35–49), task from 45 s (ends 50–59), rest from 55 s (running).
+Classes: rest is 0, task is 1 (translated markers: the values are names); the label delay is 5 s.
+Blocks: task from 20 s (ends 25–34), rest from 30 s (ends 35–49), task from 45 s (ends 50–59),
+rest from 55 s (running).
 """
 
 from __future__ import annotations
@@ -11,6 +12,7 @@ import math
 import numpy as np
 import pytest
 
+from fnirs_analyses.classify.model import NO_CLASS, Classes
 from fnirs_analyses.classify.predictions import Predictions
 from fnirs_analyses.classify.scoring import (
     UNCERTAIN_PROBABILITY,
@@ -18,20 +20,23 @@ from fnirs_analyses.classify.scoring import (
     Switch,
     SwitchKind,
     behaviour,
+    expected_classes,
     held_since,
     score,
     score_blocks,
     score_seconds,
 )
-from fnirs_analyses.classify.tasks import NO_CLASS, Task
-from fnirs_analyses.core.protocol import Protocol, Role, TriggerEntry
-from fnirs_analyses.core.triggers import Trigger
+from fnirs_analyses.core.events import Marker
 from tests.fnirs_analyses import helpers
 
-CLASSES = Task.from_scheme("rest vs task", {"rest": ["rest"], "task": ["task"]}).resolve(
-    helpers.SYNTHETIC_PROTOCOL
+CLASSES = helpers.REST_VS_TASK
+MARKERS = (
+    Marker(0.0, "baseline"),
+    Marker(20.0, "task"),
+    Marker(30.0, "rest"),
+    Marker(45.0, "task"),
+    Marker(55.0, "rest"),
 )
-TRIGGERS = (Trigger(0.0, 1), Trigger(20.0, 3), Trigger(30.0, 2), Trigger(45.0, 3), Trigger(55.0, 2))
 DELAY = 5.0
 REST, TASK = 0, 1
 
@@ -56,7 +61,25 @@ def perfect(last_end: float) -> Predictions:
 
 
 def block(scores: BlockScores, onset: float):
-    return next(b for b in scores.blocks if b.trigger.time == onset)
+    return next(b for b in scores.blocks if b.marker.time == onset)
+
+
+def test_expected_classes_use_the_label_at_end_minus_delay() -> None:
+    ends = np.array([10.0, 24.9, 25.0, 34.0, 35.0, 49.0, 50.0])
+
+    classes = expected_classes(CLASSES, MARKERS, ends, 5.0)
+
+    # 10 → 5 s: baseline (no class); 25 → 20 s: the task marker exactly at e − D counts.
+    np.testing.assert_array_equal(classes, [NO_CLASS, NO_CLASS, 1, 1, 0, 0, 1])
+
+
+def test_expected_classes_before_the_first_marker_or_without_markers() -> None:
+    markers = (Marker(20.0, "task"),)
+
+    np.testing.assert_array_equal(
+        expected_classes(CLASSES, markers, np.array([24.0, 26.0]), 5.0), [NO_CLASS, 1]
+    )
+    np.testing.assert_array_equal(expected_classes(CLASSES, (), np.array([24.0]), 5.0), [NO_CLASS])
 
 
 # ---------------------------------------------------------------------------
@@ -67,7 +90,7 @@ def block(scores: BlockScores, onset: float):
 def test_seconds_without_a_class_are_not_scored() -> None:
     predictions = perfect(40.0)
 
-    scores = score(predictions, CLASSES, TRIGGERS, DELAY)
+    scores = score(predictions, CLASSES, MARKERS, DELAY)
 
     # Ends 15–24 look at labels before 20 s: the baseline (value 1, no class).
     assert scores.seconds.n_scored == len(predictions) - 10
@@ -90,7 +113,7 @@ def test_confusion_recall_balanced_accuracy_and_chance() -> None:
 def test_the_expected_class_per_prediction_is_kept_read_only() -> None:
     predictions = perfect(40.0)
 
-    seconds = score(predictions, CLASSES, TRIGGERS, DELAY).seconds
+    seconds = score(predictions, CLASSES, MARKERS, DELAY).seconds
 
     assert seconds.expected.shape == predictions.ends.shape
     np.testing.assert_array_equal(seconds.expected[:10], NO_CLASS)
@@ -132,9 +155,9 @@ def test_blocks_right_and_wrong() -> None:
     classes[(predictions.ends >= 35) & (predictions.ends < 50)] = TASK  # rest block all wrong
     predictions = one_hot(predictions.ends, classes)
 
-    scores = score_blocks(predictions, CLASSES, TRIGGERS, DELAY)
+    scores = score_blocks(predictions, CLASSES, MARKERS, DELAY)
 
-    assert [b.trigger.time for b in scores.blocks] == [20.0, 30.0, 45.0, 55.0]
+    assert [b.marker.time for b in scores.blocks] == [20.0, 30.0, 45.0, 55.0]
     assert [b.right for b in scores.blocks] == [True, False, True, False]
     assert block(scores, 30.0).predicted == TASK
     assert block(scores, 30.0).mean_probability == 0.0
@@ -146,7 +169,7 @@ def test_block_edges_include_onset_plus_delay_and_exclude_next_onset_plus_delay(
     ends = np.array([24.0, 25.0, 34.0, 35.0])
     predictions = one_hot(ends, np.array([REST, TASK, TASK, REST]))
 
-    scores = score_blocks(predictions, CLASSES, TRIGGERS, DELAY)
+    scores = score_blocks(predictions, CLASSES, MARKERS, DELAY)
 
     # Task block: ends 25 and 34 only; 24 is before it, 35 belongs to the rest block.
     assert block(scores, 20.0).mean_probability == 1.0
@@ -154,12 +177,12 @@ def test_block_edges_include_onset_plus_delay_and_exclude_next_onset_plus_delay(
 
 
 def test_a_block_completes_once_an_end_reaches_next_onset_plus_delay() -> None:
-    assert not block(score_blocks(perfect(34.0), CLASSES, TRIGGERS, DELAY), 20.0).complete
-    assert block(score_blocks(perfect(35.0), CLASSES, TRIGGERS, DELAY), 20.0).complete
+    assert not block(score_blocks(perfect(34.0), CLASSES, MARKERS, DELAY), 20.0).complete
+    assert block(score_blocks(perfect(35.0), CLASSES, MARKERS, DELAY), 20.0).complete
 
 
 def test_a_running_block_is_not_counted() -> None:
-    scores = score_blocks(perfect(70.0), CLASSES, TRIGGERS, DELAY)
+    scores = score_blocks(perfect(70.0), CLASSES, MARKERS, DELAY)
 
     last = block(scores, 55.0)
     assert last.next_onset is None
@@ -170,7 +193,7 @@ def test_a_running_block_is_not_counted() -> None:
 
 
 def test_a_block_without_ends_has_no_prediction() -> None:
-    scores = score_blocks(Predictions.empty(2), CLASSES, TRIGGERS, DELAY)
+    scores = score_blocks(Predictions.empty(2), CLASSES, MARKERS, DELAY)
 
     first = block(scores, 20.0)
     assert first.predicted is None
@@ -185,7 +208,7 @@ def test_a_block_without_ends_has_no_prediction() -> None:
 
 def task_block_switch(first: float, classes: list[int]) -> Switch:
     return block(
-        score_blocks(predictions_from(first, classes), CLASSES, TRIGGERS, DELAY), 20.0
+        score_blocks(predictions_from(first, classes), CLASSES, MARKERS, DELAY), 20.0
     ).switch
 
 
@@ -232,7 +255,7 @@ def test_the_median_switch_uses_numeric_completed_blocks_only() -> None:
     )
     predictions = one_hot(20.0 + np.arange(len(classes), dtype=float), classes)
 
-    scores = score_blocks(predictions, CLASSES, TRIGGERS, DELAY)
+    scores = score_blocks(predictions, CLASSES, MARKERS, DELAY)
 
     assert [b.switch.kind for b in scores.blocks] == [
         SwitchKind.SECONDS,
@@ -252,21 +275,13 @@ def test_the_median_switch_uses_numeric_completed_blocks_only() -> None:
 
 
 def test_the_block_class_is_the_highest_mean_probability_not_the_majority_vote() -> None:
-    protocol = Protocol(
-        "three",
-        (
-            TriggerEntry(1, "a", Role.TASK),
-            TriggerEntry(2, "b", Role.TASK),
-            TriggerEntry(3, "c", Role.TASK),
-        ),
-    )
-    classes = Task.from_scheme("abc", {"a": ["a"], "b": ["b"], "c": ["c"]}).resolve(protocol)
-    triggers = (Trigger(0.0, 2), Trigger(3.0, 1))
+    classes = Classes((("a", ("a",)), ("b", ("b",)), ("c", ("c",))))
+    markers = (Marker(0.0, "b"), Marker(3.0, "a"))
     probabilities = np.array([[0.5, 0.45, 0.05], [0.5, 0.45, 0.05], [0.0, 1.0, 0.0]])
     ends = np.array([0.0, 1.0, 2.0])
     predictions = Predictions(ends, probabilities, np.zeros(3), np.zeros(3))
 
-    first = score_blocks(predictions, classes, triggers, 0.0).blocks[0]
+    first = score_blocks(predictions, classes, markers, 0.0).blocks[0]
 
     assert np.bincount(predictions.predicted).argmax() == 0  # the majority says a
     assert first.predicted == 1

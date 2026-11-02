@@ -119,7 +119,7 @@ class Plot(QFrame):
             item.setBrush(pg.mkBrush(band.color))
 
     def _update_marks(self, view: PlotView) -> None:
-        # Labels can change with a protocol even while the data are paused.
+        # Labels can change with the marker map even while the data are paused.
         for item in self.marks:
             self.graph.removeItem(item)
         self.marks = []

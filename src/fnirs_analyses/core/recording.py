@@ -6,30 +6,29 @@ copies, so a recording can be shared between threads and replayed any number of 
 
 from __future__ import annotations
 
-from collections.abc import Mapping
-from dataclasses import dataclass, field
-from types import MappingProxyType
+from dataclasses import dataclass
 
 import numpy as np
 
 from fnirs_analyses.core.channels import ChannelInfo
 from fnirs_analyses.core.channels import wavelengths as channel_wavelengths
+from fnirs_analyses.core.events import Marker
 from fnirs_analyses.core.montage import Montage
-from fnirs_analyses.core.triggers import Trigger
 
 
 @dataclass(frozen=True, slots=True, eq=False)
 class Recording:
-    """A run: raw intensities with their channels, triggers and, if known, the montage.
+    """A run: raw intensities with their channels, markers and, if known, the montage.
 
     - ``name``: the file name, e.g. ``"S01R1.nirs"``.
     - ``times``: ``(n,)`` s on the file's clock, strictly increasing, n ≥ 2.
     - ``intensities``: ``(n, n_channels)`` raw intensity in device units.
     - ``channels``: one per column, ``channels[i].index == i``.
     - ``sfreq``: the sample rate in Hz.
-    - ``triggers``: on the file's clock, sorted by time, then value.
-    - ``stim_names``: the file's condition names that aren't just the trigger value.
+    - ``markers``: on the file's clock, sorted by time; equal times keep the order given.
     - ``montage``: None when the file has no usable positions.
+    - ``participant_age_years``: from the dataset's ``participants.tsv``; None when unknown or not
+      read from a dataset.
     """
 
     name: str
@@ -37,18 +36,15 @@ class Recording:
     intensities: np.ndarray
     channels: tuple[ChannelInfo, ...]
     sfreq: float
-    triggers: tuple[Trigger, ...] = ()
-    stim_names: Mapping[int, str] = field(default_factory=dict)
+    markers: tuple[Marker, ...] = ()
     montage: Montage | None = None
+    participant_age_years: int | None = None
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "times", _read_only_copy(self.times))
         object.__setattr__(self, "intensities", _read_only_copy(self.intensities))
         object.__setattr__(self, "channels", tuple(self.channels))
-        object.__setattr__(
-            self, "triggers", tuple(sorted(self.triggers, key=lambda t: (t.time, t.value)))
-        )
-        object.__setattr__(self, "stim_names", MappingProxyType(dict(self.stim_names)))
+        object.__setattr__(self, "markers", tuple(sorted(self.markers, key=lambda m: m.time)))
         self._check()
 
     @property

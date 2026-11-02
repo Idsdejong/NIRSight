@@ -1,0 +1,110 @@
+"""Tests for session/dataset.py: nirsight.json, new datasets, and listing datasets and models."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+import pytest
+
+from fnirs_analyses.analysis.quality import QualityThresholds
+from fnirs_analyses.core.baseline import BaselineMarkers
+from fnirs_analyses.formats.bids.paths import recording_path
+from fnirs_analyses.formats.bids.write import create_dataset, import_recording
+from fnirs_analyses.processing.presets import TS_INSPIRED
+from fnirs_analyses.session.dataset import (
+    DatasetConfig,
+    dataset_of,
+    list_datasets,
+    load_config,
+    model_path,
+    models,
+    new_dataset,
+    save_config,
+)
+from fnirs_analyses.session.settings import SessionSettings
+from tests.fnirs_analyses import helpers
+
+
+def test_the_config_round_trips(tmp_path: Path) -> None:
+    dataset = new_dataset(tmp_path, "study", "motor")
+    settings = SessionSettings(
+        markers=helpers.SYNTHETIC_MARKERS,
+        baseline_rule=BaselineMarkers(),
+        view_preset=TS_INSPIRED,
+        thresholds=QualityThresholds(sci_good=0.9),
+        processing_sample_rate_hz=10.0,
+    )
+    config = DatasetConfig("motor", settings, "rest-vs-task")
+
+    save_config(dataset, config)
+
+    assert load_config(dataset) == config
+    data = json.loads((dataset / "nirsight.json").read_text(encoding="utf-8"))
+    assert list(data) == [
+        "schema_version",
+        "task",
+        "markers",
+        "baseline",
+        "processing",
+        "quality",
+        "model",
+    ]
+    assert data["markers"]["1"] == {"name": "baseline", "role": "baseline"}
+    assert data["processing"]["sample_rate_hz"] == 10.0
+    assert not (dataset / "nirsight.json.tmp").exists()
+
+
+def test_a_new_dataset_has_default_settings_and_its_task(tmp_path: Path) -> None:
+    dataset = new_dataset(tmp_path, "study", "motor")
+
+    assert dataset == tmp_path / "study"
+    assert load_config(dataset) == DatasetConfig("motor")
+    with pytest.raises(ValueError, match="only letters and digits"):
+        new_dataset(tmp_path, "other", "finger-tap")
+    with pytest.raises(ValueError, match="one folder name"):
+        new_dataset(tmp_path, "a/b", "motor")
+
+
+def test_a_missing_config_is_written_with_the_first_recordings_task(tmp_path: Path) -> None:
+    dataset = create_dataset(tmp_path / "study", "study")
+    with pytest.raises(ValueError, match="no recording to take the task from"):
+        load_config(dataset)
+    recording = helpers.as_recording(helpers.synthetic_recording())
+    snirf = helpers.write_snirf(recording, tmp_path / "r.snirf")
+    import_recording(snirf, recording_path(dataset, "01", "motor", 1))
+
+    assert load_config(dataset) == DatasetConfig("motor")
+    assert (dataset / "nirsight.json").is_file()
+
+
+def test_an_unknown_version_or_key_is_refused(tmp_path: Path) -> None:
+    dataset = new_dataset(tmp_path, "study", "motor")
+    path = dataset / "nirsight.json"
+    data = json.loads(path.read_text(encoding="utf-8"))
+
+    path.write_text(json.dumps({**data, "schema_version": 2}), encoding="utf-8")
+    with pytest.raises(ValueError, match="schema_version 2 is not supported"):
+        load_config(dataset)
+    path.write_text(json.dumps({**data, "extra": 1}), encoding="utf-8")
+    with pytest.raises(ValueError, match="unknown keys"):
+        load_config(dataset)
+
+
+def test_datasets_and_models_are_listed(tmp_path: Path) -> None:
+    root = tmp_path / "bids"
+    second = new_dataset(root, "b", "motor")
+    first = new_dataset(root, "a", "motor")
+    (root / "not-a-dataset").mkdir()
+    folder = model_path(first, "lda").parent
+    folder.mkdir(parents=True)
+    for name in ("svm.json", "svm.joblib", "lda.json"):
+        (folder / name).write_text("", encoding="utf-8")
+
+    assert list_datasets(root) == [first, second]
+    assert list_datasets(tmp_path / "missing") == []
+    assert models(first) == ["lda", "svm"]
+    assert models(second) == []
+    assert model_path(first, "lda") == first / "derivatives" / "nirsight" / "models" / "lda.json"
+    assert dataset_of(first / "sub-01" / "nirs" / "x.snirf") == first.absolute()
+    assert dataset_of(tmp_path / "x.snirf") is None

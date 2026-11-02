@@ -1,12 +1,13 @@
-"""Scoring: pure functions of the predictions, triggers and classes.
+"""Scoring: pure functions of the predictions, the translated markers and the classes.
 
-Nothing here is stored. The session scores again whenever the predictions, the triggers or the
-protocol change, so a protocol change rescores without reprocessing.
+Nothing here is stored. The session scores again whenever the predictions, the markers or the
+marker map change, so a map change rescores without reprocessing. Markers come translated by the
+marker map: their values are names, compared with the classes' labels.
 
 - **Per second:** the expected class at end ``e`` is the class of the label at ``e − D``; ends
   without one are not scored.
-- **Blocks:** every trigger whose value is in a class starts a block, which lasts until the next
-  trigger. Its ends are ``onset + D ≤ e < next onset + D``.
+- **Blocks:** every marker whose name is in a class starts a block, which lasts until the next
+  strictly later marker (``core.events.blocks``). Its ends are ``onset + D ≤ e < next onset + D``.
 - **Behaviour:** for runs without ground truth, the share of predictions per class, how often
   the prediction switches, how long it holds a class and how sure it is.
 """
@@ -20,10 +21,9 @@ from enum import StrEnum
 
 import numpy as np
 
+from fnirs_analyses.classify.model import NO_CLASS, Classes
 from fnirs_analyses.classify.predictions import Predictions
-from fnirs_analyses.classify.tasks import NO_CLASS, Classes
-from fnirs_analyses.classify.windows import expected_classes
-from fnirs_analyses.core.triggers import Trigger
+from fnirs_analyses.core.events import Marker, blocks
 
 UNCERTAIN_PROBABILITY = 0.6  # a prediction with P(predicted) below this is uncertain
 
@@ -72,15 +72,15 @@ class Switch:
 
 @dataclass(frozen=True, slots=True)
 class BlockScore:
-    """One block: from its trigger to the next.
+    """One block: from its marker (translated: the value is its name) to the next.
 
-    - ``next_onset``: the next trigger's time; None while the block runs.
+    - ``next_onset``: the next strictly later marker's time; None while the block runs.
     - ``predicted``: the class with the highest mean probability over the block's ends; None
       without ends.
     - ``mean_probability``: mean P(expected) over the block's ends; NaN without ends.
     """
 
-    trigger: Trigger
+    marker: Marker
     next_onset: float | None
     expected: int
     predicted: int | None
@@ -167,6 +167,29 @@ class Behaviour:
             getattr(self, name).flags.writeable = False
 
 
+def expected_classes(
+    classes: Classes, markers: Sequence[Marker], ends: np.ndarray, delay_seconds: float
+) -> np.ndarray:
+    """Return the class index of the label at ``e − D`` per end, ``(m,)`` int.
+
+    ``markers`` are translated (values are names) and in time order. The label at ``u`` is the
+    name of the latest marker with time ≤ ``u``; ``NO_CLASS`` where there is none yet or its name
+    is in no class.
+    """
+    ends = np.asarray(ends, dtype=np.float64)
+    marker_times = np.array([marker.time for marker in markers], dtype=np.float64)
+    marker_classes = np.array(
+        [classes.index_of(marker.value) for marker in markers], dtype=np.int64
+    )
+    index = np.searchsorted(marker_times, ends - delay_seconds, side="right") - 1
+    result = np.full(len(ends), NO_CLASS, dtype=np.int64)
+    if not len(markers):
+        return result
+    found = index >= 0
+    result[found] = marker_classes[index[found]]
+    return result
+
+
 def score_seconds(expected: np.ndarray, predicted: np.ndarray, n_classes: int) -> SecondScores:
     """Return the per-second scores of predicted against expected class indices, both ``(n,)``.
 
@@ -189,10 +212,10 @@ def score_seconds(expected: np.ndarray, predicted: np.ndarray, n_classes: int) -
 def score_blocks(
     predictions: Predictions,
     classes: Classes,
-    triggers: Sequence[Trigger],
+    markers: Sequence[Marker],
     delay_seconds: float,
 ) -> BlockScores:
-    """Return a score per block; ``triggers`` are in time order.
+    """Return a score per block; ``markers`` are translated and in time order.
 
     A block's ends are ``onset + D ≤ e < next onset + D``; it is complete once the newest end is
     ``≥ next onset + D``. The switch is the first block end ``i`` where the prediction at ``i`` and
@@ -200,26 +223,23 @@ def score_blocks(
     is the block's first end and the last prediction at or before the onset was the expected class
     too.
     """
-    blocks = []
-    for index, trigger in enumerate(triggers):
-        expected = classes.index_of(trigger.value)
-        if expected == NO_CLASS:
-            continue
-        later = (other for other in triggers[index + 1 :] if other.time > trigger.time)
-        next_onset = next((other.time for other in later), None)
-        blocks.append(_score_block(predictions, trigger, next_onset, expected, delay_seconds))
-    return BlockScores(tuple(blocks))
+    scored = []
+    for marker, block in zip(markers, blocks(markers, None), strict=True):
+        expected = classes.index_of(marker.value)
+        if expected != NO_CLASS:
+            scored.append(_score_block(predictions, marker, block.end, expected, delay_seconds))
+    return BlockScores(tuple(scored))
 
 
 def _score_block(
     predictions: Predictions,
-    trigger: Trigger,
+    marker: Marker,
     next_onset: float | None,
     expected: int,
     delay_seconds: float,
 ) -> BlockScore:
     ends = predictions.ends
-    first = int(np.searchsorted(ends, trigger.time + delay_seconds, side="left"))
+    first = int(np.searchsorted(ends, marker.time + delay_seconds, side="left"))
     stop = (
         len(ends)
         if next_onset is None
@@ -231,8 +251,8 @@ def _score_block(
         predicted, mean_probability = int(np.argmax(means)), float(means[expected])
     else:
         predicted, mean_probability = None, float("nan")
-    switch = _switch(predictions, trigger.time, first, stop, expected, complete)
-    return BlockScore(trigger, next_onset, expected, predicted, mean_probability, complete, switch)
+    switch = _switch(predictions, marker.time, first, stop, expected, complete)
+    return BlockScore(marker, next_onset, expected, predicted, mean_probability, complete, switch)
 
 
 def _switch(
@@ -253,14 +273,15 @@ def _switch(
 def score(
     predictions: Predictions,
     classes: Classes,
-    triggers: Sequence[Trigger],
+    markers: Sequence[Marker],
     delay_seconds: float,
 ) -> Scores:
-    """Return the per-second and per-block scores of the predictions."""
-    expected = expected_classes(classes, triggers, predictions.ends, delay_seconds)
+    """Return the per-second and per-block scores of the predictions; ``markers`` are
+    translated and in time order."""
+    expected = expected_classes(classes, markers, predictions.ends, delay_seconds)
     return Scores(
         score_seconds(expected, predictions.predicted, len(classes)),
-        score_blocks(predictions, classes, triggers, delay_seconds),
+        score_blocks(predictions, classes, markers, delay_seconds),
     )
 
 

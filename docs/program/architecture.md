@@ -9,11 +9,11 @@ also retains planned modules and historical implementation names.
 
 | Component | Responsibility |
 |---|---|
-| `core/` | Channels, time-indexed history, triggers, protocols, montages and baseline rules |
-| `formats/`, `sources/` | Read/write recordings; feed file or LSL samples into the engine |
+| `core/` | Channels, time-indexed history, events (markers, blocks, the marker map), montages and baseline rules |
+| `formats/`, `sources/` | Read/write recordings and BIDS datasets (`formats/bids/`); feed file or LSL samples into the engine |
 | `processing/` | Stateful causal stages, presets, chain validation and frequency response |
 | `analysis/` | Raw-signal quality metrics and frozen baseline flags |
-| `classify/` | Bundle contracts, windows, features, supported model identifiers, inference and scoring |
+| `classify/` | The model file, windows, features, supported model identifiers, inference and scoring |
 | `session/`, `recorder.py` | Own runtime state, apply commands, publish snapshots and persist a session |
 | `app/` | Qt widgets and pure view models; renders snapshots and submits commands |
 | `tools/` (outside `src/`) | Dataset helpers, Turbo-Satori audits and development diagnostics |
@@ -37,7 +37,7 @@ enforces it (M0.2).
 | `analysis` | core, processing | numpy, scipy |
 | `classify` | core, processing, analysis | sklearn, xgboost, joblib; torch only inside the GRU adapter |
 | `session`, `recorder` | core, formats, sources, processing, analysis, classify | — |
-| `app` | core, session. Anything else the GUI needs (checks, scores) reaches it through `session.snapshot`, and preset editing through `session.presets`; protocol and montage files are read by the app, other files are opened by sending a command with the path | PySide6, pyqtgraph |
+| `app` | core, session. Anything else the GUI needs (checks, scores) reaches it through `session.snapshot`, preset editing through `session.presets`, and datasets (listing them, their recordings and models, `nirsight.json`) through `session.dataset`; other files are opened by sending a command with the path | PySide6, pyqtgraph |
 | program launchers | runtime layers, never tools | runtime dependencies |
 
 Never: `fnirs_streaming` imports in analysis layers, Qt outside runtime `app/`,
@@ -52,14 +52,14 @@ Tool dependencies are enforced by `tests/tools/test_boundaries.py`:
 | `turbosatori` | datasets and its own modules | Formats and processing being audited; owns TS's `.ntc` export reader |
 | `diagnostics` | datasets, turbosatori and its own modules | App/private interfaces and Qt permitted for development reviews |
 
-Launchers resolve dataset rules and choose settings. Tests fit their own small bundles
+Launchers resolve dataset rules and choose settings. Tests fit their own small models
 (`tests/fnirs_analyses/helpers.py`); shared fixtures are in `tests/conftest.py`. See [tools](../development/tools.md) for commands and dependencies.
 
 ## Threads and data flow
 
 ```
 Source ──poll──> SourceReader thread ──queue──> Session.step() on the SessionRunner thread
-                                                 │  raw History, TriggerLog, view Pipeline,
+                                                 │  raw History, MarkerLog, view Pipeline,
                                                  │  QualityTracker, LiveModel, Recorder
                                                  └─> Snapshot (frozen) ──> runner.latest
 GUI thread: QTimer (~10 Hz) reads runner.latest → visible tab.update_view(snapshot)

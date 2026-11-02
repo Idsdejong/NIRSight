@@ -27,7 +27,6 @@ from tests.fnirs_analyses import helpers
 
 CHANNELS = describe_channels(["S1_D1 760", "S2_D2 760", "S1_D1 850", "S2_D2 850"])
 MONTAGE = Montage(
-    "two pairs",
     sources=((0.0, 0.0, 0.0), (100.0, 0.0, 0.0)),
     detectors=((30.0, 0.0, 0.0), (100.0, 40.0, 0.0)),
     pairs=("S1_D1", "S2_D2"),
@@ -150,7 +149,7 @@ def test_rows_before_the_baseline_ends_are_zero_whatever_the_input() -> None:
             replace(CONTEXT, participant_age_years=None),
             "needs the participant's age",
         ),
-        (["S3_D3 760", "S3_D3 850"], CONTEXT, "no positions for S3_D3"),
+        (["S3_D3 760", "S3_D3 850"], CONTEXT, "positions for S3_D3"),
     ],
 )
 def test_data_it_cannot_handle_makes_it_unavailable(

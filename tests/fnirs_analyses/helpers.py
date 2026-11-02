@@ -1,4 +1,4 @@
-"""Shared test helpers: synthetic recordings, a synthetic bundle, the chunk-invariance check, a
+"""Shared test helpers: synthetic recordings, a synthetic model, the chunk-invariance check, a
 fake clock, scripted feeds, sessions stepped to a time, test-only stage kinds, and the package
 layout and its imports.
 
@@ -17,23 +17,23 @@ from pathlib import Path
 
 import numpy as np
 import pytest
+from scipy.io import savemat
 from scipy.signal import lfilter
 from sklearn.discriminant_analysis import LinearDiscriminantAnalysis
 from sklearn.impute import SimpleImputer
 from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import StandardScaler
 
-from fnirs_analyses.classify.bundle import Bundle, BundleInfo
 from fnirs_analyses.classify.feature_stream import FeatureStream
 from fnirs_analyses.classify.features import FeatureInput
-from fnirs_analyses.classify.tasks import NO_CLASS, Task
-from fnirs_analyses.classify.windows import WindowSpec, expected_classes
+from fnirs_analyses.classify.model import NO_CLASS, Classes, Model, ModelInfo, save_model
+from fnirs_analyses.classify.scoring import expected_classes
+from fnirs_analyses.classify.windows import WindowSpec
 from fnirs_analyses.core.baseline import BaselineRule, BaselineWindow, FirstSeconds, resolve
 from fnirs_analyses.core.channels import describe_channels
+from fnirs_analyses.core.events import Marker, MarkerEntry, MarkerMap, Role
 from fnirs_analyses.core.montage import Montage
-from fnirs_analyses.core.protocol import Protocol, Role, TriggerEntry
 from fnirs_analyses.core.recording import Recording
-from fnirs_analyses.core.triggers import Trigger
 from fnirs_analyses.formats.snirf_writer import SnirfWriter
 from fnirs_analyses.processing.base import (
     DOMAINS,
@@ -64,7 +64,6 @@ LAUNCHERS = frozenset(
     {
         "analyses_app",
         "replay_headless",
-        "export_montage",
     }
 )
 
@@ -78,14 +77,13 @@ PRAHL = {760: (1486.5865, 3843.707), 850: (2526.391, 1798.643)}
 # A 20 s baseline block (value 1), then four 10 s task blocks (3), each followed by 15 s rest (2).
 DEFAULT_BLOCKS = ((1, 20.0), *((3, 10.0), (2, 15.0)) * 4)
 RESPONSE_TIME_CONSTANT_SECONDS = 3.0
-# Names and roles of DEFAULT_BLOCKS' trigger values.
-SYNTHETIC_PROTOCOL = Protocol(
-    "synthetic",
+# Names and roles of DEFAULT_BLOCKS' marker values.
+SYNTHETIC_MARKERS = MarkerMap(
     (
-        TriggerEntry(1, "baseline", Role.BASELINE),
-        TriggerEntry(2, "rest", Role.REST),
-        TriggerEntry(3, "task", Role.TASK),
-    ),
+        MarkerEntry("1", "baseline", Role.BASELINE),
+        MarkerEntry("2", "rest", Role.REST),
+        MarkerEntry("3", "task", Role.TASK),
+    )
 )
 
 
@@ -144,7 +142,8 @@ class SyntheticRecording:
       second (the Homer order). ``channel_names`` follow the ``S#_D# <wavelength>`` convention.
     - ``hbo_um``, ``hbr_um``: ``(n, n_pairs)``, the truth in µM. They are zero until the first task
       block, so an OD baseline over the first block recovers them exactly when there is no noise.
-    - ``trigger_times``, ``trigger_values``: one trigger at the start of each block.
+    - ``marker_times``, ``marker_values``: one marker at the start of each block; the values
+      are the blocks' values as strings.
     """
 
     times: np.ndarray
@@ -157,8 +156,8 @@ class SyntheticRecording:
     dpf: float
     hbo_um: np.ndarray
     hbr_um: np.ndarray
-    trigger_times: np.ndarray
-    trigger_values: np.ndarray
+    marker_times: np.ndarray
+    marker_values: np.ndarray
 
 
 def synthetic_recording(
@@ -178,7 +177,7 @@ def synthetic_recording(
 ) -> SyntheticRecording:
     """Return a recording whose intensities follow the forward MBLL from known ΔHbO and ΔHbR.
 
-    ``blocks`` are ``(trigger value, duration in s)``, back to back from 0 s. During blocks whose
+    ``blocks`` are ``(marker value, duration in s)``, back to back from 0 s. During blocks whose
     value is in ``task_values``, HbO rises towards ``amplitude_um`` (first order, 3 s time
     constant) and decays afterwards; HbR mirrors it at a third of the size. Pair *i*'s response is
     scaled by a gain going from 1 for the first pair to 0.25 for the last.
@@ -237,20 +236,19 @@ def synthetic_recording(
         dpf=dpf,
         hbo_um=hbo_um,
         hbr_um=hbr_um,
-        trigger_times=starts,
-        trigger_values=values,
+        marker_times=starts,
+        marker_values=values.astype(str),
     )
 
 
 def as_recording(synthetic: SyntheticRecording, name: str = "synthetic") -> Recording:
-    """Return a synthetic recording as a ``Recording``, with its triggers and a montage.
+    """Return a synthetic recording as a ``Recording``, with its markers and a montage.
 
     Source *i* sits at ``(100·i, 0, 0)`` mm and detector *i* at ``(100·i + d, 0, 0)``, with ``d``
     the pair's distance, so the montage's distances equal ``synthetic.distances_mm``.
     """
     numbers = range(1, len(synthetic.pair_names) + 1)
     montage = Montage(
-        name=f"{name} montage",
         sources=tuple((100.0 * i, 0.0, 0.0) for i in numbers),
         detectors=tuple(
             (100.0 * i + float(d), 0.0, 0.0)
@@ -258,9 +256,9 @@ def as_recording(synthetic: SyntheticRecording, name: str = "synthetic") -> Reco
         ),
         pairs=synthetic.pair_names,
     )
-    triggers = tuple(
-        Trigger(float(time), int(value))
-        for time, value in zip(synthetic.trigger_times, synthetic.trigger_values, strict=True)
+    markers = tuple(
+        Marker(float(time), str(value))
+        for time, value in zip(synthetic.marker_times, synthetic.marker_values, strict=True)
     )
     return Recording(
         name=name,
@@ -268,13 +266,13 @@ def as_recording(synthetic: SyntheticRecording, name: str = "synthetic") -> Reco
         intensities=synthetic.intensities,
         channels=describe_channels(synthetic.channel_names),
         sfreq=synthetic.sfreq,
-        triggers=triggers,
+        markers=markers,
         montage=montage,
     )
 
 
 def write_snirf(recording: Recording, path: Path) -> Path:
-    """Write ``recording`` (times, intensities, triggers and montage) to a SNIRF file at ``path``
+    """Write ``recording`` (times, intensities, markers and montage) to a SNIRF file at ``path``
     and return the path."""
     writer = SnirfWriter(
         path,
@@ -285,12 +283,58 @@ def write_snirf(recording: Recording, path: Path) -> Path:
         created=datetime(2026, 1, 1, tzinfo=UTC),
     )
     writer.append(recording.times, recording.intensities)
-    writer.add_triggers(
-        np.array([trigger.time for trigger in recording.triggers]),
-        np.array([trigger.value for trigger in recording.triggers]),
+    writer.add_markers(
+        np.array([marker.time for marker in recording.markers]),
+        np.array([marker.value for marker in recording.markers], dtype=np.str_),
     )
     writer.close()
     return path
+
+
+def write_nirs(
+    path: Path,
+    synthetic: SyntheticRecording,
+    *,
+    unit: str | None = "mm",
+    distance: float = 30.0,
+    condition_names: Sequence[str] | None = None,
+    positions_3d: bool = False,
+    without: Sequence[str] = (),
+) -> None:
+    """Write ``synthetic`` as a Homer ``.nirs`` file, one condition per distinct marker value.
+
+    Source *i* sits at ``(100·i, 0, 0)`` and detector *i* ``distance`` further along x, in
+    ``unit``. With ``positions_3d``, ``SrcPos``/``DetPos`` hold zeros and the 3D fields the
+    positions.
+    """
+    n_pairs = len(synthetic.pair_names)
+    values = sorted(set(synthetic.marker_values.tolist()))
+    stims = np.zeros((len(synthetic.times), len(values)))
+    rows = np.searchsorted(synthetic.times, synthetic.marker_times)
+    stims[rows, [values.index(value) for value in synthetic.marker_values]] = 1
+    sources = np.array([[100.0 * i, 0.0, 0.0] for i in range(1, n_pairs + 1)])
+    detectors = sources + [distance, 0.0, 0.0]
+    probe: dict[str, object] = {
+        "Lambda": np.array([synthetic.wavelengths_nm], dtype=float),
+        "MeasList": np.array([[i, i, 1, w] for w in (1, 2) for i in range(1, n_pairs + 1)]),
+        "SrcPos": np.zeros_like(sources) if positions_3d else sources,
+        "DetPos": np.zeros_like(detectors) if positions_3d else detectors,
+    }
+    if positions_3d:
+        probe |= {"SrcPos3D": sources, "DetPos3D": detectors}
+    if unit is not None:
+        probe["SpatialUnit"] = unit
+    names = condition_names or [str(value) for value in values]
+    contents = {
+        "d": synthetic.intensities,
+        "t": synthetic.times[:, None],
+        "s": stims,
+        "SD": probe,
+        "CondNames": np.array(names, dtype=object),
+    }
+    for key in without:
+        del contents[key]
+    savemat(path, contents)
 
 
 def pulse_recording(
@@ -307,7 +351,7 @@ def pulse_recording(
     Intensities are ``base · (1 + 0.01 · s)``, with ``base`` from 0.5 to 1.5 over the channels. A
     coupled pair's ``s`` is the same ``sin(2π · heart_hz · t)`` at every wavelength plus
     independent noise with SD 0.05 per channel; an uncoupled pair's is independent standard-normal
-    noise per channel. Channels are in Homer order, named ``S{i}_D{i} {nm}``; no triggers, no
+    noise per channel. Channels are in Homer order, named ``S{i}_D{i} {nm}``; no markers, no
     montage.
     """
     times = np.arange(round(seconds * sfreq)) / sfreq
@@ -335,7 +379,7 @@ def pulse_recording(
 # classification
 # ---------------------------------------------------------------------------
 
-REST_VS_TASK = Task.from_scheme("rest vs task", {"rest": ["rest"], "task": ["task"]})
+REST_VS_TASK = Classes((("rest", ("rest",)), ("task", ("task",))))
 
 
 def classify_recording(
@@ -349,61 +393,65 @@ def classify_recording(
     return as_recording(synthetic)
 
 
-def synthetic_bundle(
+def synthetic_model(
     recording: Recording,
     *,
     name: str | None = None,
     rule: BaselineRule = FirstSeconds(20.0),
     window: WindowSpec = WindowSpec(),
     preset: Preset = REFERENCE,
-    participant_age_years: int | None = None,
-) -> Bundle:
-    """Return a rest vs task LDA bundle fitted on ``recording`` with ``SYNTHETIC_PROTOCOL``.
+) -> Model:
+    """Return a rest vs task LDA model fitted on ``recording`` with ``SYNTHETIC_MARKERS``.
 
     The model reads the mean and slope of every HbO and HbR channel of ``preset``'s filtered tap,
     computed by the live model's ``FeatureStream`` over the whole recording in one chunk; the
-    labels are the classes at ``e − D``. The age goes to the pipeline (a TS preset needs one). A
-    test-only fit: the program doesn't train.
+    labels are the classes at ``e − D``. The recording's age goes to the pipeline (a TS preset
+    needs one). A test-only fit: the program doesn't train.
     """
-    classes = REST_VS_TASK.resolve(SYNTHETIC_PROTOCOL)
     origin = float(recording.times[0])
-    triggers = tuple(Trigger(t.time - origin, t.value) for t in recording.triggers)
-    baseline = resolve(rule, 0.0, triggers, SYNTHETIC_PROTOCOL)
+    markers = tuple(Marker(m.time - origin, m.value) for m in recording.markers)
+    baseline = resolve(rule, 0.0, markers, SYNTHETIC_MARKERS)
     context = PipelineContext(
         recording.channels,
         recording.sfreq,
         recording.montage,
         baseline,
-        participant_age_years=participant_age_years,
+        participant_age_years=recording.participant_age_years,
     )
     tap = Pipeline.build(preset, context).tap("filtered")
     feature_input = FeatureInput.from_tap("filtered", tap, ("hbo", "hbr"), ("mean", "slope"))
     stream = FeatureStream(preset, feature_input, window, context)
     ends, features = stream.push(recording.times - origin, recording.intensities)
-    labels = expected_classes(classes, triggers, ends, window.delay_seconds)
+    labels = expected_classes(
+        REST_VS_TASK, SYNTHETIC_MARKERS.translate(markers), ends, window.delay_seconds
+    )
     used = labels != NO_CLASS
-    model = make_pipeline(
+    estimator = make_pipeline(
         SimpleImputer(keep_empty_features=True),
         StandardScaler(),
         LinearDiscriminantAnalysis(solver="lsqr", shrinkage="auto"),
     )
-    model.fit(features[used], labels[used])
-    info = BundleInfo(
+    estimator.fit(features[used], labels[used])
+    info = ModelInfo(
         name=name or f"{recording.name} lda",
-        task=REST_VS_TASK,
-        classes=classes,
-        model_kind="lda",
+        classes=REST_VS_TASK,
+        algorithm="lda",
         feature_input=feature_input,
         window=window,
         sfreq=recording.sfreq,
         wavelengths_nm=recording.wavelengths,
         preset=preset,
         baseline_rule=rule,
-        protocol_name=SYNTHETIC_PROTOCOL.name,
-        training_metrics={"windows": int(used.sum())},
-        created="2026-01-01T00:00:00+00:00",
+        training_recordings=(recording.name,),
     )
-    return Bundle(info, model)
+    return Model(info, estimator)
+
+
+def fixture_model(json_path: Path, recording: Recording, **options: object) -> Path:
+    """Fit ``synthetic_model(recording, **options)``, save it at ``json_path`` (with its joblib
+    file) and return the path."""
+    save_model(json_path, synthetic_model(recording, **options))
+    return json_path
 
 
 # ---------------------------------------------------------------------------
@@ -442,14 +490,14 @@ def wait_for(condition: Callable[[], bool], timeout_seconds: float = 5.0) -> Non
 def recording_chunks(recording: Recording, sizes: Sequence[int]) -> list[Chunk]:
     """Return the recording as chunks of ``sizes`` samples (summing to its length), on its clock.
 
-    A trigger goes with the chunk holding the first sample at or after its time; a trigger after
+    A marker goes with the chunk holding the first sample at or after its time; a marker after
     the last sample goes with the last chunk. Chunks may be empty.
     """
     if sum(sizes) != len(recording.times) or not sizes:
         raise ValueError(f"sizes sum to {sum(sizes)}; give at least one, summing to the length")
     edges = np.cumsum([0, *sizes])
-    marker_times = np.array([trigger.time for trigger in recording.triggers], dtype=float)
-    marker_values = np.array([trigger.value for trigger in recording.triggers], dtype=np.int64)
+    marker_times = np.array([marker.time for marker in recording.markers], dtype=float)
+    marker_values = np.array([marker.value for marker in recording.markers], dtype=np.str_)
     sample_index = np.searchsorted(recording.times, marker_times, side="left")
     chunk_index = np.searchsorted(edges, sample_index, side="right") - 1
     chunk_index = np.minimum(chunk_index, len(sizes) - 1)

@@ -1,27 +1,27 @@
-"""Tests for classify/windows.py: the grid, window bounds and the class at each end."""
+"""Tests for classify/windows.py: the grid, window bounds and the marker at each end."""
 
 from __future__ import annotations
 
 import numpy as np
 import pytest
 
-from fnirs_analyses.classify.tasks import NO_CLASS, Task
 from fnirs_analyses.classify.windows import (
     WindowSpec,
-    expected_classes,
     first_index_after,
     grid_ends,
     label_margins,
-    trigger_in_force,
+    marker_in_force,
     window_bounds,
 )
-from fnirs_analyses.core.triggers import Trigger
-from tests.fnirs_analyses import helpers
+from fnirs_analyses.core.events import Marker
 
-CLASSES = Task.from_scheme("rest vs task", {"rest": ["rest"], "task": ["task"]}).resolve(
-    helpers.SYNTHETIC_PROTOCOL
+# Translated markers: the values are names.
+MARKERS = (
+    Marker(0.0, "baseline"),
+    Marker(20.0, "task"),
+    Marker(30.0, "rest"),
+    Marker(45.0, "task"),
 )
-TRIGGERS = (Trigger(0.0, 1), Trigger(20.0, 3), Trigger(30.0, 2), Trigger(45.0, 3))
 
 
 @pytest.mark.parametrize(
@@ -121,35 +121,17 @@ def test_window_bounds_include_the_start_and_exclude_the_end() -> None:
     assert times[stops[1] - 1] == 12.0
 
 
-def test_expected_classes_use_the_label_at_end_minus_delay() -> None:
-    ends = np.array([10.0, 24.9, 25.0, 34.0, 35.0, 49.0, 50.0])
-
-    classes = expected_classes(CLASSES, TRIGGERS, ends, 5.0)
-
-    # 10 → 5 s: baseline (no class); 25 → 20 s: the task trigger exactly at e − D counts.
-    np.testing.assert_array_equal(classes, [NO_CLASS, NO_CLASS, 1, 1, 0, 0, 1])
-
-
-def test_expected_classes_before_the_first_trigger_or_without_triggers() -> None:
-    triggers = (Trigger(20.0, 3),)
-
-    np.testing.assert_array_equal(
-        expected_classes(CLASSES, triggers, np.array([24.0, 26.0]), 5.0), [NO_CLASS, 1]
-    )
-    np.testing.assert_array_equal(expected_classes(CLASSES, (), np.array([24.0]), 5.0), [NO_CLASS])
-
-
-def test_label_margins_are_the_distance_to_the_nearest_trigger() -> None:
+def test_label_margins_are_the_distance_to_the_nearest_marker() -> None:
     ends = np.array([25.5, 30.0, 39.0, 60.0, 4.0])
 
-    margins = label_margins(TRIGGERS, ends, 5.0)
+    margins = label_margins(MARKERS, ends, 5.0)
 
     np.testing.assert_allclose(margins, [0.5, 5.0, 4.0, 10.0, 1.0])
     assert np.all(np.isinf(label_margins((), ends, 5.0)))
 
 
-def test_trigger_in_force() -> None:
-    assert trigger_in_force(TRIGGERS, -1.0) is None
-    assert trigger_in_force(TRIGGERS, 20.0) == Trigger(20.0, 3)
-    assert trigger_in_force(TRIGGERS, 44.9) == Trigger(30.0, 2)
-    assert trigger_in_force((), 10.0) is None
+def test_marker_in_force() -> None:
+    assert marker_in_force(MARKERS, -1.0) is None
+    assert marker_in_force(MARKERS, 20.0) == Marker(20.0, "task")
+    assert marker_in_force(MARKERS, 44.9) == Marker(30.0, "rest")
+    assert marker_in_force((), 10.0) is None

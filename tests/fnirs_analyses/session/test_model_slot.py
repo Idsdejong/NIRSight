@@ -10,27 +10,25 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from fnirs_analyses.classify.bundle import Bundle, save_bundle
 from fnirs_analyses.classify.live import LiveModel
+from fnirs_analyses.classify.model import Model, save_model
 from fnirs_analyses.classify.predictions import Predictions
 from fnirs_analyses.classify.scoring import score
 from fnirs_analyses.core.baseline import (
+    BaselineMarkers,
     BaselineRule,
     BaselineWindow,
     FirstSeconds,
-    ProtocolBaseline,
 )
-from fnirs_analyses.core.protocol import Protocol
+from fnirs_analyses.core.events import Marker, MarkerMap
 from fnirs_analyses.core.recording import Recording
-from fnirs_analyses.core.triggers import Trigger
 from fnirs_analyses.processing.base import PipelineContext
 from fnirs_analyses.processing.presets import TS_INSPIRED
 from fnirs_analyses.session.commands import (
-    LoadBundle,
+    LoadModel,
     SetBaselineRule,
-    SetParticipantAge,
+    SetMarkers,
     SetProcessingSampleRate,
-    SetProtocol,
     StopModel,
 )
 from fnirs_analyses.session.session import Session
@@ -45,7 +43,7 @@ from fnirs_analyses.session.snapshot import (
 from fnirs_analyses.sources.file import FileSource
 from tests.fnirs_analyses import helpers
 
-PROTOCOL = helpers.SYNTHETIC_PROTOCOL
+MARKERS = helpers.SYNTHETIC_MARKERS
 TWO_SECONDS = [8] * 60  # 2 s chunks of the 120 s synthetic recording at 4 Hz
 WINDOW = BaselineWindow(0.0, 20.0)
 
@@ -56,31 +54,31 @@ def recording() -> Recording:
 
 
 @pytest.fixture(scope="module")
-def bundle(recording: Recording) -> Bundle:
-    return helpers.synthetic_bundle(recording)
+def fitted(recording: Recording) -> Model:
+    return helpers.synthetic_model(recording)
 
 
 @pytest.fixture(scope="module")
-def bundle_path(bundle: Bundle, tmp_path_factory: pytest.TempPathFactory) -> Path:
-    path = tmp_path_factory.mktemp("bundles") / "first_seconds"
-    save_bundle(bundle, path)
+def model_path(fitted: Model, tmp_path_factory: pytest.TempPathFactory) -> Path:
+    path = tmp_path_factory.mktemp("models") / "first_seconds.json"
+    save_model(path, fitted)
     return path
 
 
 @pytest.fixture(scope="module")
-def protocol_bundle(recording: Recording) -> Bundle:
-    return helpers.synthetic_bundle(recording, rule=ProtocolBaseline())
+def markers_model(recording: Recording) -> Model:
+    return helpers.synthetic_model(recording, rule=BaselineMarkers())
 
 
 @pytest.fixture(scope="module")
-def protocol_bundle_path(protocol_bundle: Bundle, tmp_path_factory: pytest.TempPathFactory) -> Path:
-    path = tmp_path_factory.mktemp("bundles") / "protocol"
-    save_bundle(protocol_bundle, path)
+def markers_model_path(markers_model: Model, tmp_path_factory: pytest.TempPathFactory) -> Path:
+    path = tmp_path_factory.mktemp("models") / "markers.json"
+    save_model(path, markers_model)
     return path
 
 
-def settings_with(rule: BaselineRule, protocol: Protocol | None = PROTOCOL) -> SessionSettings:
-    return SessionSettings(protocol=protocol, baseline_rule=rule)
+def settings_with(rule: BaselineRule, markers: MarkerMap = MARKERS) -> SessionSettings:
+    return SessionSettings(markers=markers, baseline_rule=rule)
 
 
 def loaded(
@@ -93,7 +91,7 @@ def loaded(
     session = Session(
         helpers.recording_feed(recording, sizes), settings or settings_with(FirstSeconds(20.0))
     )
-    session.step([LoadBundle(path)])
+    session.step([LoadModel(path)])
     return session
 
 
@@ -104,7 +102,7 @@ def steps(session: Session, count: int) -> ModelStatus:
 
 
 def live_oracle(
-    bundle: Bundle,
+    fitted: Model,
     recording: Recording,
     window: BaselineWindow = WINDOW,
     imputed: Collection[str] = (),
@@ -120,7 +118,7 @@ def live_oracle(
         participant_age_years=participant_age_years,
         processing_sample_rate_hz=processing_sample_rate_hz,
     )
-    model = LiveModel(bundle, context)
+    model = LiveModel(fitted, context)
     model.set_imputed_pairs(imputed)
     return model.push(recording.times - recording.times[0], recording.intensities)
 
@@ -141,21 +139,67 @@ def texts(session: Session, level: Level | None = None) -> list[str]:
 
 
 def test_every_chunking_gives_the_live_model_predictions(
-    recording: Recording, bundle: Bundle, bundle_path: Path
+    recording: Recording, fitted: Model, model_path: Path
 ) -> None:
-    expected = live_oracle(bundle, recording)
+    expected = live_oracle(fitted, recording)
     assert len(expected) == 90
 
     for name, sizes in {"one chunk": [480], **helpers.chunkings(480, seed=0)}.items():
-        model = steps(loaded(recording, sizes, bundle_path), len(sizes))
+        model = steps(loaded(recording, sizes, model_path), len(sizes))
         try:
             assert_same_predictions(model.predictions, expected)
         except AssertionError as error:
             raise AssertionError(f"{name}: {error}") from error
 
 
-def test_warming_up_until_the_first_window_is_full(recording: Recording, bundle_path: Path) -> None:
-    session = loaded(recording, TWO_SECONDS, bundle_path)
+def packet_sizes(recording: Recording, packet_seconds: float) -> list[int]:
+    """Return the sample count of each ``packet_seconds`` packet of file time, as FileSource cuts
+    them."""
+    packets = np.floor((recording.times - recording.times[0]) / packet_seconds).astype(int)
+    return np.bincount(packets).tolist()
+
+
+def test_packet_size_never_changes_taps_quality_predictions_or_scores(
+    tmp_path: Path,
+) -> None:
+    # At 10 Hz, 0.25 s packets hold 3 or 2 samples, unlike single samples or the whole file.
+    rng = np.random.default_rng(11)
+    synthetic = helpers.synthetic_recording(sfreq=10.0, noise=0.002, pulse_amplitude=0.01, rng=rng)
+    recording = helpers.as_recording(synthetic)
+    path = tmp_path / "model.json"
+    helpers.fixture_model(path, recording, rule=BaselineMarkers())
+    n = len(recording.times)
+    results = {}
+    for name, sizes in {
+        "one sample": [1] * n,
+        "0.25 s": packet_sizes(recording, 0.25),
+        "the whole file": [n],
+    }.items():
+        session = loaded(recording, sizes, path, settings_with(BaselineMarkers()))
+        steps(session, len(sizes))
+        results[name] = session.snapshot()
+
+    whole = results.pop("the whole file")
+    assert len(whole.model.predictions) > 0 and whole.model.scores is not None
+    for name, snapshot in results.items():
+        assert snapshot.taps.keys() == whole.taps.keys(), name
+        for tap, view in whole.taps.items():
+            np.testing.assert_array_equal(snapshot.taps[tap].values, view.values, err_msg=name)
+        found, expected = snapshot.quality.baseline, whole.quality.baseline
+        assert (found.window, found.flags) == (expected.window, expected.flags), name
+        for metric in ("cv_percent", "sci", "cardiac_percent"):
+            np.testing.assert_array_equal(
+                getattr(found.metrics, metric), getattr(expected.metrics, metric), err_msg=name
+            )
+        assert_same_predictions(snapshot.model.predictions, whole.model.predictions)
+        np.testing.assert_array_equal(
+            snapshot.model.scores.seconds.confusion, whole.model.scores.seconds.confusion
+        )
+        assert snapshot.model.scores.blocks == whole.model.scores.blocks, name
+
+
+def test_warming_up_until_the_first_window_is_full(recording: Recording, model_path: Path) -> None:
+    session = loaded(recording, TWO_SECONDS, model_path)
     model = steps(session, 14)  # newest sample 29.75 s
 
     assert model.state is ModelState.WARMING_UP
@@ -173,11 +217,9 @@ def test_warming_up_until_the_first_window_is_full(recording: Recording, bundle_
 
 
 def test_the_first_end_is_unknown_until_the_protocol_baseline_resolves(
-    recording: Recording, protocol_bundle_path: Path
+    recording: Recording, markers_model_path: Path
 ) -> None:
-    session = loaded(
-        recording, TWO_SECONDS, protocol_bundle_path, settings_with(ProtocolBaseline())
-    )
+    session = loaded(recording, TWO_SECONDS, markers_model_path, settings_with(BaselineMarkers()))
 
     assert session.snapshot().model.first_end_seconds is None
     assert session.snapshot().model.state is ModelState.WARMING_UP
@@ -187,10 +229,8 @@ def test_the_first_end_is_unknown_until_the_protocol_baseline_resolves(
     assert model.first_end_seconds == 30.5
 
 
-def test_the_newest_prediction_and_how_long_it_held(
-    recording: Recording, bundle_path: Path
-) -> None:
-    model = steps(loaded(recording, [480], bundle_path), 1)
+def test_the_newest_prediction_and_how_long_it_held(recording: Recording, model_path: Path) -> None:
+    model = steps(loaded(recording, [480], model_path), 1)
     predictions = model.predictions
     predicted = predictions.predicted
     changes = np.flatnonzero(predicted[1:] != predicted[:-1])
@@ -208,13 +248,13 @@ def test_the_newest_prediction_and_how_long_it_held(
 
 
 def test_a_failed_check_blocks_the_model_until_the_rule_matches(
-    recording: Recording, bundle: Bundle, bundle_path: Path
+    recording: Recording, fitted: Model, model_path: Path
 ) -> None:
-    session = loaded(recording, TWO_SECONDS, bundle_path, settings_with(ProtocolBaseline()))
+    session = loaded(recording, TWO_SECONDS, model_path, settings_with(BaselineMarkers()))
     model = steps(session, 60)
 
     assert model.state is ModelState.BLOCKED
-    assert model.blocked_reason == "Baseline rule: protocol baseline; trained with first 20 s"
+    assert model.blocked_reason == "Baseline rule: baseline markers; trained with first 20 s"
     assert [check.ok for check in model.checks] == [True, True, True, False, True, True]
     assert len(model.predictions) == 0
     assert texts(session, Level.WARNING)[-1] == f"Model blocked: {model.blocked_reason}"
@@ -224,14 +264,14 @@ def test_a_failed_check_blocks_the_model_until_the_rule_matches(
 
     assert model.state is ModelState.RUNNING
     assert model.blocked_reason is None
-    assert_same_predictions(model.predictions, live_oracle(bundle, recording))
-    assert "Bundle checks pass" in texts(session, Level.INFO)
+    assert_same_predictions(model.predictions, live_oracle(fitted, recording))
+    assert "Model checks pass" in texts(session, Level.INFO)
 
 
 def test_issued_predictions_survive_a_window_change(
-    recording: Recording, protocol_bundle: Bundle, protocol_bundle_path: Path
+    recording: Recording, markers_model: Model, markers_model_path: Path
 ) -> None:
-    # Without the 20.0 s trigger the protocol baseline runs to the 30.0 s trigger. That trigger
+    # Without the 20.0 s trigger the baseline markers runs to the 30.0 s trigger. That trigger
     # arrives late, with the chunk at 50 s.
     chunks = helpers.recording_chunks(recording, TWO_SECONDS)
     late = chunks[10]
@@ -242,17 +282,17 @@ def test_issued_predictions_survive_a_window_change(
         chunks[25], marker_times=late.marker_times, marker_values=late.marker_values
     )
     session = Session(
-        helpers.ScriptedFeed(FileSource(recording).info, chunks), settings_with(ProtocolBaseline())
+        helpers.ScriptedFeed(FileSource(recording).info, chunks), settings_with(BaselineMarkers())
     )
-    session.step([LoadBundle(protocol_bundle_path)])
+    session.step([LoadModel(markers_model_path)])
     model = steps(session, 24)  # through the chunk at 48 s
     np.testing.assert_array_equal(model.predictions.ends, np.arange(40.5, 50.0))
     issued = model.predictions.probabilities.copy()
 
     model = steps(session, 35)
 
-    early = live_oracle(protocol_bundle, recording, BaselineWindow(0.0, 30.0))
-    later = live_oracle(protocol_bundle, recording, WINDOW)
+    early = live_oracle(markers_model, recording, BaselineWindow(0.0, 30.0))
+    later = live_oracle(markers_model, recording, WINDOW)
     np.testing.assert_array_equal(model.predictions.ends, np.arange(40.5, 120.0))
     np.testing.assert_array_equal(model.predictions.probabilities[:10], issued)
     np.testing.assert_array_equal(model.predictions.probabilities[:10], early.probabilities[:10])
@@ -263,16 +303,16 @@ def test_issued_predictions_survive_a_window_change(
 def test_a_ts_rate_change_rebuilds_the_model_and_keeps_issued_predictions(
     recording: Recording, tmp_path: Path
 ) -> None:
-    bundle = helpers.synthetic_bundle(recording, preset=TS_INSPIRED, participant_age_years=30)
-    save_bundle(bundle, tmp_path / "ts")
-    settings = replace(settings_with(FirstSeconds(20.0)), participant_age_years=30)
-    session = loaded(recording, TWO_SECONDS, tmp_path / "ts", settings)
+    aged = replace(recording, participant_age_years=30)
+    fitted = helpers.synthetic_model(aged, preset=TS_INSPIRED)
+    save_model(tmp_path / "ts.json", fitted)
+    session = loaded(aged, TWO_SECONDS, tmp_path / "ts.json", settings_with(FirstSeconds(20.0)))
     issued = steps(session, 24).predictions.probabilities.copy()
 
     session.step([SetProcessingSampleRate(4.5)])
     model = steps(session, 35)
 
-    later = live_oracle(bundle, recording, processing_sample_rate_hz=4.5, participant_age_years=30)
+    later = live_oracle(fitted, aged, processing_sample_rate_hz=4.5, participant_age_years=30)
     np.testing.assert_array_equal(model.predictions.probabilities[: len(issued)], issued)
     np.testing.assert_array_equal(
         model.predictions.probabilities[len(issued) :], later.probabilities[len(issued) :]
@@ -280,22 +320,20 @@ def test_a_ts_rate_change_rebuilds_the_model_and_keeps_issued_predictions(
     assert not np.array_equal(issued, later.probabilities[: len(issued)])
 
 
-def test_a_ts_model_cant_run_until_the_age_is_set(recording: Recording, tmp_path: Path) -> None:
-    bundle = helpers.synthetic_bundle(recording, preset=TS_INSPIRED, participant_age_years=30)
-    save_bundle(bundle, tmp_path / "ts")
-    session = loaded(recording, TWO_SECONDS, tmp_path / "ts")
+def test_a_ts_model_cant_run_without_the_age(recording: Recording, tmp_path: Path) -> None:
+    aged = replace(recording, participant_age_years=30)
+    fitted = helpers.synthetic_model(aged, preset=TS_INSPIRED)
+    save_model(tmp_path / "ts.json", fitted)
+    session = loaded(recording, TWO_SECONDS, tmp_path / "ts.json")
     model = steps(session, 24)
 
     assert model.state is ModelState.BLOCKED
     assert "needs the participant's age" in model.blocked_reason
 
-    session.step([SetParticipantAge(30)])
-    assert len(steps(session, 35).predictions) > 0
 
-
-def test_bad_pairs_are_filled_in(bundle: Bundle, bundle_path: Path) -> None:
+def test_bad_pairs_are_filled_in(fitted: Model, model_path: Path) -> None:
     recording = helpers.classify_recording(np.random.default_rng(4), uncoupled_pairs=(2,))
-    session = loaded(recording, TWO_SECONDS, bundle_path)
+    session = loaded(recording, TWO_SECONDS, model_path)
     model = steps(session, 60)
 
     assert model.channels.imputed == ("S2_D2",)
@@ -303,9 +341,9 @@ def test_bad_pairs_are_filled_in(bundle: Bundle, bundle_path: Path) -> None:
     assert "Model fills bad channels from training statistics: S2_D2" in texts(
         session, Level.WARNING
     )
-    expected = live_oracle(bundle, recording, imputed={"S2_D2"})
+    expected = live_oracle(fitted, recording, imputed={"S2_D2"})
     assert_same_predictions(model.predictions, expected)
-    unmasked = live_oracle(bundle, recording)
+    unmasked = live_oracle(fitted, recording)
     assert not np.array_equal(expected.probabilities, unmasked.probabilities)
 
 
@@ -314,25 +352,25 @@ def test_bad_pairs_are_filled_in(bundle: Bundle, bundle_path: Path) -> None:
 # ---------------------------------------------------------------------------
 
 
-def test_scores_come_from_the_predictions_and_triggers(
-    recording: Recording, bundle_path: Path
+def test_scores_come_from_the_predictions_and_markers(
+    recording: Recording, model_path: Path
 ) -> None:
-    session = loaded(recording, TWO_SECONDS, bundle_path)
+    session = loaded(recording, TWO_SECONDS, model_path)
     model = steps(session, 60)
     snapshot = session.snapshot()
 
-    classes = helpers.REST_VS_TASK.resolve(PROTOCOL)
-    expected = score(model.predictions, classes, snapshot.triggers, 5.0)
+    classes = helpers.REST_VS_TASK
+    expected = score(model.predictions, classes, MARKERS.translate(snapshot.markers), 5.0)
     assert model.scoring_off is None
     np.testing.assert_array_equal(model.scores.seconds.confusion, expected.seconds.confusion)
     assert model.scores.seconds.balanced_accuracy == expected.seconds.balanced_accuracy
     assert model.scores.blocks == expected.blocks
-    assert model.expected == ExpectedNow(119.5, classes.index_of(2), Trigger(105.0, 2))
+    assert model.expected == ExpectedNow(119.5, classes.index_of("rest"), Marker(105.0, "2"))
     assert model.behaviour is not None
 
 
-def test_scores_are_cached_until_something_changes(recording: Recording, bundle_path: Path) -> None:
-    session = loaded(recording, [480], bundle_path)
+def test_scores_are_cached_until_something_changes(recording: Recording, model_path: Path) -> None:
+    session = loaded(recording, [480], model_path)
     session.step()
 
     first, second = session.snapshot().model, session.snapshot().model
@@ -341,42 +379,49 @@ def test_scores_are_cached_until_something_changes(recording: Recording, bundle_
     assert second.behaviour is first.behaviour
 
 
-def test_without_a_protocol_scoring_is_off(recording: Recording, bundle_path: Path) -> None:
-    session = loaded(recording, [480], bundle_path, settings_with(FirstSeconds(20.0), None))
+def test_without_mapped_markers_scoring_is_off(recording: Recording, model_path: Path) -> None:
+    session = loaded(recording, [480], model_path, settings_with(FirstSeconds(20.0), MarkerMap()))
     model = steps(session, 1)
 
-    assert model.scoring_off == "Add a protocol in Session to score"
+    assert model.scoring_off == (
+        "No marker name matches the model's labels (rest, task): scoring off; map the marker "
+        "values in Session"
+    )
     assert model.scores is None
     assert model.expected is None
     assert model.behaviour.share.sum() == pytest.approx(1.0)
 
 
-def test_without_a_marker_stream_scoring_is_off(recording: Recording, bundle_path: Path) -> None:
-    unmarked = replace(recording, triggers=())
-    model = steps(loaded(unmarked, [480], bundle_path), 1)
+def test_without_markers_scoring_is_off(recording: Recording, model_path: Path) -> None:
+    unmarked = replace(recording, markers=())
+    model = steps(loaded(unmarked, [480], model_path), 1)
 
-    assert model.scoring_off == "No marker stream: scoring off"
+    assert model.scoring_off == "No markers: scoring off"
     assert model.scores is None
 
 
-def test_a_protocol_that_cannot_score_the_task_says_why(
-    recording: Recording, bundle_path: Path
+def test_markers_named_after_a_class_label_are_scored_without_a_map(
+    recording: Recording, model_path: Path
 ) -> None:
-    other = Protocol("other", tuple(replace(e, name=f"x{e.value}") for e in PROTOCOL.entries))
-    session = loaded(recording, [480], bundle_path, settings_with(FirstSeconds(20.0), other))
+    named = {"2": "rest", "3": "task"}
+    renamed = replace(
+        recording,
+        markers=tuple(Marker(m.time, named.get(m.value, m.value)) for m in recording.markers),
+    )
+    session = loaded(renamed, [480], model_path, settings_with(FirstSeconds(20.0), MarkerMap()))
     model = steps(session, 1)
 
-    assert model.scoring_off.startswith("Protocol other can't score this task: ")
-    assert model.scores is None
+    assert model.scoring_off is None
+    assert model.scores is not None
 
 
-def test_a_protocol_change_rescores_without_reprocessing(
-    recording: Recording, bundle_path: Path
+def test_a_marker_map_change_rescores_without_reprocessing(
+    recording: Recording, model_path: Path
 ) -> None:
-    session = loaded(recording, [480], bundle_path, settings_with(FirstSeconds(20.0), None))
+    session = loaded(recording, [480], model_path, settings_with(FirstSeconds(20.0), MarkerMap()))
     before = steps(session, 1)
 
-    session.step([SetProtocol(PROTOCOL)])
+    session.step([SetMarkers(MARKERS)])
     after = session.snapshot().model
 
     assert before.scores is None
@@ -387,14 +432,12 @@ def test_a_protocol_change_rescores_without_reprocessing(
 
 
 def test_a_lost_baseline_window_makes_the_model_wait(
-    recording: Recording, protocol_bundle_path: Path
+    recording: Recording, markers_model_path: Path
 ) -> None:
-    session = loaded(
-        recording, TWO_SECONDS, protocol_bundle_path, settings_with(ProtocolBaseline())
-    )
+    session = loaded(recording, TWO_SECONDS, markers_model_path, settings_with(BaselineMarkers()))
     issued = steps(session, 24).predictions.ends.copy()
 
-    session.step([SetProtocol(None)])
+    session.step([SetMarkers(MarkerMap())])
     model = steps(session, 5)
 
     assert model.state is ModelState.WAITING
@@ -407,7 +450,7 @@ def test_a_lost_baseline_window_makes_the_model_wait(
         == 1
     )
 
-    session.step([SetProtocol(PROTOCOL)])
+    session.step([SetMarkers(MARKERS)])
     model = steps(session, 5)
 
     assert model.state is ModelState.RUNNING
@@ -416,13 +459,11 @@ def test_a_lost_baseline_window_makes_the_model_wait(
     assert np.all(np.diff(model.predictions.ends) > 0)
 
 
-def test_stopped_wins_over_waiting(recording: Recording, protocol_bundle_path: Path) -> None:
-    session = loaded(
-        recording, TWO_SECONDS, protocol_bundle_path, settings_with(ProtocolBaseline())
-    )
+def test_stopped_wins_over_waiting(recording: Recording, markers_model_path: Path) -> None:
+    session = loaded(recording, TWO_SECONDS, markers_model_path, settings_with(BaselineMarkers()))
     steps(session, 24)
 
-    session.step([SetProtocol(None)])
+    session.step([SetMarkers(MarkerMap())])
     session.step([StopModel()])
 
     assert session.snapshot().model.state is ModelState.STOPPED
@@ -433,8 +474,8 @@ def test_stopped_wins_over_waiting(recording: Recording, protocol_bundle_path: P
 # ---------------------------------------------------------------------------
 
 
-def test_a_stopped_model_keeps_its_predictions(recording: Recording, bundle_path: Path) -> None:
-    session = loaded(recording, TWO_SECONDS, bundle_path)
+def test_a_stopped_model_keeps_its_predictions(recording: Recording, model_path: Path) -> None:
+    session = loaded(recording, TWO_SECONDS, model_path)
     steps(session, 24)
     issued = len(session.snapshot().model.predictions)
 
@@ -446,8 +487,8 @@ def test_a_stopped_model_keeps_its_predictions(recording: Recording, bundle_path
     assert "Model stopped" in texts(session, Level.INFO)
 
 
-def test_model_arrays_are_stable_read_only_views(recording: Recording, bundle_path: Path) -> None:
-    session = loaded(recording, TWO_SECONDS, bundle_path)
+def test_model_arrays_are_stable_read_only_views(recording: Recording, model_path: Path) -> None:
+    session = loaded(recording, TWO_SECONDS, model_path)
     early = steps(session, 20).predictions
     copies = early.ends.copy(), early.probabilities.copy()
 

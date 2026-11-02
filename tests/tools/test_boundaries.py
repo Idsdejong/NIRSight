@@ -46,7 +46,7 @@ def test_no_program_package_imports_repository_tools() -> None:
 @pytest.mark.parametrize(
     "module",
     (
-        "fnirs_analyses.classify.bundle",
+        "fnirs_analyses.classify.model",
         "fnirs_analyses.analyses_app",
         "fnirs_analyses.replay_headless",
     ),
