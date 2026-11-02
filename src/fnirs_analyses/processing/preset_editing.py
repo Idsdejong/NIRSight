@@ -110,16 +110,6 @@ def set_param(preset: Preset, index: int, name: str, value: object) -> Preset:
     return _with_stage(preset, index, replace(settings, params=params))
 
 
-def rename_preset(preset: Preset, name: str) -> Preset:
-    """Return ``preset`` named ``name`` (stripped); a blank name raises ``ValueError``."""
-    return replace(preset, name=name.strip())
-
-
-def copy_preset(preset: Preset, name: str) -> Preset:
-    """Return a copy of ``preset`` named ``name``, noting the preset it was copied from."""
-    return Preset(name.strip(), preset.stages, copied_from=preset.name)
-
-
 def _stage(preset: Preset, index: int) -> StageSettings:
     if not 0 <= index < len(preset.stages):
         raise ValueError(
@@ -142,4 +132,4 @@ def _with_stage(preset: Preset, index: int, settings: StageSettings) -> Preset:
 
 
 def _with_stages(preset: Preset, stages: list[StageSettings] | tuple[StageSettings, ...]) -> Preset:
-    return Preset(preset.name, tuple(stages), preset.copied_from)
+    return Preset(preset.name, tuple(stages))

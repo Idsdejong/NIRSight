@@ -13,5 +13,5 @@ Read as the task needs:
 - [Reference regressions](../../docs/development/experiments/reference-run.md) and
   [Turbo-Satori evidence](../../docs/development/turbosatori/replication.md).
 
-Training, batch, dataset and experiment tools live in `tools/`. Program modules must not import
-them. Use the module commands in [development tools](../../docs/development/tools.md).
+Dataset helpers, audits and diagnostics live in `tools/`. Program modules must not import them.
+See [development tools](../../docs/development/tools.md).

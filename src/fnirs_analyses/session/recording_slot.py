@@ -3,107 +3,63 @@
 from __future__ import annotations
 
 from collections import Counter
-from collections.abc import Callable, Sequence
+from collections.abc import Callable
 
 import numpy as np
 
-from fnirs_analyses.classify.predictions import Predictions
+from fnirs_analyses.core.montage import Montage
 from fnirs_analyses.core.triggers import Trigger
 from fnirs_analyses.recorder import Recorder, RecordingStatus
-from fnirs_analyses.session.model_slot import ModelSlot
-from fnirs_analyses.session.snapshot import Level, Message, Snapshot
+from fnirs_analyses.session.intake import Intake
+from fnirs_analyses.session.snapshot import Level
+from fnirs_analyses.sources.base import SourceInfo
 
 
 class RecordingSlot:
-    """Write full history on start, then only new rows, late markers and predictions."""
+    """Write the raw history and triggers so far on start, then only new rows and late markers."""
 
-    def __init__(
-        self,
-        post: Callable[[Level, str], None],
-        *,
-        messages: Callable[[], tuple[Message, ...]] = lambda: (),
-    ) -> None:
+    def __init__(self, post: Callable[[Level, str], None]) -> None:
         self._post = post
-        self._messages = messages
         self._recorder: Recorder | None = None
         self._status: RecordingStatus | None = None
         self._triggers: Counter[Trigger] = Counter()
-        self._counts: dict[ModelSlot, int] = {}
 
     @property
     def active(self) -> bool:
         """Return whether recording is running."""
         return self._recorder is not None
 
-    def start(
-        self, root: str, snapshot: Snapshot, origin: float | None, models: Sequence[ModelSlot]
-    ) -> None:
+    def start(self, root: str, info: SourceInfo, intake: Intake, montage: Montage | None) -> None:
         """Create a recording and write the whole session so far."""
         if self.active:
             self._post(Level.WARNING, "Already recording")
             return
         try:
-            self._recorder = Recorder(root, snapshot.source)
+            self._recorder = Recorder(root, info, montage=montage)
         except (OSError, ValueError) as error:
             self._status = RecordingStatus(root, None, 0.0, 0, 0, str(error))
             self._post(Level.ERROR, f"Recording stopped: {error}")
             return
         self._triggers = Counter()
-        self._counts = {}
         self._post(Level.INFO, f"Recording started: {self._recorder.folder}")
-        self.update(snapshot, origin, models, historical=True)
+        self.update(intake, montage)
 
-    def update(
-        self,
-        snapshot: Snapshot,
-        origin: float | None,
-        models: Sequence[ModelSlot],
-        *,
-        historical: bool = False,
-    ) -> None:
+    def update(self, intake: Intake, montage: Montage | None) -> None:
         """Append rows not yet written. A Counter keeps duplicate and late triggers exact."""
         recorder = self._recorder
         if recorder is None:
             return
         try:
-            settings = snapshot.settings
-            montage = snapshot.source.montage or settings.montage
-            recorder.sidecars(
-                origin=origin,
-                rule=settings.baseline_rule,
-                thresholds=settings.thresholds.to_dict(),
-                protocol=settings.protocol,
-                preset=settings.view_preset,
-                montage=montage,
-                participant_age_years=settings.participant_age_years,
-                processing_sample_rate_hz=settings.processing_sample_rate_hz,
-            )
-            raw = snapshot.taps["raw"]
+            recorder.set_montage(montage)
+            raw = intake.raw
             recorder.append(raw.times[recorder.samples :], raw.values[recorder.samples :])
-            current = Counter(snapshot.triggers)
+            current = Counter(intake.triggers.triggers)
             new = list((current - self._triggers).elements())
             recorder.add_triggers(
                 np.asarray([t.time for t in new]),
                 np.asarray([t.value for t in new], dtype=np.int64),
             )
             self._triggers = current
-            recorder.messages(snapshot.messages)
-            for model in models:
-                log = model.predictions
-                first = self._counts.get(model, 0)
-                predictions = Predictions(
-                    log.ends[first:],
-                    log.probabilities[first:],
-                    log.issued_times[first:],
-                    log.lag_seconds[first:],
-                )
-                recorder.predictions(
-                    id(model),
-                    model.bundle.info,
-                    predictions,
-                    None if historical else snapshot.baseline.window,
-                )
-                self._counts[model] = len(log)
             self._status = recorder.status()
         except (OSError, ValueError) as error:
             self._status = recorder.status(str(error))
@@ -116,11 +72,6 @@ class RecordingSlot:
             self._post(Level.WARNING, "No recording to stop")
             return
         self._post(Level.INFO, "Recording stopped")
-        try:
-            self._recorder.messages(self._messages())
-        except (OSError, ValueError) as error:
-            self._status = self._recorder.status(str(error))
-            self._post(Level.ERROR, f"Recording stopped: {error}")
         self._close()
         if self._status is None or self._status.error is None:
             self._status = None

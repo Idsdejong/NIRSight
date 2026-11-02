@@ -1,5 +1,5 @@
-"""The header and the transport row: the source and protocol chips, the view preset, and the
-replay's pause, speed, seek bar, position and state.
+"""The header and the transport row: the source and protocol chips, and the replay's pause,
+speed, seek bar, position and state.
 
 The seek bar's positions come from ``seek_seconds`` (a fraction of the bar), ``step_seconds`` (the
 arrow keys) and ``seek_text`` (the preview while dragging).
@@ -9,13 +9,12 @@ A stream source has no transport yet (``transport`` None); M8 adds a stream tran
 
 from __future__ import annotations
 
-from collections.abc import Sequence
 from dataclasses import dataclass
 
 from fnirs_analyses.app.views.common import Status
 from fnirs_analyses.app.views.formatting import seconds
 from fnirs_analyses.session.commands import MAX_SPEED
-from fnirs_analyses.session.snapshot import Preset, Progress, RunState, Snapshot, SourceInfo
+from fnirs_analyses.session.snapshot import Progress, RunState, Snapshot, SourceInfo
 
 SPEEDS: tuple[tuple[float, str], ...] = (
     (1.0, "1×"),
@@ -23,19 +22,7 @@ SPEEDS: tuple[tuple[float, str], ...] = (
     (10.0, "10×"),
     (MAX_SPEED, "Max"),
 )
-BUILT_IN = "Built in"
-SAVED = "Saved"
-IN_USE = "In use"  # a view preset the session runs that the combo doesn't offer
 SEEK_STEP_SECONDS = 10.0  # an arrow key on the seek bar
-
-
-@dataclass(frozen=True, slots=True)
-class PresetChoice:
-    """An entry of the view preset combo, under a group heading (``"Built in"``, ``"Saved"``)."""
-
-    group: str
-    name: str
-    preset: Preset
 
 
 @dataclass(frozen=True, slots=True)
@@ -63,7 +50,6 @@ class HeaderView:
 
     - ``source_details``: ``"96 channels · 3.91 Hz · triggers from file"``.
     - ``protocol``: its name, or ``"none"``.
-    - ``selected_preset``: index into ``presets`` of the view preset in use.
     - ``state``: ``"Playing · backlog 0.0 s"``, ``"Finished"``, ``"Failed: …"``, …; with
       ``state_status`` BAD when failed.
     """
@@ -72,8 +58,6 @@ class HeaderView:
     source_name: str
     source_details: str
     protocol: str
-    presets: tuple[PresetChoice, ...]
-    selected_preset: int
     transport: FileTransportView | StreamTransportView | None
     state: str
     state_status: Status | None
@@ -105,11 +89,9 @@ def header_view(
     snapshot: Snapshot,
     runner_error: str | None,
     frozen_at: float | None = None,
-    saved: Sequence[Preset] = (),
 ) -> HeaderView:
     """Return the header for ``snapshot``; ``runner_error`` (the session thread died) wins over
-    the stream's state. ``saved`` are the presets of the preset files, listed under "Saved"."""
-    presets, selected = _presets(snapshot, saved)
+    the stream's state."""
     state, status = _state(snapshot, runner_error)
     protocol = snapshot.settings.protocol
     return HeaderView(
@@ -117,8 +99,6 @@ def header_view(
         source_name=snapshot.source.name,
         source_details=_details(snapshot.source),
         protocol="none" if protocol is None else protocol.name,
-        presets=presets,
-        selected_preset=selected,
         transport=(
             _transport(snapshot)
             if snapshot.stream.progress is not None
@@ -164,17 +144,6 @@ def _details(source: SourceInfo) -> str:
     else:
         triggers = f"triggers from marker stream {source.marker_source}"
     return f"{len(source.channels)} channels · {source.sfreq:.2f} Hz · {triggers}"
-
-
-def _presets(snapshot: Snapshot, saved: Sequence[Preset]) -> tuple[tuple[PresetChoice, ...], int]:
-    choices = [PresetChoice(BUILT_IN, preset.name, preset) for preset in snapshot.presets]
-    choices += [PresetChoice(SAVED, preset.name, preset) for preset in saved]
-    current = snapshot.settings.view_preset
-    for index, choice in enumerate(choices):
-        if choice.preset == current:
-            return tuple(choices), index
-    choices.append(PresetChoice(IN_USE, current.name, current))
-    return tuple(choices), len(choices) - 1
 
 
 def _transport(snapshot: Snapshot) -> FileTransportView:

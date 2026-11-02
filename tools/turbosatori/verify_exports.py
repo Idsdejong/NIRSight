@@ -15,10 +15,10 @@ from scipy.signal import lfilter
 
 from fnirs_analyses.core.baseline import BaselineWindow
 from fnirs_analyses.formats import read_recording
-from fnirs_analyses.formats.ntc import read_ntc
 from fnirs_analyses.processing.base import PipelineContext
 from fnirs_analyses.processing.pipeline import Pipeline
 from fnirs_analyses.processing.presets import TS_INSPIRED, Preset
+from tools.turbosatori.ntc import read_ntc
 
 ROOT = Path(__file__).resolve().parents[2]
 OUT = ROOT / "outputs/turbosatori/export-audit"

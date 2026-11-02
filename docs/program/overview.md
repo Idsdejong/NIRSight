@@ -10,9 +10,9 @@ for its components, and the [specification](specification.md) for exact behavior
 
 - look at the signals and their quality, live or replayed from a file;
 - run a trained classifier continuously and see how it behaves, second by second;
-- consume bundles produced by the project's training and batch tools, which use exactly
-  the windows the live app sees. Training and comparison workflows are documented in
-  [development tools](../development/tools.md).
+- consume trained bundles, which use exactly the windows the live app sees. The training and
+  comparison tools were removed in M13.3 and will be re-added
+  ([development tools](../development/tools.md)).
 
 It is comparable to Turbo-Satori (TS) but does not copy it. We want to test whether other
 classifiers beat TS's built-in SVM without depending on TS's features.
@@ -26,7 +26,7 @@ classifiers beat TS's built-in SVM without depending on TS's features.
 | Trigger values and times | File stim data or the marker stream | No events: Response off, Classify predicts only |
 | Trigger names, roles, durations, groups | The protocol (dataset-specific): edited in the Session tab, stored in `protocols/*.json` | Raw values; Response and scoring off |
 | Baseline window | Session setting | First 20 s |
-| Participant age, processing sample rate | Session settings (the per-sample methods only); in batch and training, the launcher | Our unset age maps to 0; the source's rate. TS file-loading defaults can differ; see [method rules](methods.md#method-rules). |
+| Participant age, processing sample rate | Session settings (the per-sample methods only); in batch and training, the launcher | No default age: Beer–Lambert's TS implementation is unavailable until it is set; the source's rate. TS file-loading defaults can differ; see [method rules](methods.md#method-rules). |
 | Processing | View preset (views), the bundle's preset (model) | Required |
 | Classes, window, step, label delay, channel schema | The bundle | Required for Classify |
 

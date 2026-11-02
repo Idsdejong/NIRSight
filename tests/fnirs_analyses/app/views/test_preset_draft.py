@@ -1,5 +1,5 @@
-"""Tests for app/views/pipeline/draft.py: drafts of built-ins, files and new presets, the edits,
-field problems and the parameter text."""
+"""Tests for app/views/pipeline/draft.py: the edits, the name of an edited built-in, field
+problems and the parameter text."""
 
 from __future__ import annotations
 
@@ -15,60 +15,31 @@ from fnirs_analyses.app.views.pipeline.draft import (
     SetMethod,
     SetParam,
     apply_edit,
-    built_in_draft,
-    file_draft,
     format_param,
-    new_draft,
     parse_param,
-    unique_name,
 )
 from fnirs_analyses.processing.beer_lambert import BeerLambertParams
 from fnirs_analyses.processing.filters import BandPassParams
 from fnirs_analyses.processing.params import param_specs
-from fnirs_analyses.processing.presets import REFERENCE, TS_INSPIRED
+from fnirs_analyses.processing.presets import REFERENCE, TS_INSPIRED, Preset
 
-TAKEN = {"Reference", "TS-inspired"}
 SPECS = {spec.name: spec for spec in param_specs(BandPassParams)}
 DPF = param_specs(BeerLambertParams)[1]
 
 
-def test_a_built_in_is_saved_and_read_only() -> None:
-    draft = built_in_draft(TS_INSPIRED)
+def test_editing_a_built_in_names_it_edited_once() -> None:
+    edited = apply_edit(PresetDraft(TS_INSPIRED), AddStage("linear_detrend"))
+    again = apply_edit(edited, SetEnabled(3, False))
 
-    assert (draft.built_in, draft.unsaved, draft.path) == (True, False, "")
-
-
-def test_a_files_draft_is_unsaved_once_edited() -> None:
-    draft = file_draft(REFERENCE, "presets/r.json")
-
-    edited = apply_edit(draft, SetEnabled(2, False), TAKEN)
-
-    assert not draft.unsaved and edited.unsaved
-    assert (edited.path, edited.saved) == ("presets/r.json", REFERENCE)
-
-
-def test_a_new_preset_converts_only_and_isnt_saved() -> None:
-    draft = new_draft({"New preset"})
-
-    assert draft.preset.name == "New preset 2"
-    assert [stage.kind for stage in draft.preset.stages] == ["optical_density", "beer_lambert"]
-    assert draft.unsaved and draft.saved is None
-
-
-def test_unique_names_count_up() -> None:
-    assert unique_name("Mine", ()) == "Mine"
-    assert unique_name("Mine", {"Mine", "Mine 2"}) == "Mine 3"
-
-
-def test_editing_a_built_in_makes_an_unsaved_copy() -> None:
-    edited = apply_edit(
-        built_in_draft(TS_INSPIRED), AddStage("linear_detrend"), {*TAKEN, "TS-inspired copy"}
-    )
-
-    assert edited.preset.name == "TS-inspired copy 2"
-    assert edited.preset.copied_from == "TS-inspired"
-    assert (edited.built_in, edited.path, edited.saved, edited.unsaved) == (False, "", None, True)
+    assert edited.preset.name == "TS-inspired (edited)"
     assert edited.preset.stages[-1].kind == "linear_detrend"
+    assert again.preset.name == "TS-inspired (edited)"
+
+
+def test_a_preset_that_isnt_built_in_keeps_its_name() -> None:
+    mine = Preset("Mine", REFERENCE.stages)
+
+    assert apply_edit(PresetDraft(mine), SetEnabled(2, False)).preset.name == "Mine"
 
 
 @pytest.mark.parametrize(
@@ -83,20 +54,20 @@ def test_editing_a_built_in_makes_an_unsaved_copy() -> None:
     ],
 )
 def test_structural_edits(edit: object, kinds: list[str]) -> None:
-    edited = apply_edit(PresetDraft(REFERENCE), edit, TAKEN)
+    edited = apply_edit(PresetDraft(REFERENCE), edit)
 
     assert [stage.kind for stage in edited.preset.stages] == kinds
 
 
 def test_an_edit_the_preset_cant_take_raises() -> None:
     with pytest.raises(ValueError, match="can't be removed"):
-        apply_edit(PresetDraft(REFERENCE), RemoveStage(0), TAKEN)
+        apply_edit(PresetDraft(REFERENCE), RemoveStage(0))
     with pytest.raises(ValueError, match="has no parameter 'cutoff'"):
-        apply_edit(PresetDraft(REFERENCE), SetParam(2, "cutoff", "1"), TAKEN)
+        apply_edit(PresetDraft(REFERENCE), SetParam(2, "cutoff", "1"))
 
 
 def test_a_method_change_keeps_or_resets_the_params() -> None:
-    edited = apply_edit(PresetDraft(REFERENCE), SetMethod(2, "dspfilters"), TAKEN)
+    edited = apply_edit(PresetDraft(REFERENCE), SetMethod(2, "dspfilters"))
 
     assert edited.preset.stages[2].method == "dspfilters"
 
@@ -104,9 +75,9 @@ def test_a_method_change_keeps_or_resets_the_params() -> None:
 def test_a_parameter_typed_wrong_is_a_problem_and_keeps_the_value() -> None:
     draft = PresetDraft(REFERENCE)
 
-    wrong = apply_edit(draft, SetParam(2, "high_hz", "0.001"), TAKEN)
-    text = apply_edit(wrong, SetParam(2, "order", "two"), TAKEN)
-    fixed = apply_edit(text, SetParam(2, "high_hz", "0.3"), TAKEN)
+    wrong = apply_edit(draft, SetParam(2, "high_hz", "0.001"))
+    text = apply_edit(wrong, SetParam(2, "order", "two"))
+    fixed = apply_edit(text, SetParam(2, "high_hz", "0.3"))
 
     assert wrong.preset == REFERENCE
     assert wrong.problems == (
@@ -121,11 +92,11 @@ def test_a_parameter_typed_wrong_is_a_problem_and_keeps_the_value() -> None:
 
 
 def test_structural_edits_drop_the_problems() -> None:
-    wrong = apply_edit(PresetDraft(REFERENCE), SetParam(2, "order", "x"), TAKEN)
+    wrong = apply_edit(PresetDraft(REFERENCE), SetParam(2, "order", "x"))
 
-    assert apply_edit(wrong, AddStage("moving_average"), TAKEN).problems == ()
-    assert apply_edit(wrong, SetMethod(2, "dspfilters"), TAKEN).problems == ()
-    assert apply_edit(wrong, SetEnabled(2, False), TAKEN).problems == wrong.problems
+    assert apply_edit(wrong, AddStage("moving_average")).problems == ()
+    assert apply_edit(wrong, SetMethod(2, "dspfilters")).problems == ()
+    assert apply_edit(wrong, SetEnabled(2, False)).problems == wrong.problems
 
 
 @pytest.mark.parametrize(

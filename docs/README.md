@@ -19,7 +19,7 @@
 |---|---|
 | [Contributing](development/contributing.md) | Coding, tests, extension recipes and task workflow |
 | [Roadmap](development/roadmap.md) | Completed and planned work, with links to detailed plans |
-| [Tools](development/tools.md) | Training and batch commands, contracts and generated outputs |
+| [Tools](development/tools.md) | Development tools, and where the removed training and batch code went |
 | [Dataset](development/datasets/finger-tapping-2025.md) | Input layout, exceptions, labels and demographics |
 | [Reference results](development/experiments/reference-run.md) | Frozen regressions and why earlier results differ |
 | [Classifier comparison](development/experiments/classifier-comparison.md) | M9 results and validation |

@@ -2,16 +2,15 @@
 
 Run commands from the repository root after following [setup](setup.md). The launchers
 currently use editable constants. The default replay examples need the local S01 data
-and, unless `BUNDLE = None`, the bundle from [training](../development/tools.md#train-a-bundle).
-Program commands remain here; training and batch commands are in
-[development tools](../development/tools.md) and run from `tools/`.
+and, unless `BUNDLE = None`, a bundle saved earlier: training was removed in M13.3 and will be
+re-added ([development tools](../development/tools.md)).
 
 ## Headless replay
 
 To replay a recording through the `fnirs_analyses` engine without a GUI, edit the constants at the
 top of `src/fnirs_analyses/replay_headless.py` (`FILE`, `BUNDLE`, `PROTOCOL`, `BASELINE`, `SPEED`)
-and run it. By default it replays S01R2 with the bundle produced by the
-[training workflow](../development/tools.md#train-a-bundle); set `BUNDLE = None` for no model.
+and run it. By default it replays S01R2 with a saved S01R1 bundle; set `BUNDLE = None` for no
+model.
 
 ```powershell
 uv run python src/fnirs_analyses/replay_headless.py
@@ -33,7 +32,7 @@ it. By default it replays S01R2 at real time with that same trained bundle and o
 uv run python src/fnirs_analyses/analyses_app.py
 ```
 
-The header shows the source and protocol, the view preset, and the replay controls (pause,
+The header shows the source and protocol, and the replay controls (pause,
 restart, speed, position). Drag the position bar to move in time: forward computes every sample up
 to the target fast, back starts the replay again up to the target, so nothing after it is known. The Classify tab shows the prediction now with the expected class, the bundle checks,
 the last 2 minutes as a strip of predicted and expected classes, and the scores so far. Without
@@ -63,14 +62,13 @@ in the selection shared with Signals. Thresholds are read-only; “Change in Ses
 baseline controls. The bar at the bottom shows the session's newest message. Response remains a
 placeholder for its later milestone.
 
-Pipeline edits presets. It starts with the view preset; editing a built-in (Reference,
-TS-inspired) makes a copy. Each stage card picks a method (Standard, TS implementation,
+Pipeline edits the view preset. It starts with the view preset, or with a built-in (Reference,
+TS-inspired) chosen under "Start from". Each stage card picks a method (Standard, TS implementation,
 DSPFilters) and shows its parameters, its status (standard, verified, unverified) and its
 assumed parts. Add, move, turn off or remove filter stages; optical density and Beer–Lambert
 always stay. The frequency response shows each filter's gain and the whole chain's, against the
-view preset's. Save or Save as… writes `presets/<name>.json`, and saved presets appear in the
-header's view preset combo too. "Apply and recompute" makes the preset the view preset and
-recomputes the history.
+view preset's. "Apply and recompute" makes the draft the view preset and recomputes the history;
+Revert goes back to the view preset. Presets aren't saved as files.
 
 ## Live input
 
@@ -98,8 +96,7 @@ and recording continue. Session stays live. Reconnect starts a new session.
 
 Live connections record by default; turn **Record this session** off to opt out, or toggle it on
 mid-session to include all history so far. Choose the root before recording. Each ignored
-`recordings/<date_time>_<stream>/` folder holds `recording.snirf`, `session.json`, the protocol,
-preset and montage in use, `messages.csv`, and a folder per model with its `bundle.json` and
-`predictions.csv`. SNIRF stores session-axis float64 times so replaying it with the same settings
+`recordings/<date_time>_<stream>/` folder holds only `recording.snirf`: raw data, markers and
+positions. SNIRF stores session-axis float64 times so replaying it with the same settings
 and bundle gives identical predictions. A recording error stops recording and shows its reason;
 input keeps running. The root and current on/off state carry over on reconnect.

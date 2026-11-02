@@ -1,5 +1,5 @@
 """Presets: an ordered list of stages, each a kind, a method and its parameters; the built-in
-presets and the JSON file.
+presets and their JSON form, embedded in the files that hold a preset (bundles).
 
 Optical density converts raw intensities to OD and Beer–Lambert converts OD to Hb. Every preset
 has each exactly once, always on, and every other stage sits in a domain its kind takes
@@ -8,7 +8,6 @@ has each exactly once, always on, and every other stage sits in a domain its kin
 
 from __future__ import annotations
 
-import os
 from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any
@@ -17,11 +16,9 @@ from fnirs_analyses.core.json_files import (
     check_header,
     check_keys,
     header,
-    read_json,
     require_list,
     require_object,
     require_text,
-    write_json,
 )
 from fnirs_analyses.processing.base import Method, PipelineContext, Stage, TapInfo
 from fnirs_analyses.processing.params import params_from_dict, params_to_dict
@@ -113,7 +110,6 @@ class Preset:
 
     name: str
     stages: tuple[StageSettings, ...]
-    copied_from: str | None = None
 
     def __post_init__(self) -> None:
         if not self.name.strip():
@@ -137,11 +133,11 @@ class Preset:
 
     def to_dict(self) -> dict[str, object]:
         """Return the preset as a JSON-ready dict, header included."""
-        data: dict[str, object] = {**header(FORMAT, VERSION), "name": self.name}
-        if self.copied_from is not None:
-            data["copied_from"] = self.copied_from
-        data["stages"] = [settings.to_dict() for settings in self.stages]
-        return data
+        return {
+            **header(FORMAT, VERSION),
+            "name": self.name,
+            "stages": [settings.to_dict() for settings in self.stages],
+        }
 
     @classmethod
     def from_dict(cls, data: Mapping[str, object]) -> Preset:
@@ -155,29 +151,14 @@ class Preset:
                 "again from a built-in preset, or retrain the bundle that holds it"
             )
         check_header(data, FORMAT, VERSION)
-        check_keys(data, ("format", "version", "name", "stages"), "A preset", ("copied_from",))
+        check_keys(data, ("format", "version", "name", "stages"), "A preset")
         stages = require_list(data["stages"], "A preset's 'stages'")
-        copied_from = data.get("copied_from")
         return cls(
             name=require_text(data["name"], "The preset name"),
             stages=tuple(
                 StageSettings.from_dict(require_object(item, "A stage")) for item in stages
             ),
-            copied_from=None if copied_from is None else require_text(copied_from, "'copied_from'"),
         )
-
-
-def load_preset(path: str | os.PathLike[str]) -> Preset:
-    """Return the preset stored in a JSON file."""
-    try:
-        return Preset.from_dict(read_json(path))
-    except ValueError as error:
-        raise ValueError(f"{path}: {error}") from error
-
-
-def save_preset(preset: Preset, path: str | os.PathLike[str]) -> None:
-    """Write a preset to a JSON file."""
-    write_json(path, preset.to_dict())
 
 
 def _check_chain(name: str, stages: tuple[StageSettings, ...]) -> None:

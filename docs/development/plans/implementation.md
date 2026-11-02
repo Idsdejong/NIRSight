@@ -7,7 +7,7 @@ or deferred.
 **Priority:** live classification results first (M0–M6), then the other views, LSL and research
 tooling. Every milestone ends with something you can run.
 
-This is the preserved M0–M12 task record. Completed tasks describe their implementation
+This is the preserved M0–M13 task record. Completed tasks describe their implementation
 at that milestone; later tasks can supersede an earlier API, number or format version.
 Use [program docs](../../program/overview.md) for current behavior.
 Tool paths in this record now follow the [completed code separation](code-separation.md);
@@ -40,6 +40,7 @@ Response → [M12 plan](response.md). These replace the former sections of `spec
 | M10 | Pipeline tab and TS presets | preset editing; TS-inspired view |
 | M11 | GRU, leave-one-run-out, TS comparison | |
 | M12 | Response tab | GLM map and event averages |
+| M13 | Dataset-owned BIDS experiments | import a file or capture LSL into a BIDS dataset; replay equals live |
 
 ### M0 Groundwork
 
@@ -715,3 +716,226 @@ The planned model file is `model.pt`: a `state_dict` plus an architecture name, 
     `PlotView`/`Plot` for fits and event averages (add fills for ± SE when needed). Add Signals'
     “Top response” action to the pair picker.
 - [ ] **M12.3** Single-trial GLM betas as features.
+
+### M13 Dataset-owned BIDS experiments
+
+Design: [dataset-owned BIDS experiments](bids-datasets.md), accepted 2026-11-02 after two review
+rounds. The main aim is a smaller codebase: code nothing replaces is deleted first (M13.3–M13.6),
+so later tasks rework less. Each task is one commit and leaves `ruff`, `pytest` and the app
+working. M11 and M12 were planned against the bundle, protocol, block and training contracts this
+milestone removes; re-plan them after M13.
+
+- [x] **M13.1 Record the design and the plan.**
+  - `design_draft.md` became [bids-datasets.md](bids-datasets.md), with the implementation
+    decisions folded in and the `.ntc` open point closed. These tasks and a roadmap row added.
+  - Done (2026-11-02). The concepts brief stays at the repository root as the design's
+    predecessor.
+- [x] **M13.2 Move the `.ntc` reader to `tools/turbosatori/`.**
+  - `formats/ntc.py` → `tools/turbosatori/ntc.py`, its test → `tests/tools/turbosatori/`.
+    Users updated: `verify_exports.py`, `tests/fnirs_analyses/helpers.py`,
+    `test_published_ts_exports.py`. The runtime never reads TS exports.
+  - Done (2026-11-02), ahead of the deletions at the user's request.
+- [x] **M13.3 Delete training, batch, experiments and provenance.**
+  - Delete `tools/training/`, `tools/batch/`, `tools/experiments/`,
+    `tools/diagnostics/m7_validation.py` and `m8_validation.py`, `tests/tools/training/`,
+    `tests/tools/batch/`, `core/provenance.py` and its test, `finger_tapping.LABEL_SCHEMES` and its
+    tests, and the boundary test that matches `MODEL_KINDS` to training factories.
+  - `tests/fnirs_analyses/helpers.py`: `synthetic_bundle` fits with a test-only function of about
+    30 lines (features through `classify.feature_stream.FeatureStream`, labels through
+    `classify.windows.expected_classes`, then `SimpleImputer → StandardScaler → LDA`) and saves
+    through `save_bundle`. `reference_run` goes.
+  - Suspend, with a dated note in [reference-run](../experiments/reference-run.md):
+    `app/views/test_classify_reference.py`,
+    `session/test_live_session.py::test_reference_recorded_replay_is_exact_at_215_seconds` and the
+    training test in `test_replay_headless.py`. The user re-adds training and its tests later.
+  - Update `tests/tools/test_imports.py` and `test_boundaries.py`; `render_review.py` drops
+    `BUNDLE`.
+  - Docs: `tools/README.md`, [tools](../tools.md), the README commands, the tool-layer table in
+    [architecture](../../program/architecture.md), the "Model kind" recipe in
+    [contributing](../contributing.md).
+  - Done (2026-11-02). The suspended tests were deleted rather than skipped, since they import the
+    removed tools; `0ccb1cf` holds them and the removed tools. `tools.md` now records where they
+    went. The test fit reproduces the old LDA bundle exactly (the synthetic view numbers held).
+- [x] **M13.4 The recorder writes only SNIRF.** Before M13.5, because the recorder uses
+  `save_preset`.
+  - `recorder.py` drops `session.json`, `messages.csv`, the protocol/preset/montage sidecars and
+    the `model_<n>_<bundle>/` folders with `predictions.csv`. `RecordingSlot` drops its message,
+    prediction and model arguments, and `Session._recording_snapshot` goes.
+  - `classify/predictions.prediction_columns` and `prediction_rows` go if nothing else uses them.
+    `StartRecording` and the late start stay until M13.13.
+  - Tests: `test_recorder.py`, the recording tests in `test_live_session.py`. Docs: spec
+    "Recording", "Recording folders" in formats.
+  - Done (2026-11-02). The recorder takes the raw history, triggers and montage instead of a
+    snapshot; `prediction_columns`/`prediction_rows`, the session's list of every model loaded
+    and `MessageLog.history` (kept only for `messages.csv`) went too.
+- [x] **M13.5 Delete the preset catalogue.**
+  - Delete `app/preset_files.py`, `app/saved_presets.py` and their tests, `AppFolders.presets`,
+    the header preset combo, the Pipeline sidebar's preset list and New/Rename/Delete/Save/Save
+    as… with their dialogs, `PresetDraft.path`/`.saved`/`.built_in`, `new_draft`, `file_draft`,
+    `unique_name`, `load_preset`/`save_preset`, `copy_preset`/`rename_preset`,
+    `Preset.copied_from`, `Snapshot.presets` and the matching re-exports in `session/presets.py`.
+  - The Pipeline tab edits a draft of the session's view preset: stage edits, **Apply**
+    (`SetViewPreset`), **Revert**, and **Start from** Reference or TS-inspired (`BUILT_IN_PRESETS`
+    re-exported by `session/presets.py`).
+  - Docs: the Preset section of formats (embedded only), the Pipeline section of ui, the
+    `presets/` lines in usage.
+  - Done (2026-11-02). The sidebar became "Start from"; the first edit that changes a built-in's
+    stages names it "<name> (edited)", since presets can no longer be renamed. Starting from a
+    built-in replaces the draft without asking: nothing is saved to lose. The Pipeline tab no
+    longer reports unsaved changes on close.
+- [x] **M13.6 Delete the processing defaults.**
+  - `beer_lambert_ts_implementation.py`: delete `distance_source`, `fixed_distance_cm` and the
+    fixed branch. A missing age raises `StageUnavailable` naming it, instead of `or 0`.
+  - Update the "unknown, taken as 0" texts (`session.py`, `views/session/method_settings.py`) and
+    the `processing/base.py` docstring.
+  - Tests: the TS tests pass an age; `test_session.py` and `test_model_slot.py` expect
+    unavailable taps until an age is set. Docs: methods, the TS choices in decisions, overview.
+  - Done (2026-11-02). Without an age a TS model is blocked by the bundle checks, naming the
+    missing age; `synthetic_bundle` takes an age for TS presets. Old bundles whose preset holds
+    `distance_source` no longer load; M13.8 replaces the format anyway.
+- [ ] **M13.7 Markers and blocks.** **interface**
+  - Add `core/events.py`: `Marker(time, value: str)`; `MarkerLog` (`add(times, values)`, a cached
+    `markers` tuple whose identity holds until a change, which the model slot's cache relies on);
+    `Block(start, end | None, value)` and `blocks(markers, end)`, the one block rule; `Role`,
+    `MarkerEntry(value, name, role)` and `MarkerMap` (`entry`, `name`, `role`, `display`,
+    `values_with_role`, `translate`, `to_dict`/`from_dict` as
+    `{"3": {"name": "thumb", "role": "task"}}`).
+  - Delete `core/triggers.py`, `core/blocks.py`, `core/protocol.py`, `app/protocol_files.py` and
+    `protocols/`.
+  - `core/baseline.py`: `ProtocolBaseline` → `BaselineMarkers` (`baseline_markers`), ending at the
+    first strictly later non-baseline marker; `resolve(rule, first_time, markers, marker_map)`.
+  - String values end to end: `Chunk.marker_values` (including `empty()`), `sources/file.py`,
+    `sources/lsl.py` (string and numeric streams: whole numbers as `"3"`, others `repr(float)`),
+    `session/intake.py` (`MarkerLog`, attribute `markers`), `Recording.markers` (stable sort,
+    `stim_names` goes), `formats/conditions.py` (name else number), `nirs.py`, `snirf.py`,
+    `snirf_writer.add_markers` (one stim group per value), `recording_slot.py` until M13.13.
+  - `SessionSettings.protocol` → `markers: MarkerMap`; `SetProtocol` → `SetMarkers`.
+  - Classify: `tasks.py` keeps only `Classes` as `(name, labels)` with `index_of(label: str)`;
+    `expected_classes`, `trigger_in_force` and scoring take translated markers; `score_blocks`
+    uses `core.events.blocks`; the model slot turns scoring off with a message when no marker
+    translates to a class label; `bundle.json` gets `classes: [{name, labels}]` and loses
+    `protocol_name`.
+  - App: the Protocol card becomes a **Markers** card (value · name · role grid, unmapped values
+    seen in the recording, add/remove row; a valid edit sends `SetMarkers` at once). The file
+    combo, file buttons, Duration and Group columns and unsaved-changes prompts go. Update
+    `formatting`, `colors.py`, the classify views (`now.py` keeps the warm-up estimate only for
+    `FirstSeconds`), signal shading with `blocks(markers, end=newest)`, the session views and the
+    header chip.
+  - The data tests import `MARKERS` from `tools/datasets/finger_tapping.py`; `analyses_app.py`
+    and `replay_headless.py` hold an inline `MARKERS` until M13.11.
+  - Tests: `core/test_events.py` (block rule, translate, dict round trip); baseline cases
+    (consecutive baseline markers, a later baseline marker after a task marker, a same-time
+    non-baseline marker); named conditions and LSL text markers; **chunk-size invariance** over a
+    synthetic recording with the test model in packets of 1 sample, 0.25 s and the whole file
+    (taps, quality, predictions and scores identical).
+  - Docs: formats (marker map, condition rule), spec (settings, commands, task and classes,
+    blocks), overview, the data-agnostic rule in contributing.
+- [ ] **M13.8 Models.** **interface**
+  - Add `classify/model.py` (about 120 lines): `ModelInfo` (header; `name`, `classes`,
+    `algorithm`, `feature_input`, `window`, `sfreq`, `wavelengths_nm`, `preset`, `baseline_rule`,
+    `training_recordings`), `Classes`, `Model(info, estimator).predict_proba` (one row, feature
+    count checked), `load_model(json_path)` (`<stem>.json` + `<stem>.joblib`) and
+    `save_model(json_path, model)`, which refuses an existing file.
+  - Delete `classify/bundle.py`, `tasks.py`, `models.py` and `MODEL_KINDS`; `TrainingFile`,
+    metrics, seed, `git_commit`, `created`, `protocol_name`.
+  - `LoadBundle` → `LoadModel(path)`; factory `bundle=` → `model=`; `check_bundle` →
+    `check_model` (same six checks); `live.py`, `model_slot.py`, `ModelStatus` (`info`, `path`),
+    `status_line.py`. "Load model…" opens a `*.json` until M13.11.
+  - Tests: `helpers.fixture_model` uses `save_model`; `test_bundle.py` → `test_model.py`. Docs:
+    Bundle → Model in formats, spec checks and messages, Classify in ui.
+- [ ] **M13.9 BIDS reader and writer.** **interface** `formats/bids/`, not wired into the app yet;
+  only `core`, the SNIRF/`.nirs` formats and the standard library.
+  - `paths.py`: entity parse/build (`sub`, `ses`, `task`, `acq`, `run`; new runs as `run-NN`),
+    `dataset_root`, `recording_path`, `capture_path`, `next_run`, `list_recordings`, and
+    `find_sidecar` (walks every ancestor to the root; first folder with an applicable file wins;
+    two in one folder raise `ValueError`; no JSON merging).
+  - `read.py`: `read_bids_recording(path)`: samples from `snirf.py`; markers from `events.tsv`
+    (`onset`, `value`; no `value` column raises naming the file) at `first sample time + onset`;
+    the montage from `optodes.tsv`/`coordsystem.json` in mm; the age from `participants.tsv`
+    (`n/a` → `None`). `Recording` gains `participant_age_years`.
+  - `write.py`: `create_dataset` (description, participants files, `.bidsignore`, derivatives
+    description); `import_recording(source, target, *, age, optodes, names)` and
+    `finalize_capture(capture, *, age, optodes, names)`: refuse an existing SNIRF, write the
+    missing sidecars, put the SNIRF in place last (copy, `.nirs` conversion, or move);
+    `complete_recording` writes whichever of `events.tsv`/`.json`, `channels.tsv`, the subject's
+    optode files and the participant row is missing. `events.tsv`: `onset` with `repr`,
+    `duration` by `blocks()`, `trial_type` = `names.get(value, value)`, `value`.
+  - Validator: the official one as a dev dependency (`bids-validator-deno`; check it installs on
+    Windows with Python 3.14, else `deno run -A jsr:@bids/validator`). Its test, skipped without
+    the executable, runs on a SNIRF import with positions and a `.nirs` import.
+  - Tests: `formats/bids/test_{paths,read,write}.py`; round trip of samples, markers, montage and
+    age, including a recording whose first sample is at 100 s; a finalize that fails while writing
+    sidecars leaves the capture, and a retry completes it; never overwrite; `find_sidecar`
+    doesn't shadow a shared file; `next_run`; no `value` column rejected.
+  - Docs: a "BIDS dataset" section in formats in place of recording folders.
+- [ ] **M13.10 Sport2 through the importer.**
+  - `tools/datasets/sport2_to_bids.py` (constants: source and target): `create_dataset`, then
+    import each subject's SNIRF with that subject's `optodes.tsv`/`coordsystem.json` and the
+    names from `finger_tapping.MARKERS`. Carry over `participants.tsv`/`.json` whole, the
+    `dataset_description.json` fields, `optodes.json`, extra `nirs.json` keys, `scans.tsv`
+    `acq_time`, `sourcedata/` and the in-folder `.nirs` exports. Print a loss report of every
+    original file's destination and every missing JSON key or TSV column.
+  - Run until the report shows no unexplained loss, run the validator, then move the original
+    to `data/raw/Sport2FingerTapping` by hand. Point `TS_SOURCE` in `tests/conftest.py` at it;
+    delete `tools/turbosatori/audit_sport2.py`.
+- [ ] **M13.11 Dataset context.** **interface**
+  - Add `session/dataset.py`: `DatasetConfig(task, settings, model)` ↔ `nirsight.json`
+    (`schema_version` 1, `task`, `markers`, `baseline`, `processing: {pipeline,
+    sample_rate_hz}`, `quality`, `model`); `load_config` (missing file written with defaults,
+    unknown version an error), `save_config` (temp file + replace), `list_datasets`, `models`,
+    `model_path`, re-exports of the `formats.bids` functions the app needs.
+  - `open_session(FileSpec)` uses `read_bids_recording`. `SourceInfo` gains
+    `participant_age_years`; `FileSource` fills montage and age; `Session._context()` reads both
+    from `info`. `SessionSettings` loses `montage` and `participant_age_years`; `SetMontage`,
+    `SetParticipantAge` and the montage precedence go.
+  - App: one data root with `bids/`; dataset combo, "New dataset…", recording list and Open in
+    the Session sidebar; Method settings keeps only the processing rate; the model combo lists
+    `derivatives/nirsight/models/*.json` plus None; the header shows dataset and recording.
+    `MainWindow` saves `nirsight.json` when `snapshot.settings` (by identity) or the model path
+    changes, and once more before closing or switching datasets.
+  - Launchers keep only `DATASET` and `RECORDING`.
+  - Delete `montages/`, the launchers' `MARKERS`, `export_montage.py` and its test,
+    `app/montage_files.py`, the montage card and view, the montage JSON format and name, the SNIRF
+    montage tags, `formats.montage_from_recording`, the age field and `AGE_UNSET_NOTE`, the
+    `bundles/` paths and stale `.gitignore` entries.
+  - Tests: `session/test_dataset.py`; the factory opens a recording from a temporary dataset;
+    `app/conftest.py` builds a temporary dataset with `import_recording`.
+  - Docs: usage, overview, Session in ui, spec "Factory", the app row in architecture.
+- [ ] **M13.12 Import form.**
+  - Opening a file outside `data/bids/` shows a dialog: dataset (or "New dataset…"), subject, run
+    (`next_run`), age, and an optode file only when neither the subject nor the SNIRF has
+    positions. **Import** calls `session.dataset.import_file`, then opens the new recording; an
+    existing target shows an error in the message bar.
+  - Add `app/views/session/import_form.py` (pure view model) and
+    `app/tabs/session/import_dialog.py`. Tests: the view model and a `qt` smoke test. Docs: usage,
+    ui.
+- [ ] **M13.13 LSL capture.** **interface**
+  - `LslSpec(stream, markers, recording, age, optodes)`; `record_to` goes; an existing target is
+    refused. `LslSource.open(..., montage=, participant_age_years=)` fills `SourceInfo`.
+  - Add `session/capture.py` (about 50 lines) in place of `recorder.py` and
+    `session/recording_slot.py`: a `SnirfWriter` at `capture_path(recording)` with the subject as
+    `SubjectID`; each step writes new raw rows and the markers `Intake.receive` returns; flushes
+    every second of data; reports path, seconds, samples and markers; write errors propagate.
+  - `session/runner.py`: `_run` closes the session when a step raises and keeps the error;
+    `Session.close` is idempotent.
+  - Delete `StartRecording`, `StopRecording`, late start and backfill, the recording card and
+    view, Reconnect, and the `recorder` row in `test_layers.py`.
+  - App: subject, run, age and optode fields on the streams card (Connect disabled without
+    dataset, subject and run); **Stop** (close, `finalize_capture`) and **Discard** (close,
+    delete). Closing the app or opening another source while capturing counts as Stop.
+  - Tests: **LSL → BIDS → replay** with a scripted `"lsl"` feed and the test model (identical raw
+    samples, markers, taps and predictions; replaces
+    `test_recording_replay_predictions_are_exact`); an `lsl`-marked variant with a real outlet;
+    Discard; an existing target refused; a failing capture writer stops the run, closes reader
+    and writer, keeps the error and leaves a partial file that can be opened and discarded; the
+    validator test covers a finalized capture.
+  - Docs: spec "Recording" → "Capture", Live input in usage, Session LSL in ui.
+- [ ] **M13.14 Final sweep.**
+  - Grep for `bundle`, `protocol`, `montage file`, `preset file`, `record_to`, `StartRecording`,
+    `trigger` (as a name) and `duration_seconds`; fix code and wording.
+  - Docs: architecture (components, layers, flow), contributing (rules, recipes, "never commit …
+    models"), `src/fnirs_analyses/CLAUDE.md`, `README.md`, `docs/README.md`,
+    `documentation-map.md`, roadmap. Check `ALLOWED`/`RESTRICTED` in `test_layers.py`.
+  - End to end: Sport2 with mapped markers and Hb available; import S01R1 `.nirs` (never S25)
+    into a new dataset and validate; capture a `fnirs_streaming` replay stream, Stop, and compare
+    replay with live; Discard leaves no files and keeps the run number free.

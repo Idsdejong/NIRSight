@@ -1,6 +1,6 @@
 # Development roadmap
 
-Status after documentation and code separation on 2026-10-31. Detailed task checkboxes, interface
+Status on 2026-11-02, after the M13 design was accepted. Detailed task checkboxes, interface
 notes and implementation history are preserved in the [implementation plan](plans/implementation.md).
 Completed milestones are history, not instructions to rerun or reimplement them.
 
@@ -10,11 +10,12 @@ Completed milestones are history, not instructions to rerun or reimplement them.
 | M5–M8: classification, Qt views, LSL, recording, Textual retirement | Complete | [Implementation tasks](plans/implementation.md#m5-live-classification-headless) |
 | M9: batch and evaluation | Complete | [Results](experiments/classifier-comparison.md) |
 | M10.1–M10.7: TS methods, preset comparison, Pipeline editing | Complete | [Tasks](plans/implementation.md#m10-pipeline-tab-and-ts-presets), [comparison](experiments/preset-comparison.md), [TS evidence](turbosatori/replication.md) |
-| M11: GRU, leave-one-run-out, TS classifier comparison | Planned | [Tasks](plans/implementation.md#m11-gru-leave-one-run-out-ts-comparison) |
-| M12: Response, event averages, GLM features | Planned | [Response design](plans/response.md), [tasks](plans/implementation.md#m12-response-tab) |
+| M11: GRU, leave-one-run-out, TS classifier comparison | Planned; re-plan after M13 | [Tasks](plans/implementation.md#m11-gru-leave-one-run-out-ts-comparison) |
+| M12: Response, event averages, GLM features | Planned; re-plan after M13 | [Response design](plans/response.md), [tasks](plans/implementation.md#m12-response-tab) |
 | Appearance refresh and palette follow-up | Complete; spacing proposals remain unapplied | [Review history](reviews/appearance.md) |
 | Program/development documentation separation | Complete | [Content map](documentation-map.md) |
-| Training, batch and development code separation into `tools/` | Complete | [Migration plan](plans/code-separation.md) |
+| Training, batch and development code separation into `tools/` | Complete; training and batch removed in M13.3 | [Migration plan](plans/code-separation.md) |
+| M13: dataset-owned BIDS experiments (import, LSL capture, replay = live; removes the global libraries and training tools) | In progress: M13.1–M13.6 done | [Design](plans/bids-datasets.md), [tasks](plans/implementation.md#m13-dataset-owned-bids-experiments) |
 
 ## Later
 

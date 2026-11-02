@@ -90,7 +90,7 @@ dataset experiment above uses 3.90625 Hz and starts at sample 78.
 
 ## Export file format
 
-**Turbo-Satori exports** (`.ntc`, read by `formats/ntc.py` only to compare with TS): int16
+**Turbo-Satori exports** (`.ntc`, read by `tools/turbosatori/ntc.py` only to compare with TS): int16
 version 1, int32 sources, detectors and samples (14 bytes), then float64 values series-major:
 HbO for every channel, then HbR, then HbT, each `samples` long, channels in the input's pair
 order.

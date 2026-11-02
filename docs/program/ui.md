@@ -103,9 +103,7 @@ Class identities keep the established `DATA_COLORS` slots: `#3987e5`, `#d95926`,
 - **Header:**
   - The source chip shows the kind and name, then channels · rate · where triggers come from
     ("triggers from file", "triggers from marker stream", "no marker stream").
-  - The protocol chip shows the name or "none".
-  - The view preset is a combo with groups "Built in" and "Saved" (the files of `presets/`, the
-    same list as the Pipeline tab's), and "In use" for a view preset that is neither.
+  - The protocol chip shows the name or "none". The view preset is chosen in Pipeline only.
 - **Transport row:**
   - File: pause, restart, the speed segments, the seek bar, "t / length s", and the state with
     the backlog ("Seeking to 215.0 s · backlog 3.0 s" while a seek catches up).
@@ -318,12 +316,12 @@ Protocol files are read, saved and deleted by `app/protocol_files.py`; montage f
     "Processing sample rate" (Hz, six decimals, "source's 10.1725 Hz" at 0), each sent when editing
     ends (`SetParticipantAge`, `SetProcessingSampleRate`). A restart icon next to the rate resets it
     to the source's ("Reset to the source's rate (10.1725 Hz)"), enabled while a rate is set. While
-    the age is not set, a muted line says "Age not set: Beer–Lambert's TS implementation uses 0
-    years." The note says the age goes into Beer–Lambert's TS implementation, the per-sample methods
+    the age is not set, a muted line says "Age not set: Beer–Lambert's TS implementation is
+    unavailable until it is." The note says the age goes into Beer–Lambert's TS implementation, the per-sample methods
     count samples at the rate, and a change recomputes the history.
   - **Recording (LSL):** "Record this session" (on by default for a new connection), root folder
-    and Choose?, status with the full recording folder, mm:ss and sample count, and the note about
-    SNIRF, sidecars and every prediction. Before connecting it sets the next connection's preference;
+    and Choose?, status with the full recording folder, mm:ss and sample count, and the note that
+    raw data, markers and positions are saved as SNIRF. Before connecting it sets the next connection's preference;
     while connected it sends Start/Stop. Starting mid-session includes all history. A file says
     "Not needed when replaying a file."
 
@@ -375,21 +373,15 @@ Protocol files are read, saved and deleted by `app/protocol_files.py`; montage f
 ### Pipeline (M10.5–M10.6)
 
 Built from `app/views/pipeline/` (`draft`, `sidebar`, `stages`, `response`) and
-`app/tabs/pipeline/` (`PresetEditing`, the sidebar, the stage card). Preset files are read, saved
-and deleted by `app/preset_files.py`; `app/saved_presets.py` shares them with the header.
+`app/tabs/pipeline/` (`PresetEditing`, the sidebar, the stage card). There are no preset files
+(M13.5).
 
-- **The draft** starts as the session's view preset. Editing a built-in makes an unsaved copy
-  ("TS-inspired copy", noting where it came from). Nothing reaches the session until "Apply and
-  recompute" or "Use as view preset" (`SetViewPreset`), which recomputes the history. Choosing
-  another preset or "+ New preset" with unsaved changes asks first, and so does closing the
-  window.
-- **Sidebar:** "+ New preset" (optical density and Beer–Lambert only); the presets in two groups,
-  "Built in · read-only" and "Saved · presets/*.json", each with a muted detail ("3 stages ·
-  view preset", "1 unverified", "not saved", "unsaved edits", "Copied from TS-inspired"); the
-  draft is outlined. A file that can't be read says so and shows why as a tooltip. Rename
-  (refused for a name another preset has), Delete (asks; the draft stays, not saved) and "Use as
-  view preset" (for a preset without unsaved changes); a note on copies, files and recomputing.
-  The design's "Open in TS" box is dropped: the exports answered its questions, and each stage
+- **The draft** starts as the session's view preset. Nothing reaches the session until "Apply and
+  recompute" (`SetViewPreset`), which recomputes the history. Revert goes back to the view preset.
+  The first edit that changes a built-in's stages names it "<name> (edited)".
+- **Sidebar:** "Start from" lists the built-in presets (Reference, TS-inspired), each with a muted
+  detail ("3 stages · view preset", "1 unverified"); the one the draft equals is outlined.
+  Choosing one replaces the draft. A note says that applying recomputes the history. The design's "Open in TS" box is dropped: the exports answered its questions, and each stage
   card shows its assumed parts.
 - **Main:** the preset's name and "stages run top to bottom · each stage picks a method"; then the
   stage cards beside the frequency response and the actions (stacked below 980 px).
@@ -408,11 +400,10 @@ and deleted by `app/preset_files.py`; `app/saved_presets.py` shares them with th
     one coloured curve per filter stage, the chain in white, and the view preset's chain dashed
     when it differs. Two legend rows (the stages, the chains), the input and processing rates as
     context, and a muted line per stage without a response.
-  - **Preset:** the state ("Built in", "Not saved", "Unsaved changes" or "Saved", then "the view
-    preset" or "not applied"; "1 field not used" with a warning), the last failed file action
-    ("Not saved", "Not deleted", "Not renamed"), and Revert, Save as… (suggests a free name in
-    `presets/`; a built-in is saved as a copy), Save and the primary "Apply and recompute"
-    (disabled, with the reason as a tooltip, for the view preset itself or a placeholder).
+  - **Preset:** the state ("Draft · the view preset" or "not applied"; "1 field not used" with a
+    warning), the last refused edit ("Not changed"), Revert (while the draft differs from the view
+    preset or has fields typed wrong) and the primary "Apply and recompute" (disabled, with the
+    reason as a tooltip, for the view preset itself or a placeholder).
 
 ### Response
 

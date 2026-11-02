@@ -334,7 +334,9 @@ def test_the_method_settings_card_shows_unset_settings_with_a_note(recording: Re
     assert card.unset_rate == "source's 4 Hz"
     assert not card.can_reset_rate
     assert card.reset_rate_tip == "Reset to the source's rate (4 Hz)"
-    assert card.age_note == "Age not set: Beer–Lambert's TS implementation uses 0 years."
+    assert card.age_note == (
+        "Age not set: Beer–Lambert's TS implementation is unavailable until it is."
+    )
     assert card.note.startswith("The age goes into the DPF of Beer–Lambert's TS implementation.")
 
 

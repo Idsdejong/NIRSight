@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-import csv
-import json
 from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
@@ -17,7 +15,6 @@ from fnirs_analyses.formats import read_recording
 from fnirs_analyses.session.commands import (
     LoadBundle,
     SetMontage,
-    SetProtocol,
     StartRecording,
     StopRecording,
 )
@@ -139,13 +136,6 @@ def recorded_replay(recording, bundle_path, root):
     np.testing.assert_array_equal(
         found.model.predictions.probabilities, original.model.predictions.probabilities
     )
-    with next(folder.glob("model_*/predictions.csv")).open(encoding="utf-8", newline="") as file:
-        rows = list(csv.DictReader(file))
-    names = original.model.bundle.classes.names
-    np.testing.assert_array_equal(
-        [[float(row[f"P({name})"]) for name in names] for row in rows],
-        original.model.predictions.probabilities,
-    )
     return found, original, folder
 
 
@@ -157,24 +147,18 @@ def test_recording_replay_predictions_are_exact(tmp_path, rng) -> None:
     assert original.recording.samples == len(recording.times)
     assert original.recording.triggers == len(recording.triggers)
     assert found.model.state is ModelState.RUNNING
-    metadata = json.loads((folder / "session.json").read_text(encoding="utf-8"))
-    assert metadata["format"] == "fnirs-analyses/recording" and metadata["version"] == 2
-    assert metadata["first_sample_source_seconds"] == recording.times[0]
+    assert [path.name for path in folder.iterdir()] == ["recording.snirf"]
 
 
-def test_mid_session_start_includes_history_and_late_duplicate_markers(tmp_path, rng) -> None:
-    recording = helpers.classify_recording(rng)
-    bundle_path = tmp_path / "bundle"
-    save_bundle(helpers.synthetic_bundle(recording), bundle_path)
+def test_mid_session_start_includes_history_and_late_duplicate_markers(tmp_path) -> None:
+    recording = helpers.as_recording(helpers.synthetic_recording())
     chunks = helpers.recording_chunks(recording, [240, len(recording.times) - 240])
     late = Chunk(
         np.empty(0), np.empty((0, len(recording.channels))), np.array([1.0, 1.0]), np.array([9, 9])
     )
     feed = helpers.ScriptedFeed(FileSource(recording).info, [*chunks, late])
     session = Session(feed, SETTINGS)
-    session.step([LoadBundle(bundle_path)])
-    old_count = len(session.snapshot().model.predictions)
-    assert old_count > 0
+    session.step()
     session.step([StartRecording(tmp_path / "recordings")])
     finish(session)
     status = session.snapshot().recording
@@ -182,24 +166,16 @@ def test_mid_session_start_includes_history_and_late_duplicate_markers(tmp_path,
     found = read_recording(Path(status.folder) / "recording.snirf")
     assert len(found.times) == len(recording.times)
     assert found.triggers.count(helpers.Trigger(1.0, 9)) == 2
-    with next(Path(status.folder).glob("model_*/predictions.csv")).open(
-        newline="", encoding="utf-8"
-    ) as file:
-        rows = list(csv.DictReader(file))
-    assert all(row["baseline_start_seconds"] == "" for row in rows[:old_count])
-    assert all(row["baseline_start_seconds"] != "" for row in rows[old_count:])
 
 
-def test_recording_warnings_errors_and_sidecar_changes(tmp_path) -> None:
+def test_recording_warnings_and_errors(tmp_path) -> None:
     recording = helpers.as_recording(helpers.synthetic_recording())
     session = Session(SyncFeed(FileSource(recording, speed=MAX_SPEED)), SETTINGS)
     session.step([StopRecording(), StartRecording(tmp_path / "recordings")])
-    folder = Path(session.snapshot().recording.folder)
     assert any("No recording to stop" in m.text for m in session.snapshot().messages)
-    session.step([StartRecording(tmp_path / "other"), SetProtocol(None)])
+    session.step([StartRecording(tmp_path / "other")])
     assert any("Already recording" in m.text for m in session.snapshot().messages)
-    assert not (folder / "protocol.json").exists()
-    assert "No protocol" in (folder / "messages.csv").read_text(encoding="utf-8")
+    assert not (tmp_path / "other").exists()
     session.step([StopRecording()])
     assert session.snapshot().recording is None
     root = tmp_path / "file"
@@ -208,32 +184,3 @@ def test_recording_warnings_errors_and_sidecar_changes(tmp_path) -> None:
     assert session.snapshot().recording.error
     assert session.snapshot().stream.state is not RunState.FAILED
     session.close()
-
-
-@pytest.mark.data
-def test_reference_recorded_replay_is_exact_at_215_seconds(tmp_path) -> None:
-    reference = helpers.reference_run(tmp_path / "reference_bundle")
-    bundle_path = Path(reference.at_end.model.path)
-    settings = reference.at_end.settings
-    # The helper's fixed synthetic settings are replaced here with the reference settings.
-    session = Session(SyncFeed(FileSource(reference.test_run, speed=MAX_SPEED)), settings)
-    session.step([LoadBundle(bundle_path), StartRecording(tmp_path / "recordings")])
-    finish(session)
-    original = session.snapshot()
-    session.close()
-    recording = read_recording(Path(original.recording.folder) / "recording.snirf")
-    split = helpers.session_until(
-        recording, reference.at_split.stream.newest_time, settings, [LoadBundle(bundle_path)]
-    )
-    while split.behind:
-        split.step()
-    found = split.snapshot()
-    np.testing.assert_array_equal(
-        found.model.predictions.probabilities, reference.at_split.model.predictions.probabilities
-    )
-    assert found.model.scores.seconds.balanced_accuracy == pytest.approx(0.7839181286549708)
-    finish(split)
-    np.testing.assert_array_equal(
-        split.snapshot().model.predictions.probabilities, original.model.predictions.probabilities
-    )
-    split.close()

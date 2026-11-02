@@ -1,32 +1,18 @@
-"""Tests for app/views/pipeline: the preset list, the stage cards, "+ Add stage", the frequency
-response and the actions."""
+"""Tests for app/views/pipeline: the built-ins to start from, the stage cards, "+ Add stage", the
+frequency response and the actions."""
 
 from __future__ import annotations
 
 import dataclasses
-from pathlib import Path
 
 import numpy as np
 import pytest
 
-from fnirs_analyses.app.preset_files import PresetFile
 from fnirs_analyses.app.theme import TOKENS
 from fnirs_analyses.app.views.common import Status
 from fnirs_analyses.app.views.pipeline import actions_view, pipeline_view
-from fnirs_analyses.app.views.pipeline.draft import (
-    PresetDraft,
-    SetParam,
-    apply_edit,
-    built_in_draft,
-    file_draft,
-)
-from fnirs_analyses.app.views.pipeline.sidebar import (
-    DRAFT_KEY,
-    built_in_key,
-    file_key,
-    sidebar_view,
-    summary,
-)
+from fnirs_analyses.app.views.pipeline.draft import PresetDraft, SetParam, apply_edit
+from fnirs_analyses.app.views.pipeline.sidebar import sidebar_view, summary
 from fnirs_analyses.app.views.pipeline.stages import add_choices, stage_cards
 from fnirs_analyses.core.baseline import FirstSeconds
 from fnirs_analyses.core.recording import Recording
@@ -36,8 +22,7 @@ from fnirs_analyses.session.settings import SessionSettings
 from fnirs_analyses.session.snapshot import Snapshot
 from tests.fnirs_analyses import helpers
 
-FOLDER = Path("presets")
-MINE = Preset("Mine", TS_INSPIRED.stages, copied_from="TS-inspired")
+MINE = Preset("Mine", TS_INSPIRED.stages)
 
 
 @pytest.fixture(scope="module")
@@ -50,13 +35,6 @@ def snapshot(recording: Recording) -> Snapshot:
     return helpers.session_at(recording, 50.0, SessionSettings(None, FirstSeconds(20.0)))
 
 
-def files() -> tuple[PresetFile, ...]:
-    return (
-        PresetFile(FOLDER / "broken.json", None, "presets/broken.json: bad JSON"),
-        PresetFile(FOLDER / "mine.json", MINE, None),
-    )
-
-
 def with_view_preset(snapshot: Snapshot, preset: Preset) -> Snapshot:
     return dataclasses.replace(
         snapshot, settings=dataclasses.replace(snapshot.settings, view_preset=preset)
@@ -66,48 +44,22 @@ def with_view_preset(snapshot: Snapshot, preset: Preset) -> Snapshot:
 # sidebar
 
 
-def test_the_built_ins_and_files_are_listed_with_the_draft_selected(snapshot: Snapshot) -> None:
-    view = sidebar_view(snapshot, built_in_draft(REFERENCE), files(), FOLDER)
+def test_the_built_ins_are_listed_with_the_draft_and_the_view_preset(snapshot: Snapshot) -> None:
+    view = sidebar_view(snapshot, PresetDraft(TS_INSPIRED))
 
-    assert [(entry.key, entry.name, entry.detail, entry.selected) for entry in view.built_in] == [
-        (built_in_key("Reference"), "Reference", "3 stages · view preset", True),
-        (built_in_key("TS-inspired"), "TS-inspired", "3 stages", False),
+    assert [(entry.name, entry.detail, entry.selected) for entry in view.start_from] == [
+        ("Reference", "3 stages · view preset", False),
+        ("TS-inspired", "3 stages", True),
     ]
-    assert view.saved_group == "Saved · presets/*.json"
-    assert [(entry.name, entry.detail) for entry in view.saved] == [
-        ("broken.json", "Can't be read"),
-        ("Mine", "3 stages"),
-    ]
-    assert view.saved[0].tooltip == "presets/broken.json: bad JSON"
-    assert (view.can_rename, view.can_delete, view.can_use) == (False, False, False)
     assert view.note.endswith(
         "recomputes the whole history (50.0 s) as a live run with it would have."
     )
 
 
-def test_a_files_draft_shows_its_edits_and_may_be_renamed_and_deleted(snapshot: Snapshot) -> None:
-    draft = apply_edit(
-        file_draft(MINE, str(FOLDER / "mine.json")), SetParam(2, "low_pass", False), set()
-    )
+def test_an_edited_draft_is_none_of_the_built_ins(snapshot: Snapshot) -> None:
+    draft = apply_edit(PresetDraft(REFERENCE), SetParam(2, "order", "3"))
 
-    view = sidebar_view(snapshot, draft, files(), FOLDER)
-
-    entry = view.saved[1]
-    assert (entry.key, entry.name, entry.selected) == (file_key(FOLDER / "mine.json"), "Mine", True)
-    assert entry.detail == "Copied from TS-inspired\n3 stages · unsaved edits"
-    assert (view.can_rename, view.can_delete, view.can_use) == (True, True, False)
-
-
-def test_an_unsaved_preset_is_listed_last_and_may_be_used_once_saved(snapshot: Snapshot) -> None:
-    draft = PresetDraft(MINE)
-
-    view = sidebar_view(snapshot, draft, files(), FOLDER)
-
-    assert (view.saved[-1].key, view.saved[-1].detail) == (
-        DRAFT_KEY,
-        "Copied from TS-inspired\n3 stages · not saved",
-    )
-    assert sidebar_view(snapshot, file_draft(MINE, "mine.json"), (), FOLDER).can_use
+    assert not any(entry.selected for entry in sidebar_view(snapshot, draft).start_from)
 
 
 def test_the_summary_counts_unchecked_methods(test_kinds: None) -> None:
@@ -122,7 +74,7 @@ def test_the_summary_counts_unchecked_methods(test_kinds: None) -> None:
 
 
 def test_a_card_per_stage_with_methods_status_and_params(snapshot: Snapshot) -> None:
-    od, beer_lambert, moving_average = stage_cards(snapshot, built_in_draft(TS_INSPIRED))
+    od, beer_lambert, moving_average = stage_cards(snapshot, PresetDraft(TS_INSPIRED))
 
     assert (od.title, od.flow, od.can_disable, od.can_remove) == (
         "Optical density",
@@ -147,7 +99,7 @@ def test_a_card_per_stage_with_methods_status_and_params(snapshot: Snapshot) -> 
 
 
 def test_a_card_says_where_it_may_move(snapshot: Snapshot) -> None:
-    od, beer_lambert, band_pass = stage_cards(snapshot, built_in_draft(REFERENCE))
+    od, beer_lambert, band_pass = stage_cards(snapshot, PresetDraft(REFERENCE))
 
     assert (od.can_move_up, od.can_move_down) == (False, False)
     assert (beer_lambert.can_move_up, beer_lambert.can_move_down) == (False, True)
@@ -157,7 +109,7 @@ def test_a_card_says_where_it_may_move(snapshot: Snapshot) -> None:
 
 
 def test_a_choice_and_a_field_problem(snapshot: Snapshot) -> None:
-    draft = apply_edit(PresetDraft(REFERENCE), SetParam(2, "order", "x"), set())
+    draft = apply_edit(PresetDraft(REFERENCE), SetParam(2, "order", "x"))
 
     _, beer_lambert, band_pass = stage_cards(snapshot, draft)
 
@@ -171,7 +123,7 @@ def test_a_choice_and_a_field_problem(snapshot: Snapshot) -> None:
 def test_the_layout_changes_with_the_method_only(snapshot: Snapshot) -> None:
     (*_, before) = stage_cards(snapshot, PresetDraft(REFERENCE))
     (*_, edited) = stage_cards(
-        snapshot, apply_edit(PresetDraft(REFERENCE), SetParam(2, "order", "3"), set())
+        snapshot, apply_edit(PresetDraft(REFERENCE), SetParam(2, "order", "3"))
     )
 
     assert edited.layout == before.layout and edited != before
@@ -194,7 +146,7 @@ def test_the_response_shows_each_filter_and_the_chain_against_the_view_preset(
 ) -> None:
     draft = PresetDraft(insert_stage(TS_INSPIRED, 3, "linear_detrend"))
 
-    view = pipeline_view(snapshot, draft, (), FOLDER).response
+    view = pipeline_view(snapshot, draft).response
 
     labels = [curve.label for curve in view.plot.curves]
     assert labels == [
@@ -217,17 +169,17 @@ def test_the_response_shows_each_filter_and_the_chain_against_the_view_preset(
 
 
 def test_the_response_is_cached_and_names_the_processing_rate(snapshot: Snapshot) -> None:
-    draft = built_in_draft(REFERENCE)
+    draft = PresetDraft(REFERENCE)
     faster = dataclasses.replace(
         snapshot,
         settings=dataclasses.replace(snapshot.settings, processing_sample_rate_hz=8.0),
     )
 
-    first = pipeline_view(snapshot, draft, (), FOLDER).response
+    first = pipeline_view(snapshot, draft).response
 
-    assert pipeline_view(snapshot, draft, (), FOLDER).response is first
+    assert pipeline_view(snapshot, draft).response is first
     assert [curve.label for curve in first.plot.curves] == ["3. Butterworth", "This preset"]
-    assert pipeline_view(faster, draft, (), FOLDER).response.context == (
+    assert pipeline_view(faster, draft).response.context == (
         "input at 4.00 Hz · per-sample filters at 8 Hz"
     )
 
@@ -235,30 +187,32 @@ def test_the_response_is_cached_and_names_the_processing_rate(snapshot: Snapshot
 # actions
 
 
-def test_a_built_in_in_use_can_only_be_saved_as(snapshot: Snapshot) -> None:
-    view = actions_view(snapshot, built_in_draft(REFERENCE))
+def test_the_view_preset_has_nothing_to_revert_or_apply(snapshot: Snapshot) -> None:
+    view = actions_view(snapshot, PresetDraft(REFERENCE))
 
-    assert (view.state.label, view.state.value) == ("Built in", "the view preset")
-    assert (view.can_revert, view.can_save, view.can_apply) == (False, False, False)
+    assert (view.state.label, view.state.value) == ("Draft", "the view preset")
+    assert (view.can_revert, view.can_apply) == (False, False)
     assert view.apply_tip == "This is the view preset"
 
 
-def test_an_edited_file_may_be_reverted_saved_and_applied(snapshot: Snapshot) -> None:
-    draft = apply_edit(file_draft(MINE, "mine.json"), SetParam(2, "low_pass_order", "x"), set())
-    draft = apply_edit(draft, SetParam(2, "low_pass", False), set())
+def test_an_edited_draft_may_be_reverted_and_applied(snapshot: Snapshot) -> None:
+    draft = apply_edit(PresetDraft(MINE), SetParam(2, "low_pass_order", "x"))
+    draft = apply_edit(draft, SetParam(2, "low_pass", False))
 
     view = actions_view(snapshot, draft)
 
     assert (view.state.status, view.state.label) == (Status.WARNING, "1 field not used")
-    assert view.state.value == "Unsaved changes · not applied"
-    assert (view.can_revert, view.can_save, view.can_apply) == (True, True, True)
+    assert view.state.value == "not applied"
+    assert (view.can_revert, view.can_apply) == (True, True)
 
 
-def test_a_new_preset_has_nothing_to_revert(snapshot: Snapshot) -> None:
-    view = actions_view(with_view_preset(snapshot, MINE), PresetDraft(MINE))
+def test_field_problems_on_the_view_preset_may_be_reverted(snapshot: Snapshot) -> None:
+    draft = apply_edit(PresetDraft(MINE), SetParam(2, "low_pass_order", "x"))
 
-    assert (view.state.label, view.state.value) == ("Not saved", "the view preset")
-    assert (view.can_revert, view.can_save, view.can_apply) == (False, False, False)
+    view = actions_view(with_view_preset(snapshot, MINE), draft)
+
+    assert view.state.value == "the view preset"
+    assert (view.can_revert, view.can_apply) == (True, False)
 
 
 def test_a_placeholder_cant_be_applied(snapshot: Snapshot, placeholder_preset: Preset) -> None:
@@ -269,9 +223,7 @@ def test_a_placeholder_cant_be_applied(snapshot: Snapshot, placeholder_preset: P
 
 
 def test_the_whole_view(snapshot: Snapshot) -> None:
-    view = pipeline_view(
-        snapshot, built_in_draft(TS_INSPIRED), files(), FOLDER, ("Not saved", "disk full")
-    )
+    view = pipeline_view(snapshot, PresetDraft(TS_INSPIRED), ("Not changed", "bad edit"))
 
     assert (view.title, view.context) == (
         "TS-inspired",
@@ -280,6 +232,6 @@ def test_the_whole_view(snapshot: Snapshot) -> None:
     assert len(view.cards) == 3 and len(view.add) == 4
     assert (view.error.status, view.error.label, view.error.value) == (
         Status.BAD,
-        "Not saved",
-        "disk full",
+        "Not changed",
+        "bad edit",
     )

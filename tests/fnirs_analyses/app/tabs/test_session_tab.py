@@ -432,7 +432,9 @@ def test_the_age_and_rate_are_sent_when_editing_ends(tab: SessionTab, calls: Cal
     card.rate_field.editingFinished.emit()
 
     assert calls.commands == [SetParticipantAge(30), SetProcessingSampleRate(10.172772)]
-    assert card.age_note == "Age not set: Beer–Lambert's TS implementation uses 0 years."
+    assert card.age_note == (
+        "Age not set: Beer–Lambert's TS implementation is unavailable until it is."
+    )
 
 
 def test_the_lowest_value_unsets_a_setting(

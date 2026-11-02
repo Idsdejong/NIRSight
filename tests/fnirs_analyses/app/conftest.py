@@ -34,5 +34,4 @@ def folders(tmp_path: Path) -> AppFolders:
         tmp_path / "protocols",
         tmp_path / "bundles",
         tmp_path / "data",
-        presets=tmp_path / "presets",
     )

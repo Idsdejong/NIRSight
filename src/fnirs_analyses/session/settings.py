@@ -1,7 +1,4 @@
-"""Session settings: what a session runs with. Commands replace them while it runs.
-
-The recorder stores their components in session.json and the protocol/preset/montage sidecars.
-"""
+"""Session settings: what a session runs with. Commands replace them while it runs."""
 
 from __future__ import annotations
 
@@ -25,7 +22,7 @@ class SessionSettings:
     - ``thresholds``: when quality flags a pair.
     - ``montage``: positions for a source without them (a stream); a source's own positions win.
     - ``participant_age_years``: for the DPF of Beer–Lambert's TS implementation; None when
-      unknown, taken as 0.
+      unknown, which makes that stage unavailable.
     - ``processing_sample_rate_hz``: the rate the per-sample methods count samples with; None
       means the source's rate.
     """

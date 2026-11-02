@@ -13,15 +13,10 @@ from tests.fnirs_analyses.helpers import REPO_ROOT
 @pytest.mark.parametrize(
     "module",
     (
-        "tools.training.train_bundle",
-        "tools.batch.batch_run",
-        "tools.experiments.compare_presets",
         "tools.turbosatori.verify_exports",
         "tools.turbosatori.audit_sport2",
         "tools.diagnostics.render_review",
         "tools.diagnostics.colour_spacing_review",
-        "tools.diagnostics.m7_validation",
-        "tools.diagnostics.m8_validation",
     ),
 )
 def test_launcher_import_has_no_runtime_side_effects(

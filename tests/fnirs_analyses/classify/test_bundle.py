@@ -8,6 +8,10 @@ from pathlib import Path
 
 import numpy as np
 import pytest
+from sklearn.discriminant_analysis import LinearDiscriminantAnalysis
+from sklearn.impute import SimpleImputer
+from sklearn.pipeline import make_pipeline
+from sklearn.preprocessing import StandardScaler
 
 from fnirs_analyses.classify.bundle import (
     INFO_FILE,
@@ -19,14 +23,12 @@ from fnirs_analyses.classify.bundle import (
     save_bundle,
 )
 from fnirs_analyses.classify.features import FeatureInput
-from fnirs_analyses.classify.models import MODEL_KINDS
 from fnirs_analyses.classify.tasks import Task
 from fnirs_analyses.classify.windows import WindowSpec
 from fnirs_analyses.core.baseline import ProtocolBaseline
 from fnirs_analyses.processing.filters import BandPassParams
 from fnirs_analyses.processing.presets import REFERENCE, Preset, StageSettings
 from tests.fnirs_analyses import helpers
-from tools.training.models import fit_model
 
 TASK = Task.from_scheme("rest vs task", {"rest": ["rest"], "task": ["task"]})
 FEATURE_INPUT = FeatureInput("filtered", ("S1_D1 hbo", "S1_D1 hbr", "S2_D2 hbo"), ("mean",))
@@ -54,18 +56,18 @@ def make_info(**changes: object) -> BundleInfo:
     return replace(info, **changes)
 
 
-def make_bundle(rng: np.random.Generator, kind: str = "lda") -> tuple[Bundle, np.ndarray]:
+def make_bundle(rng: np.random.Generator) -> tuple[Bundle, np.ndarray]:
     features = np.vstack([rng.normal(0, 1, (30, 3)), rng.normal(2, 1, (30, 3))])
     classes = np.repeat([0, 1], 30)
-    model = fit_model(kind, features, classes, 2, seed=0)
-    return Bundle(make_info(model_kind=kind), model), features
+    model = make_pipeline(SimpleImputer(), StandardScaler(), LinearDiscriminantAnalysis())
+    model.fit(features, classes)
+    return Bundle(make_info(), model), features
 
 
-@pytest.mark.parametrize("kind", MODEL_KINDS)
 def test_save_and_load_give_identical_probabilities(
-    kind: str, rng: np.random.Generator, tmp_path: Path
+    rng: np.random.Generator, tmp_path: Path
 ) -> None:
-    bundle, features = make_bundle(rng, kind)
+    bundle, features = make_bundle(rng)
 
     save_bundle(bundle, tmp_path / "b")
     loaded = load_bundle(tmp_path / "b")
@@ -188,11 +190,8 @@ def test_invalid_info_is_refused(changes: dict[str, object], match: str) -> None
         make_info(**changes)
 
 
-@pytest.mark.parametrize("kind", MODEL_KINDS)
-def test_a_window_gets_the_same_probabilities_in_any_batch(
-    kind: str, rng: np.random.Generator
-) -> None:
-    bundle, features = make_bundle(rng, kind)
+def test_a_window_gets_the_same_probabilities_in_any_batch(rng: np.random.Generator) -> None:
+    bundle, features = make_bundle(rng)
 
     whole = bundle.predict_proba(features)
     pieces = [bundle.predict_proba(features[start : start + 7]) for start in range(0, 60, 7)]

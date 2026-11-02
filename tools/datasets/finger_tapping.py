@@ -1,10 +1,8 @@
-"""The finger tapping dataset of 2025: run discovery, the runs' exceptions and the label schemes.
+"""The finger tapping dataset of 2025: run discovery, the runs' exceptions and demographics.
 
 Files live in ``<root>/Sxx/SxxRy_TRIM.nirs``; some names use ``S`` for ``R`` (``S07S2_TRIM.nirs``).
 S25 uses other trigger labels (0–5) and is never used. The exceptions come from the dataset's
-``Experimental notes.txt``, corrected where the files disagree with it. A label scheme names
-classes of protocol labels (``protocols/finger_tapping_2025.json``); ``Task.from_scheme`` turns one
-into a task.
+``Experimental notes.txt``, corrected where the files disagree with it.
 """
 
 from __future__ import annotations
@@ -19,11 +17,6 @@ from pathlib import Path
 from openpyxl import load_workbook
 
 EXCLUDED_SUBJECTS = frozenset({25})  # labels 0–5: never used
-SINGLE_RUN_SUBJECTS = frozenset({15, 23})  # dropped from per-subject schemes
-LABEL_SCHEMES: dict[str, dict[str, tuple[str, ...]]] = {
-    "rest vs tapping": {"rest": ("rest",), "tapping": ("tapping",)},
-    "which finger": {name: (name,) for name in ("thumb", "index", "middle", "ring", "little")},
-}
 
 LONG_INITIAL_REST = "initial rest 120 s, final rest 5 s"
 REST_AT_BOTH_ENDS = (

@@ -8,8 +8,8 @@ from fnirs_analyses.app.views.common import Status
 from fnirs_analyses.session.snapshot import Snapshot
 
 RECORDING_NOTE = (
-    "Saves raw data and markers as SNIRF, plus the protocol, presets, bundles used "
-    "and every prediction. Starting mid-session includes the whole session so far."
+    "Saves raw data, markers and positions as SNIRF. Starting mid-session includes the "
+    "whole session so far."
 )
 
 

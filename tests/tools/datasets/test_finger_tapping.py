@@ -1,4 +1,4 @@
-"""Tests for datasets/finger_tapping.py: run discovery and its quirks, notes and label schemes."""
+"""Tests for datasets/finger_tapping.py: run discovery and its quirks, notes and demographics."""
 
 from __future__ import annotations
 
@@ -8,7 +8,6 @@ from pathlib import Path
 import pytest
 from openpyxl import Workbook
 
-from fnirs_analyses.classify.tasks import Task
 from fnirs_analyses.classify.windows import WindowSpec, grid_ends, label_margins
 from fnirs_analyses.core.baseline import BaselineWindow, ProtocolBaseline, resolve
 from fnirs_analyses.core.protocol import load_protocol
@@ -17,7 +16,6 @@ from fnirs_analyses.core.triggers import Trigger
 from fnirs_analyses.formats import read_recording
 from tests.fnirs_analyses.helpers import DATASET_DIR, REPO_ROOT
 from tools.datasets.finger_tapping import (
-    LABEL_SCHEMES,
     LONG_INITIAL_REST,
     REST_AT_BOTH_ENDS,
     discover_runs,
@@ -129,16 +127,6 @@ def test_find_run(tmp_path: Path) -> None:
         find_run(tmp_path, 1, 3)
     with pytest.raises(ValueError, match="Subject 25 is excluded"):
         find_run(tmp_path, 25, 1)
-
-
-@pytest.mark.parametrize("scheme", sorted(LABEL_SCHEMES))
-def test_the_label_schemes_resolve_through_the_protocol(scheme: str) -> None:
-    classes = Task.from_scheme(scheme, LABEL_SCHEMES[scheme]).resolve(load_protocol(PROTOCOL_FILE))
-
-    values = [value for task_class in classes.classes for value in task_class.values]
-    assert sorted(values) == (
-        [2, 3, 4, 5, 6, 7] if scheme == "rest vs tapping" else [3, 4, 5, 6, 7]
-    )
 
 
 @pytest.mark.data

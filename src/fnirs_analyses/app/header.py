@@ -1,20 +1,15 @@
-"""The header and the transport row: app mark, source and protocol chips, the view preset combo,
-then pause, restart, speed, the seek bar, position and state.
+"""The header and the transport row: app mark, source and protocol chips, then pause, restart,
+speed, the seek bar, position and state.
 
-Controls are refreshed with their signals blocked, so a refresh never sends a command; a refused
-command (a placeholder preset) snaps back on the next view, and its warning shows in the message
-bar. File and stream transport rows live in app/transport.py. While the seek bar is dragged
-the position label previews the target; the seek starts on release.
+File and stream transport rows live in app/transport.py. While the seek bar is dragged the
+position label previews the target; the seek starts on release.
 """
 
 from __future__ import annotations
 
 from collections.abc import Callable
 
-from PySide6.QtCore import QSignalBlocker, Qt
-from PySide6.QtGui import QStandardItem, QStandardItemModel
 from PySide6.QtWidgets import (
-    QComboBox,
     QFrame,
     QHBoxLayout,
     QLabel,
@@ -27,20 +22,17 @@ from fnirs_analyses.app.transport import FileTransport, StreamTransport
 from fnirs_analyses.app.views.header import (
     FileTransportView,
     HeaderView,
-    PresetChoice,
     StreamTransportView,
 )
 from fnirs_analyses.app.widgets.chip import Chip
-from fnirs_analyses.app.widgets.combo import ComboBox
 from fnirs_analyses.app.widgets.icons import Icon, IconWidget
-from fnirs_analyses.app.widgets.labels import SEMIBOLD, font, label
+from fnirs_analyses.app.widgets.labels import SEMIBOLD, label
 from fnirs_analyses.app.widgets.outlined import ToolButton as QToolButton
 from fnirs_analyses.app.widgets.seek_bar import SeekBar
 from fnirs_analyses.app.widgets.segmented import Segmented
-from fnirs_analyses.session.commands import Command, SetViewPreset
+from fnirs_analyses.session.commands import Command
 
 APP_TITLE = "NIRSight"
-CHOICE_ROLE = Qt.ItemDataRole.UserRole
 
 
 class Header(QWidget):
@@ -110,22 +102,13 @@ class Header(QWidget):
         """Return the position label, for tests."""
         return self._position
 
-    @property
-    def preset_combo(self) -> QComboBox:
-        """Return the view preset combo, for tests."""
-        return self._preset_combo
-
     def update_view(self, view: HeaderView) -> None:
         """Show ``view``."""
         if view == self._view:
             return
-        previous, self._view = self._view, view
+        self._view = view
         self._source.set_text(f"{view.source_kind} · {view.source_name}", view.source_details)
         self._protocol.set_text(view.protocol)
-        if previous is None or previous.presets != view.presets:
-            self._fill_presets(view.presets)
-        with QSignalBlocker(self._preset_combo):
-            self._preset_combo.setCurrentIndex(self._preset_rows.index(view.selected_preset))
         self.file_transport.setVisible(isinstance(view.transport, FileTransportView))
         self.stream_transport.setVisible(isinstance(view.transport, StreamTransportView))
         if isinstance(view.transport, FileTransportView):
@@ -153,42 +136,4 @@ class Header(QWidget):
         row.addWidget(self._source)
         row.addWidget(self._protocol)
         row.addStretch(1)
-        row.addWidget(label("View preset", tone="muted"))
-        self._preset_combo = ComboBox()
-        self._preset_combo.setMinimumContentsLength(12)
-        self._preset_combo.activated.connect(self._preset_chosen)
-        self._preset_rows: list[int | None] = []
-        row.addWidget(self._preset_combo)
         return top
-
-    # refreshing
-
-    def _fill_presets(self, presets: tuple[PresetChoice, ...]) -> None:
-        """Fill the combo: a disabled heading per group, then its presets; remember each row's
-        index into ``presets`` (None for headings)."""
-        model = QStandardItemModel(self._preset_combo)
-        rows: list[int | None] = []
-        group = None
-        for index, choice in enumerate(presets):
-            if choice.group != group:
-                group = choice.group
-                heading = QStandardItem(group)
-                heading.setFlags(Qt.ItemFlag.NoItemFlags)
-                heading.setFont(font(TOKENS.small_px, weight=SEMIBOLD))
-                model.appendRow(heading)
-                rows.append(None)
-            item = QStandardItem(f"  {choice.name}")
-            item.setData(index, CHOICE_ROLE)
-            model.appendRow(item)
-            rows.append(index)
-        with QSignalBlocker(self._preset_combo):
-            self._preset_combo.setModel(model)
-        self._preset_rows = rows
-
-    # user actions
-
-    def _preset_chosen(self, row: int) -> None:
-        index = self._preset_rows[row] if 0 <= row < len(self._preset_rows) else None
-        if self._view is None or index is None or index == self._view.selected_preset:
-            return
-        self._submit(SetViewPreset(self._view.presets[index].preset))

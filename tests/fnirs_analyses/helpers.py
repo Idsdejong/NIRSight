@@ -1,6 +1,6 @@
 """Shared test helpers: synthetic recordings, a synthetic bundle, the chunk-invariance check, a
-fake clock, scripted feeds, sessions stepped to a time, the reference run, test-only stage kinds,
-and the package layout and its imports.
+fake clock, scripted feeds, sessions stepped to a time, test-only stage kinds, and the package
+layout and its imports.
 
 Import with ``from tests.fnirs_analyses import helpers``.
 """
@@ -18,17 +18,22 @@ from pathlib import Path
 import numpy as np
 import pytest
 from scipy.signal import lfilter
+from sklearn.discriminant_analysis import LinearDiscriminantAnalysis
+from sklearn.impute import SimpleImputer
+from sklearn.pipeline import make_pipeline
+from sklearn.preprocessing import StandardScaler
 
-from fnirs_analyses.classify.bundle import Bundle, load_bundle
-from fnirs_analyses.classify.tasks import Task
-from fnirs_analyses.classify.windows import WindowSpec
-from fnirs_analyses.core.baseline import BaselineRule, BaselineWindow, FirstSeconds
+from fnirs_analyses.classify.bundle import Bundle, BundleInfo
+from fnirs_analyses.classify.feature_stream import FeatureStream
+from fnirs_analyses.classify.features import FeatureInput
+from fnirs_analyses.classify.tasks import NO_CLASS, Task
+from fnirs_analyses.classify.windows import WindowSpec, expected_classes
+from fnirs_analyses.core.baseline import BaselineRule, BaselineWindow, FirstSeconds, resolve
 from fnirs_analyses.core.channels import describe_channels
 from fnirs_analyses.core.montage import Montage
-from fnirs_analyses.core.protocol import Protocol, Role, TriggerEntry, load_protocol
+from fnirs_analyses.core.protocol import Protocol, Role, TriggerEntry
 from fnirs_analyses.core.recording import Recording
 from fnirs_analyses.core.triggers import Trigger
-from fnirs_analyses.formats.ntc import read_ntc
 from fnirs_analyses.formats.snirf_writer import SnirfWriter
 from fnirs_analyses.processing.base import (
     DOMAINS,
@@ -38,15 +43,16 @@ from fnirs_analyses.processing.base import (
     Status,
     TapInfo,
 )
+from fnirs_analyses.processing.pipeline import Pipeline
 from fnirs_analyses.processing.presets import REFERENCE, Preset, StageSettings
 from fnirs_analyses.processing.registry import STAGES, StageKind
-from fnirs_analyses.session.commands import Command, LoadBundle
+from fnirs_analyses.session.commands import Command
 from fnirs_analyses.session.session import Session
 from fnirs_analyses.session.settings import DEFAULT_SETTINGS, SessionSettings
 from fnirs_analyses.session.snapshot import Snapshot
 from fnirs_analyses.sources.base import Chunk, FeedStatus, SourceInfo
 from fnirs_analyses.sources.file import FileSource
-from tools.training.training import TrainingSettings, train_bundle
+from tools.turbosatori.ntc import read_ntc
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 PACKAGE_DIR = REPO_ROOT / "src" / "fnirs_analyses"
@@ -62,10 +68,8 @@ LAUNCHERS = frozenset(
     }
 )
 
-# The reference run: docs/development/experiments/reference-run.md.
-# Train on the first, test on the second; never S25.
+# The reference runs: docs/development/experiments/reference-run.md. Never S25.
 REFERENCE_FILES = tuple(DATASET_DIR / "S01" / f"S01R{run}_TRIM.nirs" for run in (1, 2))
-REFERENCE_SPLIT_SECONDS = 215.0
 
 # Prahl's molar extinction coefficients (cm⁻¹/M, decadic) as (HbO, HbR). Kept apart from the
 # package's own table, so the forward model below is an independent oracle for Beer–Lambert.
@@ -348,28 +352,58 @@ def classify_recording(
 def synthetic_bundle(
     recording: Recording,
     *,
-    kind: str = "lda",
+    name: str | None = None,
     rule: BaselineRule = FirstSeconds(20.0),
     window: WindowSpec = WindowSpec(),
-    seed: int = 0,
     preset: Preset = REFERENCE,
+    participant_age_years: int | None = None,
 ) -> Bundle:
-    """Return a rest vs task bundle trained on ``recording`` with ``SYNTHETIC_PROTOCOL``.
+    """Return a rest vs task LDA bundle fitted on ``recording`` with ``SYNTHETIC_PROTOCOL``.
 
-    The model reads the mean and slope of every HbO and HbR channel of ``preset``'s filtered tap.
+    The model reads the mean and slope of every HbO and HbR channel of ``preset``'s filtered tap,
+    computed by the live model's ``FeatureStream`` over the whole recording in one chunk; the
+    labels are the classes at ``e − D``. The age goes to the pipeline (a TS preset needs one). A
+    test-only fit: the program doesn't train.
     """
-    settings = TrainingSettings(
-        name=f"{recording.name} {kind}",
+    classes = REST_VS_TASK.resolve(SYNTHETIC_PROTOCOL)
+    origin = float(recording.times[0])
+    triggers = tuple(Trigger(t.time - origin, t.value) for t in recording.triggers)
+    baseline = resolve(rule, 0.0, triggers, SYNTHETIC_PROTOCOL)
+    context = PipelineContext(
+        recording.channels,
+        recording.sfreq,
+        recording.montage,
+        baseline,
+        participant_age_years=participant_age_years,
+    )
+    tap = Pipeline.build(preset, context).tap("filtered")
+    feature_input = FeatureInput.from_tap("filtered", tap, ("hbo", "hbr"), ("mean", "slope"))
+    stream = FeatureStream(preset, feature_input, window, context)
+    ends, features = stream.push(recording.times - origin, recording.intensities)
+    labels = expected_classes(classes, triggers, ends, window.delay_seconds)
+    used = labels != NO_CLASS
+    model = make_pipeline(
+        SimpleImputer(keep_empty_features=True),
+        StandardScaler(),
+        LinearDiscriminantAnalysis(solver="lsqr", shrinkage="auto"),
+    )
+    model.fit(features[used], labels[used])
+    info = BundleInfo(
+        name=name or f"{recording.name} lda",
         task=REST_VS_TASK,
-        model_kind=kind,
+        classes=classes,
+        model_kind="lda",
+        feature_input=feature_input,
+        window=window,
+        sfreq=recording.sfreq,
+        wavelengths_nm=recording.wavelengths,
         preset=preset,
         baseline_rule=rule,
-        window=window,
-        seed=seed,
+        protocol_name=SYNTHETIC_PROTOCOL.name,
+        training_metrics={"windows": int(used.sum())},
+        created="2026-01-01T00:00:00+00:00",
     )
-    return train_bundle(
-        [recording], SYNTHETIC_PROTOCOL, settings, created="2026-01-01T00:00:00+00:00"
-    )
+    return Bundle(info, model)
 
 
 # ---------------------------------------------------------------------------
@@ -498,50 +532,6 @@ def session_until(
     session = Session(recording_feed(recording, sizes), settings)
     session.step(commands)
     return session
-
-
-# ---------------------------------------------------------------------------
-# the reference run
-# ---------------------------------------------------------------------------
-
-
-@dataclass(frozen=True, slots=True)
-class ReferenceRun:
-    """The reference run: the bundle, the protocol, the test run, and its session's snapshots at
-    ``REFERENCE_SPLIT_SECONDS`` and at the end."""
-
-    bundle: Bundle
-    protocol: Protocol
-    test_run: Recording
-    at_split: Snapshot
-    at_end: Snapshot
-
-
-def reference_run(folder: Path) -> ReferenceRun:
-    """Return the reference run: LDA rest vs tapping trained on ``REFERENCE_FILES[0]`` by
-    train_bundle.py into ``folder``, replayed on ``REFERENCE_FILES[1]`` through a Session in two
-    chunks split just after ``REFERENCE_SPLIT_SECONDS``. Needs the dataset."""
-    import pytest
-
-    from fnirs_analyses.formats import read_recording
-    from tools.training import train_bundle as train_launcher
-
-    train_file, test_file = REFERENCE_FILES
-    with pytest.MonkeyPatch.context() as patch:
-        patch.setattr(train_launcher, "FILES", [train_file])
-        patch.setattr(train_launcher, "OUTPUT", folder)
-        if train_launcher.main() != 0:
-            raise RuntimeError(f"train_bundle.py failed to save {folder}")
-    protocol = load_protocol(train_launcher.PROTOCOL)
-    test_run = read_recording(test_file)
-    times = test_run.times - test_run.times[0]
-    first_chunk = int(np.searchsorted(times, REFERENCE_SPLIT_SECONDS, side="left")) + 1
-    feed = recording_feed(test_run, [first_chunk, len(times) - first_chunk])
-    session = Session(feed, SessionSettings(protocol, train_launcher.BASELINE))
-    session.step([LoadBundle(folder)])
-    at_split = session.snapshot()
-    session.step()
-    return ReferenceRun(load_bundle(folder), protocol, test_run, at_split, session.snapshot())
 
 
 # ---------------------------------------------------------------------------

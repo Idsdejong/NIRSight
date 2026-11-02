@@ -1,5 +1,13 @@
 # Reference-run results and regressions
 
+**Model regressions suspended (2026-11-02, M13.3).** Training was removed, so nothing produces the
+S01R1 bundle these numbers need. These tests were deleted with it and return with training:
+`app/views/test_classify_reference.py` (the Classify view at 215 s), the reference replay in
+`session/test_live_session.py` (recorded replay exact at 215 s, balanced accuracy
+`0.7839181286549708`), the bundle replay in `test_replay_headless.py`, and the training and batch
+reference tests in `tests/tools/`. Commit `0ccb1cf` holds them. The numbers below stay the
+targets; the quality, Beer–Lambert and Signals regressions still run.
+
 M10.4 adds a separate TS_INSPIRED regression (2026-10-30): S01R1 → S01R2, LDA rest vs tapping,
 age 32 from the workbook, source processing rate, protocol baseline, 10 s / 1 s / 5 s windows.
 Whole-run balanced accuracy `0.7870967741935484`, 320 predictions, 305 scored seconds, confusion
@@ -21,7 +29,7 @@ next trigger. Trained on S01R1, replayed on S01R2:
 | S01R2 baseline | quality: S3_D3 "check", no bad channels | the same |
 | S01R1 baseline | quality: 47 good, 1 check (S3_D3), 0 bad | the same |
 
-Our numbers are the regression test (`classify/test_reference_run.py`). At 215.0 s the newest end
+Our numbers were the regression test (`tests/tools/training/test_reference_run.py`, suspended). At 215.0 s the newest end
 is 214.468 s; its label time is before the 209.9 s trigger, so that block hasn't started for
 scoring and 18 blocks are complete, where the prototype counted 19.
 

@@ -13,7 +13,7 @@ NOTE = (
     "processing rate instead of the source's. A change recomputes the history now; a model is "
     "rebuilt with them."
 )
-AGE_UNSET_NOTE = "Age not set: Beer–Lambert's TS implementation uses 0 years."
+AGE_UNSET_NOTE = "Age not set: Beer–Lambert's TS implementation is unavailable until it is."
 
 
 @dataclass(frozen=True, slots=True)

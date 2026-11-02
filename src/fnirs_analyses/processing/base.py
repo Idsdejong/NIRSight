@@ -56,7 +56,7 @@ class PipelineContext:
     - ``baseline``: the OD reference window, on the same clock as the pushed times. Without it,
       OD and every later tap stay NaN.
     - ``participant_age_years``: the participant's age, for the DPF of Beer–Lambert's TS
-      implementation; None when unknown (it then uses 0).
+      implementation; None when unknown (that stage is then unavailable).
     - ``processing_sample_rate_hz``: the rate the per-sample methods count samples with
       (``per_sample.processing_rate``); None means ``sfreq``. Standard methods don't read it.
     """

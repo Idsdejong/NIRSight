@@ -33,9 +33,6 @@ from fnirs_analyses.session.settings import SessionSettings
 
 ROOT = Path(__file__).resolve().parents[2]
 
-# EDIT THESE CONSTANTS
-BUNDLE = ROOT / "bundles/s01r1_lda_rest_vs_tapping"
-
 
 def render_review(
     output: Path | None = None,
@@ -56,7 +53,7 @@ def render_review(
     settings = SessionSettings(
         load_protocol(ROOT / "protocols/finger_tapping_2025.json"), ProtocolBaseline()
     )
-    runner = open_session(source, settings, bundle=BUNDLE)
+    runner = open_session(source, settings)
     folders = AppFolders(
         ROOT / "protocols", ROOT / "bundles", ROOT / "data", ROOT / "montages", ROOT / "recordings"
     )

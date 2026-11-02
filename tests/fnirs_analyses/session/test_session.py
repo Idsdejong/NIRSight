@@ -290,8 +290,10 @@ def test_a_placeholder_preset_gives_a_warning_and_changes_nothing(
 def test_age_and_ts_rate_reach_the_view_pipeline_and_recompute(recording: Recording) -> None:
     settings = dataclasses.replace(settings_with(FirstSeconds(20.0)), view_preset=TS_INSPIRED)
     session = started(recording, settings, 30)
-    before = session.snapshot().taps["hb"].values.copy()
+    assert "needs the participant's age" in session.snapshot().unavailable_taps["hb"]
 
+    session.step([SetParticipantAge(0)])
+    before = session.snapshot().taps["hb"].values.copy()
     session.step([SetParticipantAge(30), SetProcessingSampleRate(4.5)])
     snapshot = session.snapshot()
 
@@ -306,8 +308,8 @@ def test_age_and_ts_rate_reach_the_view_pipeline_and_recompute(recording: Record
     )
     assert not np.array_equal(snapshot.taps["hb"].values, before)
     assert texts(session)[-2:] == [
-        "Participant age 30 years; recomputed 240 samples",
-        "Processing sample rate 4.5 Hz; recomputed 240 samples",
+        "Participant age 30 years; recomputed 248 samples",
+        "Processing sample rate 4.5 Hz; recomputed 248 samples",
     ]
 
 
@@ -317,7 +319,7 @@ def test_unsetting_age_and_rate_says_what_is_used_instead(recording: Recording) 
     session.step([SetParticipantAge(None), SetProcessingSampleRate(None)])
 
     assert texts(session)[-2:] == [
-        "Participant age unknown, taken as 0; recomputed 240 samples",
+        "Participant age not set; recomputed 240 samples",
         "Processing sample rate the source's 4 Hz; recomputed 240 samples",
     ]
 
@@ -604,9 +606,9 @@ def bundle_paths(
     model_recording: Recording, tmp_path_factory: pytest.TempPathFactory
 ) -> dict[str, Path]:
     paths = {}
-    for kind in ("lda", "logreg"):
-        paths[kind] = tmp_path_factory.mktemp("bundles") / kind
-        save_bundle(helpers.synthetic_bundle(model_recording, kind=kind), paths[kind])
+    for name in ("first", "second"):
+        paths[name] = tmp_path_factory.mktemp("bundles") / name
+        save_bundle(helpers.synthetic_bundle(model_recording, name=name), paths[name])
     return paths
 
 
@@ -626,27 +628,27 @@ def test_a_bundle_that_cannot_be_loaded_gives_an_error(
     [error] = texts(session, Level.ERROR)
     assert error.startswith(f"Could not load bundle {missing}: ")
 
-    session.step([LoadBundle(bundle_paths["lda"]), LoadBundle(missing)])
+    session.step([LoadBundle(bundle_paths["first"]), LoadBundle(missing)])
 
-    assert session.snapshot().model.path == str(bundle_paths["lda"])
+    assert session.snapshot().model.path == str(bundle_paths["first"])
 
 
 def test_a_second_bundle_replaces_the_first_with_a_new_log(
     model_recording: Recording, bundle_paths: dict[str, Path]
 ) -> None:
     session = Session(helpers.recording_feed(model_recording, [480]), settings_with(RULES[0]))
-    session.step([LoadBundle(bundle_paths["lda"])])
+    session.step([LoadBundle(bundle_paths["first"])])
     first = session.snapshot().model
 
-    session.step([LoadBundle(bundle_paths["logreg"])])
+    session.step([LoadBundle(bundle_paths["second"])])
     second = session.snapshot().model
 
-    assert first.bundle.model_kind == "lda"
-    assert second.bundle.model_kind == "logreg"
-    assert second.path == str(bundle_paths["logreg"])
+    assert first.bundle.name == "first"
+    assert second.bundle.name == "second"
+    assert second.path == str(bundle_paths["second"])
     np.testing.assert_array_equal(second.predictions.ends, first.predictions.ends)
     assert not np.shares_memory(second.predictions.probabilities, first.predictions.probabilities)
-    assert "Bundle synthetic logreg loaded: rest vs task, logreg" in texts(session, Level.INFO)
+    assert "Bundle second loaded: rest vs task, lda" in texts(session, Level.INFO)
     assert texts(session).count("First prediction at 30.5 s") == 2
 
 
@@ -668,7 +670,7 @@ def test_lag_is_measured_on_the_session_clock(
     clock = helpers.FakeClock(1000.0)
     feed = helpers.ScriptedFeed(FileSource(model_recording).info, chunks)
     session = Session(feed, settings_with(RULES[0]), clock=clock)
-    session.step([LoadBundle(bundle_paths["lda"])])
+    session.step([LoadBundle(bundle_paths["first"])])
 
     for index in range(1, len(chunks)):
         clock.now = 1000.0 + 2 * index + 0.35

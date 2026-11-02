@@ -10,13 +10,11 @@ from fnirs_analyses.processing.filters import BandPassParams
 from fnirs_analyses.processing.moving_average import MovingAverageParams
 from fnirs_analyses.processing.preset_editing import (
     can_move,
-    copy_preset,
     domain_at,
     insert_stage,
     insertable_kinds,
     move_stage,
     remove_stage,
-    rename_preset,
     set_enabled,
     set_method,
     set_param,
@@ -169,17 +167,3 @@ def test_set_param_keeps_the_stage_disabled() -> None:
 
     assert kinds(edited)[2] == ("butterworth", "standard", False)
     assert edited.stages[2].params.order == 3
-
-
-def test_rename_and_copy() -> None:
-    assert rename_preset(REFERENCE, "  Mine ").name == "Mine"
-    with pytest.raises(ValueError, match="needs a name"):
-        rename_preset(REFERENCE, " ")
-
-    copy = copy_preset(TS_INSPIRED, "TS-inspired copy")
-
-    assert (copy.name, copy.copied_from, copy.stages) == (
-        "TS-inspired copy",
-        "TS-inspired",
-        TS_INSPIRED.stages,
-    )

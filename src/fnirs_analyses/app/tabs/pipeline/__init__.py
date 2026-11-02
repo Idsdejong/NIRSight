@@ -1,8 +1,7 @@
-"""The Pipeline tab: the preset list in the sidebar; the draft's stage cards with "+ Add stage",
-its frequency response and the actions (docs/program/ui.md "Pipeline").
+"""The Pipeline tab: the built-in presets to start from in the sidebar; the draft's stage cards
+with "+ Add stage", its frequency response and the actions (docs/program/ui.md "Pipeline").
 
-``PresetEditing`` carries the actions out; the saved presets are shared with the header
-(``TabContext.presets``). Only "Use as view preset" and "Apply and recompute" reach the session
+``PresetEditing`` carries the actions out. Only "Apply and recompute" reaches the session
 (``SetViewPreset``), which recomputes the history.
 """
 
@@ -73,7 +72,7 @@ class ResponseCard(Card):
 
 
 class ActionsCard(Card):
-    """The draft's state and Revert, Save as…, Save and "Apply and recompute"."""
+    """The draft's state, Revert and "Apply and recompute"."""
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__("Preset", parent=parent)
@@ -85,22 +84,18 @@ class ActionsCard(Card):
         row.setSpacing(8)
         row.addStretch(1)
         self.revert_button = QPushButton("Revert")
-        self.save_as_button = QPushButton("Save as…")
-        self.save_button = QPushButton("Save")
         self.apply_button = QPushButton("Apply and recompute")
         self.apply_button.setProperty("primary", True)
-        for button in (self.revert_button, self.save_as_button, self.save_button):
-            row.addWidget(button)
+        row.addWidget(self.revert_button)
         row.addWidget(self.apply_button)
         self.body.addLayout(row)
 
     def update_view(self, view: ActionsView, error: object) -> None:
-        """Show ``view`` and the last file ``error`` (a ``StatusLineView`` or None)."""
+        """Show ``view`` and the last refused edit, ``error`` (a ``StatusLineView`` or None)."""
         self.state.update_view((view.state,))
         self.error.update_view(() if error is None else (error,))
         self.error.setVisible(error is not None)
         self.revert_button.setEnabled(view.can_revert)
-        self.save_button.setEnabled(view.can_save)
         self.apply_button.setEnabled(view.can_apply)
         self.apply_button.setToolTip(view.apply_tip)
 
@@ -114,8 +109,7 @@ class PipelineTab(Tab):
     def __init__(self, context: TabContext) -> None:
         super().__init__()
         self._context = context
-        self._presets = context.presets
-        self._editing = PresetEditing(context.submit, self._presets, self)
+        self._editing = PresetEditing(context.submit)
         self._snapshot: Snapshot | None = None
         self._view: PipelineView | None = None
         self.sidebar = PresetSidebar()
@@ -188,27 +182,13 @@ class PipelineTab(Tab):
         self.response.update_view(view.response)
         self.actions.update_view(view.actions, view.error)
 
-    def unsaved_changes(self) -> str:
-        """Return which preset has unsaved changes, or ``""``."""
-        draft = self._editing.draft
-        if draft is None or not draft.unsaved:
-            return ""
-        return f"Preset {draft.preset.name} has unsaved changes."
-
     # building and refreshing
 
     def _connect(self) -> None:
         editing, sidebar, actions = self._editing, self.sidebar, self.actions
-        sidebar.chosen.connect(lambda key: self._act(editing.choose, key))
-        sidebar.new.connect(lambda: self._act(editing.new))
-        sidebar.rename.connect(lambda: self._act(editing.rename))
-        sidebar.delete.connect(lambda: self._act(editing.delete))
-        sidebar.use.connect(lambda: self._act(editing.apply))
+        sidebar.chosen.connect(lambda name: self._act(editing.start_from, name))
         actions.revert_button.clicked.connect(lambda: self._act(editing.revert))
-        actions.save_as_button.clicked.connect(lambda: self._act(editing.save_as))
-        actions.save_button.clicked.connect(lambda: self._act(editing.save))
         actions.apply_button.clicked.connect(lambda: self._act(editing.apply))
-        self._presets.changed.connect(self._show)
 
     def _update_cards(self, cards: tuple[StageCardView, ...]) -> None:
         layouts = [card.layout for card in cards]
@@ -242,15 +222,7 @@ class PipelineTab(Tab):
         draft = self._editing.draft
         if self._snapshot is None or draft is None:
             return
-        self.update_view(
-            pipeline_view(
-                self._snapshot,
-                draft,
-                self._presets.files,
-                self._presets.folder,
-                self._editing.error,
-            )
-        )
+        self.update_view(pipeline_view(self._snapshot, draft, self._editing.error))
 
     def _act(self, action: Callable[..., object], *args: object) -> None:
         action(*args)

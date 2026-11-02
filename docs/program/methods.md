@@ -86,7 +86,7 @@ stage sits where its kind allows. The pipeline exposes four taps, each with its 
     wavelengths; standard Butterworth band-pass 0.01–0.2 Hz, SOS order 2
     (`butter(2, [0.01, 0.2], "bandpass")`).
   - `TS_INSPIRED`: TS 2.2's default preprocessing: optical density's and Beer–Lambert's
-    `ts_implementation` (scale 200, distances from the positions), the moving average (low-pass
+    `ts_implementation` (scale 200, distances from the positions, the age required), the moving average (low-pass
     order 2 at 0.4 Hz, high-pass order 2 at 0.03 Hz).
 - **Preset editing** (`processing/preset_editing.py`, for the Pipeline tab): pure functions from a
   preset to a changed one (insert, remove, move, enable, method, parameter; the kinds that may be
@@ -179,10 +179,11 @@ baseline's samples; `ΔA = −log10(v / I0)`.
 - Per pair: `M[λ, species] = ((ε' / 10) · DPF(λ)) · L` with `ε' = (ε · 2.303) / 1000`; the
   operator is the SVD pseudo-inverse of `M` without a threshold.
 - `DPF(λ) = (((A^0.8493 · 0.05624 + 223.3) − λ³ · 5.723e−7) + λ · λ · 0.001245) − λ · 0.9025`, `A`
-  the participant's age in whole years. Our unset setting maps to 0; an effective age supplied
-  by TS's file loader may differ (see [age-loading evidence](../development/turbosatori/replication.md#export-experiments)).
-- `L = float32(3-D distance in mm) / 10` when TS plays back a file with positions; live, every
-  pair is 3.0 cm (`distance_source`).
+  the participant's age in whole years. Without an age the stage is unavailable and says so; TS
+  maps an unset age to 0, and an effective age supplied by TS's file loader may differ (see
+  [age-loading evidence](../development/turbosatori/replication.md#export-experiments)).
+- `L = float32(3-D distance in mm) / 10`, as TS plays back a file with positions. TS's live
+  fixed 3.0 cm for every pair isn't offered: without positions the stage is unavailable.
 - `[vA, vB] = pinv(M) · ΔA`; the outputs are `s · vA`, `s · vB` and `s · (vA + vB)`, `s` the
   "Scale factor" (float32, default 200), applied before the filters.
 

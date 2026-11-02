@@ -39,15 +39,14 @@ Working rules for the Qt app, engine and associated tools. Read [program specifi
     `processing.per_sample` within `processing` (`test_layers.py` checks it).
 - **Layers.** Import only along the layer table in `docs/program/architecture.md`. `tests/fnirs_analyses/test_layers.py`
   enforces it. Qt only in runtime `app/` and development `tools/diagnostics/`. Dataset helpers are imported
-  by tool launchers; reusable training and batch code receive runs and tasks. No program module,
+  by tool launchers. No program module,
   including its launchers, may import `tools`. Tool layers are checked by `tests/tools/test_boundaries.py`.
 
 ## Design for change
 
 - **Extension points are registries:** plain module-level dicts from name to factory (`STAGES`,
-  `FEATURES`, `MODEL_KINDS`, `TABS`). Adding a kind is one function or class, one entry and one
-  test. Model kinds also declare their supported identifier in the runtime bundle contract.
-  Recipes are below.
+  `FEATURES`, `TABS`). Adding a kind is one function or class, one entry and one test. Recipes
+  are below.
 - **Small interfaces.** A `Protocol` class or an ABC appears only when a second implementation
   exists. Prefer functions over classes when there is no state.
 - **Pure core, state at the edges.**
@@ -157,11 +156,6 @@ reformatted. The last command runs everything, including the `data` tests.
   its export.
 - **Feature:** a function `(times (n,), values (n, c)) -> (c,)` per window in
   `classify/features.py` and an entry in `FEATURES`. Tests: a known ramp or constant; the names.
-- **Model kind:** a factory `seed -> model` in `tools/training/models.py`'s `MODEL_KINDS`, plus
-  its identifier in `classify/models.py`'s supported kinds (a boundary test checks they agree),
-  returning an object with `fit` and
-  `predict_proba`; it must keep the imputer so NaN features work. Tests: separable synthetic
-  windows; save and load give identical probabilities.
 - **Quality metric:** a pure function of one window in `analysis/quality.py`, a field in
   `QualityMetrics` and a line in `measure_quality()`; then a column in the snapshot and the Quality
   view. Tests: a known signal; a NaN channel gives NaN.

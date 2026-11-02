@@ -23,15 +23,11 @@ class MessageLog:
     @property
     def messages(self) -> tuple[Message, ...]:
         """Return the kept messages, oldest first."""
-        return tuple(self._messages[-MAX_MESSAGES:])
-
-    @property
-    def history(self) -> tuple[Message, ...]:
-        """Return the entire event history for a recording started mid-session."""
         return tuple(self._messages)
 
     def post(self, level: Level, text: str, time_seconds: float | None) -> None:
         """Add a message at the newest sample's session time, and log it at its level."""
         self._count += 1
         self._messages.append(Message(self._count, level, text, time_seconds))
+        del self._messages[:-MAX_MESSAGES]
         logger.log(_LOG_LEVELS[level], "%s", text)

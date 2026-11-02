@@ -30,7 +30,7 @@ from fnirs_analyses.core.channels import pairs
 from fnirs_analyses.core.montage import Montage
 from fnirs_analyses.processing.base import PipelineContext, StageUnavailable
 from fnirs_analyses.processing.pipeline import Pipeline, Tap
-from fnirs_analyses.processing.presets import BUILT_IN_PRESETS, Preset
+from fnirs_analyses.processing.presets import Preset
 from fnirs_analyses.session.commands import (
     Command,
     LoadBundle,
@@ -101,8 +101,7 @@ class Session:
         self._feed_status = FeedStatus()
         self._messages = MessageLog()
         self._model: ModelSlot | None = None
-        self._models: list[ModelSlot] = []
-        self._recording = RecordingSlot(self._post, messages=lambda: self._messages.history)
+        self._recording = RecordingSlot(self._post)
         self._notes = EventNotes(self._post)
         self._quality_unavailable: str | None = None
         self._now: tuple[float, QualityMetrics | None] | None = None
@@ -155,7 +154,7 @@ class Session:
             len(self._intake.raw),
         )
         if self._recording.active:
-            self._recording.update(self._recording_snapshot(), self._intake.origin, self._models)
+            self._recording.update(self._intake, self._montage)
 
     def snapshot(self) -> Snapshot:
         """Return the state after the last step, as views and frozen objects."""
@@ -167,7 +166,6 @@ class Session:
         return Snapshot(
             source=self.info,
             settings=self._settings,
-            presets=tuple(BUILT_IN_PRESETS.values()),
             stream=stream_status(
                 self._intake,
                 self._feed_status,
@@ -219,7 +217,7 @@ class Session:
             case SetMontage(montage=montage):
                 self._set_montage(montage)
             case SetParticipantAge(age_years=age):
-                described = "unknown, taken as 0" if age is None else f"{age} years"
+                described = "not set" if age is None else f"{age} years"
                 self._recompute(f"Participant age {described}", participant_age_years=age)
             case SetProcessingSampleRate(rate_hz=rate):
                 described = f"the source's {self.info.sfreq:g}" if rate is None else f"{rate:g}"
@@ -227,9 +225,7 @@ class Session:
                     f"Processing sample rate {described} Hz", processing_sample_rate_hz=rate
                 )
             case StartRecording(root=root):
-                self._recording.start(
-                    root, self._recording_snapshot(), self._intake.origin, self._models
-                )
+                self._recording.start(root, self.info, self._intake, self._montage)
             case StopRecording():
                 self._recording.stop()
             case Pause() | Resume() | SetSpeed() | Seek() if self._transport is None:
@@ -308,7 +304,6 @@ class Session:
             self._post(Level.ERROR, f"Could not load bundle {path}: {error}")
             return
         self._model = ModelSlot(bundle, path, self._post)
-        self._models.append(self._model)
         info = bundle.info
         self._post(Level.INFO, f"Bundle {info.name} loaded: {info.task.name}, {info.model_kind}")
 
@@ -393,9 +388,6 @@ class Session:
 
     def _post(self, level: Level, text: str) -> None:
         self._messages.post(level, text, self._intake.raw.last_time)
-
-    def _recording_snapshot(self) -> Snapshot:
-        return replace(self.snapshot(), messages=self._messages.history)
 
     # snapshot parts
 

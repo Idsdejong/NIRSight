@@ -27,7 +27,6 @@ from PySide6.QtWidgets import (
 )
 
 from fnirs_analyses.app.header import APP_TITLE, Header
-from fnirs_analyses.app.saved_presets import SavedPresets
 from fnirs_analyses.app.selection import SharedPairs
 from fnirs_analyses.app.tabs import TABS
 from fnirs_analyses.app.tabs.base import AppFolders, Tab, TabContext
@@ -90,8 +89,6 @@ class MainWindow(QMainWindow):
         self._tabs = QTabWidget()
         self._tabs.setTabBar(TabBar())
         self._pairs = SharedPairs(self)
-        self._presets = SavedPresets(folders.presets, self)
-        self._presets.changed.connect(self._presets_changed)
         self._tabs.tabBar().setDrawBase(False)
         context = TabContext(
             self._submit,
@@ -99,7 +96,6 @@ class MainWindow(QMainWindow):
             lambda: self._source,
             folders,
             pairs=self._pairs,
-            presets=self._presets,
             show_tab=self.show_tab,
         )
         for name, factory in TABS.items():
@@ -141,11 +137,6 @@ class MainWindow(QMainWindow):
     def tabs(self) -> QTabWidget:
         """Return the tab widget."""
         return self._tabs
-
-    @property
-    def presets(self) -> SavedPresets:
-        """Return the saved presets the header and the Pipeline tab share."""
-        return self._presets
 
     @property
     def message_bar(self) -> MessageBar:
@@ -257,17 +248,10 @@ class MainWindow(QMainWindow):
         self._seen = seen
         self._pairs.follow(pairs(snapshot.source.channels))
         frozen_at = None if self._frozen is None else (self._frozen.stream.newest_time or 0.0)
-        self._header.update_view(
-            header_view(snapshot, runner.error, frozen_at, self._presets.presets)
-        )
+        self._header.update_view(header_view(snapshot, runner.error, frozen_at))
         self._message_bar.update_view(self._message(snapshot))
         self._current_tab().update_snapshot(self._tab_snapshot(snapshot))
         self._shown += 1
-
-    def _presets_changed(self) -> None:
-        """Show the saved presets in the header, even while no new snapshot comes."""
-        self._seen = None
-        self._tick()
 
     def _message(self, snapshot: Snapshot) -> MessageView | None:
         """Return the newest session message, or the app's own until a newer one comes."""

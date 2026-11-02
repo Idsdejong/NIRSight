@@ -3,7 +3,7 @@
 Current runtime behavior and guarantees. Read the [overview](overview.md) for the workflow,
 [decisions](decisions.md) for rationale, [methods](methods.md) for numerical rules,
 [formats](formats.md) for saved contracts, and [UI guide](ui.md) for presentation.
-Training and batch execution are [development tools](../development/tools.md).
+Training and batch execution are not part of the program ([development tools](../development/tools.md)).
 Response is a placeholder: its GLM and event average are [planned](../development/plans/response.md).
 
 ## Causality and recomputation rules
@@ -43,7 +43,6 @@ Response is a placeholder: its GLM and event average are [planned](../developmen
   whose timestamp does not increase is dropped with a logged warning; the session continues.
 - Recorded SNIRF times are the session-axis float64 values, starting at 0.0 s. Replay therefore
   reproduces the exact times rather than subtracting a large LSL origin a second time.
-  session.json retains the first sample's source time for cross-reference.
 
 ## Input and buffering
 
@@ -149,7 +148,7 @@ clock, which stamps each chunk's arrival; the model's issued times and lag are o
 - **Montage command:** source positions take precedence: "This source has its own positions; a
   montage file isn't used" and no change. Otherwise settings.montage and processing change at once,
   with "Montage ?name?: 48 of 48 pairs; recomputed N samples". The quality tracker stays intact.
-- **Snapshot:** the source info, the settings, the presets on offer, the stream status, the
+- **Snapshot:** the source info, the settings, the stream status, the
   baseline status (window, complete), read-only views of each available tap's history, the
   unavailable taps with their reason, the triggers, quality (frozen flags, "now", why unavailable),
   the model (None without a bundle), `recording` (active progress or last error, otherwise None),
@@ -364,7 +363,7 @@ warnings):
 
 ## Recording
 
-- `Recorder(root, info, now=)` creates a unique `<YYYY-MM-DD_HH-MM-SS>_<name>/` folder, suffixing
+- `Recorder(root, info, montage=, now=)` creates a unique `<YYYY-MM-DD_HH-MM-SS>_<name>/` folder, suffixing
   same-second collisions. It imports no session code; RecordingSlot owns its lifecycle in Session.
 - `StartRecording(root)` writes the whole history so far, then appends each step. Starting twice
   or stopping without a recording gives a warning. Session.close flushes and closes the writer.
@@ -377,16 +376,10 @@ warnings):
 - HDF5 is flushed every second of data and on close. Probe positions are written in mm only
   when known, and rewritten when the montage changes. Channels must parse as `S#_D# <nm>`;
   otherwise recording reports that it is not possible. Input still runs as raw data.
-- Sidecars are rewritten when their setting changes: protocol.json, preset.json via save_preset,
-  montage.json, and session.json. Optional sidecars are removed when no longer in use.
-  messages.csv keeps the entire numbered event history, including changes before recording began.
-- Each model slot gets `model_<n>_<bundle>/bundle.json` and predictions.csv, preserving prior slots
-  after another bundle loads. Columns: end_seconds, predicted (class name), P(?class?) in class
-  order, issued_seconds, lag_seconds, baseline_start_seconds, baseline_end_seconds.
-  Predictions already issued when recording starts have empty baseline columns, since their
-  historical baseline is not known. New predictions keep the baseline in use when issued.
+- The folder holds only recording.snirf: no settings, messages or predictions. The recorder
+  receives the raw history, the triggers and the montage, never a snapshot.
 - An OSError or ValueError stops recording and posts "Recording stopped: ?"; acquisition and
   processing continue. The error remains visible in snapshot.recording and the transport row.
 - A recorded SNIRF opened as a file with the same settings and bundle gives exactly equal raw
-  samples, triggers and predictions. Synthetic and S01R2 tests cover this, including the frozen
-  reference numbers at 215 s. LSL marker times are preserved.
+  samples, triggers and predictions. A synthetic test covers this (the S01R2 reference test is
+  suspended until training returns). LSL marker times are preserved.

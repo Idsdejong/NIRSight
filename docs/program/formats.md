@@ -25,8 +25,9 @@ All JSON files carry `"format"` and `"version"`; loaders reject unknown versions
 - Values are unique, and entry and group names are unique together.
 - Every group value needs an entry.
 
-**Preset** (`presets/<name>.json`), version 2: name, `copied_from` (left out when there is none)
-and the ordered stages, each with `kind`, `method`, `enabled` and its method's `params`.
+**Preset**, version 2: name and the ordered stages, each with `kind`, `method`, `enabled` and
+its method's `params`. A preset is never a file of its own: it is embedded where it is used
+(a bundle's `preset`).
 
 ```json
 {
@@ -92,12 +93,10 @@ unit (`mm`, `cm`, `m`) on reading.
 - **Missing positions.** Without positions or a known unit, the recording has no montage, and a
   warning is logged.
 
-**Recording folders:** recording.snirf plus session.json, optional protocol.json, preset.json,
-montage.json, messages.csv, and model_<n>_<bundle>/{bundle.json,predictions.csv}. session.json has
-format `fnirs-analyses/recording`, version 2, source name/kind/channel names/rate/marker source,
-first_sample_source_seconds, started (ISO 8601), baseline_rule, thresholds, montage_name,
-participant_age_years, processing_sample_rate_hz (each null when not set), and `time_axis: "session"`. The nominal rate is also stored as metaDataTags/SamplingRate in SNIRF,
-so replay uses exactly the rate used for live processing; older files infer it from sample times.
+**Recording folders:** `<date_time>_<stream>/recording.snirf`, nothing else. Settings,
+messages and predictions aren't saved (M13.4); a replay gets its settings from the app. The
+nominal rate is stored as metaDataTags/SamplingRate in SNIRF, so replay uses exactly the rate used
+for live processing; older files infer it from sample times.
 MontageName and MontagePairs preserve the montage identity/coverage, alongside the standard probe
 position datasets and LengthUnit mm. Each measurementList stores channelName to preserve the
 sender's original parsed spelling. Raw time/data datasets are resizable float64.
@@ -110,7 +109,7 @@ sender's original parsed spelling. Raw time/data datasets are resizable float64.
   (`{name, classes: [{name, labels}]}`), `classes` (`[{name, labels, values}]`, the model's
   column order), `model_kind`, `feature_input` (`{tap, channels, features}`), `window`
   (`{window_seconds, step_seconds, delay_seconds}`), `sfreq`, `wavelengths_nm`, `preset` (the full
-  preset file, header included), `baseline_rule`, `protocol_name`, `training_files`
+  preset, header included), `baseline_rule`, `protocol_name`, `training_files`
   (`[{name, sha256}]`), `training_metrics` (`{name: number}`), `seed`, `git_commit` (or null),
   `created` (ISO 8601, UTC). Strict: unknown and missing keys are errors.
 - Saving refuses a folder that already holds a bundle unless told to overwrite. Every load
@@ -121,5 +120,4 @@ sender's original parsed spelling. Raw time/data datasets are resizable float64.
 
 
 The comparison-only NTC format is documented with the
-[TS replication tools](../development/turbosatori/replication.md#export-file-format);
-batch artifact contracts are in [development tools](../development/tools.md#training-evaluation-and-batch).
+[TS replication tools](../development/turbosatori/replication.md#export-file-format).

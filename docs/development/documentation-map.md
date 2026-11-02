@@ -21,7 +21,7 @@ documents retain the plans and evidence formerly mixed into it.
 | Engine: Time, Input and buffering, History, Session, Classification, Recording | [Specification](../program/specification.md); the Bundle subsection is in [formats](../program/formats.md#bundle) |
 | Engine: Processing and Quality | [Methods](../program/methods.md); measured baseline values are in [reference results](experiments/reference-run.md#quality-regression) |
 | Engine: Response (built later) | [Response plan](plans/response.md), explicitly unimplemented |
-| Engine: Training, evaluation and batch | [Development tools](tools.md), including API contracts and output formats |
+| Engine: Training, evaluation and batch | Removed in M13.3; [development tools](tools.md) says where the code and results are |
 | File formats | [Program formats](../program/formats.md); comparison-only NTC format in [TS replication](turbosatori/replication.md#export-file-format) |
 | Dataset: finger tapping 2025 | [Dataset notes](datasets/finger-tapping-2025.md), including exceptions and demographic loading |
 | Reference numbers | [Reference-run report](experiments/reference-run.md), including earlier and re-frozen results |
@@ -58,7 +58,7 @@ counts are not new validation claims for this documentation change.
 | `ui.md`: Signals hover, seek/trigger and Quality regression measurements | [Reference report](experiments/reference-run.md#signals-and-quality-ui-regression) |
 | `design_files/`: eight HTML artboards and `canvas.json` | [Design collection](design_files/), preserved byte for byte |
 | `README.md`: application/headless/live/montage/recording instructions | [Program usage](../program/usage.md) |
-| `README.md`: training and batch instructions | [Development tools](tools.md) |
+| `README.md`: training and batch instructions | [Development tools](tools.md) (removed in M13.3) |
 | `README.md`: introduction, package status, quick start and check commands | [Root README](../../README.md) |
 | `setup.md`: repeatable Python, Aurora and network setup | [Program setup](../program/setup.md) |
 | `setup.md`: installed versions and hardware/network/firewall verification status | [Lab environment record](lab-environment.md), retaining its 2026-09-03 date |

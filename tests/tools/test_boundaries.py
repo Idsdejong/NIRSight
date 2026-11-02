@@ -7,21 +7,15 @@ from pathlib import Path
 
 import pytest
 
-from fnirs_analyses.classify.models import MODEL_KINDS as RUNTIME_MODEL_KINDS
 from tests.fnirs_analyses.helpers import REPO_ROOT, imported_names
 from tests.fnirs_analyses.test_layers import violations
-from tools.training.models import MODEL_KINDS
 
 TOOL_IMPORTS = {
     "": set(),
     "datasets": set(),
-    "training": set(),
-    "batch": {"training"},
-    "experiments": {"training", "batch", "datasets"},
     "turbosatori": {"datasets"},
-    "diagnostics": {"training", "batch", "datasets", "turbosatori"},
+    "diagnostics": {"datasets", "turbosatori"},
 }
-DATASET_LAUNCHERS = {"tools.training.train_bundle", "tools.batch.batch_run"}
 
 
 def modules(folder: Path) -> list[tuple[str, Path]]:
@@ -58,7 +52,8 @@ def test_no_program_package_imports_repository_tools() -> None:
     ),
 )
 @pytest.mark.parametrize(
-    "source", ("import tools", "from tools.training import models", "from tools import batch")
+    "source",
+    ("import tools", "from tools.datasets import finger_tapping", "from tools import turbosatori"),
 )
 def test_tool_import_guard_includes_runtime_launchers(module: str, source: str) -> None:
     assert violations(source, module)
@@ -70,8 +65,6 @@ def test_tool_layers_and_dataset_boundary() -> None:
         category = module.split(".")[1] if "." in module else ""
         assert category in TOOL_IMPORTS, f"Document the new tool category {category}"
         allowed = TOOL_IMPORTS[category] | {category}
-        if module in DATASET_LAUNCHERS:
-            allowed |= {"datasets"}
         for line, name in imported_names(
             ast.parse(path.read_text(encoding="utf-8")), module, path.name == "__init__.py"
         ):
@@ -83,7 +76,3 @@ def test_tool_layers_and_dataset_boundary() -> None:
             if top in {"PySide6", "pyqtgraph", "shiboken6"} and category != "diagnostics":
                 problems.append(f"{module}:{line} imports GUI dependency {name}")
     assert not problems, "\n".join(problems)
-
-
-def test_every_supported_bundle_kind_has_a_training_factory() -> None:
-    assert tuple(MODEL_KINDS) == RUNTIME_MODEL_KINDS

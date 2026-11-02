@@ -17,8 +17,8 @@ uv run python src/fnirs_analyses/analyses_app.py
 ```
 
 The launcher uses editable constants. Its default example needs the local S01R2 recording and
-the S01R1 bundle; set `BUNDLE = None` for replay without a model. See [setup](docs/program/setup.md),
-[usage](docs/program/usage.md) and the [training workflow](docs/development/tools.md#train-a-bundle).
+a bundle saved earlier; set `BUNDLE = None` for replay without a model (training was removed in
+M13.3 and will be re-added). See [setup](docs/program/setup.md) and [usage](docs/program/usage.md).
 
 ## Documentation
 
@@ -26,21 +26,14 @@ the S01R1 bundle; set `BUNDLE = None` for replay without a model. See [setup](do
   [architecture](docs/program/architecture.md), [methods](docs/program/methods.md),
   [formats](docs/program/formats.md), [decisions](docs/program/decisions.md), [UI](docs/program/ui.md).
 - **Development:** [contributing](docs/development/contributing.md), [roadmap](docs/development/roadmap.md),
-  [training and batch tools](docs/development/tools.md), [experiments](docs/development/experiments/classifier-comparison.md),
+  [development tools](docs/development/tools.md), [experiments](docs/development/experiments/classifier-comparison.md),
   [Turbo-Satori replication](docs/development/turbosatori/replication.md).
 - [Complete documentation index](docs/README.md) and [migration map](docs/development/documentation-map.md).
 
-Training, batch runs, dataset helpers and development utilities live in [tools/](tools/README.md).
+Dataset helpers, Turbo-Satori audits and development utilities live in [tools/](tools/README.md).
 Shared processing, bundle loading, inference, scoring and supported headless replay remain
-program code. From the repository root:
-
-```powershell
-uv run python -m tools.training.train_bundle
-uv run python -m tools.batch.batch_run
-uv run python -m tools.experiments.compare_presets
-```
-
-Edit each launcher's constants before running. The default `dev` dependencies include the
+program code. Run tools as modules from the repository root (`uv run python -m tools.…`) after
+editing their constants. The default `dev` dependencies include the
 `tools` group; use `uv sync --locked --no-dev --group tools` for tooling without test/lint packages.
 The installed program wheel excludes repository tools.
 

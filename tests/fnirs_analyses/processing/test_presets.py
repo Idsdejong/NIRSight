@@ -1,11 +1,9 @@
-"""Tests for processing/presets.py: the built-ins, the JSON file, the chain checks and building."""
+"""Tests for processing/presets.py: the built-ins, the JSON form, the chain checks and building."""
 
 from __future__ import annotations
 
 import copy
-import json
 from collections.abc import Callable
-from pathlib import Path
 
 import numpy as np
 import pytest
@@ -25,8 +23,6 @@ from fnirs_analyses.processing.presets import (
     TS_INSPIRED,
     Preset,
     StageSettings,
-    load_preset,
-    save_preset,
 )
 from tests.fnirs_analyses import helpers
 
@@ -72,9 +68,7 @@ def test_ts_inspired_is_ts_default_preprocessing() -> None:
         ("beer_lambert", "ts_implementation", True),
         ("moving_average", "standard", True),
     ]
-    assert TS_INSPIRED.stages[1].params == BeerLambertTsImplementationParams(
-        200.0, "positions", 3.0
-    )
+    assert TS_INSPIRED.stages[1].params == BeerLambertTsImplementationParams(200.0)
     assert TS_INSPIRED.stages[2].params == MovingAverageParams(True, 2, 0.4, True, 2, 0.03)
     assert TS_INSPIRED.unimplemented() == ()
 
@@ -88,7 +82,7 @@ def test_built_ins_round_trip(preset: Preset) -> None:
     assert Preset.from_dict(preset.to_dict()) == preset
 
 
-def test_save_then_load_gives_an_equal_preset(tmp_path: Path) -> None:
+def test_a_custom_preset_round_trips() -> None:
     preset = Preset(
         "Mine",
         (
@@ -97,18 +91,9 @@ def test_save_then_load_gives_an_equal_preset(tmp_path: Path) -> None:
             StageSettings("butterworth", params=BandPassParams(0.02, 0.5, 3)),
             StageSettings("moving_average", "standard", enabled=False),
         ),
-        copied_from="Reference",
     )
-    path = tmp_path / "mine.json"
 
-    save_preset(preset, path)
-
-    assert load_preset(path) == preset
-    assert json.loads(path.read_text(encoding="utf-8"))["copied_from"] == "Reference"
-
-
-def test_copied_from_is_left_out_when_none() -> None:
-    assert "copied_from" not in REFERENCE.to_dict()
+    assert Preset.from_dict(preset.to_dict()) == preset
 
 
 def changed(edit: Callable[[dict], None]) -> dict:
@@ -164,14 +149,6 @@ def stage(data: dict, index: int) -> dict:
 def test_an_invalid_preset_raises(edit: Callable[[dict], None], message: str) -> None:
     with pytest.raises(ValueError, match=message):
         Preset.from_dict(changed(edit))
-
-
-def test_load_preset_names_the_file(tmp_path: Path) -> None:
-    path = tmp_path / "broken.json"
-    path.write_text(json.dumps(changed(lambda d: d.update(version=3))), encoding="utf-8")
-
-    with pytest.raises(ValueError, match="broken.json: .*version 3"):
-        load_preset(path)
 
 
 def test_a_stage_without_params_gets_its_methods_defaults() -> None:

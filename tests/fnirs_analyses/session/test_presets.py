@@ -1,4 +1,4 @@
-"""Tests for session/presets.py: the re-exports the Pipeline tab and the header need."""
+"""Tests for session/presets.py: the re-exports the Pipeline tab needs."""
 
 from __future__ import annotations
 
@@ -24,4 +24,5 @@ def test_the_editing_and_response_functions_are_exported() -> None:
         "chain_gain",
         "param_specs",
         "STAGES",
+        "BUILT_IN_PRESETS",
     } <= set(presets.__all__)

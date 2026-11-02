@@ -9,19 +9,18 @@ also retains planned modules and historical implementation names.
 
 | Component | Responsibility |
 |---|---|
-| `core/` | Channels, time-indexed history, triggers, protocols, montages, baseline rules and provenance |
+| `core/` | Channels, time-indexed history, triggers, protocols, montages and baseline rules |
 | `formats/`, `sources/` | Read/write recordings; feed file or LSL samples into the engine |
 | `processing/` | Stateful causal stages, presets, chain validation and frequency response |
 | `analysis/` | Raw-signal quality metrics and frozen baseline flags |
 | `classify/` | Bundle contracts, windows, features, supported model identifiers, inference and scoring |
 | `session/`, `recorder.py` | Own runtime state, apply commands, publish snapshots and persist a session |
 | `app/` | Qt widgets and pure view models; renders snapshots and submits commands |
-| `tools/` (outside `src/`) | Training, batch evaluation, dataset helpers, experiments and development audits |
+| `tools/` (outside `src/`) | Dataset helpers, Turbo-Satori audits and development diagnostics |
 
-Training and batch tools reuse runtime algorithms so their predictions match the app. The
-runtime imports no tools, including from its launchers. Model construction and fitting live in
-`tools/training/models.py`; the runtime owns the inference contract and supported model names.
-The installed program wheel includes no tooling. `fnirs_streaming` remains a separate supported
+The runtime imports no tools, including from its launchers. Training and batch tools were
+removed in M13.3 and will be re-added; tools that fit models must reuse the runtime's features
+so their windows match the app. The installed program wheel includes no tooling. `fnirs_streaming` remains a separate supported
 LSL utility package. The standalone `src/scripts/snirf-nirs.py` converter remains a supported headless utility.
 
 ## Layers
@@ -38,7 +37,7 @@ enforces it (M0.2).
 | `analysis` | core, processing | numpy, scipy |
 | `classify` | core, processing, analysis | sklearn, xgboost, joblib; torch only inside the GRU adapter |
 | `session`, `recorder` | core, formats, sources, processing, analysis, classify | — |
-| `app` | core, session. Anything else the GUI needs (checks, scores) reaches it through `session.snapshot`, and preset editing through `session.presets`; protocol, montage and preset files are read by the app, other files are opened by sending a command with the path | PySide6, pyqtgraph |
+| `app` | core, session. Anything else the GUI needs (checks, scores) reaches it through `session.snapshot`, and preset editing through `session.presets`; protocol and montage files are read by the app, other files are opened by sending a command with the path | PySide6, pyqtgraph |
 | program launchers | runtime layers, never tools | runtime dependencies |
 
 Never: `fnirs_streaming` imports in analysis layers, Qt outside runtime `app/`,
@@ -50,15 +49,11 @@ Tool dependencies are enforced by `tests/tools/test_boundaries.py`:
 | Tool layer | May import from tools | Runtime use |
 |---|---|---|
 | `datasets` | its own modules | Core types and input formats |
-| `training` | its own modules; dataset helpers in its launcher only | Processing, features, quality and bundle contracts |
-| `batch` | training and its own modules; dataset helpers in its launcher only | Live inference, checks and scoring |
-| `experiments` | datasets, training, batch and its own modules | Shared runtime algorithms |
-| `turbosatori` | datasets and its own modules | Formats and processing being audited |
-| `diagnostics` | datasets, training, batch, turbosatori and its own modules | App/private interfaces and Qt permitted for development reviews |
+| `turbosatori` | datasets and its own modules | Formats and processing being audited; owns TS's `.ntc` export reader |
+| `diagnostics` | datasets, turbosatori and its own modules | App/private interfaces and Qt permitted for development reviews |
 
-Tool libraries receive explicit runs and tasks. Launchers resolve dataset rules and choose
-settings. Tests can use tools to create bundles for runtime tests; shared fixtures are in
-`tests/conftest.py`. See [tools](../development/tools.md) for commands and dependencies.
+Launchers resolve dataset rules and choose settings. Tests fit their own small bundles
+(`tests/fnirs_analyses/helpers.py`); shared fixtures are in `tests/conftest.py`. See [tools](../development/tools.md) for commands and dependencies.
 
 ## Threads and data flow
 

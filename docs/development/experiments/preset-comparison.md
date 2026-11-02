@@ -20,7 +20,7 @@ Task and results preserved from the implementation plan. Algorithms are defined 
     random/empty chunks and a prefix plus the rest; every intermediate prediction prefix is
     checked. Age 32: balanced accuracy 0.7870967741935484, 320 predictions, 305 scored seconds,
     confusion `[[120, 35], [30, 120]]`.
-  - Reproduce with `uv run python -m tools.experiments.compare_presets`. Output:
+  - Produced by `tools.experiments.compare_presets` (removed in M13.3; in commit `0ccb1cf`). Output:
     `outputs/analyses/2026-10-30_13-29-02_m10-4-presets/` (settings, input hashes and ages,
     features, folds, predictions, results, 352 bundles, overall and per-model paired summaries).
     67 inputs, none rejected; 22 held-out subjects; S15/S23 lack a second run and S25 is excluded.

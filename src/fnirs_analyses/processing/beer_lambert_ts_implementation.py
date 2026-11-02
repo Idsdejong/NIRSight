@@ -40,33 +40,17 @@ _MILLIMOLAR_PER_MOLAR = 1000.0
 
 @dataclass(frozen=True, slots=True)
 class BeerLambertTsImplementationParams:
-    """TS's Hb settings: the scale factor and where the pair distances come from."""
+    """TS's Hb settings: the scale factor. Distances come from the optode positions."""
 
     scale: float = field(
         default=200.0,
         metadata=param("Scale factor", help="TS's 'Scale factor', kept as a float32"),
-    )
-    distance_source: str = field(
-        default="positions",
-        metadata=param(
-            "Distances",
-            choices=("positions", "fixed"),
-            help="positions: from the optode positions, as TS plays back a file; fixed: the "
-            "same distance for every pair, as TS does live",
-        ),
-    )
-    fixed_distance_cm: float = field(
-        default=3.0, metadata=param("Fixed distance", unit="cm", help="TS's live default is 3 cm")
     )
 
     def __post_init__(self) -> None:
         check_params(self)
         if not 0 < self.scale < math.inf:
             raise ValueError(f"The scale factor must be a number > 0; got {self.scale:g}")
-        if not 0 < self.fixed_distance_cm < math.inf:
-            raise ValueError(
-                f"The fixed distance must be a number > 0 cm; got {self.fixed_distance_cm:g}"
-            )
 
 
 def scaled_hb_unit(scale: float) -> str:
@@ -115,9 +99,9 @@ class BeerLambertTsImplementation:
     """Hb per pair: ``[vA, vB] = pinv(M) · ΔA``, output ``s·vA``, ``s·vB``, ``s·(vA + vB)``.
 
     ``M[λ, species] = ((ε' / 10) · DPF(λ)) · L`` with ``ε' = (ε · 2.303) / 1000`` from Gratzer's
-    table, the DPF from the participant's age (0 when unknown, as in TS) and ``L`` the pair's
-    distance in cm. ``s`` is the scale factor as a float32. Rows numbered before the end of the
-    baseline are 0.
+    table, the DPF from the participant's age (required; TS takes an unknown age as 0) and ``L``
+    the pair's distance in cm. ``s`` is the scale factor as a float32. Rows numbered before the end
+    of the baseline are 0.
 
     The output is measure-major, as the standard stage's: every pair's ``hbo``, then ``hbr``, then
     ``hbt``, pairs in stream order.
@@ -142,8 +126,13 @@ class BeerLambertTsImplementation:
         self._columns = list(layout.columns)
         self._scale = float(np.float32(params.scale))
         self._gate = SampleGate(context)
-        age_years = context.participant_age_years or 0
-        distances_cm = _distances_cm(params, context.montage, self.pairs)
+        age_years = context.participant_age_years
+        if age_years is None:
+            raise StageUnavailable(
+                "Beer–Lambert's TS implementation needs the participant's age for its DPF; set "
+                "it in Session's method settings"
+            )
+        distances_cm = _distances_cm(context.montage, self.pairs)
         self._unmix = np.stack(
             [_operator(found, age_years, distance_cm) for distance_cm in distances_cm]
         )
@@ -183,16 +172,12 @@ def _whole_wavelengths(channels: Sequence[ChannelInfo]) -> list[int]:
     return [int(nm) for nm in found]
 
 
-def _distances_cm(
-    params: BeerLambertTsImplementationParams, montage: Montage | None, pairs: Sequence[str]
-) -> np.ndarray:
+def _distances_cm(montage: Montage | None, pairs: Sequence[str]) -> np.ndarray:
     """Return each pair's distance in cm: TS keeps the distance in mm as a float32."""
-    if params.distance_source == "fixed":
-        return np.full(len(pairs), params.fixed_distance_cm)
     if montage is None:
         raise StageUnavailable(
-            "No optode positions, so no distances: open a file with positions, pick a montage "
-            "file in Session, or use a fixed distance in the preset"
+            "No optode positions, so no distances: open a file with positions or pick a montage "
+            "file in Session"
         )
     uncovered = montage.missing(pairs)
     if uncovered:

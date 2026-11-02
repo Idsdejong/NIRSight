@@ -1,5 +1,4 @@
-"""Tests for app/views/header.py: the chips, the view presets, the file transport, seeking and
-the state."""
+"""Tests for app/views/header.py: the chips, the file transport, seeking and the state."""
 
 from __future__ import annotations
 
@@ -9,9 +8,6 @@ import pytest
 
 from fnirs_analyses.app.views.common import Status
 from fnirs_analyses.app.views.header import (
-    BUILT_IN,
-    IN_USE,
-    SAVED,
     header_view,
     seek_seconds,
     seek_text,
@@ -19,7 +15,6 @@ from fnirs_analyses.app.views.header import (
 )
 from fnirs_analyses.core.baseline import FirstSeconds
 from fnirs_analyses.core.recording import Recording
-from fnirs_analyses.processing.presets import REFERENCE, TS_INSPIRED
 from fnirs_analyses.session.commands import MAX_SPEED
 from fnirs_analyses.session.settings import SessionSettings
 from fnirs_analyses.session.snapshot import Progress, RunState, Snapshot
@@ -77,48 +72,6 @@ def test_a_marker_stream_is_named(snapshot: Snapshot) -> None:
     assert header_view(streamed, None).source_details.endswith(
         "triggers from marker stream Markers"
     )
-
-
-def test_the_built_in_presets_are_offered_with_the_one_in_use_selected(
-    snapshot: Snapshot,
-) -> None:
-    view = header_view(snapshot, None)
-
-    assert [(choice.group, choice.name) for choice in view.presets] == [
-        (BUILT_IN, REFERENCE.name),
-        (BUILT_IN, TS_INSPIRED.name),
-    ]
-    assert view.presets[view.selected_preset].preset == REFERENCE
-
-
-def test_a_preset_in_use_but_not_offered_is_added(snapshot: Snapshot) -> None:
-    own = dataclasses.replace(REFERENCE, name="Mine")
-    changed = dataclasses.replace(
-        snapshot, settings=dataclasses.replace(snapshot.settings, view_preset=own)
-    )
-
-    view = header_view(changed, None)
-
-    assert view.presets[-1].group == IN_USE
-    assert view.presets[view.selected_preset].preset == own
-
-
-def test_saved_presets_follow_the_built_ins_and_can_be_selected(snapshot: Snapshot) -> None:
-    own = dataclasses.replace(TS_INSPIRED, name="Mine")
-    other = dataclasses.replace(REFERENCE, name="Other")
-    changed = dataclasses.replace(
-        snapshot, settings=dataclasses.replace(snapshot.settings, view_preset=own)
-    )
-
-    view = header_view(changed, None, saved=(own, other))
-
-    assert [(choice.group, choice.name) for choice in view.presets] == [
-        (BUILT_IN, REFERENCE.name),
-        (BUILT_IN, TS_INSPIRED.name),
-        (SAVED, "Mine"),
-        (SAVED, "Other"),
-    ]
-    assert view.presets[view.selected_preset].preset == own
 
 
 def test_a_session_without_a_file_source_has_stream_transport(snapshot: Snapshot) -> None:

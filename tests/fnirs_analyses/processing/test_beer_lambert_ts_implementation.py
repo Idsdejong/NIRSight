@@ -100,28 +100,15 @@ def test_it_recovers_known_concentrations_times_the_scale(rng: np.random.Generat
     assert stage.output_unit == "a.u. (×200)"
 
 
-def test_a_fixed_distance_needs_no_positions(rng: np.random.Generator) -> None:
-    concentrations = rng.normal(size=(5, 2, 2))
-    absorbances = forward(concentrations, np.array([3.0, 3.0]), 30)
-    params = BeerLambertTsImplementationParams(distance_source="fixed")
-    stage = BeerLambertTsImplementation(CHANNELS, replace(CONTEXT, montage=None), params)
-
-    out = stage.process(np.arange(13) / 4.0, np.vstack([np.zeros((8, 4)), absorbances]))
-
-    np.testing.assert_allclose(out[8:, :2], 200 * concentrations[:, :, 0], rtol=1e-12)
-
-
-def test_an_unknown_age_is_age_0() -> None:
+def test_the_age_changes_the_output() -> None:
     values = np.ones((10, 4))
-    unknown = replace(CONTEXT, participant_age_years=None)
 
     def run(context: PipelineContext) -> np.ndarray:
         return BeerLambertTsImplementation(
             CHANNELS, context, BeerLambertTsImplementationParams()
         ).process(np.arange(10) / 4.0, values)
 
-    np.testing.assert_array_equal(run(unknown), run(replace(CONTEXT, participant_age_years=0)))
-    assert not np.array_equal(run(unknown), run(CONTEXT))
+    assert not np.array_equal(run(replace(CONTEXT, participant_age_years=0)), run(CONTEXT))
 
 
 def test_the_scale_is_a_float32() -> None:
@@ -158,6 +145,11 @@ def test_rows_before_the_baseline_ends_are_zero_whatever_the_input() -> None:
         (["S1_D1 760", "S1_D1 1200"], CONTEXT, "250–1000 nm"),
         (["S1_D1 760"], CONTEXT, "two or more wavelengths"),
         (["S1_D1 760", "S1_D1 850"], replace(CONTEXT, montage=None), "No optode positions"),
+        (
+            ["S1_D1 760", "S1_D1 850"],
+            replace(CONTEXT, participant_age_years=None),
+            "needs the participant's age",
+        ),
         (["S3_D3 760", "S3_D3 850"], CONTEXT, "no positions for S3_D3"),
     ],
 )
@@ -174,8 +166,6 @@ def test_data_it_cannot_handle_makes_it_unavailable(
     ("changes", "message"),
     [
         ({"scale": 0.0}, "scale factor must be a number > 0"),
-        ({"fixed_distance_cm": -3.0}, "fixed distance must be a number > 0"),
-        ({"distance_source": "file"}, "distance_source must be one of positions, fixed"),
     ],
 )
 def test_bad_params_raise(changes: dict, message: str) -> None:

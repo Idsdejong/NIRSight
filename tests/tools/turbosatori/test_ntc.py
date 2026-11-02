@@ -1,4 +1,4 @@
-"""Tests for formats/ntc.py: Turbo-Satori's Hb exports."""
+"""Tests for turbosatori/ntc.py: Turbo-Satori's Hb exports."""
 
 from __future__ import annotations
 
@@ -7,7 +7,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from fnirs_analyses.formats.ntc import read_ntc
+from tools.turbosatori.ntc import read_ntc
 
 
 def write_ntc(path: Path, series: np.ndarray, version: int = 1) -> Path:

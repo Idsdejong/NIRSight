@@ -260,7 +260,6 @@ class ModelStatus:
 class Snapshot:
     """Everything the GUI shows, as of one step.
 
-    - ``presets``: what ``SetViewPreset`` offers.
     - ``taps``: the available taps in ``TAPS`` order, ``"raw"`` first; a read-only mapping.
     - ``unavailable_taps``: why each missing tap is missing.
     - ``triggers``: in session s, in time order.
@@ -271,7 +270,6 @@ class Snapshot:
 
     source: SourceInfo
     settings: SessionSettings
-    presets: tuple[Preset, ...]
     stream: StreamStatus
     baseline: BaselineStatus
     taps: Mapping[Tap, TapView]

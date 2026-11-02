@@ -1,20 +1,18 @@
-"""The preset being edited in the Pipeline tab: the draft, where it is saved, and the edits.
+"""The preset being edited in the Pipeline tab: a draft of the session's view preset, and the edits.
 
-A built-in preset is read-only: the first edit makes a copy named after it ("TS-inspired copy"),
-not saved yet. A parameter typed wrong keeps its text and problem, and the preset keeps its last
-valid value.
+Nothing reaches the session until the draft is applied. The first edit of a built-in preset names
+the result after it ("TS-inspired (edited)"). A parameter typed wrong keeps its text and problem,
+and the preset keeps its last valid value.
 """
 
 from __future__ import annotations
 
-from collections.abc import Collection
 from dataclasses import dataclass, replace
 
 from fnirs_analyses.session.presets import (
+    BUILT_IN_PRESETS,
     ParamSpec,
     Preset,
-    StageSettings,
-    copy_preset,
     insert_stage,
     move_stage,
     param_specs,
@@ -23,8 +21,6 @@ from fnirs_analyses.session.presets import (
     set_method,
     set_param,
 )
-
-NEW_NAME = "New preset"
 
 
 @dataclass(frozen=True, slots=True)
@@ -39,49 +35,10 @@ class FieldProblem:
 
 @dataclass(frozen=True, slots=True)
 class PresetDraft:
-    """The preset being edited.
-
-    - ``path``: its file; ``""`` for a built-in or a preset not saved yet.
-    - ``saved``: what its file or built-in holds; None for a preset not saved yet.
-    - ``built_in``: a built-in preset, read-only.
-    - ``problems``: parameters typed wrong.
-    """
+    """The preset being edited and its parameters typed wrong (``problems``)."""
 
     preset: Preset
-    path: str = ""
-    saved: Preset | None = None
-    built_in: bool = False
     problems: tuple[FieldProblem, ...] = ()
-
-    @property
-    def unsaved(self) -> bool:
-        """Return whether the draft has changes its file doesn't have (always for a new one)."""
-        return not self.built_in and self.preset != self.saved
-
-
-def built_in_draft(preset: Preset) -> PresetDraft:
-    """Return a draft of a built-in preset."""
-    return PresetDraft(preset, saved=preset, built_in=True)
-
-
-def file_draft(preset: Preset, path: str) -> PresetDraft:
-    """Return a draft of the preset saved in ``path``."""
-    return PresetDraft(preset, path, preset)
-
-
-def new_draft(taken: Collection[str]) -> PresetDraft:
-    """Return a new, unsaved preset with only optical density and Beer–Lambert (standard)."""
-    stages = (StageSettings("optical_density"), StageSettings("beer_lambert"))
-    return PresetDraft(Preset(unique_name(NEW_NAME, taken), stages))
-
-
-def unique_name(name: str, taken: Collection[str]) -> str:
-    """Return ``name``, or ``name 2``, ``name 3``, … when it is taken."""
-    candidate, number = name, 2
-    while candidate in taken:
-        candidate = f"{name} {number}"
-        number += 1
-    return candidate
 
 
 # edits
@@ -138,16 +95,21 @@ class SetParam:
 Edit = AddStage | RemoveStage | MoveStage | SetEnabled | SetMethod | SetParam
 
 
-def apply_edit(draft: PresetDraft, edit: Edit, taken: Collection[str]) -> PresetDraft:
+def apply_edit(draft: PresetDraft, edit: Edit) -> PresetDraft:
     """Return ``draft`` after ``edit``.
 
-    A built-in becomes an unsaved copy first, named so that it isn't one of ``taken``. A
-    parameter that fails its check becomes a field problem; any other edit the preset can't take
-    raises ``ValueError``.
+    A built-in preset whose stages change is renamed "<name> (edited)". A parameter that fails its
+    check becomes a field problem; any other edit the preset can't take raises ``ValueError``.
     """
-    if draft.built_in:
-        copy = copy_preset(draft.preset, unique_name(f"{draft.preset.name} copy", taken))
-        draft = PresetDraft(copy)
+    edited = _apply(draft, edit)
+    original = draft.preset
+    if original in BUILT_IN_PRESETS.values() and edited.preset.stages != original.stages:
+        renamed = replace(edited.preset, name=f"{original.name} (edited)")
+        edited = replace(edited, preset=renamed)
+    return edited
+
+
+def _apply(draft: PresetDraft, edit: Edit) -> PresetDraft:
     preset = draft.preset
     match edit:
         case AddStage(kind=kind):
