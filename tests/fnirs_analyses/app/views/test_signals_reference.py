@@ -24,7 +24,7 @@ pytestmark = pytest.mark.data
 DESIGN_PAIRS = ("S2_D2", "S2_D4", "S1_D1", "S2_D1", "S13_D15", "S6_D4")
 
 
-def test_reference_hover_and_trigger_card(s01_nirs: Callable[[int], Path]) -> None:
+def test_reference_hover_and_markers_card(s01_nirs: Callable[[int], Path]) -> None:
     recording = read_recording(s01_nirs(1))
     snapshot = helpers.session_at(recording, 141, SessionSettings(MARKERS, BaselineMarkers()))
     selection = select(PairSelection(), DESIGN_PAIRS)
@@ -40,9 +40,9 @@ def test_reference_hover_and_trigger_card(s01_nirs: Callable[[int], Path]) -> No
         ("0.085", "-0.029"),
         ("0.022", "0.005"),
     ]
-    triggers = markers_view(snapshot).table
-    assert triggers.footer == "4 earlier"
-    assert [row.cells[0].text for row in triggers.rows] == [
+    markers_table = markers_view(snapshot).table
+    assert markers_table.footer == "4 earlier"
+    assert [row.cells[0].text for row in markers_table.rows] == [
         "140.0 s",
         "130.0 s",
         "120.1 s",

@@ -18,7 +18,10 @@ uv run python src/fnirs_analyses/analyses_app.py
 
 The launcher opens `RECORDING` of the BIDS dataset `DATASET` (by default S01R2 in
 `data/bids/finger-tapping-2025`, imported as described in usage) with that dataset's settings and
-model (training was removed in M13.3 and will be re-added). See [setup](docs/program/setup.md) and [usage](docs/program/usage.md).
+model (training was removed in M13.3 and will be re-added). The program works in BIDS datasets
+under `data/bids/`: in the Session tab, open one of a dataset's recordings, import a `.nirs` or
+`.snirf` file into one, or capture an LSL stream into one. See [setup](docs/program/setup.md) and
+[usage](docs/program/usage.md).
 
 ## Documentation
 

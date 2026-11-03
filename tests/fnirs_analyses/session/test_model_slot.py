@@ -224,7 +224,7 @@ def test_the_first_end_is_unknown_until_the_protocol_baseline_resolves(
     assert session.snapshot().model.first_end_seconds is None
     assert session.snapshot().model.state is ModelState.WARMING_UP
 
-    model = steps(session, 10)  # the 20.0 s trigger arrives
+    model = steps(session, 10)  # the 20.0 s marker arrives
 
     assert model.first_end_seconds == 30.5
 
@@ -271,7 +271,7 @@ def test_a_failed_check_blocks_the_model_until_the_rule_matches(
 def test_issued_predictions_survive_a_window_change(
     recording: Recording, markers_model: Model, markers_model_path: Path
 ) -> None:
-    # Without the 20.0 s trigger the baseline markers runs to the 30.0 s trigger. That trigger
+    # Without the 20.0 s marker the baseline markers run to the 30.0 s marker. That marker
     # arrives late, with the chunk at 50 s.
     chunks = helpers.recording_chunks(recording, TWO_SECONDS)
     late = chunks[10]

@@ -10,7 +10,7 @@ Processing assumptions and deliberate deviations remain explicit in those method
 
 ## Export experiments
 
-**The exports** (`data/comparison-data/<name>/`, git-ignored; the `data` tests read them): TS
+**The exports** (`data/raw/comparison-data/<name>/`, git-ignored; the `data` tests read them): TS
 playing back `data/raw/Sport2FingerTapping/sub-Sub1/nirs/sub-Sub1_task-Motor_run-1_nirs.nirs` (20
 pairs at 760 and 850 nm, 5734 samples, 3-D positions in mm), participant age 30, TS restarted
 before each.
@@ -33,7 +33,7 @@ display: their state is not recorded in these settings files. Filtered pre-basel
 values are excluded. A `data` regression test checks full Hb byte equality and exact
 post-baseline filtered equality.
 
-**M10.4 published-dataset exports** (`data/ts-exports/`, inspected 2026-10-30): a separate
+**M10.4 published-dataset exports** (`data/raw/ts-exports/`, inspected 2026-10-30): a separate
 experiment on `NIRS-FingerTappingDataset_Published2025`, not the exports above. Every copied
 input matches the canonical `.nirs` by SHA-256: 1,367 samples, 48 pairs, 760/850 nm, positions
 in mm, 3.90625 Hz. Baseline 0–20 s, first processed sample index 78, Hb scale 200.

@@ -22,8 +22,8 @@ from tools.turbosatori.ntc import read_ntc
 
 ROOT = Path(__file__).resolve().parents[2]
 OUT = ROOT / "outputs/turbosatori/export-audit"
-DATA = ROOT / "data/NIRS-FingerTappingDataset_Published2025"
-EXPORTS = ROOT / "data/ts-exports"
+DATA = ROOT / "data/raw/NIRS-FingerTappingDataset_Published2025"
+EXPORTS = ROOT / "data/raw/ts-exports"
 AGES = (0, 30, 32, 34, 50)
 SPECIES = ("hbo", "hbr", "hbt")
 
@@ -234,7 +234,7 @@ def main() -> int:
 
     result = {
         "scope": (
-            "All Hb NTC exports currently under data/ts-exports; settings, input identity and "
+            "All Hb NTC exports currently under data/raw/ts-exports; settings, input identity and "
             "channel-label structure. GLM statistics, AR model orders and protocol interval "
             "semantics are not numerically validated."
         ),

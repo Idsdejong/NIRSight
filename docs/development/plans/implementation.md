@@ -942,7 +942,7 @@ milestone removes; re-plan them after M13.
     recordings root. `import_recording`, `finalize_capture` and `complete_recording` take relative
     targets (a bug found on the first real import). Until M13.13 a stream has no positions.
     `models/` and `bundles/` left `.gitignore`; models live in datasets under `data/`.
-- [ ] **M13.12 Import form.**
+- [x] **M13.12 Import form.**
   - Opening a file outside `data/bids/` shows a dialog: dataset (or "New dataset…"), subject, run
     (`next_run`), age, and an optode file only when neither the subject nor the SNIRF has
     positions. **Import** calls `session.dataset.import_file`, then opens the new recording; an
@@ -950,7 +950,16 @@ milestone removes; re-plan them after M13.
   - Add `app/views/session/import_form.py` (pure view model) and
     `app/tabs/session/import_dialog.py`. Tests: the view model and a `qt` smoke test. Docs: usage,
     ui.
-- [ ] **M13.13 LSL capture.** **interface**
+  - Done (2026-11-03). **Open file…** (starting in `data`) opens a recording of a dataset under
+    `data/bids` directly and imports any other file, including a dataset file elsewhere. The
+    fields of a new recording (subject, run, age, optode file, the recording's name and what is
+    missing) are `app/tabs/session/target_fields.py` over the pure `target_view`, so the stream
+    capture (M13.13) reuses them. `session.dataset` gained `SubjectFacts`/`subject_facts` (task,
+    runs taken, subject positions, participant row and age), `has_positions` and `import_file`;
+    `formats.bids` gained `taken_runs` and `read_participant`, `MarkerMap` gained `names()`. A
+    known participant's age is shown and kept; a taken run keeps Import off and names the free
+    one. `TabContext.report` puts the app's errors in the message bar.
+- [x] **M13.13 LSL capture.** **interface**
   - `LslSpec(stream, markers, recording, age, optodes)`; `record_to` goes; an existing target is
     refused. `LslSource.open(..., montage=, participant_age_years=)` fills `SourceInfo`.
   - Add `session/capture.py` (about 50 lines) in place of `recorder.py` and
@@ -971,7 +980,19 @@ milestone removes; re-plan them after M13.
     and writer, keeps the error and leaves a partial file that can be opened and discarded; the
     validator test covers a finalized capture.
   - Docs: spec "Recording" → "Capture", Live input in usage, Session LSL in ui.
-- [ ] **M13.14 Final sweep.**
+  - Done (2026-11-03). `LslSpec(stream, markers, recording, age=None, optodes=None)`;
+    `factory.open_capture` refuses an existing recording or capture before opening the stream,
+    then sets the montage and age on the opened source's `SourceInfo` (the montage needs the
+    stream's channel names, so `LslSource.open` itself stays unchanged) and creates the
+    `Capture`; a writer error closes the stream. `Intake.receive` returns the markers it added.
+    `find_lsl_spec` went (no user since the launchers lost `STREAM`), and so did
+    `AppFolders.recordings` and the `recordings/` ignore entry. `session.dataset` gained
+    `finish_capture` and `discard_capture`; the window finalizes on Stop, on opening another
+    source and on close, opens the finalized recording at its end, and keeps Stop and Discard
+    enabled after a failed run. The dataset combo shows for both source kinds; the streams card
+    reuses `TargetFields` from M13.12. The validator test now finalizes a capture written by
+    `Capture` (with a negative onset).
+- [x] **M13.14 Final sweep.**
   - Grep for `bundle`, `protocol`, `montage file`, `preset file`, `record_to`, `StartRecording`,
     `trigger` (as a name) and `duration_seconds`; fix code and wording.
   - Docs: architecture (components, layers, flow), contributing (rules, recipes, "never commit …
@@ -980,3 +1001,17 @@ milestone removes; re-plan them after M13.
   - End to end: Sport2 with mapped markers and Hb available; import S01R1 `.nirs` (never S25)
     into a new dataset and validate; capture a `fnirs_streaming` replay stream, Stop, and compare
     replay with live; Discard leaves no files and keeps the run number free.
+  - Done (2026-11-03). The originals moved to `data/raw/` (the published `.nirs` set and its
+    SNIRF copies, the TS exports, Sport2), so the test paths, `verify_exports`, `render_review`,
+    `fnirs_streaming`'s replay stream and the docs point there; all 44 `data` tests run again.
+    Leftover words renamed: "trigger" in runtime comments and test names, "protocol" and
+    "bundle" in two test strings and two doc sentences; `Protocol` (typing), the refused old
+    format names in tests and `Recording.duration_seconds` stay. `bundles/` (a pre-M13.8 bundle
+    committed by accident after M13.11 dropped its ignore entry) is untracked and ignored again.
+    Contributing gained BIDS-file and source-kind recipes. End to end, by script against the
+    real data: Sport2 sub-Sub1 with the finger-tapping marker map (1 as baseline) has 20 pairs
+    with positions and an Hb tap, baseline 0–30 s; S01R1 imported into a new dataset validates
+    with 0 errors (37 warnings) and replays to the reference status line; 40 s of
+    `fnirs_streaming`'s replay of S01R1 captured into run 2, stopped and replayed gives identical
+    taps, markers and baseline flags, and the validator still finds 0 errors; a discarded capture
+    leaves no file and run 3 stays free. The app starts offscreen on the launcher's recording.

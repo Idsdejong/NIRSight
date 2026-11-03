@@ -14,7 +14,7 @@ also retains planned modules and historical implementation names.
 | `processing/` | Stateful causal stages, presets, chain validation and frequency response |
 | `analysis/` | Raw-signal quality metrics and frozen baseline flags |
 | `classify/` | The model file, windows, features, supported model identifiers, inference and scoring |
-| `session/`, `recorder.py` | Own runtime state, apply commands, publish snapshots and persist a session |
+| `session/` | Own runtime state, apply commands, publish snapshots, capture a live stream and open datasets for the app |
 | `app/` | Qt widgets and pure view models; renders snapshots and submits commands |
 | `tools/` (outside `src/`) | Dataset helpers, Turbo-Satori audits and development diagnostics |
 
@@ -36,8 +36,8 @@ enforces it (M0.2).
 | `processing` | core; the per-sample methods only `processing.base`, `processing.params` and `processing.per_sample` within it | numpy, scipy |
 | `analysis` | core, processing | numpy, scipy |
 | `classify` | core, processing, analysis | sklearn, xgboost, joblib; torch only inside the GRU adapter |
-| `session`, `recorder` | core, formats, sources, processing, analysis, classify | — |
-| `app` | core, session. Anything else the GUI needs (checks, scores) reaches it through `session.snapshot`, preset editing through `session.presets`, and datasets (listing them, their recordings and models, `nirsight.json`) through `session.dataset`; other files are opened by sending a command with the path | PySide6, pyqtgraph |
+| `session` | core, formats, sources, processing, analysis, classify | — |
+| `app` | core, session. Anything else the GUI needs (checks, scores) reaches it through `session.snapshot`, preset editing through `session.presets`, and datasets (listing them, their recordings and models, `nirsight.json`, importing a file) through `session.dataset`; other files are opened by sending a command with the path | PySide6, pyqtgraph |
 | program launchers | runtime layers, never tools | runtime dependencies |
 
 Never: `fnirs_streaming` imports in analysis layers, Qt outside runtime `app/`,
@@ -60,7 +60,7 @@ Launchers resolve dataset rules and choose settings. Tests fit their own small m
 ```
 Source ──poll──> SourceReader thread ──queue──> Session.step() on the SessionRunner thread
                                                  │  raw History, MarkerLog, view Pipeline,
-                                                 │  QualityTracker, LiveModel, Recorder
+                                                 │  QualityTracker, LiveModel, Capture
                                                  └─> Snapshot (frozen) ──> runner.latest
 GUI thread: QTimer (~10 Hz) reads runner.latest → visible tab.update_view(snapshot)
 GUI actions → runner.submit(Command) → applied at the start of the next step

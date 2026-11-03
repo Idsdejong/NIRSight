@@ -22,12 +22,12 @@ classifiers beat TS's built-in SVM without depending on TS's features.
 | Information | Comes from | Without it |
 |---|---|---|
 | Channel names, wavelengths, sample rate | The source (file or LSL stream info) | Required |
-| Optode positions, distances | The subject's BIDS `optodes.tsv`/`coordsystem.json` (written from the SNIRF's positions when missing) | Raw and OD only; no Hb, no maps |
+| Optode positions, distances | The subject's BIDS `optodes.tsv`/`coordsystem.json` (written from the SNIRF's positions when missing; for a stream without them, an optode file given at Connect) | Raw and OD only; no Hb, no maps |
 | Marker values and times | The recording's `events.tsv` (written from the SNIRF's stim groups when missing) or the marker stream, text or numbers | No events: Response off, Classify predicts only |
 | Marker names and roles | The dataset's marker map (`nirsight.json`), edited in the Session tab's Markers card | Raw values; the baseline-markers rule and task shading off; scoring only for markers already named like a class label |
 | Which names a model's classes accept | The model | Required for Classify |
 | Baseline window | Session setting, kept in `nirsight.json` | First 20 s |
-| Participant age | The subject's row in `participants.tsv` (the per-sample methods only) | No default age: Beer–Lambert's TS implementation is unavailable |
+| Participant age | The subject's row in `participants.tsv`, else the age given at import or Connect (the per-sample methods only) | No default age: Beer–Lambert's TS implementation is unavailable |
 | Processing sample rate | Session setting, kept in `nirsight.json` (the per-sample methods only) | The source's rate. TS file-loading defaults can differ; see [method rules](methods.md#method-rules). |
 | Processing | View preset (views), the model's preset (model) | Required |
 | Classes, window, step, label delay, channel schema | The model | Required for Classify |
@@ -37,13 +37,15 @@ classifiers beat TS's built-in SVM without depending on TS's features.
 Numbered rules below refer to the [causality and recomputation contract](specification.md#causality-and-recomputation-rules).
 
 1. **Session tab, pick a source.** File: choose a dataset under `data/bids` and one of its
-   recordings; the dataset's settings and model come with it. LSL: discover streams, pick the data
-   stream and a marker stream (default: the one on the same host; or none). The tab lists what the
-   source provides: channels, wavelengths, rate, positions, age, markers.
+   recordings (or import a file from elsewhere into one first); the dataset's settings and model
+   come with it. LSL: discover streams, pick the data stream and a marker stream (default: the
+   one on the same host; or none). The tab lists what the source provides: channels,
+   wavelengths, rate, positions, age, markers.
 2. **Set up.** Marker map and baseline rule, saved to the dataset's `nirsight.json`. Marker
    values the map doesn't name are listed and can be added; a valid edit applies to the session
    at once. Every marker lasts until the next one; nothing reads a duration.
-3. **Start.** LSL sessions start recording unless recording is off.
+3. **Start.** An LSL session is captured into a new recording of the dataset from Connect;
+   Stop finalizes and opens it, Discard deletes it.
 4. **Views fill in.** Until the baseline is complete, OD and Hb are NaN and the quality flags are
    pending; the header says so.
 5. **Changes while running.** A marker-map change relabels and rescores, without reprocessing,

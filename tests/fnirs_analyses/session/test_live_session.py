@@ -1,4 +1,5 @@
-"""Live session status and recording/replay equivalence."""
+"""Live session status, and the capture: LSL → BIDS → replay gives the live result, Discard keeps
+the run free, an existing target is refused and a failing capture stops the run."""
 
 from __future__ import annotations
 
@@ -10,21 +11,26 @@ import numpy as np
 import pytest
 
 from fnirs_analyses.core.baseline import FirstSeconds
-from fnirs_analyses.formats import read_recording
-from fnirs_analyses.session.commands import (
-    LoadModel,
-    StartRecording,
-    StopRecording,
-)
+from fnirs_analyses.core.events import Marker
+from fnirs_analyses.core.recording import Recording
+from fnirs_analyses.formats.bids.paths import capture_path, next_run, recording_path
+from fnirs_analyses.formats.bids.read import read_bids_recording
+from fnirs_analyses.formats.snirf import read_snirf
+from fnirs_analyses.session.capture import Capture
+from fnirs_analyses.session.commands import LoadModel
+from fnirs_analyses.session.dataset import discard_capture, finish_capture, new_dataset
+from fnirs_analyses.session.factory import LslSpec, LslStream, open_session
+from fnirs_analyses.session.runner import SessionRunner
 from fnirs_analyses.session.session import Session
 from fnirs_analyses.session.settings import SessionSettings
-from fnirs_analyses.session.snapshot import ModelState, RunState
+from fnirs_analyses.session.snapshot import ModelState, RunState, Snapshot
 from fnirs_analyses.sources.base import Chunk, FeedStatus
 from fnirs_analyses.sources.file import MAX_SPEED, FileSource
 from fnirs_analyses.sources.reader import SyncFeed
 from tests.fnirs_analyses import helpers
 
 SETTINGS = SessionSettings(helpers.SYNTHETIC_MARKERS, FirstSeconds(20.0))
+STREAM = LslStream("data", "NIRS", "data-id", "host", 8, 4.0)
 
 
 def finish(session: Session) -> None:
@@ -64,7 +70,7 @@ def test_idle_is_unknown_before_the_first_sample_even_with_markers() -> None:
     marker = replace(
         Chunk.empty(len(recording.channels)),
         marker_times=np.array([10.0]),
-        marker_values=np.array([3]),
+        marker_values=np.array(["3"]),
         arrival_time=10.0,
     )
     session = Session(
@@ -75,74 +81,141 @@ def test_idle_is_unknown_before_the_first_sample_even_with_markers() -> None:
     session.close()
 
 
-def recorded_replay(recording, model_path, root):
-    """Record a whole replay, then replay its SNIRF with exactly the same settings."""
-    session = Session(SyncFeed(FileSource(recording, speed=MAX_SPEED)), SETTINGS)
-    session.step([LoadModel(model_path), StartRecording(root)])
-    finish(session)
-    original = session.snapshot()
-    folder = Path(original.recording.folder)
-    session.step([StopRecording()])
+def live_feed(recording: Recording) -> helpers.ScriptedFeed:
+    """The recording as a stream would send it: on a clock that starts at 100 s, in uneven
+    packets, with a marker before the first sample and one that comes after every sample."""
+    shifted = replace(
+        recording,
+        times=recording.times + 100.0,
+        markers=tuple(Marker(m.time + 100.0, m.value) for m in recording.markers),
+    )
+    n = len(shifted.times)
+    chunks = helpers.recording_chunks(shifted, [1, 7, 40, n - 48])
+    early, late = (
+        replace(
+            Chunk.empty(len(recording.channels)),
+            marker_times=np.array([time]),
+            marker_values=np.array([value]),
+        )
+        for time, value in ((99.5, "2"), (120.0, "x"))
+    )
+    info = replace(FileSource(shifted).info, kind="lsl", length_seconds=None, marker_source="m")
+    return helpers.ScriptedFeed(info, [early, *chunks, late])
+
+
+def capture_live(feed: helpers.ScriptedFeed, target: Path, model: Path) -> Snapshot:
+    """Run a live session over ``feed``, captured for ``target`` with ``model``, and close it."""
+    session = Session(feed, SETTINGS, capture=Capture(capture_path(target), feed.info, "01"))
+    session.step([LoadModel(model)])
+    for _ in range(len(feed._chunks) + 1):
+        session.step()
+    live = session.snapshot()
     session.close()
-    replay = Session(
-        SyncFeed(FileSource(read_recording(folder / "recording.snirf"), speed=MAX_SPEED)), SETTINGS
-    )
-    replay.step([LoadModel(model_path)])
-    finish(replay)
-    found = replay.snapshot()
-    replay.close()
-    np.testing.assert_array_equal(found.taps["raw"].times, original.taps["raw"].times)
-    np.testing.assert_array_equal(found.taps["raw"].values, original.taps["raw"].values)
-    assert found.markers == original.markers
-    np.testing.assert_array_equal(found.model.predictions.ends, original.model.predictions.ends)
-    np.testing.assert_array_equal(
-        found.model.predictions.probabilities, original.model.predictions.probabilities
-    )
-    return found, original, folder
+    return live
 
 
-def test_recording_replay_predictions_are_exact(tmp_path, rng) -> None:
+def replay(target: Path, model: Path) -> Snapshot:
+    """Replay the BIDS recording ``target`` at max speed with ``model``."""
+    session = Session(SyncFeed(FileSource(read_bids_recording(target), speed=MAX_SPEED)), SETTINGS)
+    session.step([LoadModel(model)])
+    finish(session)
+    found = session.snapshot()
+    session.close()
+    return found
+
+
+def test_lsl_to_bids_to_replay_gives_the_live_result(tmp_path, rng) -> None:
     recording = helpers.classify_recording(rng)
-    model_path = tmp_path / "model.json"
-    helpers.fixture_model(model_path, recording)
-    found, original, folder = recorded_replay(recording, model_path, tmp_path / "recordings")
-    assert original.recording.samples == len(recording.times)
-    assert original.recording.markers == len(recording.markers)
+    model = helpers.fixture_model(tmp_path / "model.json", recording)
+    dataset = new_dataset(tmp_path / "bids", "study", "motor")
+    target = recording_path(dataset, "01", "motor", 1)
+    feed = live_feed(recording)
+
+    live = capture_live(feed, target, model)
+    assert live.capture.samples == len(recording.times)
+    assert live.capture.markers == len(recording.markers) + 2
+    assert next_run(dataset, "01", "motor") == 2  # the capture takes its run
+    assert finish_capture(target, markers=SETTINGS.markers) == target
+    found = replay(target, model)
+
+    assert not capture_path(target).exists()
+    assert found.markers == live.markers
+    assert found.markers[0] == Marker(-0.5, "2")
+    assert found.source.montage == live.source.montage  # positions from optodes.tsv: Hb too
+    assert set(found.taps) == set(live.taps) == {"raw", "od", "hb", "filtered"}
+    assert len(live.model.predictions.ends) > 0
+    for tap, view in live.taps.items():
+        np.testing.assert_array_equal(found.taps[tap].times, view.times)
+        np.testing.assert_array_equal(found.taps[tap].values, view.values)
     assert found.model.state is ModelState.RUNNING
-    assert [path.name for path in folder.iterdir()] == ["recording.snirf"]
-
-
-def test_mid_session_start_includes_history_and_late_duplicate_markers(tmp_path) -> None:
-    recording = helpers.as_recording(helpers.synthetic_recording())
-    chunks = helpers.recording_chunks(recording, [240, len(recording.times) - 240])
-    late = Chunk(
-        np.empty(0), np.empty((0, len(recording.channels))), np.array([1.0, 1.0]), np.array([9, 9])
+    np.testing.assert_array_equal(found.model.predictions.ends, live.model.predictions.ends)
+    np.testing.assert_array_equal(
+        found.model.predictions.probabilities, live.model.predictions.probabilities
     )
-    feed = helpers.ScriptedFeed(FileSource(recording).info, [*chunks, late])
-    session = Session(feed, SETTINGS)
-    session.step()
-    session.step([StartRecording(tmp_path / "recordings")])
-    finish(session)
-    status = session.snapshot().recording
-    session.close()
-    found = read_recording(Path(status.folder) / "recording.snirf")
-    assert len(found.times) == len(recording.times)
-    assert found.markers.count(helpers.Marker(1.0, "9")) == 2
+    events = target.with_name("sub-01_task-motor_run-01_events.tsv").read_text(encoding="utf-8")
+    assert "\tbaseline\t1\n" in events
 
 
-def test_recording_warnings_and_errors(tmp_path) -> None:
+def test_a_discarded_capture_leaves_no_file_and_keeps_the_run_free(tmp_path) -> None:
     recording = helpers.as_recording(helpers.synthetic_recording())
-    session = Session(SyncFeed(FileSource(recording, speed=MAX_SPEED)), SETTINGS)
-    session.step([StopRecording(), StartRecording(tmp_path / "recordings")])
-    assert any("No recording to stop" in m.text for m in session.snapshot().messages)
-    session.step([StartRecording(tmp_path / "other")])
-    assert any("Already recording" in m.text for m in session.snapshot().messages)
-    assert not (tmp_path / "other").exists()
-    session.step([StopRecording()])
-    assert session.snapshot().recording is None
-    root = tmp_path / "file"
-    root.write_text("not a folder")
-    session.step([StartRecording(root)])
-    assert session.snapshot().recording.error
-    assert session.snapshot().stream.state is not RunState.FAILED
+    dataset = new_dataset(tmp_path / "bids", "study", "motor")
+    target = recording_path(dataset, "01", "motor", 1)
+    feed = helpers.recording_feed(recording, [len(recording.times)])
+    session = Session(feed, SETTINGS, capture=Capture(capture_path(target), feed.info, "01"))
+    session.step()
     session.close()
+    assert next_run(dataset, "01", "motor") == 2
+
+    discard_capture(target)
+
+    assert not capture_path(target).exists() and not target.exists()
+    assert next_run(dataset, "01", "motor") == 1
+
+
+def test_an_existing_recording_or_capture_is_refused_before_connecting(tmp_path) -> None:
+    dataset = new_dataset(tmp_path / "bids", "study", "motor")
+    target = recording_path(dataset, "01", "motor", 1)
+    capture_path(target).parent.mkdir(parents=True)
+    capture_path(target).write_bytes(b"")
+
+    with pytest.raises(FileExistsError, match="choose another run"):
+        open_session(LslSpec(STREAM, None, str(target)), SETTINGS)
+
+
+class FailingCapture(Capture):
+    """A capture whose writes fail after the first, as on a full disk."""
+
+    def __init__(self, *args: object, **kwargs: object) -> None:
+        super().__init__(*args, **kwargs)
+        self.writes = 0
+        self.closed = False
+
+    def write(self, *args: np.ndarray) -> None:
+        self.writes += 1
+        if self.writes > 1:
+            raise OSError("disk full")
+        super().write(*args)
+
+    def close(self) -> None:
+        self.closed = True
+        super().close()
+
+
+def test_a_failing_capture_stops_the_run_and_keeps_its_file(tmp_path) -> None:
+    recording = helpers.as_recording(helpers.synthetic_recording())
+    dataset = new_dataset(tmp_path / "bids", "study", "motor")
+    target = recording_path(dataset, "01", "motor", 1)
+    feed = helpers.recording_feed(recording, [100, 100, len(recording.times) - 200])
+    capture = FailingCapture(capture_path(target), feed.info, "01")
+    runner = SessionRunner(Session(feed, SETTINGS, capture=capture))
+
+    runner.start()
+    helpers.wait_for(lambda: not runner.running)
+
+    assert runner.error == "OSError: disk full"
+    assert feed.closed and capture.closed
+    partial = read_snirf(capture_path(target))
+    assert len(partial.times) == 100
+    runner.stop()
+    discard_capture(target)
+    assert not capture_path(target).exists()

@@ -5,7 +5,7 @@ Task and results preserved from the implementation plan. Algorithms are defined 
 [TS replication report](../turbosatori/replication.md).
 
 - [x] **M10.4 TS-inspired end to end.**
-  - `data` tests use `NIRS-FingerTappingDataset_Published2025` and `data/ts-exports/`, as
+  - `data` tests use `NIRS-FingerTappingDataset_Published2025` and `data/raw/ts-exports/`, as
     requested by the user (not the earlier Sport2/BIDS source or comparison-data exports).
     S01R1's archived age-30 `TS_INSPIRED` output equals its filtered NTC from sample 78;
     S03R1's no-filter exports at ages 30/34/50 verify the age-dependent conversion.

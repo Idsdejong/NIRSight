@@ -33,7 +33,7 @@ from tests.fnirs_analyses import helpers
 COLORS = (NEUTRAL_CLASS, DATA_COLORS[0])  # rest, task
 REST, TASK = 0, 1
 # Every block start of the synthetic recording: 0, 20, 30, 45, 55, 70, 80, 95, 105 s.
-TRIGGERS = helpers.as_recording(helpers.synthetic_recording()).markers
+MARKERS = helpers.as_recording(helpers.synthetic_recording()).markers
 
 
 @pytest.fixture(scope="module")
@@ -53,7 +53,7 @@ def with_predictions(
     newest: float,
 ) -> Snapshot:
     """Return ``snapshot`` with hand-made predictions, scored against ``expected`` (None: scoring
-    off), its newest sample at ``newest`` and all the recording's triggers."""
+    off), its newest sample at ``newest`` and all the recording's markers."""
     n = len(ends)
     predictions = Predictions(ends, np.eye(2)[predicted], np.full(n, np.nan), np.full(n, np.nan))
     scores = None
@@ -63,10 +63,10 @@ def with_predictions(
         snapshot.model,
         predictions=predictions,
         scores=scores,
-        scoring_off=None if expected is not None else "Add a protocol in Session to score",
+        scoring_off=None if expected is not None else "Map markers in Session to score",
     )
     stream = dataclasses.replace(snapshot.stream, newest_time=newest)
-    return dataclasses.replace(snapshot, model=model, stream=stream, markers=TRIGGERS)
+    return dataclasses.replace(snapshot, model=model, stream=stream, markers=MARKERS)
 
 
 @pytest.fixture

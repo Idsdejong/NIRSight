@@ -16,6 +16,7 @@ from fnirs_analyses.formats.bids.paths import (
     next_run,
     parse_name,
     recording_path,
+    taken_runs,
 )
 
 RECORDING = "sub-01_task-tapping_run-01_nirs.snirf"
@@ -92,6 +93,7 @@ def test_the_next_run_counts_recordings_and_captures_of_that_subject_and_task(
     assert next_run(dataset, "01", "tapping") == 3
     touch(capture_path(recording_path(dataset, "01", "tapping", 3)))
     assert next_run(dataset, "01", "tapping") == 4
+    assert taken_runs(dataset, "01", "tapping") == {2, 3}
 
 
 def test_a_subject_file_applies_to_each_of_its_recordings(dataset: Path) -> None:

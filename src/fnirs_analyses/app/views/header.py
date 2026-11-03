@@ -4,12 +4,14 @@ speed, seek bar, position and state.
 The seek bar's positions come from ``seek_seconds`` (a fraction of the bar), ``step_seconds`` (the
 arrow keys) and ``seek_text`` (the preview while dragging).
 
-A stream source has no transport yet (``transport`` None); M8 adds a stream transport view.
+A stream has the stream transport: freeze, Stop and Discard of its capture, and the capture's
+progress.
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass
+from pathlib import PurePath
 
 from fnirs_analyses.app.views.common import Status
 from fnirs_analyses.app.views.formatting import seconds
@@ -67,24 +69,29 @@ class HeaderView:
 
 @dataclass(frozen=True, slots=True)
 class StreamTransportView:
-    """Live display controls and the latest acquisition and recording status."""
+    """Live display controls, the acquisition state and the capture: ``details`` is its progress,
+    and ``capturing`` whether Stop and Discard can still end it."""
 
     frozen: bool
     state: str
     state_status: Status | None
     details: str
-    details_status: Status | None = None
+    capturing: bool = True
 
 
-def recording_text(snapshot: Snapshot) -> str:
-    """Return the live recording status for the transport row."""
-    recording = snapshot.recording
-    if recording is None:
-        return "Not recording"
-    if recording.error is not None:
-        return f"Recording stopped: {recording.error}"
-    duration = int(recording.seconds)
-    return f"Recording {duration // 60:02d}:{duration % 60:02d}"
+def capture_text(snapshot: Snapshot, capturing: bool) -> str:
+    """Return the capture's progress for the transport row: ``"Capturing 05:12 · 1 220 samples ·
+    10 markers · sub-01_task-motor_run-03"``."""
+    capture = snapshot.capture
+    if not capturing or capture is None:
+        return "Capture ended"
+    duration = int(capture.seconds)
+    samples = f"{capture.samples:,}".replace(",", " ")
+    name = PurePath(capture.path).name.removesuffix("_nirs.snirf")
+    return (
+        f"Capturing {duration // 60:02d}:{duration % 60:02d} · {samples} samples · "
+        f"{capture.markers} markers · {name}"
+    )
 
 
 def header_view(
@@ -92,9 +99,12 @@ def header_view(
     runner_error: str | None,
     frozen_at: float | None = None,
     dataset: str | None = None,
+    *,
+    capturing: bool = True,
 ) -> HeaderView:
     """Return the header for ``snapshot``; ``runner_error`` (the session thread died) wins over
-    the stream's state. ``dataset`` names the dataset a file recording is in."""
+    the stream's state. ``dataset`` names the dataset a file recording is in; ``capturing`` says
+    whether a stream's capture can still be stopped or discarded."""
     state, status = _state(snapshot, runner_error)
     mapped = len(snapshot.settings.markers.entries)
     name = snapshot.source.name
@@ -108,7 +118,7 @@ def header_view(
         transport=(
             _transport(snapshot)
             if snapshot.stream.progress is not None
-            else _stream_transport(snapshot, state, status, frozen_at)
+            else _stream_transport(snapshot, state, status, frozen_at, capturing)
         ),
         state=state,
         state_status=status,
@@ -119,7 +129,11 @@ _KINDS = {"file": "File", "lsl": "LSL"}
 
 
 def _stream_transport(
-    snapshot: Snapshot, state: str, status: Status | None, frozen_at: float | None
+    snapshot: Snapshot,
+    state: str,
+    status: Status | None,
+    frozen_at: float | None,
+    capturing: bool,
 ) -> StreamTransportView:
     stream = snapshot.stream
     if stream.state is RunState.RUNNING and status is not Status.BAD:
@@ -135,10 +149,8 @@ def _stream_transport(
         )
     if frozen_at is not None:
         state = f"Frozen at {frozen_at:.1f} s · {state[0].lower()}{state[1:]}"
-    recording = snapshot.recording
-    recording_status = Status.BAD if recording is not None and recording.error is not None else None
     return StreamTransportView(
-        frozen_at is not None, state, status, recording_text(snapshot), recording_status
+        frozen_at is not None, state, status, capture_text(snapshot, capturing), capturing
     )
 
 

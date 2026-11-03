@@ -6,7 +6,7 @@ the strip shows what each prediction is about: the Time row gives every second i
 the Refers-to row colors each prediction by the moment it describes, ``end − D``, so it is the
 Time row shifted by the label delay.
 
-``strip_geometry`` places the cells, the trigger ticks, the axis and the "now" line in a given
+``strip_geometry`` places the cells, the marker ticks, the axis and the "now" line in a given
 width, with a text-width function from the widget, so the widget only paints. Rows are generic: a
 row is a label, a height and cells, so a new row needs no geometry change.
 """

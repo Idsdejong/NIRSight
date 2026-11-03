@@ -30,7 +30,7 @@ def folders(tmp_path: Path) -> AppFolders:
     """Return the app's folders under ``tmp_path``."""
     from fnirs_analyses.app.tabs.base import AppFolders
 
-    return AppFolders(tmp_path / "data", tmp_path / "recordings")
+    return AppFolders(tmp_path / "data")
 
 
 @pytest.fixture

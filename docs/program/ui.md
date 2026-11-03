@@ -46,7 +46,7 @@ the stylesheet and Qt brushes; `app/theme.py` stays free of Qt imports.
 - The appearance applies throughout the app, with a matching dark `QPalette` for unstyled Qt
   surfaces. There is no theme selector or change to stored settings.
 - Only selected tabs, checked segments, primary actions and the pause/resume or freeze/resume
-  button get gradient outlines. Restart, reconnect, cards and chips keep neutral borders.
+  button get gradient outlines. Restart, Stop, Discard, cards and chips keep neutral borders.
 - Hover gently brightens controls; pressed controls use `bg_selected`. Keyboard focus uses a
   solid lavender border, retaining the same 1 px space and geometry in every state. Invalid
   inputs retain their red border. Disabled controls use muted text and neutral surfaces/borders.
@@ -120,14 +120,21 @@ Class identities keep the established `DATA_COLORS` slots: `#3987e5`, `#d95926`,
     up to the target fast, and a muted tick marks the target until it is reached. Back, a new
     session replays the file up to the target at the current speed and pause state, so nothing
     after it is known; the window shows a wait cursor meanwhile.
-  - LSL: freeze/resume and reconnect icon buttons; received rate, clock offset and backlog;
-    "No data for 7.2 s" with a warning while stalled; "Frozen at 141.0 s ? receiving ?" while
-    frozen. Freeze holds every analysis tab's snapshot; Session, the header and messages stay live.
-    The play tooltip is "Resume the live display"; reconnect starts a new session with the latest
-    recording root when recording is on. Opening another source unfreezes. The current mne-lsl
-    version pauses 0.5 s per inlet when opening; Connect/Reconnect therefore show the wait cursor
-    for about one second. Live updates remain under the 50 ms target outside deliberate opening.
-  - Recording: "Recording 05:12", "Not recording", or "Recording stopped: ?" with a cross.
+  - LSL: the freeze/resume icon button, **Stop** and **Discard**; received rate, clock offset
+    and backlog; "No data for 7.2 s" with a warning while stalled; "Frozen at 141.0 s · receiving
+    …" while frozen; "Failed: OSError: disk full" with a cross when a capture write failed (the
+    run stopped). Freeze holds every analysis tab's snapshot; Session, the header and messages stay
+    live. The play tooltip is "Resume the live display". Opening another source unfreezes.
+  - Stop ("close the stream and finalize the capture into its recording, then open it") opens the
+    finalized recording at its end; a failed finalization says so in the message bar ("…; the
+    capture stays in sourcedata/nirsight"). Discard ("close the stream and delete the capture;
+    its run stays free") says "Capture of … discarded". Both stay enabled after a failed run and
+    are off once the capture has ended. Opening another source or closing the window while
+    capturing counts as Stop. The current mne-lsl version pauses 0.5 s per inlet when opening;
+    Connect therefore shows the wait cursor for about one second. Live updates remain under the
+    50 ms target outside deliberate opening.
+  - Capture: "Capturing 05:12 · 1 220 samples · 10 markers · sub-01_task-motor_run-03", or
+    "Capture ended".
 - **Tabs:** dark rounded pills with an 18 px radius and 6 px spacing. The selected one has a
   1 px violet-to-peach outline and dark gradient interior. Its 36 px body fits the radius;
   the navigation row keeps its existing height.
@@ -271,18 +278,38 @@ the model's labels) the layout stays the same; what changes:
 ### Session (M6.4 file, M8.2 LSL)
 
 Built from `app/views/session/` (the sidebar, `markers` with the `draft`, `baseline`) and
-`app/tabs/session/` (sidebar, Markers card and editor, `MarkersEditing`, the New dataset dialog,
-the other cards). `SessionInputs` contains the source, the marker-map draft, discovery and
-choices, and the datasets with the chosen one's recordings (M13.11, through `session.dataset`).
+`app/tabs/session/` (sidebar, Markers card and editor, `MarkersEditing`, the New dataset and
+import dialogs with their `TargetFields`, the other cards). `SessionInputs` contains the source,
+the marker-map draft, discovery and choices, and the datasets with the chosen one's recordings
+(M13.11, through `session.dataset`). The import form's view model is
+`app/views/session/import_form.py` (M13.12).
 
 - **Sidebar:**
   - Source: enabled File | LSL stream segments.
-  - For a file: the path of the open recording; "Dataset", a combo of the datasets under
-    `data/bids` (the open recording's chosen); **New dataset…** (a dialog with a name and a task;
-    an invalid one shows why and stays open); "Recordings", the chosen dataset's recordings
+  - For both kinds: "Dataset", a combo of the datasets under `data/bids` (the open recording's
+    or capture's chosen), and **New dataset…** (a dialog with a name and a task; an invalid one
+    shows why and stays open). A stream is captured into the chosen dataset.
+  - For a file: the path of the open recording; "Recordings", the chosen dataset's recordings
     (`sub-01_task-motor_run-01`, mono), the open one selected; **Open**, enabled while one is
-    selected (a double click also opens); **Open file…** for a dataset file elsewhere; and a note.
-    Choosing a dataset only lists its recordings; Open starts the session.
+    selected (a double click also opens); **Open file…** (`.nirs`, `.snirf`, starting in `data`);
+    and a note. Choosing a dataset only lists its recordings; Open starts the session. Open file…
+    opens a recording of a dataset under `data/bids` and shows the import dialog for any other
+    file; a file it can't read is reported in the message bar.
+  - **Import dialog** ("Import recording"): the file (read-only, mono); "Dataset", a combo with
+    **New dataset…** beside it; then the new recording's fields, shared with the stream capture:
+    - Subject (placeholder `01`) and Run (1 to 99, the next free run for that subject and task
+      until changed; choosing another dataset or subject goes back to it).
+    - Age ("not set" at 0, in years) with a muted note: "Optional; written to participants.tsv",
+      or, for a participant with a row, the field off and "From participants.tsv: 30 years".
+    - Positions: "From sub-01's optodes.tsv", "From the file; written as the subject's
+      optodes.tsv", or, with neither, "None: Hb is unavailable; …" and an optode-file row
+      (read-only path, Choose… for an `*optodes.tsv`, Clear).
+    - Recording: `sub-01_task-motor_run-03` (mono), and in the warning color what is missing:
+      "Choose a dataset", "Enter a subject label", "A subject label has only letters and digits
+      (BIDS)", the dataset's read error, or "Run 02 of sub-01 exists; run 03 is free".
+    - A muted note on what Import does, then Cancel and **Import**, enabled while nothing is
+      missing. Import runs `session.dataset.import_file` and opens the new recording; an error
+      (an existing recording, an unreadable optode file) shows in the message bar.
   - For LSL: the marker-stream choice (same host, pick from the table, none).
   - "What the source provides": channels ("96 · 48 pairs at 760 and 850 nm"), rate, length,
     positions ("48 pairs", or "none: no Hb"), participant age ("30 years" or "unknown"), markers
@@ -292,7 +319,12 @@ choices, and the datasets with the chosen one's recordings (M13.11, through `ses
     Type, Host, Channels, Rate). Discovery runs off the GUI thread, the first time LSL is chosen,
     and again on Discover. Context says "Discovering?", the number found, or the error. Selecting
     a regular row chooses data; in Pick mode an irregular row chooses markers. It never opens a
-    source. Connect (Reconnect for the connected choice) deliberately starts the new session.
+    source. Below the table, the new recording's fields, as in the import dialog (subject, run,
+    age, an optode file when the subject has no positions, the recording's name and what is
+    missing), then a muted note and **Connect**, enabled once a data stream (and in Pick mode a
+    marker stream) is chosen and the recording can be made. Connect starts a new session that
+    captures the stream into that recording (`LslSpec` with its path, the age for a new
+    participant, the optode file); the run moves on to the next free one.
   - **Markers** ("Names and roles for marker values"; M13.7): the marker map is edited here, and
     there are no files or file buttons.
     - With a cross, while the draft isn't a valid map: "Not applied: 2 problems · the session keeps
@@ -313,11 +345,6 @@ choices, and the datasets with the chosen one's recordings (M13.11, through `ses
     source's ("Reset to the source's rate (10.1725 Hz)"), enabled while a rate is set. The note
     says the per-sample methods count samples at the rate and a change recomputes the history.
     The participant's age is a fact of the recording (`participants.tsv`), shown in the sidebar.
-  - **Recording (LSL):** "Record this session" (on by default for a new connection), root folder
-    and Choose?, status with the full recording folder, mm:ss and sample count, and the note that
-    raw data, markers and positions are saved as SNIRF. Before connecting it sets the next connection's preference;
-    while connected it sends Start/Stop. Starting mid-session includes all history. A file says
-    "Not needed when replaying a file."
 
 ### Signals (M7.1–M7.2)
 

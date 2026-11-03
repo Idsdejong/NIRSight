@@ -31,6 +31,7 @@ from fnirs_analyses.formats.bids.paths import (
     RECORDING_SUFFIX,
     build_name,
     capture_target,
+    coordsystem_of,
     dataset_root,
     find_sidecar,
     parse_name,
@@ -240,9 +241,7 @@ def _write_optodes(target: Path, montage: Montage | None, optodes: PathLike | No
     coordsystem = target.parent / build_name(entities, "coordsystem.json")
     if optodes is not None:
         given = Path(optodes)
-        given_coordsystem = given.with_name(
-            given.name.removesuffix("optodes.tsv") + "coordsystem.json"
-        )
+        given_coordsystem = coordsystem_of(given)
         if not given_coordsystem.is_file():
             raise FileNotFoundError(
                 f"{given.name} needs {given_coordsystem.name} next to it, with its units"

@@ -1,11 +1,15 @@
 """The Session tab: a sidebar with the dataset, its recordings, the source and what it provides,
-then the markers, baseline, method settings and recording cards (docs/program/ui.md "Session").
+then the markers, baseline and method settings cards (docs/program/ui.md "Session"); for LSL, the
+Streams card above them.
 
 The marker map, the baseline rule and the processing sample rate apply to the running session at
 once (``SetMarkers``, ``SetBaselineRule``, ``SetProcessingSampleRate``); the Markers card's edits
 are carried out by ``MarkersEditing``. Open starts a new session on the chosen recording through
 ``TabContext.open_source``; the window keeps the settings and model within a dataset and loads
-another dataset's. Restart is in the transport row.
+another dataset's. Open file… opens a recording of a dataset under ``data/bids`` and imports any
+other file first (``ImportDialog``, then ``session.dataset.import_file``). Connect captures the
+chosen stream into the new recording set on the Streams card, in the sidebar's dataset. Restart,
+Stop and Discard are in the transport row.
 """
 
 from __future__ import annotations
@@ -18,11 +22,11 @@ from PySide6.QtWidgets import QFileDialog, QVBoxLayout, QWidget
 from fnirs_analyses.app.discovery import StreamDiscovery
 from fnirs_analyses.app.tabs.base import Tab, TabContext, page_layout, title_row
 from fnirs_analyses.app.tabs.session.cards import BaselineCard
+from fnirs_analyses.app.tabs.session.import_dialog import ImportDialog
 from fnirs_analyses.app.tabs.session.markers_card import MarkersCard
 from fnirs_analyses.app.tabs.session.markers_editing import MarkersEditing
 from fnirs_analyses.app.tabs.session.method_settings_card import MethodSettingsCard
 from fnirs_analyses.app.tabs.session.new_dataset_dialog import NewDatasetDialog
-from fnirs_analyses.app.tabs.session.recording_card import RecordingCard
 from fnirs_analyses.app.tabs.session.sidebar import SourceSidebar
 from fnirs_analyses.app.tabs.session.streams_card import StreamsCard
 from fnirs_analyses.app.theme import TOKENS
@@ -38,12 +42,20 @@ from fnirs_analyses.app.views.session.streams import (
     MarkerMode,
     StreamChoice,
     choose_row,
+    chosen_streams,
     default_choice,
-    lsl_spec,
 )
 from fnirs_analyses.app.widgets.responsive import ResponsiveRow
-from fnirs_analyses.session.commands import StartRecording, StopRecording
-from fnirs_analyses.session.dataset import dataset_of, list_datasets, list_recordings, new_dataset
+from fnirs_analyses.session.dataset import (
+    dataset_of,
+    has_positions,
+    import_file,
+    list_datasets,
+    list_recordings,
+    new_dataset,
+    recording_path,
+    subject_facts,
+)
 from fnirs_analyses.session.factory import FileSpec, LslSpec, SourceSpec
 from fnirs_analyses.session.snapshot import Snapshot
 
@@ -78,13 +90,11 @@ class SessionTab(Tab):
         self._dataset: Path | None = None
         self._recordings: tuple[Path, ...] = ()
         self._chosen: Path | None = None
-        self._recording_root = str(context.folders.recordings)
-        self._record_to: str | None = self._recording_root
         self.sidebar = SourceSidebar()
         column = page_layout(self, self.sidebar)
         row, _ = title_row(TITLE, CONTEXT)
         column.addLayout(row)
-        self.streams = StreamsCard()
+        self.streams = StreamsCard(subject_facts)
         self.streams.hide()
         self.streams.discover.connect(self._discover)
         self.streams.chosen.connect(self._choose_stream)
@@ -93,7 +103,6 @@ class SessionTab(Tab):
         self.markers = MarkersCard()
         self.baseline = BaselineCard(context.submit)
         self.method_settings = MethodSettingsCard(context.submit)
-        self.recording = RecordingCard()
         self.cards = ResponsiveRow(CARDS_BREAKPOINT_PX, TOKENS.card_gap)
         self.cards.add(self.markers, 4)
         self.cards.add(self._settings_column(), 3)
@@ -106,8 +115,6 @@ class SessionTab(Tab):
         self.sidebar.recording_chosen.connect(self._choose_recording)
         self.sidebar.kind_chosen.connect(self._choose_kind)
         self.sidebar.marker_chosen.connect(self._choose_markers)
-        self.recording.toggled.connect(self._record)
-        self.recording.choose.connect(self._choose_recording_folder)
         self.markers.edited.connect(self._edit_markers)
 
     @property
@@ -125,10 +132,9 @@ class SessionTab(Tab):
             self._choice = default_choice(self._results.streams, source)
             if isinstance(source, FileSpec):
                 self._show_dataset(dataset_of(source.path), Path(source.path).absolute())
-            if isinstance(source, LslSpec):
-                self._record_to = source.record_to
-                if source.record_to is not None:
-                    self._recording_root = source.record_to
+            else:
+                self._show_dataset(dataset_of(source.recording))
+            self.streams.fields.refresh()  # a capture or a finalized one takes a run
         self._editing.follow(snapshot.settings.markers)
         self._show()
 
@@ -141,18 +147,17 @@ class SessionTab(Tab):
         self.markers.update_view(view.markers)
         self.baseline.update_view(view.baseline)
         self.method_settings.update_view(view.method_settings)
-        self.recording.update_view(view.recording)
         self.streams.setVisible(view.streams is not None)
         if view.streams is not None:
             self.streams.update_view(view.streams)
 
     def _settings_column(self) -> QWidget:
-        """Return the column of the baseline, method settings and recording cards."""
+        """Return the column of the baseline and method settings cards."""
         widget = QWidget()
         layout = QVBoxLayout(widget)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(TOKENS.card_gap)
-        for card in (self.baseline, self.method_settings, self.recording):
+        for card in (self.baseline, self.method_settings):
             layout.addWidget(card)
         layout.addStretch(1)
         return widget
@@ -173,8 +178,6 @@ class SessionTab(Tab):
                     self._dataset,
                     self._recordings,
                     self._chosen,
-                    self._recording_root,
-                    self._record_to,
                 ),
             )
         )
@@ -186,9 +189,52 @@ class SessionTab(Tab):
             self._open_path(str(self._chosen))
 
     def _open_file(self) -> None:
-        path = choose_recording(self, self._context.folders.bids)
-        if path:
+        path = choose_recording(self, self._context.folders.data)
+        if not path:
+            return
+        bids = self._context.folders.bids.absolute()
+        if Path(path).absolute().is_relative_to(bids) and dataset_of(path) is not None:
             self._open_path(path)
+        else:
+            self._import(path)
+
+    def _import(self, path: str) -> None:
+        """Ask where the outside file ``path`` goes, import it and open the new recording."""
+        report = self._context.report
+        try:
+            positions = has_positions(path)
+        except (OSError, ValueError) as error:
+            report(f"Could not read {path}: {error}")
+            return
+        self._show_dataset(self._dataset)
+        dialog = ImportDialog(
+            path,
+            positions,
+            self._datasets,
+            self._dataset,
+            facts=subject_facts,
+            create=self._create_dataset,
+            parent=self,
+        )
+        if not dialog.exec():
+            return
+        inputs = dialog.inputs
+        try:
+            recording = import_file(
+                path,
+                inputs.dataset,
+                inputs.subject,
+                inputs.run,
+                age=inputs.age,
+                optodes=inputs.optodes or None,
+            )
+        except (OSError, ValueError) as error:
+            report(f"Could not import {Path(path).name}: {error}")
+            return
+        self._open_path(str(recording))
+
+    def _create_dataset(self, name: str, task: str) -> Path:
+        return new_dataset(self._context.folders.bids, name, task)
 
     def _open_path(self, path: str) -> None:
         progress = None if self._snapshot is None else self._snapshot.stream.progress
@@ -215,6 +261,7 @@ class SessionTab(Tab):
             else tuple(path.absolute() for path in list_recordings(self._dataset))
         )
         self._chosen = chosen if chosen in self._recordings else None
+        self.streams.fields.set_dataset(self._dataset)
 
     def _choose_dataset(self, index: int) -> None:
         if 0 <= index < len(self._datasets):
@@ -226,10 +273,7 @@ class SessionTab(Tab):
         self._show()
 
     def _new_dataset(self) -> None:
-        def create(name: str, task: str) -> Path:
-            return new_dataset(self._context.folders.bids, name, task)
-
-        dialog = NewDatasetDialog(create, self)
+        dialog = NewDatasetDialog(self._create_dataset, self)
         if dialog.exec() and dialog.dataset is not None:
             self._show_dataset(dialog.dataset)
             self._show()
@@ -263,32 +307,23 @@ class SessionTab(Tab):
         self._show()
 
     def _connect_stream(self) -> None:
-        spec = lsl_spec(self._choice, self._results.streams)
-        if spec is not None:
-            recording = None if self._snapshot is None else self._snapshot.recording
-            root = (
-                recording.root
-                if recording is not None and recording.error is None
-                else self._record_to
-                if self._snapshot is None or self._snapshot.source.kind != "lsl"
-                else None
+        """Open the chosen streams, captured into the recording set on the Streams card."""
+        chosen = chosen_streams(self._choice, self._results.streams)
+        fields = self.streams.fields
+        facts = fields.facts
+        if chosen is None or facts is None or not fields.view.ready:
+            return
+        inputs = fields.inputs
+        recording = recording_path(inputs.dataset, inputs.subject, facts.task, inputs.run)
+        self._context.open_source(
+            LslSpec(
+                *chosen,
+                str(recording.absolute()),
+                None if facts.participant else inputs.age,
+                inputs.optodes or None,
             )
-            self._context.open_source(replace(spec, record_to=root))
-
-    def _record(self, on: bool) -> None:
-        if self._snapshot is not None and self._snapshot.source.kind == "lsl":
-            self._context.submit(StartRecording(self._recording_root) if on else StopRecording())
-        else:
-            self._record_to = self._recording_root if on else None
-        self._show()
-
-    def _choose_recording_folder(self) -> None:
-        folder = QFileDialog.getExistingDirectory(self, "Recording folder", self._recording_root)
-        if folder:
-            self._recording_root = folder
-            if self._record_to is not None:
-                self._record_to = folder
-            self._show()
+        )
+        fields.refresh()
 
     def _edit_markers(self, edit: object) -> None:
         self._editing.edit(edit)

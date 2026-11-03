@@ -1,6 +1,6 @@
 """Shared fixtures and marker handling for runtime and tool tests.
 
-Tests marked ``data`` need the published dataset under ``data/`` and skip when it is missing, as
+Tests marked ``data`` need the published dataset under ``data/raw/`` and skip when it is missing, as
 in CI. Qt tests run offscreen.
 """
 
@@ -19,9 +19,9 @@ from tests.fnirs_analyses.helpers import DATASET_DIR, REPO_ROOT
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-SNIRF_DIR = REPO_ROOT / "data" / "FingerTappingDataset_Published2025"
+SNIRF_DIR = REPO_ROOT / "data" / "raw" / "FingerTappingDataset_Published2025"
 # Turbo-Satori 2.2.2's exports of TS_SOURCE, one folder per filter setting (spec "TS facts").
-TS_EXPORT_DIR = REPO_ROOT / "data" / "comparison-data"
+TS_EXPORT_DIR = REPO_ROOT / "data" / "raw" / "comparison-data"
 TS_SOURCE = (
     REPO_ROOT
     / "data"

@@ -1,5 +1,6 @@
-"""The Session sidebar: the source kind; for files the dataset, its recordings, Open and Open
-file…; the marker stream for LSL; and what the source provides."""
+"""The Session sidebar: the source kind; the dataset (a file's, or the one a stream is captured
+into); for files its recordings, Open and Open file…; the marker stream for LSL; and what the
+source provides."""
 
 from __future__ import annotations
 
@@ -131,14 +132,15 @@ class SourceSidebar(QFrame):
         field.addWidget(self._file_label)
         field.addWidget(self._path)
         section.addLayout(field)
+        section.addWidget(self._build_datasets())
         section.addWidget(self._build_files())
         self._note = label(tone="muted", px=TOKENS.small_px, wrap=True)
         section.addWidget(self._note)
         return section
 
-    def _build_files(self) -> QWidget:
-        self.files = QWidget()
-        layout = QVBoxLayout(self.files)
+    def _build_datasets(self) -> QWidget:
+        widget = QWidget()
+        layout = QVBoxLayout(widget)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(6)
         layout.addWidget(label("Dataset", tone="secondary", px=TOKENS.small_px))
@@ -147,6 +149,13 @@ class SourceSidebar(QFrame):
         layout.addWidget(self._datasets)
         self._new_dataset = QPushButton("New dataset…")
         layout.addWidget(self._new_dataset)
+        return widget
+
+    def _build_files(self) -> QWidget:
+        self.files = QWidget()
+        layout = QVBoxLayout(self.files)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(6)
         layout.addWidget(label("Recordings", tone="secondary", px=TOKENS.small_px))
         self._recordings = QListWidget()
         self._recordings.setFixedHeight(RECORDINGS_PX)

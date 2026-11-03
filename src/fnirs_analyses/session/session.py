@@ -9,6 +9,7 @@ quality tracker from the raw history; otherwise only the step's new rows are pus
 invariance makes equal. A view-preset change rebuilds the view pipeline only, since quality uses
 the raw intensities. A marker-map change that keeps the window only relabels, and rescores the
 model.
+A live session's capture writes the step's new raw rows and markers before they are processed.
 After processing, the model slot checks, builds or pushes the loaded model's LiveModel. A step
 receives at most ``MAX_STEP_SECONDS`` of data, so a large backlog (after a seek) is processed over
 several short steps.
@@ -23,6 +24,8 @@ from collections.abc import Callable, Sequence
 from dataclasses import replace
 from types import MappingProxyType
 
+import numpy as np
+
 from fnirs_analyses.analysis.quality import QualityMetrics
 from fnirs_analyses.analysis.quality_tracker import QualityTracker
 from fnirs_analyses.classify.model import load_model
@@ -30,6 +33,7 @@ from fnirs_analyses.core.baseline import BaselineWindow, resolve
 from fnirs_analyses.processing.base import PipelineContext, StageUnavailable
 from fnirs_analyses.processing.pipeline import Pipeline, Tap
 from fnirs_analyses.processing.presets import Preset
+from fnirs_analyses.session.capture import Capture
 from fnirs_analyses.session.commands import (
     Command,
     LoadModel,
@@ -41,16 +45,13 @@ from fnirs_analyses.session.commands import (
     SetProcessingSampleRate,
     SetSpeed,
     SetViewPreset,
-    StartRecording,
     StopModel,
-    StopRecording,
 )
 from fnirs_analyses.session.intake import Intake
 from fnirs_analyses.session.messages import MessageLog
 from fnirs_analyses.session.model_slot import ModelSlot
 from fnirs_analyses.session.notes import EventNotes
 from fnirs_analyses.session.pending import PendingChunks
-from fnirs_analyses.session.recording_slot import RecordingSlot
 from fnirs_analyses.session.settings import DEFAULT_SETTINGS, SessionSettings
 from fnirs_analyses.session.snapshot import BaselineStatus, Level, QualityStatus, Snapshot, TapView
 from fnirs_analyses.session.stream_status import stream_status
@@ -68,9 +69,10 @@ class Session:
 
     Every processed tap always equals the view preset's pipeline, built with the current baseline
     window, run over the whole raw history. ``transport`` is the file source behind the feed, for
-    pause, speed and seeking; without it those commands give a warning. ``clock`` is the feed's
-    clock, which stamps chunk arrivals; the model's lag is measured on it. Owns the feed and
-    closes it.
+    pause, speed and seeking; without it those commands give a warning. ``capture`` writes the
+    raw samples and markers of a live session as they arrive. ``clock`` is the feed's clock, which
+    stamps chunk arrivals; the model's lag is measured on it. Owns the feed and the capture and
+    closes them.
 
     A view preset with placeholder methods raises ``NotImplementedError`` here; later, through
     ``SetViewPreset``, it gives a warning instead.
@@ -83,9 +85,12 @@ class Session:
         *,
         transport: FileSource | None = None,
         link: LslSource | None = None,
+        capture: Capture | None = None,
         clock: Callable[[], float] = time.monotonic,
     ) -> None:
         self._feed = feed
+        self._capture = capture
+        self._closed = False
         self._settings = settings
         self._transport = transport
         self._link = link
@@ -97,7 +102,6 @@ class Session:
         self._feed_status = FeedStatus()
         self._messages = MessageLog()
         self._model: ModelSlot | None = None
-        self._recording = RecordingSlot(self._post)
         self._notes = EventNotes(self._post)
         self._quality_unavailable: str | None = None
         self._now: tuple[float, QualityMetrics | None] | None = None
@@ -129,14 +133,22 @@ class Session:
         """Apply ``commands``, drain the feed, then process the new samples, at most
         ``MAX_STEP_SECONDS`` of them; the rest waits for the next step.
 
-        Raise ``ValueError`` when a source delivers times that don't increase.
+        Raise ``ValueError`` when a source delivers times that don't increase, and pass on the
+        capture's write errors.
         """
         for command in commands:
             self._apply(command)
-        start = len(self._intake.raw)
+        raw = self._intake.raw
+        start = len(raw)
         self._pending.add(self._feed.drain())
-        for chunk in self._pending.take():
-            self._intake.receive(chunk)
+        markers = [self._intake.receive(chunk) for chunk in self._pending.take()]
+        if self._capture is not None and markers:
+            self._capture.write(
+                raw.times[start:],
+                raw.values[start:],
+                np.concatenate([times for times, _ in markers]),
+                np.concatenate([values for _, values in markers]),
+            )
         self._feed_status = self._pending.status(self._feed.status())
         window = self._resolve_window()
         if window != self._window:
@@ -149,8 +161,6 @@ class Session:
             self._feed_status,
             len(self._intake.raw),
         )
-        if self._recording.active:
-            self._recording.update(self._intake, self.info.montage)
 
     def snapshot(self) -> Snapshot:
         """Return the state after the last step, as views and frozen objects."""
@@ -185,13 +195,19 @@ class Session:
             ),
             model=None if model is None else model.status(self._settings.markers, markers),
             messages=self._messages.messages,
-            recording=self._recording.status(),
+            capture=None if self._capture is None else self._capture.status(),
         )
 
     def close(self) -> None:
-        """Close the feed, and with it the source."""
-        self._recording.close()
-        self._feed.close()
+        """Close the capture and the feed, and with it the source; safe to call again."""
+        if self._closed:
+            return
+        self._closed = True
+        try:
+            if self._capture is not None:
+                self._capture.close()
+        finally:
+            self._feed.close()
 
     # commands
 
@@ -210,10 +226,6 @@ class Session:
                 self._recompute(
                     f"Processing sample rate {described} Hz", processing_sample_rate_hz=rate
                 )
-            case StartRecording(root=root):
-                self._recording.start(root, self.info, self._intake, self.info.montage)
-            case StopRecording():
-                self._recording.stop()
             case Pause() | Resume() | SetSpeed() | Seek() if self._transport is None:
                 self._post(Level.WARNING, "Only a file replay can pause, seek or change speed")
             case Pause():

@@ -1,8 +1,10 @@
-"""Tests for session/dataset.py: nirsight.json, new datasets, and listing datasets and models."""
+"""Tests for session/dataset.py: nirsight.json, new datasets, listing datasets and models, a
+subject's facts and importing a file."""
 
 from __future__ import annotations
 
 import json
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -14,13 +16,17 @@ from fnirs_analyses.formats.bids.write import create_dataset, import_recording
 from fnirs_analyses.processing.presets import TS_INSPIRED
 from fnirs_analyses.session.dataset import (
     DatasetConfig,
+    SubjectFacts,
     dataset_of,
+    has_positions,
+    import_file,
     list_datasets,
     load_config,
     model_path,
     models,
     new_dataset,
     save_config,
+    subject_facts,
 )
 from fnirs_analyses.session.settings import SessionSettings
 from tests.fnirs_analyses import helpers
@@ -108,3 +114,45 @@ def test_datasets_and_models_are_listed(tmp_path: Path) -> None:
     assert model_path(first, "lda") == first / "derivatives" / "nirsight" / "models" / "lda.json"
     assert dataset_of(first / "sub-01" / "nirs" / "x.snirf") == first.absolute()
     assert dataset_of(tmp_path / "x.snirf") is None
+
+
+def test_subject_facts_give_the_task_runs_positions_and_age(tmp_path: Path) -> None:
+    dataset = new_dataset(tmp_path, "study", "motor")
+    assert subject_facts(dataset, "01") == SubjectFacts("motor")
+    recording = helpers.as_recording(helpers.synthetic_recording())
+    snirf = helpers.write_snirf(recording, tmp_path / "r.snirf")
+    import_recording(snirf, recording_path(dataset, "01", "motor", 2), age=30)
+
+    facts = subject_facts(dataset, "01")
+
+    assert facts == SubjectFacts("motor", frozenset({2}), True, True, 30)
+    assert facts.next_run == 3
+    assert subject_facts(dataset, "02") == SubjectFacts("motor")
+    with pytest.raises(ValueError, match="subject label has only letters and digits"):
+        subject_facts(dataset, "0-1")
+
+
+def test_import_file_adds_the_run_with_the_marker_maps_names(tmp_path: Path) -> None:
+    dataset = new_dataset(tmp_path, "study", "motor")
+    save_config(dataset, DatasetConfig("motor", SessionSettings(helpers.SYNTHETIC_MARKERS)))
+    nirs = tmp_path / "outside.nirs"
+    helpers.write_nirs(nirs, helpers.synthetic_recording())
+
+    target = import_file(nirs, dataset, "07", 3, age=41)
+
+    assert target == recording_path(dataset, "07", "motor", 3)
+    assert target.is_file()
+    events = target.with_name("sub-07_task-motor_run-03_events.tsv").read_text(encoding="utf-8")
+    assert "\tbaseline\t1\n" in events
+    assert subject_facts(dataset, "07").age == 41
+    with pytest.raises(FileExistsError, match="choose another run"):
+        import_file(nirs, dataset, "07", 3)
+
+
+def test_has_positions_reads_the_file(tmp_path: Path) -> None:
+    recording = helpers.as_recording(helpers.synthetic_recording())
+    with_positions = helpers.write_snirf(recording, tmp_path / "with.snirf")
+    without = helpers.write_snirf(replace(recording, montage=None), tmp_path / "without.snirf")
+
+    assert has_positions(with_positions)
+    assert not has_positions(without)

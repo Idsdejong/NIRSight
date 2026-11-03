@@ -59,6 +59,13 @@ def subject_folder(recording: str | os.PathLike[str]) -> Path:
     return folder / f"ses-{entities['ses']}" if "ses" in entities else folder
 
 
+def coordsystem_of(optodes: str | os.PathLike[str]) -> Path:
+    """Return the ``coordsystem.json`` that goes with an ``optodes.tsv``: the same entities, in the
+    same folder."""
+    optodes = Path(optodes)
+    return optodes.with_name(optodes.name.removesuffix("optodes.tsv") + "coordsystem.json")
+
+
 def capture_path(recording: str | os.PathLike[str]) -> Path:
     """Return where an LSL capture for ``recording`` is written until it is finalized."""
     recording = Path(recording)
@@ -84,19 +91,23 @@ def list_recordings(dataset: str | os.PathLike[str]) -> list[Path]:
     return sorted(found)
 
 
-def next_run(dataset: str | os.PathLike[str], subject: str, task: str) -> int:
-    """Return the next free run number for a subject and task; captures not yet finalized count
-    as taken."""
+def taken_runs(dataset: str | os.PathLike[str], subject: str, task: str) -> frozenset[int]:
+    """Return the run numbers a subject and task have; captures not yet finalized count."""
     dataset = Path(dataset)
     captures = (dataset / "sourcedata" / "nirsight").glob(f"*_{RECORDING_SUFFIX}")
-    runs = [0]
+    runs = set()
     for path in [*list_recordings(dataset), *captures]:
         entities, _ = parse_name(path.name)
         if entities.get("sub") == subject and entities.get("task") == task:
             run = entities.get("run", "")
             if run.isdigit():
-                runs.append(int(run))
-    return max(runs) + 1
+                runs.add(int(run))
+    return frozenset(runs)
+
+
+def next_run(dataset: str | os.PathLike[str], subject: str, task: str) -> int:
+    """Return the next free run number for a subject and task (after the highest taken)."""
+    return max(taken_runs(dataset, subject, task), default=0) + 1
 
 
 def find_sidecar(recording: str | os.PathLike[str], suffix: str) -> Path | None:

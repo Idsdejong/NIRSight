@@ -15,7 +15,7 @@ Completed milestones are history, not instructions to rerun or reimplement them.
 | Appearance refresh and palette follow-up | Complete; spacing proposals remain unapplied | [Review history](reviews/appearance.md) |
 | Program/development documentation separation | Complete | [Content map](documentation-map.md) |
 | Training, batch and development code separation into `tools/` | Complete; training and batch removed in M13.3 | [Migration plan](plans/code-separation.md) |
-| M13: dataset-owned BIDS experiments (import, LSL capture, replay = live; removes the global libraries and training tools) | In progress: M13.1–M13.11 done | [Design](plans/bids-datasets.md), [tasks](plans/implementation.md#m13-dataset-owned-bids-experiments) |
+| M13: dataset-owned BIDS experiments (import, LSL capture, replay = live; removes the global libraries and training tools) | Complete (2026-11-03) | [Design](plans/bids-datasets.md), [tasks](plans/implementation.md#m13-dataset-owned-bids-experiments) |
 
 ## Later
 
@@ -29,7 +29,7 @@ Completed milestones are history, not instructions to rerun or reimplement them.
 
 
 The GRU is planned on raw windows (PyTorch, optional extra), with an architecture registry and
-resampling to the bundle rate. Single-trial GLM betas are planned features. Neither is an
+resampling to the model's rate. Single-trial GLM betas are planned features. Neither is an
 implemented runtime capability. Quality map/earlier-run settings and simultaneous models remain
 future work; preserve the decisions about recomputation and model state when those are designed.
 

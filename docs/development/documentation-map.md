@@ -18,7 +18,7 @@ documents retain the plans and evidence formerly mixed into it.
 | Purpose; Where information comes from; Program flow | [Program overview](../program/overview.md) |
 | Decisions | [Program decisions](../program/decisions.md), with the newly accepted repository boundary |
 | Causality and recomputation rules | [Specification](../program/specification.md#causality-and-recomputation-rules), retaining rule numbers |
-| Engine: Time, Input and buffering, History, Session, Classification, Recording | [Specification](../program/specification.md); the Model subsection is in [formats](../program/formats.md#model) |
+| Engine: Time, Input and buffering, History, Session, Classification, Recording (now Capture, M13.13) | [Specification](../program/specification.md); the Model subsection is in [formats](../program/formats.md#model) |
 | Engine: Processing and Quality | [Methods](../program/methods.md); measured baseline values are in [reference results](experiments/reference-run.md#quality-regression) |
 | Engine: Response (built later) | [Response plan](plans/response.md), explicitly unimplemented |
 | Engine: Training, evaluation and batch | Removed in M13.3; [development tools](tools.md) says where the code and results are |
@@ -57,7 +57,7 @@ counts are not new validation claims for this documentation change.
 | `ui.md`: proposed Response behavior | [Response plan](plans/response.md) |
 | `ui.md`: Signals hover, seek/trigger and Quality regression measurements | [Reference report](experiments/reference-run.md#signals-and-quality-ui-regression) |
 | `design_files/`: eight HTML artboards and `canvas.json` | [Design collection](design_files/), preserved byte for byte |
-| `README.md`: application/headless/live/montage/recording instructions | [Program usage](../program/usage.md) |
+| `README.md`: application/headless/live/montage/recording instructions (now datasets, import and capture) | [Program usage](../program/usage.md) |
 | `README.md`: training and batch instructions | [Development tools](tools.md) (removed in M13.3) |
 | `README.md`: introduction, package status, quick start and check commands | [Root README](../../README.md) |
 | `setup.md`: repeatable Python, Aurora and network setup | [Program setup](../program/setup.md) |

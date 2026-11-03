@@ -29,22 +29,39 @@ from fnirs_analyses.core.json_files import (
     require_text,
     write_json,
 )
-from fnirs_analyses.formats.bids.paths import dataset_root, list_recordings, parse_name
-from fnirs_analyses.formats.bids.write import create_dataset
+from fnirs_analyses.formats import read_recording
+from fnirs_analyses.formats.bids.paths import (
+    capture_path,
+    dataset_root,
+    find_sidecar,
+    list_recordings,
+    parse_name,
+    recording_path,
+    taken_runs,
+)
+from fnirs_analyses.formats.bids.read import read_age, read_participant
+from fnirs_analyses.formats.bids.write import create_dataset, finalize_capture, import_recording
 from fnirs_analyses.processing.presets import Preset
 from fnirs_analyses.session.settings import SessionSettings
 
 __all__ = [
     "CONFIG_NAME",
     "DatasetConfig",
+    "SubjectFacts",
     "dataset_of",
+    "discard_capture",
+    "finish_capture",
+    "has_positions",
+    "import_file",
     "list_datasets",
     "list_recordings",
     "load_config",
     "model_path",
     "models",
     "new_dataset",
+    "recording_path",
     "save_config",
+    "subject_facts",
 ]
 
 CONFIG_NAME = "nirsight.json"
@@ -109,6 +126,24 @@ class DatasetConfig:
         )
 
 
+@dataclass(frozen=True, slots=True)
+class SubjectFacts:
+    """What a dataset holds for a subject's next recording: the task label, the runs taken
+    (captures not yet finalized included), whether the subject has optode files, and whether it
+    has a ``participants.tsv`` row and with which age (None: unknown)."""
+
+    task: str
+    runs: frozenset[int] = frozenset()
+    positions: bool = False
+    participant: bool = False
+    age: int | None = None
+
+    @property
+    def next_run(self) -> int:
+        """Return the run after the highest taken."""
+        return max(self.runs, default=0) + 1
+
+
 def load_config(dataset: str | os.PathLike[str]) -> DatasetConfig:
     """Return a dataset's config. A missing ``nirsight.json`` is written with the default
     settings and the task of the first recording."""
@@ -140,11 +175,73 @@ def new_dataset(root: str | os.PathLike[str], name: str, task: str) -> Path:
     """Create the dataset ``<root>/<name>`` with its config; return it."""
     if not name.strip() or Path(name).name != name or name in (".", ".."):
         raise ValueError(f"A dataset name is one folder name; got {name!r}")
-    if not _LABEL.match(task):
-        raise ValueError(f"A task label has only letters and digits (BIDS); got {task!r}")
+    _check_label(task, "task")
     dataset = create_dataset(Path(root) / name, name)
     save_config(dataset, DatasetConfig(task))
     return dataset
+
+
+def subject_facts(dataset: str | os.PathLike[str], subject: str) -> SubjectFacts:
+    """Return what ``dataset`` holds for a new recording of ``subject``."""
+    _check_label(subject, "subject")
+    task = load_config(dataset).task
+    probe = recording_path(dataset, subject, task, 1)
+    return SubjectFacts(
+        task,
+        taken_runs(dataset, subject, task),
+        find_sidecar(probe, "optodes.tsv") is not None,
+        read_participant(probe) is not None,
+        read_age(probe),
+    )
+
+
+def has_positions(path: str | os.PathLike[str]) -> bool:
+    """Return whether the ``.nirs`` or ``.snirf`` file at ``path`` has optode positions."""
+    return read_recording(path).montage is not None
+
+
+def import_file(
+    source: str | os.PathLike[str],
+    dataset: str | os.PathLike[str],
+    subject: str,
+    run: int,
+    *,
+    age: int | None = None,
+    optodes: str | os.PathLike[str] | None = None,
+) -> Path:
+    """Import the file ``source`` as run ``run`` of ``subject`` with the dataset's task, its
+    ``trial_type`` from the dataset's marker map; return the new recording. An existing recording
+    raises ``FileExistsError``; a failure partway leaves what was written."""
+    _check_label(subject, "subject")
+    config = load_config(dataset)
+    target = recording_path(dataset, subject, config.task, run)
+    import_recording(
+        source, target, age=age, optodes=optodes, names=config.settings.markers.names()
+    )
+    return target
+
+
+def finish_capture(
+    recording: str | os.PathLike[str],
+    *,
+    age: int | None = None,
+    optodes: str | os.PathLike[str] | None = None,
+    markers: MarkerMap | None = None,
+) -> Path:
+    """Finalize the capture of ``recording`` into it, with ``trial_type`` from ``markers``; return
+    the recording. On failure the capture stays in ``sourcedata/nirsight/`` and this can be
+    called again."""
+    return finalize_capture(
+        capture_path(recording),
+        age=age,
+        optodes=optodes,
+        names=None if markers is None else markers.names(),
+    )
+
+
+def discard_capture(recording: str | os.PathLike[str]) -> None:
+    """Delete the capture of ``recording``, so its run stays free."""
+    capture_path(recording).unlink(missing_ok=True)
 
 
 def list_datasets(root: str | os.PathLike[str]) -> list[Path]:
@@ -171,3 +268,8 @@ def models(dataset: str | os.PathLike[str]) -> list[str]:
 def model_path(dataset: str | os.PathLike[str], name: str) -> Path:
     """Return the JSON file of the dataset's model ``name``."""
     return Path(dataset) / MODELS / f"{name}.json"
+
+
+def _check_label(label: str, what: str) -> None:
+    if not _LABEL.match(label):
+        raise ValueError(f"A {what} label has only letters and digits (BIDS); got {label!r}")

@@ -14,14 +14,30 @@ lacks (events, channels, optodes from the SNIRF, the participant row) into its d
 originals under `data/raw/` and never open them in place.
 
 New datasets are made in the Session tab (**New dataset…**: a name and the task label for new
-recordings). Until the import form exists (M13.12), recordings get into a dataset with
-`fnirs_analyses.formats.bids.write.import_recording`, for example S01R1 and S01R2:
+recordings). **Open file…** opens a recording of a dataset under `data/bids` directly and imports
+any other `.nirs` or `.snirf` file first. The import form asks for:
+
+- the dataset (or **New dataset…**);
+- the subject label (letters and digits);
+- the run, the next free one for that subject and task unless you pick another; a taken run
+  keeps **Import** off and names the free one;
+- the age, for a participant without a `participants.tsv` row (optional; a known participant's
+  age is shown and kept);
+- an optode file (an `optodes.tsv` with its `coordsystem.json` next to it), asked only when
+  neither the subject's BIDS files nor the file has positions; without one, Hb is unavailable.
+
+**Import** copies a SNIRF byte for byte (a `.nirs` file is converted), writes its BIDS files with
+`trial_type` from the dataset's marker map, and opens the new recording. BIDS files next to the
+file are ignored. An existing recording is never replaced, and an error shows in the message
+bar; a failure partway leaves what was written, and importing again writes only what is still
+missing. Scripts can call `fnirs_analyses.session.dataset.import_file(source, dataset, subject,
+run, age=, optodes=)`, for example S01R1 and S01R2 into `finger-tapping-2025` (task `tapping`):
 
 ```powershell
-uv run python -c "from fnirs_analyses.formats.bids.paths import recording_path as p; from fnirs_analyses.formats.bids.write import import_recording as i; d='data/bids/finger-tapping-2025'; [i(f'data/NIRS-FingerTappingDataset_Published2025/S01/S01R{r}_TRIM.nirs', p(d, '01', 'tapping', r)) for r in (1, 2)]"
+uv run python -c "from fnirs_analyses.session.dataset import import_file as i; [i(f'data/raw/NIRS-FingerTappingDataset_Published2025/S01/S01R{r}_TRIM.nirs', 'data/bids/finger-tapping-2025', '01', r) for r in (1, 2)]"
 ```
 
-(after creating `finger-tapping-2025` with task `tapping` in the app). The Sport2 dataset is
+The Sport2 dataset is
 converted with `tools.datasets.sport2_to_bids` ([development tools](../development/tools.md)).
 No tool fits a model yet: training was removed in M13.3 and will be re-added.
 
@@ -100,18 +116,26 @@ Revert goes back to the view preset. Presets aren't saved as files.
 ## Live input
 
 For live input, choose **Session → LSL stream → Discover**, choose a regular data stream and
-same-host, picked or no markers, then **Connect**. Names come from the sender. Until LSL capture
-into a dataset (M13.13), a stream has no positions, so no Hb. Markers must be whole numbers or integer text. Both inlets use clocksync only,
-so timestamp gaps stay visible. The old Textual monitor and live plot have been retired.
+same-host, picked or no markers, and the dataset in the sidebar. Then fill in the new recording
+below the table: the subject, the run (the next free one unless you pick another), the age for a
+new participant and, when the subject has no optode files, an optode file (without one, Hb is
+unavailable). **Connect** stays off until the recording can be made. Channel names come from the
+sender and must read `S#_D# <nm>`; markers may be text or numbers. Both inlets use clocksync
+only, so timestamp gaps stay visible. The old Textual monitor and live plot have been retired.
 
-Freeze in the live transport row holds the analysis tabs while acquisition, processing and
-recording continue. Session stays live. Reconnect starts a new session.
+Connecting starts the capture: raw samples and markers go to
+`sourcedata/nirsight/<recording name>` in the dataset as they arrive, in session seconds and
+float64. Freeze in the transport row holds the analysis tabs while acquisition, processing and
+capture continue; Session stays live. Then:
 
-## Recording
+- **Stop** closes the stream, finalizes the capture into the recording (with `events.tsv`, whose
+  `trial_type` comes from the marker map, and the participant and optode files when new) and
+  opens it. Replaying it with the same settings and model gives the live result exactly.
+- **Discard** closes the stream and deletes the capture, so a quick signal check doesn't use up a
+  run number.
+- Opening another source or closing the app while capturing counts as Stop.
 
-Live connections record by default; turn **Record this session** off to opt out, or toggle it on
-mid-session to include all history so far. Choose the root before recording. Each ignored
-`recordings/<date_time>_<stream>/` folder holds only `recording.snirf`: raw data, markers and
-positions. SNIRF stores session-axis float64 times so replaying it with the same settings
-and model gives identical predictions. A recording error stops recording and shows its reason;
-input keeps running. The root and current on/off state carry over on reconnect.
+A capture write error (a full disk) stops the run and shows the error; the partial capture stays,
+to be stopped (finalized) or discarded. A failed finalization leaves the capture in
+`sourcedata/nirsight/`; `fnirs_analyses.session.dataset.finish_capture(recording)` finishes it
+from a script.

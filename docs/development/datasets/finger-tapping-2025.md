@@ -4,8 +4,8 @@ Used by `tools/datasets/finger_tapping.py` (run discovery, demographics and the 
 `MARKERS`) and the data tests only.
 
 - 96 channels: 48 pairs at 760 and 850 nm; 3.91 Hz. Files in
-  `data/NIRS-FingerTappingDataset_Published2025/Sxx/SxxRy_TRIM.nirs` (SNIRF copies in
-  `data/FingerTappingDataset_Published2025/`).
+  `data/raw/NIRS-FingerTappingDataset_Published2025/Sxx/SxxRy_TRIM.nirs` (SNIRF copies in
+  `data/raw/FingerTappingDataset_Published2025/`).
 - The SNIRF copies' metadata include `SatoriVersion` 204.
   - They hold the 96 RAW columns plus dOD, HbO and HbR columns (288 in all; `dataType` 99999 with
     a label).

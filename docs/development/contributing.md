@@ -8,9 +8,10 @@ Working rules for the Qt app, engine and associated tools. Read [program specifi
 
 - **No `fnirs_streaming`.** Don't import from it and don't copy code from it, models included.
 - **Data:** develop and replay with
-  `data/NIRS-FingerTappingDataset_Published2025/S01/S01R1_TRIM.nirs` (S01R2 to test a model
-  trained on R1), imported into a dataset under `data/bids/`. **Never S25.** Never commit data
-  (datasets, with their models and `nirsight.json`, live under `data/`), `outputs/` or recordings.
+  `data/raw/NIRS-FingerTappingDataset_Published2025/S01/S01R1_TRIM.nirs` (S01R2 to test a model
+  trained on R1), imported into a dataset under `data/bids/`. **Never S25.** Never commit data:
+  originals under `data/raw/`, datasets (their recordings, captures, models and `nirsight.json`)
+  under `data/bids/`, and `outputs/` are all ignored.
 - **Data-agnostic.** The engine and the app know marker values only. Names such as rest, thumb or
   tapping come from the dataset's marker map (the session settings; `finger_tapping.MARKERS` for
   the published set); dataset rules live in `tools/datasets/`. A test fails on
@@ -36,7 +37,7 @@ Working rules for the Qt app, engine and associated tools. Read [program specifi
     the method's `assumed`. Something that looks like a TS bug: ask the user; a bug is reproduced
     only as a separate method the user asks for.
   - Its status says how far it is checked: `placeholder`, `unverified` (written from "Method
-    rules"), `verified` (a `data` test against a TS export in `data/comparison-data/`).
+    rules"), `verified` (a `data` test against a TS export in `data/raw/comparison-data/`).
   - The per-sample methods import only `processing.base`, `processing.params` and
     `processing.per_sample` within `processing` (`test_layers.py` checks it).
 - **Layers.** Import only along the layer table in `docs/program/architecture.md`. `tests/fnirs_analyses/test_layers.py`
@@ -163,6 +164,13 @@ reformatted. The last command runs everything, including the `data` tests.
   view. Tests: a known signal; a NaN channel gives NaN.
 - **File format:** a reader in `formats/` returning a `Recording`; register its extension in
   `formats/__init__.py`. Tests: a tiny file written in `tmp_path`.
+- **BIDS file:** read it in `formats/bids/read.py` through `find_sidecar` (the first applicable
+  file walking up wins), and write it in `complete_recording` only when none applies, never
+  replacing one. Tests: a round trip in a temporary dataset, and the validator test still finds
+  no errors.
+- **Source kind:** a frozen spec in `session/factory.py`, a member of `SourceSpec` and a `case`
+  in `open_session`; a live kind is captured into its recording (`open_capture`). Tests: the
+  factory, and a replay of what it captured.
 - **Tab:** a view-model function in `app/views/` (a package with a module per card for a large
   tab), a `Tab` subclass in `app/tabs/` built from a `TabContext` (`page_layout` gives the
   sidebar and the scrolling main column), and an entry in `TABS`. Tests: the view model for its
@@ -214,7 +222,7 @@ For every task:
 - `docs/development/`: tools (including training and batch), dataset rules, experiments, TS
   replication evidence, roadmap, plans and reviews. Keep dates, inputs, settings, code revision
   when known, reproducible commands, outputs, measurements, uncertainty and validation limits.
-- Put generated recordings, models and bulk output in the existing ignored folders;
+- Put datasets (recordings, models) under `data/bids/` and bulk output under `outputs/`, both ignored;
   keep the explanatory reports and reproducible tool code versioned. Link between a result,
   decision and specification rather than maintaining competing accounts of the same rule.
 - The [code separation](plans/code-separation.md) is implemented. Tools depend on the runtime;

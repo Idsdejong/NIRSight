@@ -96,6 +96,7 @@ def test_translate_keeps_times_and_replaces_values_by_names() -> None:
         Marker(5.0, "thumb"),
         Marker(5.0, "x"),
     )
+    assert MARKERS.names() == {"1": "start", "2": "rest", "3": "thumb"}
 
 
 def test_the_dict_round_trips() -> None:

@@ -38,7 +38,7 @@ from fnirs_analyses.core.channels import ChannelInfo
 from fnirs_analyses.core.events import Marker
 from fnirs_analyses.processing.pipeline import TAPS, Tap
 from fnirs_analyses.processing.presets import Preset
-from fnirs_analyses.recorder import RecordingStatus
+from fnirs_analyses.session.capture import CaptureStatus
 from fnirs_analyses.session.settings import SessionSettings
 from fnirs_analyses.sources.base import SourceInfo
 from fnirs_analyses.sources.file import Progress
@@ -70,7 +70,6 @@ __all__ = [
     "QualityMetrics",
     "QualityStatus",
     "QualityThresholds",
-    "RecordingStatus",
     "RunState",
     "Scores",
     "SecondScores",
@@ -262,7 +261,7 @@ class Snapshot:
     - ``markers``: raw, in session s, in time order.
     - ``model``: the loaded model; None without a model.
     - ``messages``: the newest messages, oldest first.
-    - ``recording``: active progress or the last recording error; None while off.
+    - ``capture``: the live capture so far; None without one (a file replay).
     """
 
     source: SourceInfo
@@ -275,4 +274,4 @@ class Snapshot:
     quality: QualityStatus
     model: ModelStatus | None
     messages: tuple[Message, ...]
-    recording: RecordingStatus | None = None
+    capture: CaptureStatus | None = None

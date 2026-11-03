@@ -37,7 +37,8 @@ APP_TITLE = "NIRSight"
 
 class Header(QWidget):
     """The header and transport row, rendering a ``HeaderView``; user actions go to ``submit``,
-    Restart calls ``restart`` and the seek bar calls ``seek`` with a position in s."""
+    Restart calls ``restart``, the seek bar calls ``seek`` with a position in s, and a stream's
+    Freeze, Stop and Discard call ``freeze``, ``stop`` and ``discard``."""
 
     def __init__(
         self,
@@ -46,6 +47,8 @@ class Header(QWidget):
         restart: Callable[[], None],
         seek: Callable[[float], None],
         freeze: Callable[[bool], None] = lambda on: None,
+        stop: Callable[[], None] = lambda: None,
+        discard: Callable[[], None] = lambda: None,
         parent: QWidget | None = None,
     ) -> None:
         super().__init__(parent)
@@ -56,7 +59,7 @@ class Header(QWidget):
         layout.setSpacing(0)
         layout.addWidget(self._build_top())
         self.file_transport = FileTransport(submit, restart, seek)
-        self.stream_transport = StreamTransport(freeze, restart)
+        self.stream_transport = StreamTransport(freeze, stop, discard)
         layout.addWidget(self.file_transport)
         layout.addWidget(self.stream_transport)
         self.file_transport.hide()

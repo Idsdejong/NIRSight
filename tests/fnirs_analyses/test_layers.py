@@ -25,7 +25,6 @@ _ENGINE_LAYERS = {
     "analysis",
     "classify",
     "session",
-    "recorder",
 }
 
 # Which of the package's top-level modules and subpackages each one may import. Imports within the
@@ -39,7 +38,6 @@ ALLOWED: dict[str, set[str]] = {
     "analysis": {"core", "processing"},
     "classify": {"core", "processing", "analysis"},
     "session": _ENGINE_LAYERS - {"session"},
-    "recorder": {"core", "formats", "sources", "processing", "analysis", "classify"},
     "app": {"core", "session"},
 }
 

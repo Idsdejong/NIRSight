@@ -22,7 +22,7 @@ from tools.datasets.finger_tapping import read_ages
 from tools.turbosatori.ntc import read_ntc
 
 pytestmark = pytest.mark.data
-EXPORTS = helpers.REPO_ROOT / "data" / "ts-exports"
+EXPORTS = helpers.REPO_ROOT / "data" / "raw" / "ts-exports"
 FIRST = 78  # qRound(20 seconds * float32(3.90625 Hz)); zero-based
 
 

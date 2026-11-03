@@ -5,7 +5,7 @@
 | Document | Contents |
 |---|---|
 | [Overview](program/overview.md) | Purpose, inputs and workflow |
-| [Setup](program/setup.md) and [usage](program/usage.md) | Environment, datasets, app, headless replay, LSL and recording |
+| [Setup](program/setup.md) and [usage](program/usage.md) | Environment, datasets and import, app, headless replay, and LSL capture |
 | [Specification](program/specification.md) | Current behavior, timing, state, classification and causality |
 | [Architecture](program/architecture.md) | Components, enforced layers, threads and data flow |
 | [Methods](program/methods.md) | Processing algorithms, presets, quality and TS compatibility rules |

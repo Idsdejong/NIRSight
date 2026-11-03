@@ -1,4 +1,5 @@
-"""Pure stream choices and the discovery table. Selecting a row never connects."""
+"""Pure stream choices and the discovery table. Selecting a row never connects; Connect starts
+a session that captures the stream into the new recording set below the table."""
 
 from __future__ import annotations
 
@@ -42,13 +43,20 @@ class StreamChoice:
     marker: LslStream | None = None
 
 
+CAPTURE_NOTE = (
+    "Connect starts a new session and captures the stream into the recording below. Stop in the "
+    "transport row finalizes it and opens it; Discard deletes it and keeps the run free."
+)
+
+
 @dataclass(frozen=True, slots=True)
 class StreamsView:
-    """The discovery context, stream table, and deliberate Connect action."""
+    """The discovery context, stream table, and the deliberate Connect action: ``enabled`` once a
+    data stream (and, in Pick mode, a marker stream) is chosen; the new recording's fields decide
+    the rest."""
 
     context: str
     table: TableView
-    button: str
     enabled: bool
     discovering: bool
 
@@ -78,8 +86,11 @@ def choose_row(choice: StreamChoice, streams: Sequence[LslStream], row: int) -> 
     return replace(choice, marker=stream) if choice.marker_mode is MarkerMode.PICK else choice
 
 
-def lsl_spec(choice: StreamChoice, streams: Sequence[LslStream]) -> LslSpec | None:
-    """Return a connectable choice; Pick mode requires an irregular marker selection."""
+def chosen_streams(
+    choice: StreamChoice, streams: Sequence[LslStream]
+) -> tuple[LslStream, LslStream | None] | None:
+    """Return the data and marker streams to connect, or None; Pick mode requires an irregular
+    marker selection."""
     if choice.data is None or choice.data.irregular:
         return None
     marker = None
@@ -89,12 +100,12 @@ def lsl_spec(choice: StreamChoice, streams: Sequence[LslStream]) -> LslSpec | No
         marker = choice.marker
         if marker is None or not marker.irregular:
             return None
-    return LslSpec(choice.data, marker)
+    return choice.data, marker
 
 
-def streams_view(discovery: Discovery, choice: StreamChoice, source: SourceSpec) -> StreamsView:
+def streams_view(discovery: Discovery, choice: StreamChoice) -> StreamsView:
     """Format discovery and selections without opening a stream."""
-    spec = lsl_spec(choice, discovery.streams)
+    chosen = chosen_streams(choice, discovery.streams)
     context = (
         "Discovering…"
         if discovery.searching
@@ -105,7 +116,7 @@ def streams_view(discovery: Discovery, choice: StreamChoice, source: SourceSpec)
         used = "–"
         if stream == choice.data:
             used = "Data stream"
-        elif spec is not None and stream == spec.markers:
+        elif chosen is not None and stream == chosen[1]:
             used = (
                 "Marker stream · same host"
                 if choice.marker_mode is MarkerMode.SAME_HOST
@@ -124,19 +135,12 @@ def streams_view(discovery: Discovery, choice: StreamChoice, source: SourceSpec)
             ),
         )
         rows.append(TableRow(cells, used != "–"))
-    connected = (
-        isinstance(source, LslSpec)
-        and spec is not None
-        and source.stream == spec.stream
-        and source.markers == spec.markers
-    )
     return StreamsView(
         context,
         TableView(
             tuple(TableCell(c) for c in ("Used as", "Name", "Type", "Host", "Channels", "Rate")),
             tuple(rows),
         ),
-        "Reconnect" if connected else "Connect",
-        spec is not None,
+        chosen is not None,
         discovery.searching,
     )

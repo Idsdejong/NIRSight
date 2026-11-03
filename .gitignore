@@ -18,9 +18,10 @@ Thumbs.db
 !.env.example
 lsl_api.cfg
 
-# Recordings, participant data, diagnostics, and generated output
+# Datasets, participant data, diagnostics, and generated output
 data/
-recordings/
+# Pre-M13.8 model bundles; models now live in each dataset under data/
+bundles/
 /diagnostics/
 logs/
 outputs/

@@ -1,7 +1,7 @@
 # Dataset-owned BIDS experiments in NIRsight
 
 * **Author:** Claude, with the project owner
-* **Status:** Accepted on 2026-11-02; implemented as [M13](implementation.md#m13-dataset-owned-bids-experiments)
+* **Status:** Accepted on 2026-11-02; implemented as [M13](implementation.md#m13-dataset-owned-bids-experiments), complete on 2026-11-03. One deviation: `LslSource.open` takes no positions or age; the factory sets them on the opened source's `SourceInfo`, since the pairs need the stream's channel names (M13.13).
 * **Date:** 2026-11-02
 * **Predecessor:** [Concepts brief](../../../concepts_brief.md)
 

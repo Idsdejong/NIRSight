@@ -107,15 +107,18 @@ def test_the_sequence_counts_snapshots_and_steps_go_on_after_the_end(
         assert runner.running
 
 
-def test_an_error_in_a_step_stops_the_thread(recording: Recording) -> None:
+def test_an_error_in_a_step_stops_the_thread_and_closes_the_session(recording: Recording) -> None:
     chunks = helpers.recording_chunks(recording, [480])
-    runner = SessionRunner(Session(FailingFeed(FileSource(recording).info, chunks)))
+    feed = FailingFeed(FileSource(recording).info, chunks)
+    runner = SessionRunner(Session(feed))
 
-    with runner:
-        helpers.wait_for(lambda: not runner.running)
+    runner.start()
+    helpers.wait_for(lambda: not runner.running)
 
+    assert feed.closed
     assert runner.error == "RuntimeError: device lost"
     assert runner.latest.stream.n_samples == 480
+    runner.stop()
 
 
 def test_stop_closes_the_session_and_can_be_repeated(recording: Recording) -> None:

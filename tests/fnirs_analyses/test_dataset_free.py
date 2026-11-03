@@ -1,4 +1,4 @@
-"""The runtime knows trigger values only; dataset helpers live in tools/datasets/."""
+"""The runtime knows marker values only; dataset helpers live in tools/datasets/."""
 
 from __future__ import annotations
 

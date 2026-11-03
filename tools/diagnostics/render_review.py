@@ -49,7 +49,7 @@ def render_review(
     # The published file, outside any dataset: the window can't reopen it, which a review
     # doesn't need.
     source = FileSpec(
-        ROOT / "data/NIRS-FingerTappingDataset_Published2025/S01/S01R2_TRIM.nirs",
+        ROOT / "data/raw/NIRS-FingerTappingDataset_Published2025/S01/S01R2_TRIM.nirs",
         start_seconds=215,
         paused=True,
     )

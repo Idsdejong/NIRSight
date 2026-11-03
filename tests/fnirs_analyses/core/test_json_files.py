@@ -20,24 +20,24 @@ from fnirs_analyses.core.json_files import (
 
 
 def test_header_passes_its_own_check() -> None:
-    check_header(header("fnirs-analyses/protocol", 1), "fnirs-analyses/protocol", 1)
+    check_header(header("fnirs-analyses/preset", 1), "fnirs-analyses/preset", 1)
 
 
 def test_a_wrong_format_is_rejected() -> None:
-    with pytest.raises(ValueError, match="Expected a fnirs-analyses/protocol file, got format 'x'"):
-        check_header({"format": "x", "version": 1}, "fnirs-analyses/protocol", 1)
+    with pytest.raises(ValueError, match="Expected a fnirs-analyses/preset file, got format 'x'"):
+        check_header({"format": "x", "version": 1}, "fnirs-analyses/preset", 1)
     with pytest.raises(ValueError, match="got format None"):
-        check_header({"version": 1}, "fnirs-analyses/protocol", 1)
+        check_header({"version": 1}, "fnirs-analyses/preset", 1)
 
 
 def test_an_unknown_version_is_rejected() -> None:
-    data = {"format": "fnirs-analyses/protocol", "version": 2}
+    data = {"format": "fnirs-analyses/preset", "version": 2}
 
     with pytest.raises(
         ValueError,
-        match="fnirs-analyses/protocol version 2 is not supported; this code reads version 1",
+        match="fnirs-analyses/preset version 2 is not supported; this code reads version 1",
     ):
-        check_header(data, "fnirs-analyses/protocol", 1)
+        check_header(data, "fnirs-analyses/preset", 1)
 
 
 def test_write_then_read_round_trips_with_real_characters(tmp_path: Path) -> None:

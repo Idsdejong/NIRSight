@@ -113,7 +113,7 @@ def with_model(tmp_path_factory: pytest.TempPathFactory) -> Snapshot:
 
 
 def model_parts(snapshot: Snapshot, **changes: object) -> list[str]:
-    """Return the parts after the trigger, with ``changes`` made to the model's status."""
+    """Return the parts after the marker, with ``changes`` made to the model's status."""
     if changes:
         snapshot = replace(snapshot, model=replace(snapshot.model, **changes))
     line, without = status_line(snapshot), status_line(replace(snapshot, model=None))

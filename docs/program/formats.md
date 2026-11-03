@@ -96,10 +96,13 @@ or the model change; a missing file is written with the defaults and the first r
 - **Missing positions.** Without positions or a known unit, the recording has no montage, and a
   warning is logged.
 
-**Recording folders:** `<date_time>_<stream>/recording.snirf`, nothing else. Settings,
-messages and predictions aren't saved (M13.4); a replay gets its settings from the app. The
-nominal rate is stored as metaDataTags/SamplingRate in SNIRF, so replay uses exactly the rate used
-for live processing; older files infer it from sample times. Markers are written one stim group
+**Written SNIRF** (a capture, M13.13, or a converted `.nirs`): raw intensities and markers,
+nothing else. Settings, messages and predictions aren't saved; a replay gets its settings from the
+dataset's `nirsight.json`. A capture is written to `sourcedata/nirsight/<recording name>` until
+Stop finalizes it ([BIDS dataset](#bids-dataset)); its times are on the session axis (the first
+sample at 0.0 s), its markers too (a marker sent before the first sample is negative), and its
+SubjectID is the subject label. The nominal rate is stored as metaDataTags/SamplingRate in SNIRF,
+so replay uses exactly the rate used for live processing; older files infer it from sample times. Markers are written one stim group
 per value, named by the value, so each reads back as itself. Positions are the standard probe
 datasets with LengthUnit mm (the MontageName and MontagePairs tags went in M13.11; the pairs are
 read from the measurement list). Each measurementList stores channelName to preserve the

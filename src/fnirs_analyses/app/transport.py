@@ -1,4 +1,4 @@
-"""File replay and live display transport rows. Controls send commands or app actions."""
+"""File replay and live capture transport rows. Controls send commands or app actions."""
 
 from __future__ import annotations
 
@@ -22,6 +22,7 @@ from fnirs_analyses.app.views.header import (
 )
 from fnirs_analyses.app.widgets.icons import Icon, icon_image
 from fnirs_analyses.app.widgets.labels import label
+from fnirs_analyses.app.widgets.outlined import PushButton as QPushButton
 from fnirs_analyses.app.widgets.outlined import ToolButton as QToolButton
 from fnirs_analyses.app.widgets.seek_bar import SeekBar
 from fnirs_analyses.app.widgets.segmented import Segmented
@@ -31,6 +32,8 @@ from fnirs_analyses.session.commands import Command, Pause, Resume, SetSpeed
 ICON_PX = 16
 BUTTON_GAP_PX = 8
 RESTART_TIP = "Restart: replay this file from the start with the current settings"
+STOP_TIP = "Stop: close the stream and finalize the capture into its recording, then open it"
+DISCARD_TIP = "Discard: close the stream and delete the capture; its run stays free"
 
 
 class FileTransport(QFrame):
@@ -124,9 +127,15 @@ class FileTransport(QFrame):
 
 
 class StreamTransport(QFrame):
-    """Freeze/resume the display and reconnect to a fresh live session."""
+    """Freeze/resume the display; Stop finalizes the capture into its recording, Discard deletes
+    it."""
 
-    def __init__(self, freeze: Callable[[bool], None], reconnect: Callable[[], None]) -> None:
+    def __init__(
+        self,
+        freeze: Callable[[bool], None],
+        stop: Callable[[], None],
+        discard: Callable[[], None],
+    ) -> None:
         super().__init__()
         self.setObjectName("transport")
         self._view: StreamTransportView | None = None
@@ -138,18 +147,23 @@ class StreamTransport(QFrame):
         self.pause_button.clicked.connect(
             lambda: freeze(not self._view.frozen) if self._view else None
         )
-        self.reconnect_button = _icon_button()
-        self.reconnect_button.setIcon(icon_image(Icon.RESTART, TOKENS.text, ICON_PX))
-        self.reconnect_button.setToolTip("Reconnect: open the stream again; a new session starts")
-        self.reconnect_button.clicked.connect(reconnect)
+        self.stop_button = QPushButton("Stop")
+        self.stop_button.setToolTip(STOP_TIP)
+        self.stop_button.clicked.connect(stop)
+        self.discard_button = QPushButton("Discard")
+        self.discard_button.setToolTip(DISCARD_TIP)
+        self.discard_button.clicked.connect(discard)
         self.state_icon = StatusIcon(14)
         self.state = label(tone="muted")
         self.details = label(tone="muted")
-        self.details_icon = StatusIcon(14)
-        for widget in (self.pause_button, self.reconnect_button, self.state_icon, self.state):
-            row.addWidget(widget)
+        buttons = QHBoxLayout()
+        buttons.setSpacing(BUTTON_GAP_PX)
+        for button in (self.pause_button, self.stop_button, self.discard_button):
+            buttons.addWidget(button)
+        row.addLayout(buttons)
+        row.addWidget(self.state_icon)
+        row.addWidget(self.state)
         row.addStretch(1)
-        row.addWidget(self.details_icon)
         row.addWidget(self.details)
 
     def update_view(self, view: StreamTransportView) -> None:
@@ -166,8 +180,8 @@ class StreamTransport(QFrame):
         self.state_icon.set_status(view.state_status)
         self.state_icon.setVisible(view.state_status is not None)
         self.details.setText(view.details)
-        self.details_icon.set_status(view.details_status)
-        self.details_icon.setVisible(view.details_status is not None)
+        self.stop_button.setEnabled(view.capturing)
+        self.discard_button.setEnabled(view.capturing)
 
 
 def _icon_button() -> QToolButton:

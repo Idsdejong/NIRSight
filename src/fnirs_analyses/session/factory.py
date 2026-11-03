@@ -4,6 +4,9 @@
 ``open_session``; the headless replay does the same. The runner comes back not started, so the
 caller starts it (``with runner:`` or ``runner.start()``).
 
+A live stream is always captured into a dataset (``LslSpec.recording``): the capture goes to
+``sourcedata/nirsight/`` until Stop finalizes it (``session.dataset.finish_capture``).
+
 To add a source kind: a frozen spec dataclass, a member of ``SourceSpec``, and a ``case`` in
 ``open_session``.
 """
@@ -14,11 +17,19 @@ import math
 import os
 import time
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
+from pathlib import Path
 
 from fnirs_analyses.core.recording import Recording
-from fnirs_analyses.formats.bids.read import read_bids_recording
-from fnirs_analyses.session.commands import LoadModel, StartRecording
+from fnirs_analyses.formats.bids.paths import capture_path, parse_name
+from fnirs_analyses.formats.bids.read import (
+    read_age,
+    read_bids_recording,
+    read_montage,
+    read_participant,
+)
+from fnirs_analyses.session.capture import Capture
+from fnirs_analyses.session.commands import LoadModel
 from fnirs_analyses.session.runner import SessionRunner
 from fnirs_analyses.session.session import Session
 from fnirs_analyses.session.settings import SessionSettings
@@ -34,9 +45,9 @@ __all__ = [
     "LslStream",
     "discover_streams",
     "same_host_markers",
-    "find_lsl_spec",
     "file_session",
     "lsl_session",
+    "open_capture",
     "open_session",
 ]
 
@@ -72,32 +83,31 @@ class FileSpec:
 
 @dataclass(frozen=True, slots=True)
 class LslSpec:
-    """A live data stream, optional markers and optional recording root."""
+    """A live data stream and optional markers, captured as ``recording``: a new recording's path
+    in a dataset (``sub-01_task-motor_run-03_nirs.snirf``).
+
+    ``age`` is used when the subject has no ``participants.tsv`` row, ``optodes`` (an
+    ``optodes.tsv`` with its ``coordsystem.json``) when it has no optode files.
+    """
 
     stream: LslStream
-    markers: LslStream | None = None
-    record_to: str | None = None
+    markers: LslStream | None
+    recording: str
+    age: int | None = None
+    optodes: str | None = None
 
     @property
     def label(self) -> str:
         """Return the stream and host for an opening error."""
         return f"LSL stream {self.stream.name} on host {self.stream.hostname}"
 
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "recording", os.fspath(self.recording))
+        if self.optodes is not None:
+            object.__setattr__(self, "optodes", os.fspath(self.optodes))
+
 
 SourceSpec = FileSpec | LslSpec
-
-
-def find_lsl_spec(name: str, timeout_seconds: float = 2.0) -> LslSpec:
-    """Find one regular stream by name and its same-host markers, or explain ambiguity."""
-    streams = discover_streams(timeout_seconds)
-    matches = [stream for stream in streams if stream.name == name and not stream.irregular]
-    if len(matches) != 1:
-        hosts = ", ".join(stream.hostname for stream in matches) or "none"
-        raise ConnectionError(
-            f"Expected one LSL stream {name}; found {len(matches)} "
-            f"(hosts: {hosts}). Discover streams and pick one in Session"
-        )
-    return LslSpec(matches[0], same_host_markers(matches[0], streams))
 
 
 def lsl_session(
@@ -105,11 +115,13 @@ def lsl_session(
     settings: SessionSettings,
     *,
     model: str | os.PathLike[str] | None = None,
+    capture: Capture | None = None,
     clock: Callable[[], float] = time.monotonic,
 ) -> SessionRunner:
-    """Return a runner (not started) for live input, with its reader started."""
+    """Return a runner (not started) for live input, with its reader started; ``capture``
+    writes what arrives."""
     reader = SourceReader(source, clock=clock)
-    session = Session(reader, settings, link=source, clock=clock)
+    session = Session(reader, settings, link=source, capture=capture, clock=clock)
     reader.start()
     runner = SessionRunner(session)
     if model is not None:
@@ -160,6 +172,9 @@ def open_session(
     A file is read with its BIDS files (``read_bids_recording``), which writes the ones it lacks
     first. Raise ``FileNotFoundError`` for a missing file, and pass on the reader's ``OSError`` or
     ``ValueError`` for a file it can't read or one outside a dataset.
+
+    A stream is captured (``open_capture``); raise ``FileExistsError`` when its recording or
+    capture exists, and pass on the stream's and the capture writer's errors.
     """
     match source:
         case FileSpec(path=path, speed=speed, start_seconds=start, paused=paused):
@@ -173,10 +188,35 @@ def open_session(
                 start_seconds=start,
                 paused=paused,
             )
-        case LslSpec(stream=stream, markers=markers, record_to=root):
-            runner = lsl_session(LslSource.open(stream, markers), settings, model=model)
-            if root is not None:
-                runner.submit(StartRecording(root))
-            return runner
+        case LslSpec():
+            source, capture = open_capture(source)
+            return lsl_session(source, settings, model=model, capture=capture)
         case _:
             raise ValueError(f"Unknown source {source!r}; add a case in open_session()")
+
+
+def open_capture(spec: LslSpec) -> tuple[LslSource, Capture]:
+    """Open the stream of ``spec`` and its capture at ``capture_path(spec.recording)``.
+
+    Positions come from the subject's optode files, else ``spec.optodes``, else none; the age from
+    the subject's ``participants.tsv`` row, else ``spec.age``. Raise ``FileExistsError`` when the
+    recording or its capture exists; the capture writer refuses channels not named ``S#_D# nm``.
+    """
+    recording = Path(spec.recording).absolute()
+    capture = capture_path(recording)
+    for path in (recording, capture):
+        if path.exists():
+            raise FileExistsError(f"{path} exists; choose another run")
+    source = LslSource.open(spec.stream, spec.markers)
+    try:
+        optodes = None if spec.optodes is None else Path(spec.optodes)
+        known = read_participant(recording) is not None
+        source.info = replace(
+            source.info,
+            montage=read_montage(recording, source.info.channels, optodes),
+            participant_age_years=read_age(recording) if known else spec.age,
+        )
+        return source, Capture(capture, source.info, parse_name(recording.name)[0]["sub"])
+    except Exception:
+        source.close()
+        raise

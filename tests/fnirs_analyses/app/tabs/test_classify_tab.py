@@ -113,7 +113,7 @@ def test_the_running_tab_shows_the_scores(
     assert tab.checks.lines.view[0].label == "Channels"
 
 
-def test_without_triggers_the_tab_shows_the_behaviour(
+def test_without_markers_the_tab_shows_the_behaviour(
     tab: ClassifyTab, recording: Recording, model_file: Path
 ) -> None:
     tab.update_snapshot(snapshots(recording, model_file)["no marker stream"])

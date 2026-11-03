@@ -53,8 +53,10 @@ class Intake:
         ``arrival_time`` on the feed's clock, NaN for unstamped chunks."""
         return self._arrivals.values[:, 0]
 
-    def receive(self, chunk: Chunk) -> None:
-        """Append a chunk's samples to ``raw`` and its markers to ``markers``, on the session axis.
+    def receive(self, chunk: Chunk) -> tuple[np.ndarray, np.ndarray]:
+        """Append a chunk's samples to ``raw`` and its markers to ``markers``, on the session axis;
+        return the markers added, as session times ``(m,)`` and values ``(m,)`` (those waiting for
+        the first sample included, once it comes).
 
         Raise ``ValueError`` when the sample times don't increase. An empty chunk changes nothing.
         """
@@ -64,13 +66,16 @@ class Intake:
             if len(chunk.times) == 0:
                 if len(chunk.marker_times):
                     self._pending.append((chunk.marker_times, chunk.marker_values))
-                return
+                return np.empty(0), np.empty(0, dtype=np.str_)
             self._origin = float(chunk.times[0])
-            for marker_times, marker_values in self._pending:
-                self._add_markers(marker_times, marker_values)
-            self._pending = []
-        self._add_markers(chunk.marker_times, chunk.marker_values)
+        received = [*self._pending, (chunk.marker_times, chunk.marker_values)]
+        self._pending = []
+        times = np.concatenate([marker_times for marker_times, _ in received]) - self._origin
+        values = np.concatenate([marker_values for _, marker_values in received]).astype(np.str_)
+        if len(times):
+            self.markers.add(times, values)
         self._add_samples(chunk.times, chunk.values, chunk.arrival_time)
+        return times, values
 
     def session_time(self, source_time: float) -> float | None:
         """Return a source time in session s; None before the first sample."""
@@ -91,10 +96,6 @@ class Intake:
         if count < 2:
             return None
         return (count - 1) / (newest - float(self.raw.times[first]))
-
-    def _add_markers(self, marker_times: np.ndarray, marker_values: np.ndarray) -> None:
-        if len(marker_times):
-            self.markers.add(marker_times - self._origin, marker_values)
 
     def _add_samples(self, times: np.ndarray, values: np.ndarray, arrival_time: float) -> None:
         previous = self.raw.last_time

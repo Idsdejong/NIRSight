@@ -19,10 +19,9 @@ from fnirs_analyses.session.snapshot import Snapshot
 
 @dataclass(frozen=True, slots=True)
 class AppFolders:
-    """The data root, whose ``bids/`` holds the datasets, and the recordings root."""
+    """The data root, whose ``bids/`` holds the datasets."""
 
     data: Path
-    recordings: Path = Path("recordings")
 
     @property
     def bids(self) -> Path:
@@ -40,6 +39,7 @@ class TabContext:
     - ``folders``: where file dialogs start.
     - ``pairs``: app-only selection shared by Signals, Quality and later Response.
     - ``show_tab``: selects a named tab (for links back to Session).
+    - ``report``: shows an error of the app's own in the message bar.
     """
 
     submit: Callable[[Command], None]
@@ -48,6 +48,7 @@ class TabContext:
     folders: AppFolders
     pairs: SharedPairs = field(default_factory=SharedPairs, kw_only=True)
     show_tab: Callable[[str], None] = field(default=lambda name: None, kw_only=True)
+    report: Callable[[str], None] = field(default=lambda text: None, kw_only=True)
 
 
 class Tab(QWidget):

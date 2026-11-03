@@ -64,7 +64,7 @@ class Tokens:
     text: str = "#fbfbfe"
     text_secondary: str = "#c6c3ce"
     text_muted: str = "#aaa6b5"
-    tick: str = "#938d9f"  # trigger ticks on the class strip
+    tick: str = "#938d9f"  # marker ticks on the class strip
     good: str = "#0ca30c"
     warning: str = "#fab219"
     bad: str = "#d03b3b"

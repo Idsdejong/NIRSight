@@ -31,8 +31,6 @@ __all__ = [
     "SetSpeed",
     "SetViewPreset",
     "SetProcessingSampleRate",
-    "StartRecording",
-    "StopRecording",
     "StopModel",
 ]
 
@@ -67,21 +65,6 @@ class SetProcessingSampleRate:
 
     def __post_init__(self) -> None:
         check_processing_sample_rate(self.rate_hz)
-
-
-@dataclass(frozen=True, slots=True)
-class StartRecording:
-    """Record the whole history and future input in a new folder under root."""
-
-    root: str
-
-    def __post_init__(self) -> None:
-        object.__setattr__(self, "root", os.fspath(self.root))
-
-
-@dataclass(frozen=True, slots=True)
-class StopRecording:
-    """Finish and close the current recording."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -141,8 +124,6 @@ Command = (
     | SetBaselineRule
     | SetViewPreset
     | SetProcessingSampleRate
-    | StartRecording
-    | StopRecording
     | Pause
     | Resume
     | SetSpeed

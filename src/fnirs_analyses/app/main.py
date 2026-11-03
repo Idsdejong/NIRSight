@@ -11,10 +11,16 @@ The window also keeps the dataset's ``nirsight.json``: a recording of the same d
 the current settings and model, one of another dataset with that dataset's. The config is saved
 when the settings (a new object after a command) or the model change, and once more before
 switching datasets or closing.
+
+A stream is captured into its dataset while it runs. Stop closes it, finalizes the capture into
+its recording (with ``trial_type`` from the marker map) and opens that recording; Discard closes
+it and deletes the capture. Opening another source or closing the window while capturing counts
+as Stop. A failed finalization leaves the capture in ``sourcedata/nirsight/`` and says so.
 """
 
 from __future__ import annotations
 
+import logging
 import sys
 from collections.abc import Callable
 from dataclasses import replace
@@ -46,6 +52,8 @@ from fnirs_analyses.session.commands import Command, Seek
 from fnirs_analyses.session.dataset import (
     DatasetConfig,
     dataset_of,
+    discard_capture,
+    finish_capture,
     load_config,
     model_path,
     save_config,
@@ -57,6 +65,7 @@ from fnirs_analyses.session.snapshot import ModelState, Snapshot
 
 INITIAL_TAB = "Classify"
 WINDOW_SIZE = (1440, 960)
+logger = logging.getLogger(__name__)
 
 
 class MainWindow(QMainWindow):
@@ -88,8 +97,14 @@ class MainWindow(QMainWindow):
         self._dataset = _dataset(source)
         self._task = None if self._dataset is None else load_config(self._dataset).task
         self._saved: tuple[SessionSettings, str | None] | None = None
+        self._capture = source if isinstance(source, LslSpec) else None
         self._header = Header(
-            self._submit, restart=lambda: self.open_source(None), seek=self.seek, freeze=self.freeze
+            self._submit,
+            restart=lambda: self.open_source(None),
+            seek=self.seek,
+            freeze=self.freeze,
+            stop=self.stop_capture,
+            discard=self.discard_capture,
         )
         self._tabs = QTabWidget()
         self._tabs.setTabBar(TabBar())
@@ -102,6 +117,7 @@ class MainWindow(QMainWindow):
             folders,
             pairs=self._pairs,
             show_tab=self.show_tab,
+            report=lambda text: self._show_error(text, self._runner.latest),
         )
         for name, factory in TABS.items():
             self._tabs.addTab(factory(context), name)
@@ -150,13 +166,19 @@ class MainWindow(QMainWindow):
 
     @property
     def dataset(self) -> Path | None:
-        """Return the dataset of the current recording, or None."""
+        """Return the dataset of the current recording or capture, or None."""
         return self._dataset
+
+    @property
+    def capturing(self) -> LslSpec | None:
+        """Return the stream whose capture Stop or Discard can still end, or None."""
+        return self._capture
 
     def open_source(self, source: SourceSpec | None) -> None:
         """Start a new session on ``source`` (None: the current source again from the start, at
         the current speed); the old session stops. Within a dataset the settings and model carry
-        over; a recording of another dataset opens with that dataset's."""
+        over; a recording of another dataset opens with that dataset's. A capture running
+        until then is finalized (Stop)."""
         latest = self._runner.latest
         settings = DEFAULT_SETTINGS if latest is None else latest.settings
         model = None if latest is None or latest.model is None else latest.model.path
@@ -179,16 +201,6 @@ class MainWindow(QMainWindow):
                 if progress is None
                 else replace(self._source, speed=progress.speed, start_seconds=0.0, paused=False)
             )
-            if isinstance(source, LslSpec) and latest is not None:
-                recording = latest.recording
-                source = replace(
-                    source,
-                    record_to=(
-                        recording.root
-                        if recording is not None and recording.error is None
-                        else None
-                    ),
-                )
         QApplication.setOverrideCursor(QCursor(Qt.CursorShape.WaitCursor))
         try:
             runner = self._opener(source, settings, model=model)
@@ -198,13 +210,47 @@ class MainWindow(QMainWindow):
         finally:
             QApplication.restoreOverrideCursor()
         old, self._runner, self._source = self._runner, runner, source
+        captured, self._capture = self._capture, source if isinstance(source, LslSpec) else None
         if dataset != self._dataset:
             self._dataset, self._task, self._saved = dataset, task, None
         self._app_message = None
         self._seen = None
         self._frozen = None
         old.stop()
+        if captured is not None:
+            self._finish(captured, latest)
         runner.start()
+
+    def stop_capture(self) -> None:
+        """Close the stream, finalize its capture into the recording and open that, at its end."""
+        spec, self._capture = self._capture, None
+        if spec is None:
+            return
+        latest = self._runner.latest
+        self._runner.stop()
+        recording = self._finish(spec, latest)
+        if recording is not None:
+            end = 0.0 if latest is None or latest.capture is None else latest.capture.seconds
+            self.open_source(FileSpec(str(recording), start_seconds=end))
+        self._seen = None
+        self._tick()
+
+    def discard_capture(self) -> None:
+        """Close the stream and delete its capture, so the run stays free."""
+        spec, self._capture = self._capture, None
+        if spec is None:
+            return
+        latest = self._runner.latest
+        self._runner.stop()
+        name = Path(spec.recording).name
+        try:
+            discard_capture(spec.recording)
+        except OSError as error:
+            self._show_error(f"Could not delete the capture of {name}: {error}", latest)
+        else:
+            self._show_message(f"Capture of {name} discarded", Status.GOOD, latest)
+        self._seen = None
+        self._tick()
 
     def freeze(self, on: bool) -> None:
         """Keep the current live snapshot for analysis tabs while acquisition continues."""
@@ -252,6 +298,9 @@ class MainWindow(QMainWindow):
         if latest is not None:
             self._save_config(latest, force=True)
         self._runner.stop()
+        if self._capture is not None:
+            self._finish(self._capture, latest)
+            self._capture = None
         super().closeEvent(event)
 
     def _submit(self, command: Command) -> None:
@@ -269,7 +318,11 @@ class MainWindow(QMainWindow):
         self._pairs.follow(pairs(snapshot.source.channels))
         frozen_at = None if self._frozen is None else (self._frozen.stream.newest_time or 0.0)
         dataset = None if self._dataset is None else self._dataset.name
-        self._header.update_view(header_view(snapshot, runner.error, frozen_at, dataset))
+        self._header.update_view(
+            header_view(
+                snapshot, runner.error, frozen_at, dataset, capturing=self._capture is not None
+            )
+        )
         self._save_config(snapshot)
         self._message_bar.update_view(self._message(snapshot))
         self._current_tab().update_snapshot(self._tab_snapshot(snapshot))
@@ -290,9 +343,29 @@ class MainWindow(QMainWindow):
         except OSError as error:
             self._show_error(f"Could not save {self._dataset.name}'s settings: {error}", snapshot)
 
+    def _finish(self, spec: LslSpec, latest: Snapshot | None) -> Path | None:
+        """Finalize the capture of the closed stream ``spec``; return the recording, or None
+        (and say why) when that fails."""
+        markers = None if latest is None else latest.settings.markers
+        try:
+            return finish_capture(
+                spec.recording, age=spec.age, optodes=spec.optodes, markers=markers
+            )
+        except (OSError, ValueError) as error:
+            logger.exception("Finalizing the capture of %s", spec.recording)
+            self._show_error(
+                f"Could not finalize {Path(spec.recording).name}: {error}; the capture stays in "
+                "sourcedata/nirsight",
+                latest,
+            )
+            return None
+
     def _show_error(self, text: str, latest: Snapshot | None) -> None:
+        self._show_message(text, Status.BAD, latest)
+
+    def _show_message(self, text: str, status: Status, latest: Snapshot | None) -> None:
         number = 0 if latest is None or not latest.messages else latest.messages[-1].number
-        self._app_message = MessageView(number, Status.BAD, text, "", (text,))
+        self._app_message = MessageView(number, status, text, "", (text,))
         self._message_bar.update_view(self._app_message)
 
     def _message(self, snapshot: Snapshot) -> MessageView | None:
@@ -318,8 +391,14 @@ class MainWindow(QMainWindow):
 
 
 def _dataset(source: SourceSpec) -> Path | None:
-    """Return the dataset of a file source, or None (a stream, or a file in no dataset)."""
-    return dataset_of(source.path) if isinstance(source, FileSpec) else None
+    """Return the dataset of a recording or a capture, or None (a file in no dataset)."""
+    match source:
+        case FileSpec(path=path):
+            return dataset_of(path)
+        case LslSpec(recording=recording):
+            return dataset_of(recording)
+        case _:
+            return None
 
 
 def _model_name(snapshot: Snapshot, dataset: Path) -> str | None:

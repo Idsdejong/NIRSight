@@ -35,7 +35,7 @@ def _qrect(rect: Rect) -> QRectF:
 
 
 class ClassStrip(QWidget):
-    """The strip itself: tracks, cells, trigger ticks, axis and the "now" line."""
+    """The strip itself: tracks, cells, marker ticks, axis and the "now" line."""
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)

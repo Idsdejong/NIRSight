@@ -22,8 +22,9 @@ logger = logging.getLogger(__name__)
 class SessionRunner:
     """Runs a session on its own thread: applies submitted commands, steps, publishes snapshots.
 
-    An exception in a step ends the thread and goes to ``error`` (a thread boundary); ``latest``
-    keeps the last good snapshot. Owns the session and closes it on ``stop()``.
+    An exception in a step ends the thread, closes the session (the reader and any capture) and
+    goes to ``error`` (a thread boundary); ``latest`` keeps the last good snapshot. Owns the
+    session and closes it on ``stop()``.
     """
 
     def __init__(self, session: Session, *, step_interval_seconds: float = 0.05) -> None:
@@ -99,6 +100,10 @@ class SessionRunner:
             logger.exception("The session on %s failed", self._session.info.name)
             with self._lock:
                 self._error = f"{type(error).__name__}: {error}"
+            try:
+                self._session.close()
+            except Exception:
+                logger.exception("Closing the failed session on %s", self._session.info.name)
 
     def _step(self) -> None:
         commands = []

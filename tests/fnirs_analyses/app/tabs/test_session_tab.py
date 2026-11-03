@@ -1,7 +1,7 @@
 """Tests for app/tabs/session: the Markers editor applies valid edits at once and marks invalid
 ones, the draft follows the session, the baseline and method controls send their commands, the
-sidebar lists the datasets and recordings, Open and Open file… open a source, and New dataset…
-makes one."""
+sidebar lists the datasets and recordings, Open and Open file… open a source (importing a file
+from outside data/bids first), and New dataset… makes one."""
 
 from __future__ import annotations
 
@@ -17,8 +17,10 @@ from pytestqt.qtbot import QtBot
 from fnirs_analyses.app.tabs import session as session_module
 from fnirs_analyses.app.tabs.base import AppFolders, TabContext
 from fnirs_analyses.app.tabs.session import SessionTab
+from fnirs_analyses.app.tabs.session.import_dialog import ImportDialog
 from fnirs_analyses.app.tabs.session.new_dataset_dialog import NewDatasetDialog
 from fnirs_analyses.app.views.session.draft import Column
+from fnirs_analyses.app.views.session.import_form import TargetInputs
 from fnirs_analyses.core.baseline import BaselineMarkers, FirstSeconds
 from fnirs_analyses.core.events import MarkerEntry, MarkerMap, Role
 from fnirs_analyses.core.recording import Recording
@@ -28,7 +30,7 @@ from fnirs_analyses.session.commands import (
     SetMarkers,
     SetProcessingSampleRate,
 )
-from fnirs_analyses.session.dataset import list_recordings, new_dataset
+from fnirs_analyses.session.dataset import list_recordings, new_dataset, subject_facts
 from fnirs_analyses.session.factory import FileSpec, SourceSpec
 from fnirs_analyses.session.settings import SessionSettings
 from fnirs_analyses.session.snapshot import Snapshot
@@ -62,6 +64,7 @@ class Calls:
     def __init__(self) -> None:
         self.commands: list[Command] = []
         self.opened: list[SourceSpec | None] = []
+        self.reports: list[str] = []
 
 
 @pytest.fixture
@@ -277,7 +280,13 @@ def in_dataset(
 ) -> SessionTab:
     """The tab on the first run of the ``dataset`` fixture."""
     source = FileSpec(runs[0], 2.0)
-    context = TabContext(calls.commands.append, calls.opened.append, lambda: source, folders)
+    context = TabContext(
+        calls.commands.append,
+        calls.opened.append,
+        lambda: source,
+        folders,
+        report=calls.reports.append,
+    )
     tab = SessionTab(context)
     qtbot.addWidget(tab)
     tab.update_snapshot(first_20)
@@ -347,21 +356,101 @@ def test_the_new_dataset_dialog_shows_why_it_cant_create(
     assert dialog.dataset == folders.bids / "study"
 
 
-def test_open_file_starts_a_session_on_the_chosen_file(
-    tab: SessionTab, calls: Calls, monkeypatch: pytest.MonkeyPatch
+def test_open_file_opens_a_recording_of_a_dataset_directly(
+    in_dataset: SessionTab, calls: Calls, runs: list[Path], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(session_module, "choose_recording", lambda parent, start: "next.snirf")
+    monkeypatch.setattr(session_module, "choose_recording", lambda parent, start: str(runs[1]))
 
-    tab.sidebar.open_file_button.click()
+    in_dataset.sidebar.open_file_button.click()
 
-    assert calls.opened == [FileSpec("next.snirf", 2.0)]
+    assert calls.opened == [FileSpec(str(runs[1]), 2.0)]
 
 
-def test_a_cancelled_open_file_does_nothing(
-    tab: SessionTab, calls: Calls, monkeypatch: pytest.MonkeyPatch
+def test_open_file_imports_an_outside_file_and_opens_it(
+    in_dataset: SessionTab,
+    calls: Calls,
+    folders: AppFolders,
+    dataset: Path,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setattr(session_module, "choose_recording", lambda parent, start: "")
+    outside = folders.data / "raw" / "S01R1.nirs"
+    outside.parent.mkdir(parents=True)
+    helpers.write_nirs(outside, helpers.synthetic_recording())
+    monkeypatch.setattr(session_module, "choose_recording", lambda parent, start: str(outside))
+    shown = []
 
-    tab.sidebar.open_file_button.click()
+    def accept(dialog: ImportDialog) -> bool:
+        shown.append(dialog.view)
+        dialog.fields.subject.textEdited.emit("02")
+        return True
+
+    monkeypatch.setattr(ImportDialog, "exec", accept)
+
+    in_dataset.sidebar.open_file_button.click()
+
+    target = (dataset / "sub-02" / "nirs" / "sub-02_task-motor_run-01_nirs.snirf").absolute()
+    assert shown[0].datasets == ("study",) and shown[0].dataset == 0
+    assert calls.opened == [FileSpec(str(target), 2.0)]
+    assert target.is_file()
+    in_dataset.sidebar.open_file_button.click()
+    assert calls.opened[-1] == FileSpec(str(target.with_name(target.name.replace("01", "02"))), 2.0)
+
+
+def test_an_import_that_fails_is_reported(
+    in_dataset: SessionTab, calls: Calls, folders: AppFolders, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(session_module, "choose_recording", lambda parent, start: "missing.nirs")
+
+    in_dataset.sidebar.open_file_button.click()
 
     assert calls.opened == []
+    assert calls.reports[0].startswith("Could not read missing.nirs")
+
+
+def test_the_import_dialog_needs_a_free_run_and_can_make_a_dataset(
+    qtbot: QtBot, themed: QApplication, folders: AppFolders, dataset: Path
+) -> None:
+    def create(name: str, task: str) -> Path:
+        return new_dataset(folders.bids, name, task)
+
+    dialog = ImportDialog(
+        "raw/S01R1.nirs",
+        True,
+        (dataset.absolute(),),
+        None,
+        facts=subject_facts,
+        create=create,
+    )
+    qtbot.addWidget(dialog)
+    assert dialog.view.target.problem == "Enter a subject label"
+    assert not dialog.import_button.isEnabled()
+    dialog.fields.subject.textEdited.emit("01")
+    assert dialog.fields.run.value() == 3
+    assert dialog.import_button.isEnabled()
+    assert not dialog.fields.age.isEnabled()  # sub-01 has a row: 30 years
+    dialog.fields.run.setValue(2)
+    assert not dialog.import_button.isEnabled()
+    assert "run 03 is free" in dialog.fields.problem.text()
+    dialog.fields.subject.textEdited.emit("02")
+    assert dialog.fields.run.value() == 1
+    assert dialog.fields.age.isEnabled()
+    dialog.fields.age.setValue(25)
+    assert dialog.inputs == TargetInputs(dataset.absolute(), "02", 1, 25)
+
+    class Accepting:
+        def __init__(self, create: Callable[[str, str], Path], parent: object) -> None:
+            self.dataset = create("other", "rest")
+
+        def exec(self) -> bool:
+            return True
+
+    session_module.import_dialog.NewDatasetDialog, original = (
+        Accepting,
+        session_module.import_dialog.NewDatasetDialog,
+    )
+    try:
+        dialog.new_dataset.click()
+    finally:
+        session_module.import_dialog.NewDatasetDialog = original
+    assert dialog.datasets.currentText() == "other"
+    assert dialog.view.target.name == "sub-02_task-rest_run-01"

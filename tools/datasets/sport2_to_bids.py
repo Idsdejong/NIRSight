@@ -79,7 +79,7 @@ def convert(source: Path, target: Path) -> Report:
         "merged; null descriptions filled",
     )
 
-    names = {entry.value: entry.name for entry in MARKERS.entries}
+    names = MARKERS.names()
     runs: Counter[str] = Counter()
     for recording in sorted(source.glob("sub-*/nirs/*_nirs.snirf")):
         entities, _ = parse_name(recording.name)

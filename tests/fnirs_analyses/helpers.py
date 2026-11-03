@@ -57,7 +57,7 @@ from tools.turbosatori.ntc import read_ntc
 REPO_ROOT = Path(__file__).resolve().parents[2]
 PACKAGE_DIR = REPO_ROOT / "src" / "fnirs_analyses"
 # The published dataset; tests that need it are marked data.
-DATASET_DIR = REPO_ROOT / "data" / "NIRS-FingerTappingDataset_Published2025"
+DATASET_DIR = REPO_ROOT / "data" / "raw" / "NIRS-FingerTappingDataset_Published2025"
 
 # Top-level scripts of the package; they may import anything and name dataset conditions.
 LAUNCHERS = frozenset(
@@ -652,7 +652,7 @@ def placeholder_preset() -> Preset:
 
 
 # ---------------------------------------------------------------------------
-# Turbo-Satori's exports (data/comparison-data; docs/program/methods.md)
+# Turbo-Satori's exports (data/raw/comparison-data; docs/program/methods.md)
 # ---------------------------------------------------------------------------
 
 # What TS was set to when it made the exports: the participant's age, its saved "SamplingRate"

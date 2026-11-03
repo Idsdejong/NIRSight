@@ -28,7 +28,7 @@ on import. Their inputs remain local; generated reports and images remain under 
 
 | Command (`uv run python -m …`) | Required local inputs | New output |
 |---|---|---|
-| `tools.turbosatori.verify_exports` | Published S01/S03 inputs and the complete `data/ts-exports` collection documented in the TS report | `outputs/turbosatori/export-audit/` |
+| `tools.turbosatori.verify_exports` | Published S01/S03 inputs and the complete `data/raw/ts-exports` collection documented in the TS report | `outputs/turbosatori/export-audit/` |
 | `tools.datasets.sport2_to_bids` | The original Sport2 dataset in `data/raw/Sport2FingerTapping` | `data/bids/sport2/` and a loss report on the console; validated when `bids-validator-deno` is installed |
 | `tools.diagnostics.render_review` | S01R2 and the finger-tapping marker map; optional `QT_SCALE_FACTOR` | `outputs/diagnostics/theme-review/scale-<scale>/` |
 | `tools.diagnostics.colour_spacing_review` | Same as theme review; optionally the original theme screenshot for comparison | `outputs/diagnostics/colour-spacing-review/` |

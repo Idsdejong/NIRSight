@@ -17,15 +17,17 @@ import json
 import logging
 import os
 import re
+from collections.abc import Sequence
 from dataclasses import replace
 from pathlib import Path
 
-from fnirs_analyses.core.channels import pair_name, parse_pair
+from fnirs_analyses.core.channels import ChannelInfo, pair_name, parse_pair
 from fnirs_analyses.core.events import Marker
 from fnirs_analyses.core.montage import Montage, millimetres_per
 from fnirs_analyses.core.recording import Recording
 from fnirs_analyses.formats.bids.paths import (
     RECORDING_SUFFIX,
+    coordsystem_of,
     dataset_root,
     find_sidecar,
     parse_name,
@@ -51,7 +53,7 @@ def read_bids_recording(path: str | os.PathLike[str]) -> Recording:
     return replace(
         snirf,
         markers=read_markers(events, float(snirf.times[0])) if events else (),
-        montage=read_montage(path, snirf),
+        montage=read_montage(path, snirf.channels),
         participant_age_years=read_age(path),
     )
 
@@ -68,12 +70,26 @@ def read_markers(events: Path, first_time: float) -> tuple[Marker, ...]:
     )
 
 
-def read_montage(recording: Path, snirf: Recording) -> Montage | None:
-    """Return the positions of the pairs in ``snirf``, or None without usable optode files."""
-    optodes = find_sidecar(recording, "optodes.tsv")
-    if optodes is None:
-        return None
-    coordsystem = find_sidecar(recording, "coordsystem.json")
+def read_montage(
+    recording: Path, channels: Sequence[ChannelInfo], optodes: Path | None = None
+) -> Montage | None:
+    """Return the positions of the pairs in ``channels`` from the optode files that apply to
+    ``recording``, else from ``optodes`` (with its ``coordsystem.json`` next to it); None without
+    usable ones."""
+    found = find_sidecar(recording, "optodes.tsv")
+    if found is not None:
+        return read_optodes(found, find_sidecar(recording, "coordsystem.json"), channels)
+    if optodes is not None:
+        coordsystem = coordsystem_of(Path(optodes))
+        return read_optodes(Path(optodes), coordsystem if coordsystem.is_file() else None, channels)
+    return None
+
+
+def read_optodes(
+    optodes: Path, coordsystem: Path | None, channels: Sequence[ChannelInfo]
+) -> Montage | None:
+    """Return the positions in ``optodes`` of the pairs in ``channels``, or None when they can't
+    be used (no ``coordsystem`` with the units, or gaps in the numbering)."""
     if coordsystem is None:
         logger.warning("%s has no coordsystem.json with its units; no positions", optodes.name)
         return None
@@ -91,7 +107,7 @@ def read_montage(recording: Path, snirf: Recording) -> Montage | None:
         logger.warning("%s doesn't number its optodes S1…/D1… without gaps; no positions", optodes)
         return None
     pairs = []
-    for channel in snirf.channels:
+    for channel in channels:
         source, detector = parse_pair(channel.pair) or (0, 0)
         if source in sources and detector in detectors:
             pairs.append(pair_name(source, detector))
@@ -102,14 +118,19 @@ def read_montage(recording: Path, snirf: Recording) -> Montage | None:
     )
 
 
-def read_age(recording: Path) -> int | None:
-    """Return the age in years from the subject's ``participants.tsv`` row, or None."""
+def read_participant(recording: Path) -> dict[str, str] | None:
+    """Return the subject's ``participants.tsv`` row, or None when it has none."""
     participants = dataset_root(recording) / "participants.tsv"
     if not participants.is_file():
         return None
     subject = "sub-" + parse_name(recording.name)[0]["sub"]
-    for row in read_tsv(participants)[1]:
-        if row.get("participant_id") == subject:
-            age = row.get("age", MISSING)
-            return None if age == MISSING else round(float(age))
-    return None
+    return next(
+        (row for row in read_tsv(participants)[1] if row.get("participant_id") == subject), None
+    )
+
+
+def read_age(recording: Path) -> int | None:
+    """Return the age in years from the subject's ``participants.tsv`` row, or None."""
+    row = read_participant(recording)
+    age = MISSING if row is None else row.get("age", MISSING)
+    return None if age == MISSING else round(float(age))

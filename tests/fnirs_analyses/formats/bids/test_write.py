@@ -11,12 +11,13 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from fnirs_analyses.core.events import Marker
 from fnirs_analyses.core.recording import Recording
 from fnirs_analyses.formats.bids import write
 from fnirs_analyses.formats.bids.paths import capture_path, recording_path
 from fnirs_analyses.formats.bids.read import read_bids_recording
 from fnirs_analyses.formats.bids.write import create_dataset, finalize_capture, import_recording
+from fnirs_analyses.session.capture import Capture
+from fnirs_analyses.sources.file import FileSource
 from tests.fnirs_analyses import helpers
 
 VALIDATOR = shutil.which("bids-validator-deno")
@@ -240,10 +241,19 @@ def test_the_official_validator_finds_no_errors(
     nirs = tmp_path / "run.nirs"
     helpers.write_nirs(nirs, helpers.synthetic_recording(n_pairs=2))
     import_recording(nirs, recording_path(dataset, "02", "tapping", 1))
-    capture = capture_path(recording_path(dataset, "03", "tapping", 1))
-    capture.parent.mkdir(parents=True)
-    helpers.write_snirf(replace(recording, markers=(Marker(100.0, "rest"),)), capture)
-    finalize_capture(capture)
+    capture = Capture(
+        capture_path(recording_path(dataset, "03", "tapping", 1)),
+        replace(FileSource(recording).info, kind="lsl"),
+        "03",
+    )
+    capture.write(
+        recording.times - recording.times[0],
+        recording.intensities,
+        np.array([-0.5, 2.0]),
+        np.array(["rest", "3"]),
+    )
+    capture.close()
+    finalize_capture(capture.path)
 
     result = subprocess.run(
         [VALIDATOR, str(dataset), "--format", "json"],

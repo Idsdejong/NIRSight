@@ -161,9 +161,13 @@ class MarkerMap:
         """Return the values whose entry has ``role``, in entry order."""
         return tuple(entry.value for entry in self.entries if entry.role == role)
 
+    def names(self) -> dict[str, str]:
+        """Return ``{value: name}`` for the mapped values."""
+        return {entry.value: entry.name for entry in self.entries}
+
     def translate(self, markers: Sequence[Marker]) -> tuple[Marker, ...]:
         """Return the markers with their values replaced by their names, at the same times."""
-        names = {entry.value: entry.name for entry in self.entries}
+        names = self.names()
         return tuple(
             Marker(marker.time, names.get(marker.value, marker.value)) for marker in markers
         )

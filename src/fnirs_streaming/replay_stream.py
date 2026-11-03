@@ -1,8 +1,32 @@
 """Replay a recorded fNIRS dataset as a live LSL stream.
 
 From any consumer's perspective (Turbo-Satori, local Python scripts), the
-stream is indistinguishable from Aurora's live output.  This lets the team
+stream should be indistinguishable from Aurora's live output.  This lets the team
 develop and test analysis pipelines without the hardware.
+
+The "indistinguishable" claim above is still a guess. No Aurora stream has
+been observed yet (see ``docs/development/lab-environment.md``), so the name,
+type, channel layout and trigger stream here are assumptions, and they do not
+currently match what the Aurora 2025.2.6 manual documents in section 8.1.1
+("Aurora LSL Data Structure", Figure 8.2) and 5.6.1:
+
+* the data stream has ``1 + 4n`` columns -- a Frame Counter, then ``n``
+  masked topolayout channels at 760 nm raw voltage, the same ``n`` at 850 nm
+  raw voltage, the same ``n`` of HbO, then the same ``n`` of HbR (µmol/L),
+  grouped rather than interleaved.  For the 48-pair finger-tapping montage
+  that is 193 columns, not the 96 this script pushes;
+* channel labels are grouped per block (drawn as ``S1 - D1`` ... ``S8 - D8``);
+* the stream carries ``NIRS-Meta-Data`` XML with optode locations, subject
+  info, channel labels and the device serial number, none of which is set
+  here;
+* Aurora's outgoing trigger stream is ``NIRStarTriggers`` with two columns
+  (time since run start, trigger ID), while this script publishes a one-column
+  ``int32`` stream.  The manual's default ``Trigger`` name is Aurora's
+  trigger *input*, not its output.
+
+Before relying on this as an Aurora stand-in, run ``inspect_streams.py``
+against the real device and replace the assumptions above with what it
+reports.
 """
 
 from __future__ import annotations
@@ -22,7 +46,7 @@ from fnirs_streaming.stream_info import stream_summary
 
 # EDIT THESE CONSTANTS
 # Any format MNE can read, or a Homer .nirs file.
-INPUT_FILE = "data/NIRS-FingerTappingDataset_Published2025/S01/S01R2_TRIM.nirs"
+INPUT_FILE = "data/raw/NIRS-FingerTappingDataset_Published2025/S01/S01R2_TRIM.nirs"
 STREAM_NAME = "Aurora"  # match Aurora's name so consumers need no change
 STREAM_TYPE = "NIRS"  # must be "NIRS" for Turbo-Satori
 # "enter": wait for Enter, after Turbo-Satori/monitor/recorder have connected (LSL
@@ -88,8 +112,7 @@ def main() -> int:
     duration = n_samples / sfreq if sfreq > 0 else 0.0
 
     print(
-        f"  {n_channels} channels, {n_samples} samples, "
-        f"{sfreq} Hz, {duration:.1f}s",
+        f"  {n_channels} channels, {n_samples} samples, {sfreq} Hz, {duration:.1f}s",
         flush=True,
     )
 
@@ -126,8 +149,7 @@ def main() -> int:
     except KeyboardInterrupt:
         return 0
     print(
-        f"Replay stream is active (loop={'on' if LOOP else 'off'}). "
-        "Press Ctrl+C to stop.",
+        f"Replay stream is active (loop={'on' if LOOP else 'off'}). Press Ctrl+C to stop.",
         flush=True,
     )
 
@@ -169,8 +191,7 @@ def main() -> int:
 
     elapsed = time.perf_counter() - started
     print(
-        f"\nStopped after {global_index} samples, "
-        f"{elapsed:.1f}s, {loop_count} loop(s).",
+        f"\nStopped after {global_index} samples, {elapsed:.1f}s, {loop_count} loop(s).",
         flush=True,
     )
     return 0

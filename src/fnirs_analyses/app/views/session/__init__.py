@@ -1,10 +1,10 @@
 """The Session tab's view: the dataset and its recordings, the source and what it provides, the
-marker map and its editor, the baseline rule, the method settings and recording. A module per
-card: ``markers`` (with the draft in ``draft``), ``baseline``, ``method_settings`` and
-``recording``; the sidebar is here.
+marker map and its editor, the baseline rule and the method settings. A module per card:
+``markers`` (with the draft in ``draft``), ``baseline`` and ``method_settings``; ``streams`` for
+discovery and ``import_form`` for a new recording's fields; the sidebar is here.
 
-File and LSL sources share the marker and baseline controls; streams add discovery and recording
-preferences through a frozen SessionInputs.
+File and LSL sources share the dataset, marker and baseline controls; streams add discovery
+through a frozen SessionInputs.
 """
 
 from __future__ import annotations
@@ -24,7 +24,6 @@ from fnirs_analyses.app.views.session.method_settings import (
     MethodSettingsView,
     method_settings_view,
 )
-from fnirs_analyses.app.views.session.recording import RecordingView, recording_view
 from fnirs_analyses.app.views.session.streams import (
     Discovery,
     MarkerMode,
@@ -40,7 +39,8 @@ TITLE = "Session"
 CONTEXT = "Where the data comes from, and what the app is told about it"
 FILE_NOTE = (
     "A recording of the dataset, replayed at the speed set in the transport row. Another recording "
-    "of the same dataset keeps its settings and model; another dataset brings its own."
+    "of the same dataset keeps its settings and model; another dataset brings its own. Open file… "
+    "imports a file from outside data/bids into a dataset first."
 )
 NO_DATASET = "No dataset under data/bids yet: New dataset… makes one."
 
@@ -79,8 +79,6 @@ class SessionInputs:
     dataset: Path | None = None
     recordings: tuple[Path, ...] = ()
     chosen: Path | None = None
-    recording_root: str = "recordings"
-    record_to: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -93,7 +91,6 @@ class SessionView:
     markers: MarkersView
     baseline: BaselineView
     method_settings: MethodSettingsView
-    recording: RecordingView
     streams: StreamsView | None
 
 
@@ -104,13 +101,13 @@ def session_view(
     """Return the Session tab for ``snapshot``.
 
     ``inputs`` holds the source, the marker-map draft, the selected source kind,
-    discovery results, stream choices, the datasets and recordings, and recording preferences.
+    discovery results, stream choices, and the datasets and recordings.
     """
     source = inputs.source
     live = inputs.kind == "lsl"
     note = (
-        "Choose a data stream and optional markers, then Connect. Connecting starts a new "
-        "session. Freeze in the transport row holds the display while data keeps arriving."
+        "Choose a data stream and optional markers, and the dataset to capture into, then "
+        "Connect. Freeze in the transport row holds the display while data keeps arriving."
         if live
         else FILE_NOTE
         if inputs.datasets
@@ -140,8 +137,7 @@ def session_view(
         markers=markers_view(snapshot, inputs.draft),
         baseline=baseline_view(snapshot),
         method_settings=method_settings_view(snapshot),
-        recording=recording_view(snapshot, inputs.kind, inputs.recording_root, inputs.record_to),
-        streams=streams_view(inputs.discovery, inputs.choice, source) if live else None,
+        streams=streams_view(inputs.discovery, inputs.choice) if live else None,
     )
 
 

@@ -33,7 +33,7 @@ def main() -> int:
     except (OSError, ValueError) as error:
         print(f"error: {error}")
         return 1
-    return run_app(runner, source, AppFolders(REPO_ROOT / "data", REPO_ROOT / "recordings"))
+    return run_app(runner, source, AppFolders(REPO_ROOT / "data"))
 
 
 if __name__ == "__main__":

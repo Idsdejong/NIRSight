@@ -19,7 +19,7 @@ development documentation.
 | Model checks | Any mismatch between model and session blocks the model: channels, wavelengths, rate, baseline rule, an unimplemented preset stage. Channels flagged bad at baseline do not block: they are filled from training statistics and listed. |
 | Scoring | Whenever the markers, translated by the marker map, include names in the model's classes; otherwise off with a message, and Classify shows predictions only. |
 | Label timing | A window's label is read at `e − D`, and those label times sit half a step off the baseline end, `b + (k + ½)·S`. Experiments put markers on whole steps after the baseline, so no label time lands on a marker, where sample snapping would decide the label by chance (M9.1; see [reference-run evidence](../development/experiments/reference-run.md)). It is a rule of the grid, not a model setting. |
-| Recording | Live LSL sessions are recorded by default: raw data, markers and positions to SNIRF (own writer), nothing else (M13.4). A recording replays as a file. |
+| Capture | Connect means capture (M13.13): a live session writes raw data and markers to SNIRF (own writer) in the dataset's `sourcedata/nirsight/`, nothing else; Stop finalizes it into a BIDS recording, Discard deletes it, and there is no Reconnect or late start. A write error stops the run. The finalized recording replays to the live result exactly. |
 | Live and offline | One set of causal processing code. File, LSL, training and batch go through the same path. |
 | Speed | A test tool, not hard real time. Input is buffered; when processing lags, the app shows by how much. |
 | UI | PySide6 and pyqtgraph. Tabs: Session, Signals, Pipeline, Quality, Response, Classify. It replaces the Textual monitor. |
@@ -34,9 +34,9 @@ tools reuse; program code must not import tools.
 
 Both documentation and code separation are implemented (2026-10-31). Dataset helpers live in
 `tools/datasets/`. The training, batch and preset-comparison tools that lived in `tools/` were
-removed in M13.3 (2026-11-02) and will be re-added against the new model format. The runtime
-retains its inference protocol. Model files serialize third-party estimators; a model's
-`algorithm` is informational (M13.8).
+removed in M13.3 (2026-11-02) and will be re-added against the new model format; the runtime
+keeps inference. Model files serialize third-party estimators; a model's `algorithm` is
+informational (M13.8).
 The [migration record](../development/plans/code-separation.md) maps the moves and verification.
 Repository tools are excluded from the program wheel. `openpyxl` belongs to the `tools`
 dependency group (included by `dev`); inference dependencies remain with the program so existing

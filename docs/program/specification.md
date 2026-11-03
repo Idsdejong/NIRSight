@@ -106,16 +106,19 @@ responses, raw-signal quality metrics and frozen flags.
 
 ## Session
 
-`Session(feed, settings, transport=, link=, clock=)` is the engine. It has no threads: `step(commands)`
-runs on the `SessionRunner` thread (tests and batch call it directly), and `snapshot()` publishes
-the result. It owns the feed and closes it. `clock` (default `time.monotonic`) is the feed's
+`Session(feed, settings, transport=, link=, capture=, clock=)` is the engine. It has no threads:
+`step(commands)` runs on the `SessionRunner` thread (tests and batch call it directly), and
+`snapshot()` publishes the result. It owns the feed and the capture and closes them; `close()` is
+safe to call again. `clock` (default `time.monotonic`) is the feed's
 clock, which stamps each chunk's arrival; the model's issued times and lag are on it.
 
 - **Step order:** apply the commands; drain the feed; receive at most `MAX_STEP_SECONDS` (30 s)
   of the drained chunks onto the session axis (raw history, markers), always at least one chunk,
-  the rest waiting for the next step; read the feed status; resolve the baseline window; then either rebuild (the window changed) or
-  push the step's new raw rows to the view pipeline and the quality tracker; update the model slot
-  (checks, channel use, build or push the LiveModel); post the step's events as messages; append new data, events, settings and predictions to the recorder.
+  the rest waiting for the next step; write the step's new raw rows and markers to the capture (a
+  live session); read the feed status; resolve the baseline window; then either rebuild (the
+  window changed) or push the step's new raw rows to the view pipeline and the quality tracker;
+  update the model slot (checks, channel use, build or push the LiveModel); post the step's events
+  as messages.
 - **Invariant:** after every step each processed tap equals the view preset's pipeline, built with
   the current window, over the whole raw history (rule 5). The window is resolved again every step,
   so a late marker, a marker-map change under the baseline-markers rule, a rule change and the first sample
@@ -140,8 +143,8 @@ clock, which stamps each chunk's arrival; the model's issued times and lag are o
   `exhausted` only once none wait, so `finished` still means every chunk was processed.
 - **Commands:** `SetMarkers(markers)` ("Marker map: 8 value(s) mapped"), `SetBaselineRule`,
   `SetViewPreset`, `Pause`, `Resume`, `SetSpeed`,
-  `Seek(position_seconds)`, `LoadModel(path)`, `StopModel()`, `SetProcessingSampleRate(rate_hz)`,
-  `StartRecording(root)` and `StopRecording()`. The rate command recomputes the view ("Processing
+  `Seek(position_seconds)`, `LoadModel(path)`, `StopModel()` and
+  `SetProcessingSampleRate(rate_hz)`. The rate command recomputes the view ("Processing
   sample rate 4.5 Hz; recomputed N samples"), and the model is checked and rebuilt with it. Pause,
   speed and seek reach the
   `FileSource` passed as `transport`; a seek posts "Seek to 215.0 s: every sample up to it is
@@ -194,10 +197,12 @@ clock, which stamps each chunk's arrival; the model's issued times and lag are o
   baseline; no predictions until it is found`, `Model stopped`, `No model to stop`.
 - **Runner:** `SessionRunner` drains the submitted commands, steps, takes a snapshot and publishes
   it as `latest` (with a sequence number), then waits 0.05 s, or not at all while the session is
-  behind. It keeps stepping after the source finishes, so settings can still change. An exception ends the thread and goes to `error`.
+  behind. It keeps stepping after the source finishes, so settings can still change. An
+  exception ends the thread, closes the session (the reader and any capture, keeping their files)
+  and goes to `error`; `stop()` closes it again harmlessly.
 - **Factory** (`session/factory.py`): `app/` can't import formats or sources, so it describes a
   source as `FileSpec(path, speed, start_seconds=0.0, paused=False)` or
-  `LslSpec(stream, markers, record_to=None)`, and calls
+  `LslSpec(stream, markers, recording, age=None, optodes=None)`, and calls
   `open_session(spec, settings, model=)`. A `FileSpec` is a recording in a BIDS dataset: it is
   read with `read_bids_recording` (samples from the SNIRF; markers, positions and age from the
   BIDS files, which are written first when missing); a file in no dataset raises `ValueError`.
@@ -208,10 +213,13 @@ clock, which stamps each chunk's arrival; the model's issued times and lag are o
   seeks to `start_seconds` when > 0, so even at max speed nothing past the start comes out early;
   this is how the app seeks back. A missing file raises `FileNotFoundError` naming it; the reader's
   `OSError` or `ValueError` passes through. `replay_headless.py` and the app both use it.
-  Live specs open LslSource and wire its reader into Session with link=source. If record_to is set,
-  StartRecording is submitted after LoadModel, before the first step. Both specs expose label
-  for opening errors. `find_lsl_spec(name, timeout_seconds)` discovers one regular name match and
-  same-host markers; none or several matches raise ConnectionError with the hosts found.
+  An `LslSpec` is always captured as `recording`, a new recording's path in a dataset
+  (`open_capture`): an existing recording or capture raises `FileExistsError` before the stream
+  is opened; positions come from the subject's optode files, else `optodes`, else none; the age
+  from the subject's `participants.tsv` row, else `age`; both go into the source's `SourceInfo`.
+  Then the capture is created and LslSource's reader is wired into Session with `link=source`
+  and `capture=`. A stream whose channels aren't named `S#_D# <nm>` fails here with the capture
+  writer's error, and the stream is closed. Both specs expose `label` for opening errors.
 - **Headless:** `replay_headless.py` prints new messages and `status_line(snapshot)` once per
   wall-clock second: `141.0 / 349.7 s · running · backlog 0.0 s · baseline 0.0–20.0 s · 47 good,
   1 check, 0 bad · marker 2 · rest at 140.0 s`. It opens `DATASET`/`RECORDING` with the
@@ -360,26 +368,29 @@ warnings):
 - `mean_probability`: mean P(c) over the predictions of class c (NaN for a class never predicted).
 - `uncertain_share`: the share of predictions with P(predicted) < `UNCERTAIN_PROBABILITY` (0.6).
 
-## Recording
+## Capture
 
-- `Recorder(root, info, montage=, now=)` creates a unique `<YYYY-MM-DD_HH-MM-SS>_<name>/` folder, suffixing
-  same-second collisions. It imports no session code; RecordingSlot owns its lifecycle in Session.
-- `StartRecording(root)` writes the whole history so far, then appends each step. Starting twice
-  or stopping without a recording gives a warning. Session.close flushes and closes the writer.
-  App stream connections record by default unless the checkbox is off. Direct LslSpec callers
-  opt in with record_to. Reconnect carries the latest active root, else None.
-- Raw data and markers go incrementally to recording.snirf. Times and values are float64 on the
-  session axis (first sample 0.0 s). One stim group per distinct marker value is named by the
-  value, rows `(onset, 0, 1)`, so the condition rule reads each value back as itself (text markers
-  included); group numbers are unrelated to values, so value 0 and late/duplicate markers remain
-  exact. A Counter difference detects markers inserted into the middle of the log.
-- HDF5 is flushed every second of data and on close. Probe positions are written in mm only
-  when known, and rewritten when the montage changes. Channels must parse as `S#_D# <nm>`;
-  otherwise recording reports that it is not possible. Input still runs as raw data.
-- The folder holds only recording.snirf: no settings, messages or predictions. The recorder
-  receives the raw history, the markers and the montage, never a snapshot.
-- An OSError or ValueError stops recording and posts "Recording stopped: ?"; acquisition and
-  processing continue. The error remains visible in snapshot.recording and the transport row.
-- A recorded SNIRF opened as a file with the same settings and model gives exactly equal raw
-  samples, markers and predictions. A synthetic test covers this (the S01R2 reference test is
-  suspended until training returns). LSL marker times are preserved.
+A live stream is always captured into a dataset (M13.13); there is no connected-but-not-capturing
+state and no backfill.
+
+- `Capture(path, info, subject, now=)` (`session/capture.py`) owns a `SnirfWriter` at
+  `capture_path(recording)` = `sourcedata/nirsight/<recording name>`, which must not exist, with
+  the source's channels, rate and positions (mm), SubjectID the subject label and the measurement
+  date and time from `now`. It imports no session code; Session owns it.
+- Each step writes the new raw rows and the markers `Intake.receive` returned (markers that came
+  before the first sample included, once it comes), all float64 on the session axis (first
+  sample 0.0 s). One stim group per distinct marker value is named by the value, rows
+  `(onset, 0, 1)`, so the condition rule reads each value back as itself (text markers included);
+  late and duplicate markers are written as they arrive. HDF5 is flushed every second of data and
+  on close. `snapshot.capture` is a `CaptureStatus` (path, seconds, samples, markers).
+- A write error propagates: the runner closes the session (reader and writer) and keeps the
+  error; the partial file stays, readable, to be finalized or discarded.
+- Stop: the app stops the runner, then `session.dataset.finish_capture(recording, age=, optodes=,
+  markers=)` runs `finalize_capture`, which writes `events.tsv` (`trial_type` from the marker
+  map), the participant row and optode files when new, and moves the SNIRF into place last; on
+  failure the capture stays and the call can be repeated. Discard: `discard_capture(recording)`
+  deletes the capture, so the run stays free.
+- A captured stream, finalized and replayed with the same settings and model, gives exactly equal
+  raw samples, markers, taps and predictions. A synthetic test covers this with a scripted LSL
+  feed, and an `lsl`-marked test with a real outlet (the S01R2 reference test is suspended until
+  training returns). LSL marker times are preserved.
