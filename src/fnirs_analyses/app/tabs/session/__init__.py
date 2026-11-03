@@ -9,8 +9,9 @@ are carried out by ``MarkersEditing``. Open starts a new session on the chosen r
 another dataset's. Open file… opens a recording of a dataset under ``data/bids`` and imports any
 other file first (``ImportDialog``, then ``session.dataset.import_file``). Connect captures the
 chosen stream into the new recording set on the Streams card, in the sidebar's dataset. Restart,
-Stop and Discard are in the transport row. Positions… From file saves a checked ``optodes.tsv``
-as the subject's (``session.dataset.save_positions``) and sends ``SetPositions``.
+Stop and Discard are in the transport row. Positions' From file… saves a checked ``optodes.tsv``
+as the subject's and Edit on map… saves the edited positions (``session.dataset.save_positions``);
+both send ``SetPositions``.
 """
 
 from __future__ import annotations
@@ -29,6 +30,7 @@ from fnirs_analyses.app.tabs.session.markers_editing import MarkersEditing
 from fnirs_analyses.app.tabs.session.method_settings_card import MethodSettingsCard
 from fnirs_analyses.app.tabs.session.new_dataset_dialog import NewDatasetDialog
 from fnirs_analyses.app.tabs.session.positions_card import PositionsCard
+from fnirs_analyses.app.tabs.session.positions_editor import PositionsEditor
 from fnirs_analyses.app.tabs.session.sidebar import SourceSidebar
 from fnirs_analyses.app.tabs.session.streams_card import StreamsCard
 from fnirs_analyses.app.theme import TOKENS
@@ -48,6 +50,8 @@ from fnirs_analyses.app.views.session.streams import (
     default_choice,
 )
 from fnirs_analyses.app.widgets.responsive import ResponsiveRow
+from fnirs_analyses.core.channels import pairs
+from fnirs_analyses.core.montage import Montage
 from fnirs_analyses.session.commands import SetPositions
 from fnirs_analyses.session.dataset import (
     PositionsFacts,
@@ -80,6 +84,14 @@ def choose_optodes(parent: QWidget, start: Path) -> str:
     """Return the ``optodes.tsv`` the user picks, starting in ``start``; ``""`` when
     cancelled."""
     return QFileDialog.getOpenFileName(parent, "Positions from file", str(start), OPTODES_FILTER)[0]
+
+
+def edit_positions(
+    parent: QWidget, montage: Montage, names: tuple[str, ...], subject: str
+) -> Montage | None:
+    """Return the positions edited in the editor, or None when it is cancelled."""
+    editor = PositionsEditor(montage, names, subject, parent)
+    return editor.montage if editor.exec() else None
 
 
 def confirm(parent: QWidget, title: str, text: str) -> bool:
@@ -131,6 +143,7 @@ class SessionTab(Tab):
         self.positions = PositionsCard()
         self.positions.hide()
         self.positions.from_file.connect(self._positions_from_file)
+        self.positions.edit.connect(self._edit_positions)
         column.addWidget(self.positions)
         column.addStretch(1)
         self.sidebar.open_button.clicked.connect(self._open)
@@ -386,6 +399,21 @@ class SessionTab(Tab):
         if replaces and not confirm(self, "Replace positions", f"{replaces} Go ahead?"):
             return
         self._save_positions(optodes=path)
+
+    def _edit_positions(self) -> None:
+        """Edit the positions' distances on the map, then save them, asking first when they
+        replace the subject's."""
+        snapshot, facts = self._snapshot, self._positions
+        if snapshot is None or facts is None or snapshot.source.montage is None:
+            return
+        names = tuple(pairs(snapshot.source.channels))
+        edited = edit_positions(self, snapshot.source.montage, names, facts.subject)
+        if edited is None or edited == snapshot.source.montage:
+            return
+        replaces = "" if self._view.positions is None else self._view.positions.replaces
+        if replaces and not confirm(self, "Replace positions", f"{replaces} Go ahead?"):
+            return
+        self._save_positions(montage=edited)
 
     def _save_positions(self, **given: object) -> None:
         """Save ``optodes`` or ``montage`` as the subject's positions and send them."""

@@ -56,8 +56,9 @@ Numbered rules below refer to the [causality and recomputation contract](specifi
    replays the file up to the position, so nothing after it is known (rules 5 and 6); the speed
    and pause state carry over. A live stream can't seek.
 
-Response shows event averages per condition and the engine fits the GLM; its map, statistics
-and contrasts are [planned](../development/plans/response.md).
+Response shows event averages per condition, the GLM's statistic on a montage map and in a
+channel table, and its contrasts ([design](../development/plans/response.md)). Session's
+Positions card sets the optode positions from a file or by editing distances on the map.
 
 | Situation | Signals | Quality | Response | Classify |
 |---|---|---|---|---|

@@ -4,8 +4,9 @@ Current runtime behavior and guarantees. Read the [overview](overview.md) for th
 [decisions](decisions.md) for rationale, [methods](methods.md) for numerical rules,
 [formats](formats.md) for saved contracts, and [UI guide](ui.md) for presentation.
 Training and batch execution are not part of the program ([development tools](../development/tools.md)).
-Response shows event averages, and the engine fits its GLM on all data so far (the fit at *t* uses
-data up to *t*); the map, statistics and contrasts are [planned](../development/plans/response.md).
+Response shows event averages, the GLM's statistic on a montage map and in a channel table, and
+its contrasts; the engine fits the GLM on all data so far (the fit at *t* uses data up to *t*)
+([design](../development/plans/response.md)).
 
 ## Causality and recomputation rules
 

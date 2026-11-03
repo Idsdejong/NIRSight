@@ -1,5 +1,6 @@
 """The Session Positions card: the source's positions on the montage map with each channel's
-distance, where they come from, and From file… to set them from an ``optodes.tsv``."""
+distance, where they come from, From file… to set them from an ``optodes.tsv`` and Edit on map…
+to correct their distances."""
 
 from __future__ import annotations
 
@@ -20,9 +21,11 @@ NOTE = (
 
 
 class PositionsCard(Card):
-    """Render a ``PositionsView``; ``from_file`` asks for a file to set the positions from."""
+    """Render a ``PositionsView``; ``from_file`` asks for a file to set the positions from,
+    ``edit`` for the editor."""
 
     from_file = Signal()
+    edit = Signal()
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__("Positions", parent=parent)
@@ -34,9 +37,14 @@ class PositionsCard(Card):
         self.map = MontageMap()
         self.from_file_button = QPushButton("From file…")
         self.from_file_button.clicked.connect(self.from_file)
+        self.edit_button = QPushButton("Edit on map…")
+        self.edit_button.clicked.connect(self.edit)
+        self.edit_note = label(tone="muted", px=TOKENS.small_px)
         actions = QHBoxLayout()
         actions.addWidget(label(NOTE, tone="muted", px=TOKENS.small_px, wrap=True), 1)
+        actions.addWidget(self.edit_note)
         actions.addWidget(self.from_file_button)
+        actions.addWidget(self.edit_button)
         self.body.addWidget(self.origin)
         self.body.addWidget(self.missing)
         self.body.addWidget(self.map)
@@ -56,3 +64,6 @@ class PositionsCard(Card):
         self.missing.setText(view.missing)
         self.missing.setVisible(bool(view.missing))
         self.map.update_view(view.map)
+        self.edit_button.setEnabled(view.can_edit)
+        self.edit_note.setText(view.edit_note)
+        self.edit_note.setVisible(bool(view.edit_note))

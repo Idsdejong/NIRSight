@@ -797,11 +797,16 @@ open until the export comparison or the user settles them (M12.4).
     `import_recording`, `finalize_capture` and `complete_recording` too; `sport2_to_bids` writes
     the original optode files with `write_positions` after the import. The card sits below the
     cards row; Edit on map… comes with M12.8.
-- [ ] **M12.8 Edit on map.**
+- [x] **M12.8 Edit on map.**
   - `core/montage.py` `with_distance` and `scaled`, tested: the exact distance after a move, the
     knock-on distances, the median after scaling.
   - The editor dialog: channel distance field, move toggle, knock-on preview, table, Scale all.
   - decisions.md (positions editable as distances; the presets folder; the GLM model).
+  - Done (2026-11-03). `core.montage` also gained `patches` (the map's layout uses it),
+    `other_channels` and `default_end`. The editor's state and view are pure
+    (`views/session/positions_editor.py`); a row click in the table chooses the channel, and the
+    distance is typed in the field below (the table itself isn't editable). Save goes through
+    M12.7's `save_positions` and `SetPositions`.
 - **Later:** single-trial GLM betas as features, re-planned with M11.
 
 ### M13 Dataset-owned BIDS experiments

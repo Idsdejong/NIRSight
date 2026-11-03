@@ -1,8 +1,9 @@
 # Response and positions plan (M12)
 
-* **Status:** Re-planned with the user on 2026-11-03, after M13. M12.1–M12.7 done: the event
+* **Status:** Re-planned with the user on 2026-11-03, after M13. M12.0–M12.8 done: the event
   averages, the GLM engine on the snapshot and its TS comparison, the map and its statistics,
-  the contrasts and GLM settings, and the Positions card with From file. Edit on map is next. Tasks:
+  the contrasts and GLM settings, the Positions card with From file and Edit on map. Open: TS's
+  HbR sign and beta scale (the GLM stays unverified). Tasks:
   [M12](implementation.md#m12-response-tab-and-positions).
 * **Replaces** the pre-M13 plan, which modelled protocols, configured durations and groups (all
   removed in M13) and put the map's GLM next to a single selected channel.

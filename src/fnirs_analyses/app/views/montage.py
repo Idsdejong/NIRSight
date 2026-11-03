@@ -20,8 +20,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from fnirs_analyses.core.channels import parse_pair
-from fnirs_analyses.core.montage import Montage, Position
+from fnirs_analyses.core.montage import Montage, Position, optode_names, patches, position
 
 Point = tuple[float, float]
 
@@ -124,18 +123,14 @@ def montage_layout(montage: Montage, pairs: tuple[str, ...] | None = None) -> Mo
     shown = tuple(p for p in (montage.pairs if pairs is None else pairs) if p in montage.pairs)
     if not shown:
         return MontageLayout((), (), ())
-    optodes = [parse_pair(pair) for pair in shown]
-    names = sorted(
-        {f"S{s}" for s, _ in optodes} | {f"D{d}" for _, d in optodes},
-        key=lambda name: (name[0] != "S", int(name[1:])),
-    )
-    positions = {name: _position(montage, name) for name in names}
-    groups = _components(names, [(f"S{s}", f"D{d}") for s, d in optodes])
+    groups = [list(group) for group in patches(montage, shown)]
+    names = sorted((name for group in groups for name in group), key=_order)
+    positions = {name: position(montage, name) for name in names}
     everything = np.array(list(positions.values()))
     middle = everything.mean(axis=0)
     planes = [_plane(np.array([positions[n] for n in group]), middle) for group in groups]
     order = sorted(range(len(groups)), key=lambda index: planes[index][0][0])
-    patches: list[Patch] = []
+    laid: list[Patch] = []
     patch_of: dict[str, int] = {}
     left = 0.0
     for placed, index in enumerate(order):
@@ -144,41 +139,19 @@ def montage_layout(montage: Montage, pairs: tuple[str, ...] | None = None) -> Mo
         points = [flat.to_map(positions[name]) for name in groups[index]]
         xs, ys = [x for x, _ in points], [y for _, y in points]
         offset = (left - min(xs), -(min(ys) + max(ys)) / 2)
-        patches.append(Patch(centroid, right, up, offset))
+        laid.append(Patch(centroid, right, up, offset))
         left += max(xs) - min(xs) + PATCH_GAP_MM
         patch_of.update(dict.fromkeys(groups[index], placed))
-    points = {name: patches[patch_of[name]].to_map(positions[name]) for name in names}
+    points = {name: laid[patch_of[name]].to_map(positions[name]) for name in names}
     return MontageLayout(
         tuple(MapOptode(name, points[name], patch_of[name]) for name in names),
-        tuple(
-            MapSegment(pair, points[f"S{s}"], points[f"D{d}"])
-            for pair, (s, d) in zip(shown, optodes, strict=True)
-        ),
-        tuple(patches),
+        tuple(MapSegment(pair, *(points[n] for n in optode_names(pair))) for pair in shown),
+        tuple(laid),
     )
 
 
-def _position(montage: Montage, name: str) -> Position:
-    number = int(name[1:])
-    return (montage.sources if name[0] == "S" else montage.detectors)[number - 1]
-
-
-def _components(names: Sequence[str], edges: Sequence[tuple[str, str]]) -> list[list[str]]:
-    """Return the connected groups of ``names``, each in ``names`` order."""
-    parent = {name: name for name in names}
-
-    def root(name: str) -> str:
-        while parent[name] != name:
-            parent[name] = parent[parent[name]]
-            name = parent[name]
-        return name
-
-    for a, b in edges:
-        parent[root(a)] = root(b)
-    groups: dict[str, list[str]] = {}
-    for name in names:
-        groups.setdefault(root(name), []).append(name)
-    return list(groups.values())
+def _order(name: str) -> tuple[bool, int]:
+    return name[0] != "S", int(name[1:])
 
 
 def _plane(points: np.ndarray, middle: np.ndarray) -> tuple[Position, Position, Position]:

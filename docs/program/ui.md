@@ -365,6 +365,24 @@ the marker-map draft, discovery and choices, and the datasets with the chosen on
       written. When the subject has positions, a question asks first: "Replaces sub-01's
       positions, used by its 3 runs. Go ahead?". Then the files are copied as the subject's
       (`session.dataset.save_positions`) and `SetPositions` recomputes the session.
+    - **Edit on map…** (M12.8; off without positions, with "Start from a file: the editor needs a
+      layout"): the dialog "Positions of sub-01" (`app/views/session/positions_editor.py`,
+      `app/tabs/session/positions_editor.py`).
+      - The map with each channel's distance, and beside it a table (Channel, Distance (mm),
+        Changed from; scrolls beyond 13 rows; footer "3 of 48 changed · median 32.2 mm").
+      - A click on a channel, on the map or in the table, chooses it (outlined, in `focus`): its
+        distance field (mm) and "Move source | Move detector", defaulting to the end with fewer
+        other channels (the detector on a tie).
+      - Typing previews: the moved optode's other channels are highlighted, labelled
+        "old → new", and a line says "Moves D3: S3_D3 28.9 → 35.0 mm; S1_D3 25.9 → 25.7 mm".
+        Enter or Apply puts it in the draft; Enter never saves.
+      - "Median N mm" with **Scale all**: each patch scales about its centroid so its median
+        channel distance is N.
+      - In the warning colour, distances outside 10–50 mm: "Outside 10–50 mm: S1_D1 55.0 (saved
+        anyway)".
+      - Reset (back to the positions opened), Cancel and **Save** (both off while nothing
+        changed). Save asks the same question as From file…, then saves the positions in mm as the
+        subject's and sends `SetPositions`.
 ### Signals (M7.1–M7.2)
 
 - **Sidebar:**

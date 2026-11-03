@@ -11,6 +11,7 @@ from pathlib import Path
 
 import numpy as np
 import pytest
+from PySide6.QtCore import QPoint, Qt
 from PySide6.QtWidgets import QApplication
 from pytestqt.qtbot import QtBot
 
@@ -19,10 +20,12 @@ from fnirs_analyses.app.tabs.base import AppFolders, TabContext
 from fnirs_analyses.app.tabs.session import SessionTab
 from fnirs_analyses.app.tabs.session.import_dialog import ImportDialog
 from fnirs_analyses.app.tabs.session.new_dataset_dialog import NewDatasetDialog
+from fnirs_analyses.app.tabs.session.positions_editor import PositionsEditor
 from fnirs_analyses.app.views.session.draft import Column
 from fnirs_analyses.app.views.session.import_form import TargetInputs
 from fnirs_analyses.core.baseline import BaselineMarkers, FirstSeconds
 from fnirs_analyses.core.events import MarkerEntry, MarkerMap, Role
+from fnirs_analyses.core.montage import End, with_distance
 from fnirs_analyses.core.recording import Recording
 from fnirs_analyses.formats.bids.read import read_bids_recording
 from fnirs_analyses.session.commands import (
@@ -528,3 +531,80 @@ def test_positions_from_a_file_are_checked_saved_and_sent(
 
 def test_no_positions_card_for_a_source_outside_a_dataset(tab: SessionTab) -> None:
     assert tab.view.positions is None and tab.positions.isHidden()
+
+
+def test_the_editor_moves_the_chosen_end_previews_and_scales(
+    qtbot: QtBot, themed: QApplication
+) -> None:
+    montage = helpers.as_recording(helpers.synthetic_recording()).montage
+    editor = PositionsEditor(montage, montage.pairs, "01")
+    qtbot.addWidget(editor)
+    segment = editor.map.view.layout.segments[0]
+    editor.resize(1100, 640)
+    editor.show()
+    a, b = editor.map.widget_point(segment.source), editor.map.widget_point(segment.detector)
+    middle = QPoint(round((a.x() + b.x()) / 2), round((a.y() + b.y()) / 2))
+
+    qtbot.mouseClick(editor.map, Qt.MouseButton.LeftButton, pos=middle)
+    assert editor.view.pair == "S1_D1" and editor.view.end is End.DETECTOR
+    editor.distance.setValue(35.0)
+    assert editor.view.preview == "Moves D1: S1_D1 30.0 → 35.0 mm"
+    assert not editor.save_button.isEnabled()
+    qtbot.keyClick(editor.distance, Qt.Key.Key_Return)
+
+    assert editor.isVisible()  # Enter applies; it doesn't save
+    assert editor.montage.distances_mm(("S1_D1",)).tolist() == pytest.approx([35.0])
+    assert editor.save_button.isEnabled()
+    editor.scale.setValue(25.0)
+    editor.scale_button.click()
+    assert editor.montage.distances_mm(montage.pairs).tolist() == pytest.approx([25.0] * 4)
+    editor.reset_button.click()
+    assert editor.montage == montage
+
+
+def test_edit_on_map_saves_the_edited_positions_and_sends_them(
+    qtbot: QtBot,
+    themed: QApplication,
+    folders: AppFolders,
+    calls: Calls,
+    runs: list[Path],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    source = FileSpec(runs[0], 2.0)
+    context = TabContext(
+        calls.commands.append,
+        calls.opened.append,
+        lambda: source,
+        folders,
+        report=calls.reports.append,
+    )
+    tab = SessionTab(context)
+    qtbot.addWidget(tab)
+    recording = helpers.as_recording(helpers.synthetic_recording())
+    tab.update_snapshot(helpers.session_at(recording, 30.0))
+    edited = with_distance(recording.montage, "S2_D2", 35.0, End.DETECTOR)
+    monkeypatch.setattr(session_module, "edit_positions", lambda *args: edited)
+    monkeypatch.setattr(session_module, "confirm", lambda parent, title, text: True)
+
+    tab.positions.edit_button.click()
+
+    (command,) = calls.commands
+    assert command == SetPositions(edited)
+    saved = read_bids_recording(runs[1]).montage
+    assert saved.distances_mm(("S2_D2",)).tolist() == pytest.approx([35.0])
+
+
+def test_edit_on_map_is_off_without_positions(
+    qtbot: QtBot, themed: QApplication, folders: AppFolders, calls: Calls, runs: list[Path]
+) -> None:
+    source = FileSpec(runs[0], 2.0)
+    context = TabContext(calls.commands.append, calls.opened.append, lambda: source, folders)
+    tab = SessionTab(context)
+    qtbot.addWidget(tab)
+    recording = dataclasses.replace(
+        helpers.as_recording(helpers.synthetic_recording()), montage=None
+    )
+    tab.update_snapshot(helpers.session_at(recording, 30.0))
+
+    assert not tab.positions.edit_button.isEnabled()
+    assert tab.positions.edit_note.text() == "Start from a file: the editor needs a layout"
