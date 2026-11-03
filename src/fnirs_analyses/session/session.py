@@ -333,15 +333,7 @@ class Session:
     # processing
 
     def _context(self) -> PipelineContext:
-        info = self.info
-        return PipelineContext(
-            info.channels,
-            info.sfreq,
-            info.montage,
-            self._window,
-            info.participant_age_years,
-            self._settings.processing_sample_rate_hz,
-        )
+        return PipelineContext.of(self.info, self._window, self._settings.processing_sample_rate_hz)
 
     def _resolve_window(self) -> BaselineWindow | None:
         raw = self._intake.raw

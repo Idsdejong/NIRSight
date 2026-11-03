@@ -352,7 +352,9 @@ without markers, or when no name matches, scoring is off and says why.
 - **Blocks:** every marker whose name is in a class starts a block (the block rule above). Its
   ends are `onset + D ≤ e < next onset + D`, the same
   ends the per-second rule gives the block's class. It is complete once the newest end is
-  `≥ next onset + D`; a running block isn't counted. Its predicted class is the class with the
+  `≥ next onset + D`; a running block isn't counted. A completed block without a prediction
+  (it ended before the first prediction, or while the model didn't predict) is left out: there
+  is nothing to score. Its predicted class is the class with the
   highest mean probability over those ends (lowest index on ties); it is right when that is the
   expected class (for two classes: mean P(expected) > 0.5).
 - **Switched after:** the first block end `e_i` where the predicted class is the expected class at

@@ -201,6 +201,17 @@ def test_a_block_without_ends_has_no_prediction() -> None:
     assert first.switch == Switch(SwitchKind.PENDING)
 
 
+def test_a_completed_block_without_a_prediction_is_not_scored() -> None:
+    # The first prediction comes at 40 s: the task block (ends 25–34) completed without one.
+    predictions = predictions_from(40.0, [REST] * 11)
+
+    scores = score_blocks(predictions, CLASSES, MARKERS, DELAY)
+
+    assert [b.marker.time for b in scores.blocks] == [30.0, 45.0, 55.0]
+    assert [b.right for b in scores.completed] == [True]
+    assert scores.n_right == 1
+
+
 # ---------------------------------------------------------------------------
 # switch
 # ---------------------------------------------------------------------------

@@ -75,6 +75,37 @@ class PipelineContext:
         check_participant_age(self.participant_age_years)
         check_processing_sample_rate(self.processing_sample_rate_hz)
 
+    @classmethod
+    def of(
+        cls,
+        source: Described,
+        baseline: BaselineWindow | None = None,
+        processing_sample_rate_hz: float | None = None,
+    ) -> PipelineContext:
+        """Return the context of a source or a recording: its channels, rate, positions and age,
+        with ``baseline`` and the processing sample rate setting."""
+        return cls(
+            source.channels,
+            source.sfreq,
+            source.montage,
+            baseline,
+            source.participant_age_years,
+            processing_sample_rate_hz,
+        )
+
+
+class Described(Protocol):
+    """What ``PipelineContext.of`` reads: a source's info or a recording."""
+
+    @property
+    def channels(self) -> tuple[ChannelInfo, ...]: ...
+    @property
+    def sfreq(self) -> float: ...
+    @property
+    def montage(self) -> Montage | None: ...
+    @property
+    def participant_age_years(self) -> int | None: ...
+
 
 def check_participant_age(age_years: object) -> None:
     """Raise ``ValueError`` unless ``age_years`` is None or a whole number of years ≥ 0."""

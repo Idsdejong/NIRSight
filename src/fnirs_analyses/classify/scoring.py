@@ -8,6 +8,8 @@ marker map: their values are names, compared with the classes' labels.
   without one are not scored.
 - **Blocks:** every marker whose name is in a class starts a block, which lasts until the next
   strictly later marker (``core.events.blocks``). Its ends are ``onset + D ≤ e < next onset + D``.
+  A completed block without a prediction (before the first, or while the model didn't predict) is
+  not scored.
 - **Behaviour:** for runs without ground truth, the share of predictions per class, how often
   the prediction switches, how long it holds a class and how sure it is.
 """
@@ -218,7 +220,8 @@ def score_blocks(
     """Return a score per block; ``markers`` are translated and in time order.
 
     A block's ends are ``onset + D ≤ e < next onset + D``; it is complete once the newest end is
-    ``≥ next onset + D``. The switch is the first block end ``i`` where the prediction at ``i`` and
+    ``≥ next onset + D``. A completed block without a prediction is left out: there is nothing to
+    score. The switch is the first block end ``i`` where the prediction at ``i`` and
     at ``i + 1`` (which may lie past the block) are the expected class. It is "already" when that
     is the block's first end and the last prediction at or before the onset was the expected class
     too.
@@ -226,8 +229,11 @@ def score_blocks(
     scored = []
     for marker, block in zip(markers, blocks(markers, None), strict=True):
         expected = classes.index_of(marker.value)
-        if expected != NO_CLASS:
-            scored.append(_score_block(predictions, marker, block.end, expected, delay_seconds))
+        if expected == NO_CLASS:
+            continue
+        found = _score_block(predictions, marker, block.end, expected, delay_seconds)
+        if not (found.complete and found.predicted is None):
+            scored.append(found)
     return BlockScores(tuple(scored))
 
 

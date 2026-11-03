@@ -19,6 +19,7 @@ from fnirs_analyses.analysis.quality_tracker import BaselineQuality
 from fnirs_analyses.classify.checks import (
     ChannelUse,
     Check,
+    RunFacts,
     channel_use,
     check_model,
     first_failure,
@@ -176,7 +177,7 @@ class ModelSlot:
         was_blocked = self._checked_rule is None or self._failed is not None
         self._checked_rule = rule
         self._checked_setup = _setup(context)
-        self._checks = check_model(self._model.info, context, rule)
+        self._checks = check_model(self._model.info, RunFacts(context, rule))
         self._failed = first_failure(self._checks)
         self._build_error = None
         if self._failed is not None:

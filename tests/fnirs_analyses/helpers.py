@@ -411,13 +411,7 @@ def synthetic_model(
     origin = float(recording.times[0])
     markers = tuple(Marker(m.time - origin, m.value) for m in recording.markers)
     baseline = resolve(rule, 0.0, markers, SYNTHETIC_MARKERS)
-    context = PipelineContext(
-        recording.channels,
-        recording.sfreq,
-        recording.montage,
-        baseline,
-        participant_age_years=recording.participant_age_years,
-    )
+    context = PipelineContext.of(recording, baseline)
     tap = Pipeline.build(preset, context).tap("filtered")
     feature_input = FeatureInput.from_tap("filtered", tap, ("hbo", "hbr"), ("mean", "slope"))
     stream = FeatureStream(preset, feature_input, window, context)

@@ -12,6 +12,7 @@ from fnirs_analyses.analysis.quality_tracker import BaselineQuality
 from fnirs_analyses.classify.checks import (
     ChannelUse,
     Check,
+    RunFacts,
     channel_use,
     check_model,
     first_failure,
@@ -19,7 +20,7 @@ from fnirs_analyses.classify.checks import (
 )
 from fnirs_analyses.classify.features import FeatureInput
 from fnirs_analyses.classify.model import ModelInfo
-from fnirs_analyses.core.baseline import BaselineMarkers, BaselineWindow, FirstSeconds
+from fnirs_analyses.core.baseline import BaselineMarkers, BaselineRule, BaselineWindow, FirstSeconds
 from fnirs_analyses.core.channels import describe_channels
 from fnirs_analyses.core.recording import Recording
 from fnirs_analyses.processing.base import PipelineContext
@@ -41,7 +42,11 @@ def info(recording: Recording) -> ModelInfo:
 
 
 def context_of(recording: Recording) -> PipelineContext:
-    return PipelineContext(recording.channels, recording.sfreq, recording.montage)
+    return PipelineContext.of(recording)
+
+
+def facts(context: PipelineContext, rule: BaselineRule = RULE) -> RunFacts:
+    return RunFacts(context, rule)
 
 
 def check_named(checks: tuple[Check, ...], name: str) -> Check:
@@ -49,7 +54,7 @@ def check_named(checks: tuple[Check, ...], name: str) -> Check:
 
 
 def test_every_check_passes_for_matching_data(info: ModelInfo, recording: Recording) -> None:
-    checks = check_model(info, context_of(recording), RULE)
+    checks = check_model(info, facts(context_of(recording)))
 
     assert checks == (
         Check("Channels", True, "4 of 4 matched"),
@@ -65,7 +70,7 @@ def test_every_check_passes_for_matching_data(info: ModelInfo, recording: Record
 def test_a_missing_pair_fails_channels(info: ModelInfo) -> None:
     three_pairs = helpers.as_recording(helpers.synthetic_recording(n_pairs=3))
 
-    checks = check_model(info, context_of(three_pairs), RULE)
+    checks = check_model(info, facts(context_of(three_pairs)))
 
     assert first_failure(checks) == Check("Channels", False, "3 of 4 matched; missing S4_D4")
 
@@ -74,7 +79,7 @@ def test_at_most_five_missing_pairs_are_named(info: ModelInfo, recording: Record
     channels = tuple(f"S{i}_D{i} hbo" for i in range(1, 11))
     wide = replace(info, feature_input=FeatureInput("filtered", channels, ("mean",)))
 
-    check = check_model(wide, context_of(recording), RULE)[0]
+    check = check_model(wide, facts(context_of(recording)))[0]
 
     assert check.text == ("4 of 10 matched; missing S5_D5, S6_D6, S7_D7, S8_D8, S9_D9 and 1 more")
 
@@ -83,7 +88,7 @@ def test_other_wavelengths_fail(info: ModelInfo, recording: Recording) -> None:
     names = [channel.name.replace("850", "830") for channel in recording.channels]
     context = replace(context_of(recording), channels=describe_channels(names))
 
-    checks = check_model(info, context, RULE)
+    checks = check_model(info, facts(context))
 
     assert check_named(checks, "Wavelengths") == Check(
         "Wavelengths", False, "760, 830 nm; trained with 760, 850 nm"
@@ -97,7 +102,7 @@ def test_rate_within_one_percent(
 ) -> None:
     context = replace(context_of(recording), sfreq=sfreq)
 
-    check = check_named(check_model(info, context, RULE), "Rate")
+    check = check_named(check_model(info, facts(context)), "Rate")
 
     assert check.ok == ok
     if not ok:
@@ -114,7 +119,7 @@ def test_rate_within_one_percent(
 def test_another_baseline_rule_fails(
     rule: FirstSeconds | BaselineMarkers, text: str, info: ModelInfo, recording: Recording
 ) -> None:
-    checks = check_model(info, context_of(recording), rule)
+    checks = check_model(info, facts(context_of(recording), rule))
 
     assert first_failure(checks) == Check("Baseline rule", False, text)
 
@@ -122,7 +127,7 @@ def test_another_baseline_rule_fails(
 def test_a_placeholder_preset_fails_preset_and_processing(
     info: ModelInfo, recording: Recording, placeholder_preset: Preset
 ) -> None:
-    checks = check_model(replace(info, preset=placeholder_preset), context_of(recording), RULE)
+    checks = check_model(replace(info, preset=placeholder_preset), facts(context_of(recording)))
 
     preset = check_named(checks, "Preset")
     assert not preset.ok
@@ -140,7 +145,7 @@ def test_no_montage_fails_processing_with_the_pipeline_reason(
     context = replace(context_of(recording), montage=None)
     reason = Pipeline.build(REFERENCE, context).unavailable["filtered"]
 
-    checks = check_model(info, context, RULE)
+    checks = check_model(info, facts(context))
 
     assert first_failure(checks) == Check("Processing", False, reason)
 
@@ -148,7 +153,7 @@ def test_no_montage_fails_processing_with_the_pipeline_reason(
 def test_the_context_baseline_is_ignored(info: ModelInfo, recording: Recording) -> None:
     context = replace(context_of(recording), baseline=BaselineWindow(0.0, 20.0))
 
-    assert check_model(info, context, RULE) == check_model(info, context_of(recording), RULE)
+    assert check_model(info, facts(context)) == check_model(info, facts(context_of(recording)))
 
 
 def flags(bad: tuple[str, ...], check: tuple[str, ...]) -> BaselineQuality:

@@ -1,7 +1,8 @@
 """Model checks: can this model run on this session's data, and which channels it fills in.
 
-``check_model()`` returns six checks in a fixed order; any failure blocks the model. It is pure:
-the session runs it when a model is loaded and whenever the baseline rule changes.
+``check_model()`` returns six checks in a fixed order; any failure blocks the model. It is pure,
+a function of the model and the facts of the run (``RunFacts``): the session runs it when a model
+is loaded and whenever those facts change.
 ``channel_use()`` lists the pairs the model reads that were flagged bad (their features become NaN
 and the imputer fills them from training statistics) or check (kept).
 """
@@ -33,6 +34,18 @@ class Check:
 
 
 @dataclass(frozen=True, slots=True)
+class RunFacts:
+    """What the checks compare a model with.
+
+    - ``context``: the session's raw data; its baseline is ignored.
+    - ``rule``: the session's baseline rule.
+    """
+
+    context: PipelineContext
+    rule: BaselineRule
+
+
+@dataclass(frozen=True, slots=True)
 class ChannelUse:
     """The pairs a model reads, and those flagged at baseline.
 
@@ -47,16 +60,14 @@ class ChannelUse:
     flags_known: bool = False
 
 
-def check_model(info: ModelInfo, context: PipelineContext, rule: BaselineRule) -> tuple[Check, ...]:
-    """Return the Channels, Wavelengths, Rate, Baseline rule, Preset and Processing checks.
-
-    ``context`` describes the session's raw data; its baseline is ignored.
-    """
+def check_model(info: ModelInfo, facts: RunFacts) -> tuple[Check, ...]:
+    """Return the Channels, Wavelengths, Rate, Baseline rule, Preset and Processing checks."""
+    context = facts.context
     return (
         _channels(info, context),
         _wavelengths(info, context),
         _rate(info, context),
-        _baseline_rule(info, rule),
+        _baseline_rule(info, facts.rule),
         _preset(info),
         _processing(info, context),
     )
