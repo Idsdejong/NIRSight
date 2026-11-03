@@ -1,7 +1,9 @@
-"""The view pipeline: the pipeline behind the views, with the history of each processed tap.
+"""The view pipeline: the pipeline behind the views and the model, with the history of each
+processed tap.
 
 Building one replays the raw history in one push (causality rule 5), so it equals a live run with
 its preset and baseline window from the start; after that the session pushes each step's new rows.
+A recompute builds a new one, so a consumer that kept the old one (the model slot) can tell.
 """
 
 from __future__ import annotations
@@ -26,11 +28,16 @@ class ViewPipeline:
     """
 
     def __init__(self, preset: Preset, context: PipelineContext, raw: History) -> None:
+        self._raw = raw
         self.pipeline = Pipeline.build(preset, context)
         self.histories: Mapping[Tap, History] = MappingProxyType(
             {tap: History(len(self.pipeline.tap(tap).channels)) for tap in self.pipeline.taps[1:]}
         )
         self.push(raw.times, raw.values)
+
+    def history(self, tap: Tap) -> History:
+        """Return an available tap's history, the raw tap's being the session's raw history."""
+        return self._raw if tap == "raw" else self.histories[tap]
 
     def push(self, times: np.ndarray, values: np.ndarray) -> None:
         """Run raw ``times (k,)`` and ``values (k, n_channels)`` through; append each tap's rows."""

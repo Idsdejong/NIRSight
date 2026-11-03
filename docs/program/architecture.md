@@ -59,7 +59,8 @@ Launchers resolve dataset rules and choose settings. Tests fit their own small m
 ```
 Source ──poll──> SourceReader thread ──queue──> Session.step() on the SessionRunner thread
                                                  │  raw History, MarkerLog, view Pipeline,
-                                                 │  QualityTracker, LiveModel, Capture
+                                                 │  QualityTracker, LiveModel (on a view
+                                                 │  tap), Capture
                                                  └─> Snapshot (frozen) ──> runner.latest
 GUI thread: QTimer (~10 Hz) reads runner.latest → visible tab.update_view(snapshot)
 GUI actions → runner.submit(Command) → applied at the start of the next step

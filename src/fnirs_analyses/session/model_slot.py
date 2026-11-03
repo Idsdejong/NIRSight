@@ -1,12 +1,13 @@
 """The model slot: a loaded model in a session, with its checks, channel use, LiveModel and log.
 
 The session calls ``update()`` once per step, after its own processing, and ``status()`` for each
-snapshot. Checks run on load and whenever the baseline rule or the processing sample rate
-changes; any failure blocks the model.
-The LiveModel is built from the raw history when the model starts, when the baseline window
-changes and when it is unblocked; while the window is unknown there is none, and the model waits.
-The ``PredictionLog`` belongs to the slot and carries over every
-rebuild, so issued predictions are never revised. Scores are pure and cached until the log, the
+snapshot. The model classifies the view pipeline's tap, so the slot follows the view: checks run
+on load, when the baseline rule changes and when the view is recomputed (a new baseline window,
+view preset, positions or processing sample rate); a failure blocks the model, a warning doesn't.
+The LiveModel is built from the tap's history when the model starts, when the view is recomputed
+and when it is unblocked; while the window is unknown there is none, and the model waits. The
+``PredictionLog`` belongs to the slot and carries over every rebuild, so issued predictions are
+never revised. Scores are pure and cached until the log, the
 markers or the marker map change. Scoring translates the markers with the map and compares the
 names with the model's classes; when no marker translates to a class label, scoring is off.
 """
@@ -19,6 +20,7 @@ from fnirs_analyses.analysis.quality_tracker import BaselineQuality
 from fnirs_analyses.classify.checks import (
     ChannelUse,
     Check,
+    CheckLevel,
     RunFacts,
     channel_use,
     check_model,
@@ -31,7 +33,6 @@ from fnirs_analyses.classify.scoring import Behaviour, Scores, behaviour, held_s
 from fnirs_analyses.classify.windows import marker_in_force
 from fnirs_analyses.core.baseline import BaselineRule
 from fnirs_analyses.core.events import Marker, MarkerMap
-from fnirs_analyses.processing.base import PipelineContext, StageUnavailable
 from fnirs_analyses.session.intake import Intake
 from fnirs_analyses.session.snapshot import (
     ExpectedNow,
@@ -40,6 +41,7 @@ from fnirs_analyses.session.snapshot import (
     ModelState,
     ModelStatus,
 )
+from fnirs_analyses.session.view_pipeline import ViewPipeline
 
 _Scoring = tuple[str | None, Scores | None, ExpectedNow | None]
 _CacheKey = tuple[int, tuple[Marker, ...], MarkerMap]
@@ -49,7 +51,7 @@ class ModelSlot:
     """The loaded model: its checks, its channel use, its LiveModel and every prediction it issued.
 
     The session calls ``update()`` once per step after its own processing. The LiveModel is built
-    from the raw history when the model starts, when the baseline window changes and when it is
+    from the view tap's history when the model starts, when the view is recomputed and when it is
     unblocked; the log carries over, so issued predictions are never revised. ``post`` adds a
     message to the session's log.
     """
@@ -63,9 +65,8 @@ class ModelSlot:
         self._stopped = False
         self._checks: tuple[Check, ...] = ()
         self._checked_rule: BaselineRule | None = None
-        self._checked_setup: tuple[object, ...] | None = None
+        self._view: ViewPipeline | None = None
         self._failed: Check | None = None
-        self._build_error: str | None = None
         self._flags: BaselineQuality | None = None
         self._channels = ChannelUse(model.info.feature_input.pairs())
         self._first_end: float | None = None
@@ -104,37 +105,41 @@ class ModelSlot:
 
     def update(
         self,
-        context: PipelineContext,
+        view: ViewPipeline,
         rule: BaselineRule,
         flags: BaselineQuality | None,
         intake: Intake,
         start: int,
         now: float,
     ) -> None:
-        """Check, then build or push the LiveModel with the raw rows from index ``start`` on.
+        """Check, then build or push the LiveModel with the view tap's rows from index ``start`` on.
 
-        ``context`` is the session's, with its current baseline window; ``flags`` the frozen
-        baseline flags (None while pending or unavailable); ``now`` the session clock.
+        ``view`` is the session's, built with its current baseline window; a new one (a
+        recompute) rebuilds the LiveModel. ``flags`` are the frozen baseline flags (None while
+        pending or unavailable); ``now`` the session clock.
         """
-        window = context.baseline
+        window = view.pipeline.context.baseline
         info = self._model.info
         self._first_end = None if window is None else info.window.first_end(window.end)
-        if rule != self._checked_rule or _setup(context) != self._checked_setup:
+        if view is not self._view or rule != self._checked_rule:
+            self._check(RunFacts.of(view.pipeline, rule))
+        if view is not self._view:
+            self._view = view
             self._live = None
-            self._check(context, rule)
         if flags is not self._flags:
             self._use_flags(flags)
         self._note_window(window is not None)
-        if self._stopped or self._blocked_reason() is not None or window is None:
+        if self._stopped or self._failed is not None or window is None:
             self._live = None
             return
         had_predictions = len(self._log) > 0
-        if self._live is None or self._live.window != window:
-            self._rebuild(context, intake, now)
-        elif len(intake.raw) > start:
+        history = view.history(info.feature_input.tap)
+        if self._live is None:
+            self._rebuild(view, window.end, intake, now)
+        elif len(history) > start:
             self._live.push(
-                intake.raw.times[start:],
-                intake.raw.values[start:],
+                history.times[start:],
+                history.values[start:],
                 arrival_times=intake.arrival_times[start:],
                 now=now,
             )
@@ -173,17 +178,22 @@ class ModelSlot:
 
     # update steps
 
-    def _check(self, context: PipelineContext, rule: BaselineRule) -> None:
-        was_blocked = self._checked_rule is None or self._failed is not None
-        self._checked_rule = rule
-        self._checked_setup = _setup(context)
-        self._checks = check_model(self._model.info, RunFacts(context, rule))
+    def _check(self, facts: RunFacts) -> None:
+        """Run the checks; post a newly failed check, the pass after a failure, new warnings."""
+        first = self._checked_rule is None
+        was_failed = self._failed
+        warned = {check for check in self._checks if check.level is CheckLevel.WARNING}
+        self._checked_rule = facts.rule
+        self._checks = check_model(self._model.info, facts)
         self._failed = first_failure(self._checks)
-        self._build_error = None
         if self._failed is not None:
-            self._post(Level.WARNING, f"Model blocked: {self._blocked_reason()}")
-        elif was_blocked:
+            if self._failed != was_failed:
+                self._post(Level.WARNING, f"Model blocked: {self._blocked_reason()}")
+        elif first or was_failed is not None:
             self._post(Level.INFO, "Model checks pass")
+        for check in self._checks:
+            if check.level is CheckLevel.WARNING and check not in warned:
+                self._post(Level.WARNING, f"Model check {check.name}: {check.text}")
 
     def _note_window(self, known: bool) -> None:
         was_waiting = self.state is ModelState.WAITING
@@ -202,28 +212,22 @@ class ModelSlot:
             pairs = ", ".join(self._channels.imputed)
             self._post(Level.WARNING, f"Model fills bad channels from training statistics: {pairs}")
 
-    def _rebuild(self, context: PipelineContext, intake: Intake, now: float) -> None:
-        """Build a LiveModel for the current window and push it the whole raw history."""
-        try:
-            live = LiveModel(self._model, context, log=self._log)
-        except (StageUnavailable, ValueError, NotImplementedError) as error:
-            self._live = None
-            self._build_error = str(error)
-            self._post(Level.ERROR, f"Model can't run: {error}")
-            return
+    def _rebuild(self, view: ViewPipeline, baseline_end: float, intake: Intake, now: float) -> None:
+        """Build a LiveModel on the view's tap and push it the tap's whole history."""
+        tap = self._model.info.feature_input.tap
+        live = LiveModel(self._model, view.pipeline.tap(tap).channels, baseline_end, log=self._log)
         live.set_imputed_pairs(self._channels.imputed)
         self._live = live
-        if len(intake.raw):
-            live.push(
-                intake.raw.times, intake.raw.values, arrival_times=intake.arrival_times, now=now
-            )
+        history = view.history(tap)
+        if len(history):
+            live.push(history.times, history.values, arrival_times=intake.arrival_times, now=now)
 
     # status parts
 
     def _blocked_reason(self) -> str | None:
-        if self._failed is not None:
-            return f"{self._failed.name}: {self._failed.text}"
-        return self._build_error
+        if self._failed is None:
+            return None
+        return f"{self._failed.name}: {self._failed.text}"
 
     def _scoring(
         self, predictions: Predictions, marker_map: MarkerMap, markers: tuple[Marker, ...]
@@ -281,8 +285,3 @@ def _expected(
     named = marker_in_force(translated, end - delay)
     expected = classes.index_of(None if named is None else named.value)
     return ExpectedNow(end, expected, marker_in_force(markers, end - delay))
-
-
-def _setup(context: PipelineContext) -> tuple[object, ...]:
-    """Return what in a session's context, besides the baseline, the model's processing uses."""
-    return (context.montage, context.participant_age_years, context.processing_sample_rate_hz)

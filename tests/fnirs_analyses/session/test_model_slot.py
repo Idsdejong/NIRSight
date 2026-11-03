@@ -1,5 +1,5 @@
-"""Tests for session/model_slot.py, through a Session: chunk invariance, warm-up, blocking, window
-changes, bad pairs, scoring and stopping."""
+"""Tests for session/model_slot.py, through a Session: chunk invariance, warm-up, blocking and
+warnings, the model on the view's signal, window changes, bad pairs, scoring and stopping."""
 
 from __future__ import annotations
 
@@ -23,18 +23,21 @@ from fnirs_analyses.core.baseline import (
 from fnirs_analyses.core.events import Marker, MarkerMap
 from fnirs_analyses.core.recording import Recording
 from fnirs_analyses.processing.base import PipelineContext
-from fnirs_analyses.processing.presets import TS_INSPIRED
+from fnirs_analyses.processing.pipeline import Pipeline
+from fnirs_analyses.processing.presets import REFERENCE, TS_INSPIRED, Preset
 from fnirs_analyses.session.commands import (
     LoadModel,
-    SetBaselineRule,
     SetMarkers,
+    SetPositions,
     SetProcessingSampleRate,
+    SetViewPreset,
     StopModel,
 )
 from fnirs_analyses.session.session import Session
 from fnirs_analyses.session.settings import SessionSettings
 from fnirs_analyses.session.snapshot import (
     NO_CLASS,
+    CheckLevel,
     ExpectedNow,
     Level,
     ModelState,
@@ -46,6 +49,8 @@ from tests.fnirs_analyses import helpers
 MARKERS = helpers.SYNTHETIC_MARKERS
 TWO_SECONDS = [8] * 60  # 2 s chunks of the 120 s synthetic recording at 4 Hz
 WINDOW = BaselineWindow(0.0, 20.0)
+# The Reference stages without the band-pass: the filtered tap is Hb.
+MINE = Preset("Mine", (*REFERENCE.stages[:2], replace(REFERENCE.stages[2], enabled=False)))
 
 
 @pytest.fixture(scope="module")
@@ -77,8 +82,10 @@ def markers_model_path(markers_model: Model, tmp_path_factory: pytest.TempPathFa
     return path
 
 
-def settings_with(rule: BaselineRule, markers: MarkerMap = MARKERS) -> SessionSettings:
-    return SessionSettings(markers=markers, baseline_rule=rule)
+def settings_with(
+    rule: BaselineRule, markers: MarkerMap = MARKERS, preset: Preset = REFERENCE
+) -> SessionSettings:
+    return SessionSettings(markers=markers, baseline_rule=rule, view_preset=preset)
 
 
 def loaded(
@@ -107,20 +114,17 @@ def live_oracle(
     window: BaselineWindow = WINDOW,
     imputed: Collection[str] = (),
     processing_sample_rate_hz: float | None = None,
-    participant_age_years: int | None = None,
+    preset: Preset = REFERENCE,
 ) -> Predictions:
-    """Return the predictions of a LiveModel pushed the whole recording at once."""
-    context = PipelineContext(
-        recording.channels,
-        recording.sfreq,
-        recording.montage,
-        window,
-        participant_age_years=participant_age_years,
-        processing_sample_rate_hz=processing_sample_rate_hz,
-    )
-    model = LiveModel(fitted, context)
+    """Return the predictions of a LiveModel pushed, at once, the whole recording's tap as a
+    session viewing ``preset`` computes it."""
+    context = PipelineContext.of(recording, window, processing_sample_rate_hz)
+    pipeline = Pipeline.build(preset, context)
+    times = recording.times - recording.times[0]
+    tap = fitted.info.feature_input.tap
+    model = LiveModel(fitted, pipeline.tap(tap).channels, window.end)
     model.set_imputed_pairs(imputed)
-    return model.push(recording.times - recording.times[0], recording.intensities)
+    return model.push(times, pipeline.push(times, recording.intensities)[tap])
 
 
 def assert_same_predictions(found: Predictions, expected: Predictions) -> None:
@@ -247,25 +251,61 @@ def test_the_newest_prediction_and_how_long_it_held(recording: Recording, model_
 # ---------------------------------------------------------------------------
 
 
-def test_a_failed_check_blocks_the_model_until_the_rule_matches(
+def test_a_failed_check_blocks_the_model_until_it_passes(
     recording: Recording, fitted: Model, model_path: Path
 ) -> None:
-    session = loaded(recording, TWO_SECONDS, model_path, settings_with(BaselineMarkers()))
+    unpositioned = replace(recording, montage=None)
+    session = loaded(unpositioned, TWO_SECONDS, model_path)
     model = steps(session, 60)
 
     assert model.state is ModelState.BLOCKED
-    assert model.blocked_reason == "Baseline rule: baseline markers; trained with first 20 s"
-    assert [check.ok for check in model.checks] == [True, True, True, False, True, True]
+    assert model.blocked_reason.startswith("Processing: ")
+    failed = [check.name for check in model.checks if check.level is CheckLevel.FAILED]
+    assert failed == ["Processing"]
     assert len(model.predictions) == 0
-    assert texts(session, Level.WARNING)[-1] == f"Model blocked: {model.blocked_reason}"
+    assert texts(session, Level.WARNING).count(f"Model blocked: {model.blocked_reason}") == 1
 
-    session.step([SetBaselineRule(FirstSeconds(20.0))])
+    session.step([SetPositions(recording.montage)])
     model = session.snapshot().model
 
     assert model.state is ModelState.RUNNING
     assert model.blocked_reason is None
     assert_same_predictions(model.predictions, live_oracle(fitted, recording))
     assert "Model checks pass" in texts(session, Level.INFO)
+
+
+def test_another_baseline_rule_warns_and_the_model_runs(
+    recording: Recording, model_path: Path
+) -> None:
+    session = loaded(recording, TWO_SECONDS, model_path, settings_with(BaselineMarkers()))
+    model = steps(session, 60)
+
+    assert model.state is ModelState.RUNNING
+    warned = [check.name for check in model.checks if check.level is CheckLevel.WARNING]
+    assert warned == ["Baseline rule"]
+    warning = "Model check Baseline rule: baseline markers; trained with first 20 s"
+    assert texts(session, Level.WARNING).count(warning) == 1
+
+
+def test_a_view_preset_change_continues_on_the_new_signal(
+    recording: Recording, fitted: Model, model_path: Path
+) -> None:
+    session = loaded(recording, TWO_SECONDS, model_path)
+    issued = steps(session, 24).predictions.probabilities.copy()
+
+    session.step([SetViewPreset(MINE)])
+    model = steps(session, 35)
+
+    later = live_oracle(fitted, recording, preset=MINE)
+    np.testing.assert_array_equal(model.predictions.probabilities[: len(issued)], issued)
+    np.testing.assert_array_equal(
+        model.predictions.probabilities[len(issued) :], later.probabilities[len(issued) :]
+    )
+    assert not np.array_equal(issued, later.probabilities[: len(issued)])
+    assert model.state is ModelState.RUNNING
+    assert "Model check Preset: Mine is shown; trained with Reference" in texts(
+        session, Level.WARNING
+    )
 
 
 def test_issued_predictions_survive_a_window_change(
@@ -306,13 +346,14 @@ def test_a_ts_rate_change_rebuilds_the_model_and_keeps_issued_predictions(
     aged = replace(recording, participant_age_years=30)
     fitted = helpers.synthetic_model(aged, preset=TS_INSPIRED)
     save_model(tmp_path / "ts.json", fitted)
-    session = loaded(aged, TWO_SECONDS, tmp_path / "ts.json", settings_with(FirstSeconds(20.0)))
+    settings = settings_with(FirstSeconds(20.0), preset=TS_INSPIRED)
+    session = loaded(aged, TWO_SECONDS, tmp_path / "ts.json", settings)
     issued = steps(session, 24).predictions.probabilities.copy()
 
     session.step([SetProcessingSampleRate(4.5)])
     model = steps(session, 35)
 
-    later = live_oracle(fitted, aged, processing_sample_rate_hz=4.5, participant_age_years=30)
+    later = live_oracle(fitted, aged, processing_sample_rate_hz=4.5, preset=TS_INSPIRED)
     np.testing.assert_array_equal(model.predictions.probabilities[: len(issued)], issued)
     np.testing.assert_array_equal(
         model.predictions.probabilities[len(issued) :], later.probabilities[len(issued) :]
@@ -320,11 +361,12 @@ def test_a_ts_rate_change_rebuilds_the_model_and_keeps_issued_predictions(
     assert not np.array_equal(issued, later.probabilities[: len(issued)])
 
 
-def test_a_ts_model_cant_run_without_the_age(recording: Recording, tmp_path: Path) -> None:
+def test_a_ts_view_cant_run_the_model_without_the_age(recording: Recording, tmp_path: Path) -> None:
     aged = replace(recording, participant_age_years=30)
     fitted = helpers.synthetic_model(aged, preset=TS_INSPIRED)
     save_model(tmp_path / "ts.json", fitted)
-    session = loaded(recording, TWO_SECONDS, tmp_path / "ts.json")
+    settings = settings_with(FirstSeconds(20.0), preset=TS_INSPIRED)
+    session = loaded(recording, TWO_SECONDS, tmp_path / "ts.json", settings)
     model = steps(session, 24)
 
     assert model.state is ModelState.BLOCKED

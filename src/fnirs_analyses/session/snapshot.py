@@ -21,7 +21,7 @@ from fnirs_analyses.analysis.quality_tracker import BaselineQuality
 from fnirs_analyses.analysis.response.glm import ContrastResult
 from fnirs_analyses.analysis.response.settings import ContrastPage, ResponseSettings
 from fnirs_analyses.analysis.response.tracker import PageResult, ResponseStatus
-from fnirs_analyses.classify.checks import ChannelUse, Check
+from fnirs_analyses.classify.checks import ChannelUse, Check, CheckLevel
 from fnirs_analyses.classify.features import FeatureInput
 from fnirs_analyses.classify.model import NO_CLASS, Classes, ModelInfo
 from fnirs_analyses.classify.predictions import Predictions
@@ -58,6 +58,7 @@ __all__ = [
     "ModelInfo",
     "ChannelUse",
     "Check",
+    "CheckLevel",
     "Classes",
     "ContrastPage",
     "ContrastResult",
@@ -191,7 +192,7 @@ class QualityStatus:
 class ModelState(StrEnum):
     """Where the loaded model is: blocked, warming up, running, waiting or stopped."""
 
-    BLOCKED = "blocked"  # a model check failed, or the model could not be built
+    BLOCKED = "blocked"  # a model check failed
     WARMING_UP = "warming up"  # no prediction yet
     # predictions began, then the baseline window became unknown: nothing is predicted until it
     # resolves; earlier predictions and scores stay
@@ -234,7 +235,7 @@ class ExpectedNow:
 class ModelStatus:
     """The loaded model, its checks and everything it predicted.
 
-    - ``blocked_reason``: the first failed check (``"Baseline rule: …"``) or the build error.
+    - ``blocked_reason``: the first failed check (``"Processing: …"``).
     - ``channels``: the pairs the model reads, and those it fills in or keeps.
     - ``first_end_seconds``: the first window end (``WindowSpec.first_end``); None until the
       baseline window is known.

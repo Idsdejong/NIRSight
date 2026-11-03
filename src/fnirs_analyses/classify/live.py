@@ -1,44 +1,49 @@
-"""The live model: a model predicting on a session's raw chunks.
+"""The live model: a model predicting on the rows of the session's tap it reads.
 
-It owns a ``FeatureStream`` built from the model's preset in the session's context, so its
-windows and features are those of training. Each completed window gives one prediction, appended
-to a ``PredictionLog`` and never revised.
+It has no pipeline of its own: the session's view pipeline computes the signal shown, and the
+model classifies that signal. A ``WindowCutter`` cuts the windows, as in training. Each completed
+window gives one prediction, appended to a ``PredictionLog`` and never revised.
 """
 
 from __future__ import annotations
 
 import math
-from collections.abc import Collection
+from collections.abc import Collection, Sequence
 
 import numpy as np
 
-from fnirs_analyses.classify.feature_stream import FeatureStream
+from fnirs_analyses.classify.feature_stream import WindowCutter
 from fnirs_analyses.classify.model import Model
 from fnirs_analyses.classify.predictions import PredictionLog, Predictions
-from fnirs_analyses.core.baseline import BaselineWindow
-from fnirs_analyses.processing.base import PipelineContext
+from fnirs_analyses.core.channels import ChannelInfo
 
 
 class LiveModel:
-    """A model predicting live: its own pipeline from the model's preset, windows on the grid,
-    one prediction per completed window, appended to ``log`` and never revised.
+    """A model predicting live on a tap's rows: windows on the grid from ``baseline_end``, one
+    prediction per completed window, appended to ``log`` and never revised.
 
-    Build it once the baseline window is known. A rebuild (a new window, unblocked) gets the
-    previous log and the raw history again; only ends after the log's last end are issued.
-    Raises what ``FeatureStream`` raises.
+    ``tap_channels`` are the channels of the tap the model reads, in column order. A rebuild (a
+    new baseline window, a recomputed signal, unblocked) gets the previous log and the tap's
+    history again; only ends after the log's last end are issued. Raises what ``WindowCutter``
+    raises.
     """
 
     def __init__(
-        self, model: Model, context: PipelineContext, *, log: PredictionLog | None = None
+        self,
+        model: Model,
+        tap_channels: Sequence[ChannelInfo],
+        baseline_end: float,
+        *,
+        log: PredictionLog | None = None,
     ) -> None:
         info = model.info
         self._model = model
         self._log = PredictionLog(len(info.classes)) if log is None else log
-        self._stream = FeatureStream(
-            info.preset,
+        self._cutter = WindowCutter(
             info.feature_input,
             info.window,
-            context,
+            tap_channels,
+            baseline_end,
             after_seconds=self._log.last_end,
         )
         self._mask = np.zeros(len(info.feature_input.names()), dtype=bool)
@@ -49,14 +54,9 @@ class LiveModel:
         return self._model
 
     @property
-    def window(self) -> BaselineWindow:
-        """Return the baseline window the model's pipeline was built with."""
-        return self._stream.baseline
-
-    @property
     def first_end_seconds(self) -> float:
         """Return the first grid end in s (``WindowSpec.first_end`` of the baseline end)."""
-        return self._stream.first_end_seconds
+        return self._cutter.first_end_seconds
 
     @property
     def log(self) -> PredictionLog:
@@ -70,18 +70,18 @@ class LiveModel:
     def push(
         self,
         times: np.ndarray,
-        values: np.ndarray,
+        rows: np.ndarray,
         *,
         arrival_times: np.ndarray | None = None,
         now: float = math.nan,
     ) -> Predictions:
-        """Push raw ``times (k,)`` and ``values (k, n_channels)``.
+        """Push the tap's ``times (k,)`` and ``rows (k, n_tap_channels)``.
 
         Return the predictions this chunk completed, also appended to the log. ``arrival_times``
         ``(k,)`` and ``now`` are on the session clock; the lag of a prediction is ``now`` minus
         the arrival of the first sample with ``t ≥ e``. Without them the lag is NaN.
         """
-        ends, features = self._stream.push(times, values)
+        ends, features = self._cutter.push(times, rows)
         if len(ends) == 0:
             return Predictions.empty(self._log.n_classes)
         if self._mask.any():

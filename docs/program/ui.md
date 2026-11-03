@@ -220,14 +220,17 @@ widget module per card).
      so nothing is predicted; earlier predictions and scores stay." The sidebar state reads
      "Waiting for the baseline".
 3. **Checks** card:
-   - One status line per model check: "Channels 48 of 48 matched", "Rate 3.91 Hz, as trained",
-     "Baseline rule baseline markers, as trained", "Preset Reference, as trained".
+   - One status line per model check, with a check, a warning or a cross: "Channels 48 of 48
+     matched", "Rate 3.91 Hz, as trained", "Baseline rule baseline markers, as trained", "Preset
+     Reference, as trained"; a warning such as "Preset Mine is shown; trained with Reference".
    - Then "Bad channels none in use · flags from the baseline", and a warning line per check
      channel ("To check S3_D3 · SCI 0.80, kept").
    - Lag in ms and backlog in s.
-   - Muted note: "A failed model check stops the run. A bad channel is filled from training
-     statistics, which weakens the result."
-   - When blocked, the failed check is first and the Now card says "Blocked".
+   - Muted note: "A failed model check stops the run; a warning means the run differs from
+     training, which may weaken the result. A bad channel is filled from training statistics,
+     which weakens it too."
+   - Failed checks come first, then warnings, then the passed ones. When blocked, the Now card
+     says "Blocked".
 4. **Last 2 minutes** card: the class strip.
    - Title: "Last 2 minutes · one cell per second". A legend gives the
      class swatches and "differs from expected".

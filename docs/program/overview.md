@@ -29,7 +29,7 @@ classifiers beat TS's built-in SVM without depending on TS's features.
 | Baseline window | Session setting, kept in `nirsight.json` | First 20 s |
 | Participant age | The subject's row in `participants.tsv`, else the age given at import or Connect (the per-sample methods only) | No default age: Beer–Lambert's TS implementation is unavailable |
 | Processing sample rate | Session setting, kept in `nirsight.json` (the per-sample methods only) | The source's rate. TS file-loading defaults can differ; see [method rules](methods.md#method-rules). |
-| Processing | View preset (views), the model's preset (model) | Required |
+| Processing | View preset (views and model; the model's preset records its training) | Required |
 | Classes, window, step, label delay, channel schema | The model | Required for Classify |
 
 ## Program flow

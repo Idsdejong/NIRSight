@@ -24,7 +24,7 @@ from sklearn.impute import SimpleImputer
 from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import StandardScaler
 
-from fnirs_analyses.classify.feature_stream import FeatureStream
+from fnirs_analyses.classify.feature_stream import WindowCutter
 from fnirs_analyses.classify.features import FeatureInput
 from fnirs_analyses.classify.model import NO_CLASS, Classes, Model, ModelInfo, save_model
 from fnirs_analyses.classify.scoring import expected_classes
@@ -404,7 +404,7 @@ def synthetic_model(
     """Return a rest vs task LDA model fitted on ``recording`` with ``SYNTHETIC_MARKERS``.
 
     The model reads the mean and slope of every HbO and HbR channel of ``preset``'s filtered tap,
-    computed by the live model's ``FeatureStream`` over the whole recording in one chunk; the
+    cut by the live model's ``WindowCutter`` from the whole recording in one chunk; the
     labels are the classes at ``e − D``. The recording's age goes to the pipeline (a TS preset
     needs one). A test-only fit: the program doesn't train.
     """
@@ -412,10 +412,13 @@ def synthetic_model(
     markers = tuple(Marker(m.time - origin, m.value) for m in recording.markers)
     baseline = resolve(rule, 0.0, markers, SYNTHETIC_MARKERS)
     context = PipelineContext.of(recording, baseline)
-    tap = Pipeline.build(preset, context).tap("filtered")
+    times = recording.times - origin
+    pipeline = Pipeline.build(preset, context)
+    rows = pipeline.push(times, recording.intensities)["filtered"]
+    tap = pipeline.tap("filtered")
     feature_input = FeatureInput.from_tap("filtered", tap, ("hbo", "hbr"), ("mean", "slope"))
-    stream = FeatureStream(preset, feature_input, window, context)
-    ends, features = stream.push(recording.times - origin, recording.intensities)
+    cutter = WindowCutter(feature_input, window, tap.channels, baseline.end)
+    ends, features = cutter.push(times, rows)
     labels = expected_classes(
         REST_VS_TASK, SYNTHETIC_MARKERS.translate(markers), ends, window.delay_seconds
     )

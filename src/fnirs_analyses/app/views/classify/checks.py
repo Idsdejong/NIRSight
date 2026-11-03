@@ -1,7 +1,8 @@
 """The Checks card: can the model be trusted right now.
 
-The model checks come in their fixed order with failed ones first; then the bad channels the
-model fills in, a line per kept (check) channel with its baseline SCI, the lag and the backlog.
+The model checks come in their fixed order with failed ones first, then warnings; then the bad
+channels the model fills in, a line per kept (check) channel with its baseline SCI, the lag and the
+backlog.
 """
 
 from __future__ import annotations
@@ -11,11 +12,11 @@ from dataclasses import dataclass
 
 from fnirs_analyses.app.views.common import Status, StatusLineView
 from fnirs_analyses.app.views.formatting import UNKNOWN, number, seconds
-from fnirs_analyses.session.snapshot import ModelStatus, Snapshot
+from fnirs_analyses.session.snapshot import CheckLevel, ModelStatus, Snapshot
 
 NOTE = (
-    "A failed model check stops the run. A bad channel is filled from training statistics, "
-    "which weakens the result."
+    "A failed model check stops the run; a warning means the run differs from training, which may "
+    "weaken the result. A bad channel is filled from training statistics, which weakens it too."
 )
 
 
@@ -41,12 +42,17 @@ def checks_view(snapshot: Snapshot, model: ModelStatus) -> ChecksView:
     )
 
 
+_ORDER = (CheckLevel.FAILED, CheckLevel.WARNING, CheckLevel.PASSED)
+_STATUS = {
+    CheckLevel.FAILED: Status.BAD,
+    CheckLevel.WARNING: Status.WARNING,
+    CheckLevel.PASSED: Status.GOOD,
+}
+
+
 def _model_checks(model: ModelStatus) -> list[StatusLineView]:
-    ordered = sorted(model.checks, key=lambda check: check.ok)  # stable: failed first
-    return [
-        StatusLineView(Status.GOOD if check.ok else Status.BAD, check.name, check.text)
-        for check in ordered
-    ]
+    ordered = sorted(model.checks, key=lambda check: _ORDER.index(check.level))  # stable
+    return [StatusLineView(_STATUS[check.level], check.name, check.text) for check in ordered]
 
 
 def _bad_channels(snapshot: Snapshot, model: ModelStatus) -> StatusLineView:

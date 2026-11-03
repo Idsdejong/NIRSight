@@ -5,12 +5,12 @@ Training code, when it returns, reuses this code, so its numbers match live pred
 - ``model.py``: ``Classes``, ``ModelInfo``, ``Model``, ``save_model`` and ``load_model``.
 - ``windows.py``: ``WindowSpec``, the grid of window ends, window bounds, the marker at ``e − D``.
 - ``features.py``: ``FEATURES``, ``FeatureInput`` and ``extract``.
-- ``feature_stream.py``: ``FeatureStream``, raw chunks in, the features of completed windows out.
+- ``feature_stream.py``: ``WindowCutter``, a tap's rows in, the features of completed windows out.
 - ``predictions.py``: ``Predictions`` (read-only arrays) and ``PredictionLog`` (append-only).
 - ``scoring.py``: the expected class per end, per-second and per-block scores, switch delay and
   behaviour (pure).
 - ``checks.py``: the six model checks and the channels a model fills in (pure).
-- ``live.py``: ``LiveModel``, a model predicting on a session's raw chunks.
+- ``live.py``: ``LiveModel``, a model predicting on the rows of the session's tap it reads.
 
 May import: core, processing, analysis. Third-party: scikit-learn, joblib.
 

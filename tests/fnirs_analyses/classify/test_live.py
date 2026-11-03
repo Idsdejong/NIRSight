@@ -3,8 +3,6 @@ rebuilds."""
 
 from __future__ import annotations
 
-from dataclasses import replace
-
 import numpy as np
 import pytest
 
@@ -14,7 +12,7 @@ from fnirs_analyses.classify.model import Model
 from fnirs_analyses.classify.windows import grid_ends, window_bounds
 from fnirs_analyses.core.baseline import BaselineWindow
 from fnirs_analyses.core.recording import Recording
-from fnirs_analyses.processing.base import PipelineContext
+from fnirs_analyses.processing.base import PipelineContext, TapInfo
 from fnirs_analyses.processing.pipeline import Pipeline
 from tests.fnirs_analyses import helpers
 
@@ -29,22 +27,35 @@ def fitted(recording: Recording) -> Model:
     return helpers.synthetic_model(recording)
 
 
-@pytest.fixture
-def context(recording: Recording) -> PipelineContext:
-    return PipelineContext(
-        recording.channels, recording.sfreq, recording.montage, BaselineWindow(0.0, 20.0)
-    )
+def tap_of(
+    fitted: Model, recording: Recording, baseline_end: float = 20.0
+) -> tuple[TapInfo, np.ndarray]:
+    """Return the model's tap and its rows over the whole recording, as a session computes it."""
+    context = PipelineContext.of(recording, BaselineWindow(0.0, baseline_end))
+    pipeline = Pipeline.build(fitted.info.preset, context)
+    tap = fitted.info.feature_input.tap
+    return pipeline.tap(tap), pipeline.push(recording.times, recording.intensities)[tap]
+
+
+@pytest.fixture(scope="module")
+def tap(fitted: Model, recording: Recording) -> tuple[TapInfo, np.ndarray]:
+    return tap_of(fitted, recording)
+
+
+def live(fitted: Model, tap: tuple[TapInfo, np.ndarray]) -> LiveModel:
+    return LiveModel(fitted, tap[0].channels, 20.0)
 
 
 def oracle(
-    fitted: Model, context: PipelineContext, recording: Recording, imputed: set[str] = frozenset()
+    fitted: Model,
+    tap: tuple[TapInfo, np.ndarray],
+    recording: Recording,
+    imputed: set[str] = frozenset(),
 ) -> tuple[np.ndarray, np.ndarray]:
     """Return the ends and probabilities computed in one go, without the live model."""
     feature_input = fitted.info.feature_input
-    pipeline = Pipeline.build(fitted.info.preset, context)
-    rows = pipeline.push(recording.times, recording.intensities)[feature_input.tap]
-    names = [channel.name for channel in pipeline.tap(feature_input.tap).channels]
-    values = rows[:, [names.index(name) for name in feature_input.channels]]
+    names = [channel.name for channel in tap[0].channels]
+    values = tap[1][:, [names.index(name) for name in feature_input.channels]]
     ends = grid_ends(30.5, 1.0, 0, float(recording.times[-1]))
     starts, stops = window_bounds(recording.times, ends, 10.0)
     features = extract(recording.times, values, starts, stops, feature_input.features)
@@ -53,30 +64,30 @@ def oracle(
 
 
 def test_predictions_are_chunk_invariant(
-    fitted: Model, context: PipelineContext, recording: Recording
+    fitted: Model, tap: tuple[TapInfo, np.ndarray], recording: Recording
 ) -> None:
     def make():
-        model = LiveModel(fitted, context)
+        model = live(fitted, tap)
 
-        def step(times: np.ndarray, values: np.ndarray) -> np.ndarray:
-            predictions = model.push(times, values)
+        def step(times: np.ndarray, rows: np.ndarray) -> np.ndarray:
+            predictions = model.push(times, rows)
             return np.column_stack([predictions.ends, predictions.probabilities])
 
         return step
 
-    rows = helpers.assert_chunk_invariant(make, recording.times, recording.intensities)
+    rows = helpers.assert_chunk_invariant(make, recording.times, tap[1])
 
     assert len(rows) == 90
 
 
 def test_predictions_equal_the_oracle_and_go_to_the_log(
-    fitted: Model, context: PipelineContext, recording: Recording
+    fitted: Model, tap: tuple[TapInfo, np.ndarray], recording: Recording
 ) -> None:
-    model = LiveModel(fitted, context)
+    model = live(fitted, tap)
 
-    predictions = model.push(recording.times, recording.intensities)
+    predictions = model.push(recording.times, tap[1])
 
-    ends, probabilities = oracle(fitted, context, recording)
+    ends, probabilities = oracle(fitted, tap, recording)
     np.testing.assert_array_equal(predictions.ends, ends)
     np.testing.assert_array_equal(predictions.probabilities, probabilities)
     np.testing.assert_array_equal(model.log.view().probabilities, probabilities)
@@ -85,38 +96,37 @@ def test_predictions_equal_the_oracle_and_go_to_the_log(
 
 
 def test_the_first_prediction_is_at_the_first_grid_end(
-    fitted: Model, context: PipelineContext, recording: Recording
+    fitted: Model, tap: tuple[TapInfo, np.ndarray], recording: Recording
 ) -> None:
-    model = LiveModel(fitted, context)
+    model = live(fitted, tap)
     before = int(np.searchsorted(recording.times, 30.5))
 
-    assert len(model.push(recording.times[:before], recording.intensities[:before])) == 0
-    first = model.push(recording.times[before:][:1], recording.intensities[before:][:1])
+    assert len(model.push(recording.times[:before], tap[1][:before])) == 0
+    first = model.push(recording.times[before:][:1], tap[1][before:][:1])
 
     np.testing.assert_array_equal(first.ends, [30.5])
     assert model.first_end_seconds == 30.5
-    assert model.window == BaselineWindow(0.0, 20.0)
     assert model.model is fitted
 
 
 def test_imputed_pairs_have_nan_features(
-    fitted: Model, context: PipelineContext, recording: Recording
+    fitted: Model, tap: tuple[TapInfo, np.ndarray], recording: Recording
 ) -> None:
-    model = LiveModel(fitted, context)
+    model = live(fitted, tap)
     model.set_imputed_pairs({"S2_D2"})
 
-    predictions = model.push(recording.times, recording.intensities)
+    predictions = model.push(recording.times, tap[1])
 
-    _, masked = oracle(fitted, context, recording, {"S2_D2"})
-    _, unmasked = oracle(fitted, context, recording)
+    _, masked = oracle(fitted, tap, recording, {"S2_D2"})
+    _, unmasked = oracle(fitted, tap, recording)
     np.testing.assert_array_equal(predictions.probabilities, masked)
     assert not np.array_equal(masked, unmasked)
 
 
 def test_lag_is_now_minus_the_arrival_of_the_completing_sample(
-    fitted: Model, context: PipelineContext, recording: Recording
+    fitted: Model, tap: tuple[TapInfo, np.ndarray], recording: Recording
 ) -> None:
-    model = LiveModel(fitted, context)
+    model = live(fitted, tap)
     arrivals = recording.times + 0.5
     lags, ends = [], []
     for start in range(0, len(recording.times), 10):
@@ -124,7 +134,7 @@ def test_lag_is_now_minus_the_arrival_of_the_completing_sample(
         now = float(recording.times[min(stop, len(recording.times)) - 1]) + 0.75
         predictions = model.push(
             recording.times[start:stop],
-            recording.intensities[start:stop],
+            tap[1][start:stop],
             arrival_times=arrivals[start:stop],
             now=now,
         )
@@ -139,17 +149,17 @@ def test_lag_is_now_minus_the_arrival_of_the_completing_sample(
 
 
 def test_a_rebuild_with_the_log_issues_only_later_ends(
-    fitted: Model, context: PipelineContext, recording: Recording
+    fitted: Model, tap: tuple[TapInfo, np.ndarray], recording: Recording
 ) -> None:
-    first = LiveModel(fitted, context)
+    first = live(fitted, tap)
     half = int(np.searchsorted(recording.times, 70.0))
-    first.push(recording.times[:half], recording.intensities[:half])
+    first.push(recording.times[:half], tap[1][:half])
     issued = first.log.view()
     issued_probabilities = issued.probabilities.copy()
-    later_context = replace(context, baseline=BaselineWindow(0.0, 25.0))
+    later_tap, later_rows = tap_of(fitted, recording, baseline_end=25.0)
 
-    second = LiveModel(fitted, later_context, log=first.log)
-    added = second.push(recording.times, recording.intensities)
+    second = LiveModel(fitted, later_tap.channels, 25.0, log=first.log)
+    added = second.push(recording.times, later_rows)
 
     assert issued.ends[-1] == 69.5
     assert added.ends[0] == 70.5  # the (0, 25) grid is 35.5, 36.5, …; only ends after 69.5 are new
@@ -159,8 +169,3 @@ def test_a_rebuild_with_the_log_issues_only_later_ends(
         second.log.view().probabilities[: len(issued)], issued_probabilities
     )
     np.testing.assert_array_equal(issued.probabilities, issued_probabilities)
-
-
-def test_a_context_without_a_window_is_refused(fitted: Model, context: PipelineContext) -> None:
-    with pytest.raises(ValueError, match="needs a baseline window"):
-        LiveModel(fitted, replace(context, baseline=None))

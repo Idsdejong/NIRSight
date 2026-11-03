@@ -119,7 +119,8 @@ clock, which stamps each chunk's arrival; the model's issued times and lag are o
   the rest waiting for the next step; write the step's new raw rows and markers to the capture (a
   live session); read the feed status; resolve the baseline window; then either rebuild (the
   window changed) or push the step's new raw rows to the view pipeline and the quality tracker;
-  update the model slot (checks, channel use, build or push the LiveModel); post the step's events
+  update the model slot (checks, channel use, build or push the LiveModel on the view's tap); post
+  the step's events
   as messages.
 - **Invariant:** after every step each processed tap equals the view preset's pipeline, built with
   the current window, over the whole raw history (rule 5). The window is resolved again every step,
@@ -129,9 +130,9 @@ clock, which stamps each chunk's arrival; the model's issued times and lag are o
   | Change | Rebuilds |
   |---|---|
   | Baseline window (late marker, rule, marker map under the baseline-markers rule) | view pipeline and quality tracker |
-  | View preset | view pipeline; the frozen flags stay (quality uses raw intensities) |
+  | View preset | view pipeline, and with it the model's input; the frozen flags stay (quality uses raw intensities) |
   | Marker map, window unchanged | nothing: relabels and rescores only |
-  | Processing sample rate | view and model pipelines; quality stays frozen |
+  | Processing sample rate | view pipeline, and with it the model's input; quality stays frozen |
 
 - **Settings:** one frozen `SessionSettings` (the marker map, baseline rule, view preset,
   thresholds, processing sample rate). Commands replace it; the snapshot carries it; the app saves
@@ -170,18 +171,19 @@ clock, which stamps each chunk's arrival; the model's issued times and lag are o
   sample), `running`;
   checked in that order.
 - **Model:** `LoadModel` loads the `.json` file and its `.joblib` on the session thread; the new model slot replaces any
-  earlier one and starts a new prediction log. The slot runs the checks on load and whenever the
-  rule or the processing rate changes, gives the bad pairs to the LiveModel when the flags freeze,
-  and builds the LiveModel from the raw history when it starts, when the window or the processing
-  rate changes and when it is unblocked; otherwise it pushes the step's new rows. `StopModel` stops predicting for good; the
+  earlier one and starts a new prediction log. The model classifies the view pipeline's tap, so the
+  slot follows the view: it runs the checks on load, when the rule changes and when the view is
+  recomputed (window, view preset, positions, processing rate), gives the bad pairs to the
+  LiveModel when the flags freeze, and builds the LiveModel from the tap's history when it starts,
+  when the view is recomputed and when it is unblocked; otherwise it pushes the step's new rows. `StopModel` stops predicting for good; the
   predictions and scores stay.
-  - States, checked in this order: `stopped`; `blocked` (a failed check, or the LiveModel could
-    not be built); `waiting for the baseline` (predictions began, then the baseline window became
+  - States, checked in this order: `stopped`; `blocked` (a failed check); `waiting for the
+    baseline` (predictions began, then the baseline window became
     unknown, e.g. the baseline marker unmapped under the baseline-markers rule: nothing is predicted until
     it resolves, and the earlier predictions and scores stay); `warming up` (no prediction yet);
     `running`.
   - `snapshot.model` (`ModelStatus`): the `ModelInfo` and its path, the state and why it is
-    blocked (`Baseline rule: baseline markers; trained with first 20 s`), the checks, the channel
+    blocked (`Processing: No optode positions, so no Hb: …`), the checks, the channel
     use, the first end (`WindowSpec.first_end(b)`, None until the window is known), read-only views of every
     prediction, the newest prediction (class, probability, held since, lag), the expected class
     at the newest end (with the raw marker in force at `e − D`), why scoring is off (`No markers:
@@ -199,8 +201,9 @@ clock, which stamps each chunk's arrival; the model's issued times and lag are o
   commands; unavailable taps or quality; flags frozen ("Quality flags from the baseline: 47 good,
   1 check, 0 bad"); the source stopping with an error or finishing. For the model: `Model ⟨name⟩
   loaded: rest vs task, lda` (the class names, then the algorithm), `Could not load model
-  ⟨path⟩: …`, `Model blocked: ⟨check⟩: ⟨text⟩`, `Model checks pass` (first time and after a block), `Model fills bad channels from training
-  statistics: S2_D2`, `Model can't run: …`, `First prediction at 30.5 s`, `Model waits for the
+  ⟨path⟩: …`, `Model blocked: ⟨check⟩: ⟨text⟩` (when a check newly fails), `Model checks pass`
+  (first time and after a block), `Model check ⟨check⟩: ⟨text⟩` (a new warning), `Model fills bad
+  channels from training statistics: S2_D2`, `First prediction at 30.5 s`, `Model waits for the
   baseline; no predictions until it is found`, `Model stopped`, `No model to stop`.
 - **Runner:** `SessionRunner` drains the submitted commands, steps, takes a snapshot and publishes
   it as `latest` (with a sequence number), then waits 0.05 s, or not at all while the session is
@@ -285,11 +288,11 @@ extensions are tracked in the [roadmap](../development/roadmap.md).
 - **Model input** (`FeatureInput`): a tap (`filtered` by default), its channels by name
   (`S1_D1 hbo`) and the features per channel. Feature names are channel-major:
   `S1_D1 hbo mean`, `S1_D1 hbo slope`, `S1_D1 hbr mean`, …
-- **Feature stream.** One class serves training and live: it builds the model's preset in the
-  session's context (the baseline window must be known), keeps the input tap's columns for the
-  windows still to come, and returns the ends each chunk completes with their features. Training
-  pushes each run in one chunk, the live model the session's chunks; rule 1 makes the numbers
-  equal exactly. Features are computed on C-ordered arrays, since numpy's column sums round
+- **Window cutter.** One class serves training and live: it takes the rows of the model's tap,
+  keeps the input channels' columns for the windows still to come, and returns the ends each
+  chunk completes with their features, on the grid from the baseline window's end. Training
+  pushes each run's tap in one chunk, the live model the session's view tap step by step; rule 1
+  makes the numbers equal exactly. Features are computed on C-ordered arrays, since numpy's column sums round
   differently in Fortran order.
 
 **Models.** The program runs any fitted estimator whose `predict_proba` gives one column per
@@ -302,31 +305,34 @@ with the training mean. `algorithm` names the estimator for people only.
 **Model files:** the on-disk contract, keys and loading rules are in [formats](formats.md#model).
 
 
-**Checks when a model is loaded** and whenever the baseline rule changes (any failure blocks the
-model, so it never predicts, and says why; the checks come in this order):
+**Checks when a model is loaded**, when the baseline rule changes and when the view is
+recomputed. Each check passes, warns or fails. A failure blocks the model, so it never predicts,
+and says why. A warning doesn't block: the model classifies the session's signal, and a setting
+that shapes it differently from training is the user's choice. The checks come in this order:
 
-| Check | Passes when | Passed | Failed |
+| Check | Passes when | Passed | Otherwise |
 |---|---|---|---|
-| Channels | Every pair the model reads exists in the source with every training wavelength | `48 of 48 matched` | `47 of 48 matched; missing S3_D3` (at most 5 named, then `and N more`) |
-| Wavelengths | Same set as in training | `760, 850 nm, as trained` | `760 nm; trained with 760, 850 nm` |
-| Rate | Within 1 % of the training rate | `3.91 Hz, as trained` | `7.81 Hz; trained at 3.91 Hz (more than 1 % apart)` |
-| Baseline rule | Same rule as in training (same N for first N s) | `baseline markers, as trained` | `first 30 s; trained with baseline markers` |
-| Preset | Every enabled stage has an implemented method | `Reference, as trained` | `Mine uses placeholder methods: Linear detrend (standard)` |
-| Processing | The model's tap can be built from this source (Hb needs positions) | `filtered tap available` | the pipeline's reason, or `not built: the preset uses placeholder methods` |
+| Channels | Every pair the model reads exists in the source with every training wavelength | `48 of 48 matched` | fails: `47 of 48 matched; missing S3_D3` (at most 5 named, then `and N more`) |
+| Wavelengths | Same set as in training | `760, 850 nm, as trained` | fails: `760 nm; trained with 760, 850 nm` |
+| Rate | Within 1 % of the training rate | `3.91 Hz, as trained` | fails: `7.81 Hz; trained at 3.91 Hz (more than 1 % apart)` |
+| Baseline rule | Same rule as in training (same N for first N s) | `baseline markers, as trained` | warns: `first 30 s; trained with baseline markers` |
+| Preset | The view preset has the stages of the model's preset (names aren't compared) | `Reference, as trained` | warns: `Mine is shown; trained with Reference` |
+| Processing | The view pipeline has the model's tap, with every channel the model reads (Hb needs positions) | `filtered tap available` | fails: the pipeline's reason, or `the filtered tap lacks S1_D1 hbo` |
 
 Not blocking: channels used by the model that were flagged **bad** at baseline are set to NaN and
 filled by the imputer ("weakens the result"); **check** channels are kept; both are listed. The
 flags freeze at the first sample with `t ≥ b`, and the first prediction needs a sample with
 `t ≥ first_end ≥ b + W`, so the bad pairs are known before any prediction, whatever the chunking.
 
-**Live model.** A `LiveModel` holds the model and a feature stream with its own pipeline built
-from the model's preset in the session's context. It issues a prediction per grid end and
+**Live model.** A `LiveModel` holds the model and a window cutter. It has no pipeline of its own:
+it classifies the rows of the view pipeline's tap, so what is shown is what is classified. It
+issues a prediction per grid end and
 appends it (end time, probabilities, issued time on the session clock, lag) to a prediction log,
 which is never revised (rule 6).
 
-- The log belongs to the session's model slot and survives rebuilds. A rebuild (a new baseline
-  window, the model unblocked) pushes the raw history again but issues only ends after the log's
-  last end.
+- The log belongs to the session's model slot and survives rebuilds. A rebuild (the view
+  recomputed, the model unblocked) pushes the tap's history again but issues only ends after the
+  log's last end, so after a view-preset change the predictions continue on the new signal.
 - Lag is the time from the arrival of the sample that completed the window (the first sample with
   `t ≥ e`) to the prediction, on the session clock. Training and batch have no arrival times, so
   their lag is NaN.

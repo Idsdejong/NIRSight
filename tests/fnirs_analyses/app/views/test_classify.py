@@ -21,6 +21,7 @@ from fnirs_analyses.classify.scoring import behaviour
 from fnirs_analyses.core.baseline import BaselineMarkers, BaselineRule, FirstSeconds
 from fnirs_analyses.core.events import MarkerMap
 from fnirs_analyses.core.recording import Recording
+from fnirs_analyses.processing.presets import TS_INSPIRED
 from fnirs_analyses.session.commands import LoadModel, SetMarkers, StopModel
 from fnirs_analyses.session.settings import SessionSettings
 from fnirs_analyses.session.snapshot import Snapshot
@@ -215,13 +216,30 @@ def test_running_scores(running: Snapshot) -> None:
 
 
 def test_a_blocked_model_says_why(recording: Recording, first_20_model: Path) -> None:
-    view = classify_view(with_model(recording, 60.0, BY_MARKERS, first_20_model))
+    # The TS-inspired view needs the participant's age for Hb; the recording has none.
+    settings = dataclasses.replace(FIRST_20, view_preset=TS_INSPIRED)
+    view = classify_view(with_model(recording, 60.0, settings, first_20_model))
 
     assert view.now.kind is NowKind.BLOCKED
-    assert view.now.subline == "Baseline rule: baseline markers; trained with first 20 s"
-    assert view.checks.lines[0].label == "Baseline rule"
-    assert view.checks.lines[0].status is Status.BAD
-    assert view.sidebar.state.startswith("Blocked: Baseline rule")
+    assert view.now.subline.startswith("Processing: ")
+    lines = [(line.label, line.status) for line in view.checks.lines[:3]]
+    assert lines == [
+        ("Processing", Status.BAD),
+        ("Preset", Status.WARNING),
+        ("Channels", Status.GOOD),
+    ]
+    assert view.checks.lines[1].value == "TS-inspired is shown; trained with Reference"
+    assert view.sidebar.state.startswith("Blocked: Processing")
+
+
+def test_a_warning_shows_and_the_model_runs(recording: Recording, first_20_model: Path) -> None:
+    view = classify_view(with_model(recording, 60.0, BY_MARKERS, first_20_model))
+
+    assert view.now.kind is NowKind.PREDICTING
+    assert (view.checks.lines[0].label, view.checks.lines[0].status) == (
+        "Baseline rule",
+        Status.WARNING,
+    )
 
 
 def test_a_stopped_model_keeps_its_last_prediction(

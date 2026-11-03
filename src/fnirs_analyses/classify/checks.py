@@ -1,35 +1,47 @@
 """Model checks: can this model run on this session's data, and which channels it fills in.
 
-``check_model()`` returns six checks in a fixed order; any failure blocks the model. It is pure,
-a function of the model and the facts of the run (``RunFacts``): the session runs it when a model
-is loaded and whenever those facts change.
+``check_model()`` returns six checks in a fixed order. Each passed, gave a warning or failed; a
+failure blocks the model, a warning doesn't. The model classifies the session's signal, so a
+setting that shapes that signal differently from training (the baseline rule, the preset) is a
+warning: the user decides. ``check_model()`` is pure, a function of the model and the facts of the
+run (``RunFacts``): the session runs it when a model is loaded and whenever those facts change.
 ``channel_use()`` lists the pairs the model reads that were flagged bad (their features become NaN
 and the imputer fills them from training statistics) or check (kept).
 """
 
 from __future__ import annotations
 
-from collections.abc import Sequence
-from dataclasses import dataclass, replace
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
+from enum import StrEnum
 
 from fnirs_analyses.analysis.quality import Flag
 from fnirs_analyses.analysis.quality_tracker import BaselineQuality
 from fnirs_analyses.classify.features import FeatureInput
 from fnirs_analyses.classify.model import ModelInfo
 from fnirs_analyses.core.baseline import BaselineRule
-from fnirs_analyses.processing.base import PipelineContext
-from fnirs_analyses.processing.pipeline import Pipeline
+from fnirs_analyses.processing.base import PipelineContext, TapInfo
+from fnirs_analyses.processing.pipeline import Pipeline, Tap
+from fnirs_analyses.processing.presets import Preset
 
 RATE_TOLERANCE = 0.01  # a relative difference in sample rate the model tolerates
 MAX_NAMED = 5  # missing pairs named in the Channels check before "and N more"
 
 
+class CheckLevel(StrEnum):
+    """How a check came out; only a failure blocks the model."""
+
+    PASSED = "passed"
+    WARNING = "warning"
+    FAILED = "failed"
+
+
 @dataclass(frozen=True, slots=True)
 class Check:
-    """One model check: its name (``"Channels"``), whether it passed and what it found."""
+    """One model check: its name (``"Channels"``), how it came out and what it found."""
 
     name: str
-    ok: bool
+    level: CheckLevel
     text: str
 
 
@@ -39,10 +51,22 @@ class RunFacts:
 
     - ``context``: the session's raw data; its baseline is ignored.
     - ``rule``: the session's baseline rule.
+    - ``preset``: the view preset, whose signal the model classifies.
+    - ``taps``: the view pipeline's available taps, with their channels.
+    - ``unavailable``: why each of its missing taps is missing.
     """
 
     context: PipelineContext
     rule: BaselineRule
+    preset: Preset
+    taps: Mapping[Tap, TapInfo]
+    unavailable: Mapping[Tap, str]
+
+    @classmethod
+    def of(cls, pipeline: Pipeline, rule: BaselineRule) -> RunFacts:
+        """Return the facts of a session whose view pipeline is ``pipeline``."""
+        taps = {tap: pipeline.tap(tap) for tap in pipeline.taps}
+        return cls(pipeline.context, rule, pipeline.preset, taps, dict(pipeline.unavailable))
 
 
 @dataclass(frozen=True, slots=True)
@@ -68,14 +92,14 @@ def check_model(info: ModelInfo, facts: RunFacts) -> tuple[Check, ...]:
         _wavelengths(info, context),
         _rate(info, context),
         _baseline_rule(info, facts.rule),
-        _preset(info),
-        _processing(info, context),
+        _preset(info, facts.preset),
+        _processing(info, facts),
     )
 
 
 def first_failure(checks: Sequence[Check]) -> Check | None:
-    """Return the first check that failed, or None when all pass."""
-    return next((check for check in checks if not check.ok), None)
+    """Return the first check that failed, or None when none did (warnings don't block)."""
+    return next((check for check in checks if check.level is CheckLevel.FAILED), None)
 
 
 def imputed_pairs(feature_input: FeatureInput, flags: BaselineQuality | None) -> tuple[str, ...]:
@@ -110,25 +134,26 @@ def _channels(info: ModelInfo, context: PipelineContext) -> Check:
     missing = [pair for pair in pairs if not needed <= found.get(pair, set())]
     text = f"{len(pairs) - len(missing)} of {len(pairs)} matched"
     if not missing:
-        return Check("Channels", True, text)
+        return Check("Channels", CheckLevel.PASSED, text)
     named = ", ".join(missing[:MAX_NAMED])
     more = f" and {len(missing) - MAX_NAMED} more" if len(missing) > MAX_NAMED else ""
-    return Check("Channels", False, f"{text}; missing {named}{more}")
+    return Check("Channels", CheckLevel.FAILED, f"{text}; missing {named}{more}")
 
 
 def _wavelengths(info: ModelInfo, context: PipelineContext) -> Check:
     found = {c.wavelength_nm for c in context.channels if c.wavelength_nm is not None}
     if found == set(info.wavelengths_nm):
-        return Check("Wavelengths", True, f"{_nm(found)}, as trained")
-    return Check("Wavelengths", False, f"{_nm(found)}; trained with {_nm(info.wavelengths_nm)}")
+        return Check("Wavelengths", CheckLevel.PASSED, f"{_nm(found)}, as trained")
+    trained = _nm(info.wavelengths_nm)
+    return Check("Wavelengths", CheckLevel.FAILED, f"{_nm(found)}; trained with {trained}")
 
 
 def _rate(info: ModelInfo, context: PipelineContext) -> Check:
     if abs(context.sfreq - info.sfreq) <= RATE_TOLERANCE * info.sfreq:
-        return Check("Rate", True, f"{context.sfreq:.2f} Hz, as trained")
+        return Check("Rate", CheckLevel.PASSED, f"{context.sfreq:.2f} Hz, as trained")
     return Check(
         "Rate",
-        False,
+        CheckLevel.FAILED,
         f"{context.sfreq:.2f} Hz; trained at {info.sfreq:.2f} Hz "
         f"(more than {RATE_TOLERANCE * 100:g} % apart)",
     )
@@ -136,29 +161,34 @@ def _rate(info: ModelInfo, context: PipelineContext) -> Check:
 
 def _baseline_rule(info: ModelInfo, rule: BaselineRule) -> Check:
     if rule == info.baseline_rule:
-        return Check("Baseline rule", True, f"{rule.describe()}, as trained")
+        return Check("Baseline rule", CheckLevel.PASSED, f"{rule.describe()}, as trained")
     return Check(
-        "Baseline rule", False, f"{rule.describe()}; trained with {info.baseline_rule.describe()}"
+        "Baseline rule",
+        CheckLevel.WARNING,
+        f"{rule.describe()}; trained with {info.baseline_rule.describe()}",
     )
 
 
-def _preset(info: ModelInfo) -> Check:
-    missing = info.preset.unimplemented()
-    if missing:
-        return Check(
-            "Preset", False, f"{info.preset.name} uses placeholder methods: {', '.join(missing)}"
-        )
-    return Check("Preset", True, f"{info.preset.name}, as trained")
+def _preset(info: ModelInfo, preset: Preset) -> Check:
+    """Compare the stages, not the names: a renamed copy computes the same signal."""
+    if preset.stages == info.preset.stages:
+        return Check("Preset", CheckLevel.PASSED, f"{preset.name}, as trained")
+    return Check(
+        "Preset", CheckLevel.WARNING, f"{preset.name} is shown; trained with {info.preset.name}"
+    )
 
 
-def _processing(info: ModelInfo, context: PipelineContext) -> Check:
+def _processing(info: ModelInfo, facts: RunFacts) -> Check:
     tap = info.feature_input.tap
-    if info.preset.unimplemented():
-        return Check("Processing", False, "not built: the preset uses placeholder methods")
-    pipeline = Pipeline.build(info.preset, replace(context, baseline=None))
-    if tap in pipeline.taps:
-        return Check("Processing", True, f"{tap} tap available")
-    return Check("Processing", False, pipeline.unavailable[tap])
+    if tap not in facts.taps:
+        return Check("Processing", CheckLevel.FAILED, facts.unavailable[tap])
+    found = {channel.name for channel in facts.taps[tap].channels}
+    missing = [name for name in info.feature_input.channels if name not in found]
+    if missing:
+        named = ", ".join(missing[:MAX_NAMED])
+        more = f" and {len(missing) - MAX_NAMED} more" if len(missing) > MAX_NAMED else ""
+        return Check("Processing", CheckLevel.FAILED, f"the {tap} tap lacks {named}{more}")
+    return Check("Processing", CheckLevel.PASSED, f"{tap} tap available")
 
 
 def _nm(wavelengths: Sequence[float] | set[float]) -> str:

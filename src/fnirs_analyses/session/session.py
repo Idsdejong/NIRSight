@@ -11,7 +11,8 @@ since quality uses the raw intensities. A marker-map change that keeps the windo
 and rescores the model. The response tracker refits the GLM on the fitted Hb tap every few
 seconds of data, on its own worker thread, and at once after a recompute or a marker change.
 A live session's capture writes the step's new raw rows and markers before they are processed.
-After processing, the model slot checks, builds or pushes the loaded model's LiveModel. A step
+After processing, the model slot checks, builds or pushes the loaded model's LiveModel, which
+classifies the view pipeline's tap: what is shown is what is classified. A step
 receives at most ``MAX_STEP_SECONDS`` of data, so a large backlog (after a seek) is processed over
 several short steps.
 
@@ -416,7 +417,7 @@ class Session:
             return
         flags = None if self._tracker is None else self._tracker.baseline
         rule = self._settings.baseline_rule
-        self._model.update(self._context(), rule, flags, self._intake, start, self._clock())
+        self._model.update(self._view, rule, flags, self._intake, start, self._clock())
 
     # messages
 
@@ -430,7 +431,7 @@ class Session:
         views = {}
         for tap in pipeline.taps:
             info = pipeline.tap(tap)
-            history = self._intake.raw if tap == "raw" else self._view.histories[tap]
+            history = self._view.history(tap)
             views[tap] = TapView(tap, info.channels, info.unit, history.times, history.values)
         return MappingProxyType(views)
 
