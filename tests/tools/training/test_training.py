@@ -249,3 +249,23 @@ def test_the_report_and_the_summary_name_the_scores_and_the_spans(
     assert "  passed  Training data: not trained on this recording" in text
     assert "Per second: balanced accuracy" in text
     assert "completed blocks right" in text
+
+
+def test_a_whole_run_model_predicts_an_unlabelled_tail_and_scores_none(
+    tmp_path: Path, rng: np.random.Generator
+) -> None:
+    folder = dataset(tmp_path, "study")
+    blocks = (*helpers.DEFAULT_BLOCKS, (4, 20.0))  # value 4 maps to no class, like a final rest
+    synthetic = helpers.synthetic_recording(
+        blocks=blocks, noise=0.002, pulse_amplitude=0.01, rng=rng
+    )
+    first = add_run(folder, helpers.as_recording(synthetic), 1)
+    items = [TrainingItem(first)]
+    model = train(items, SETUP, "late", "svm", svm)
+    save_in_datasets(model, items)
+
+    status = evaluate(first, model_path(folder, "late"))
+
+    assert len(status.predictions) > 0
+    assert status.scores.seconds.n_scored == 0
+    assert report(status).endswith("No scored ends: no prediction falls in a class's block")

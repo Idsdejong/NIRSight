@@ -77,6 +77,8 @@ def report(status: ModelStatus) -> str:
     if status.scores is None:
         return "\n".join([*lines, status.scoring_off or "Not scored"])
     seconds = status.scores.seconds
+    if seconds.n_scored == 0:
+        return "\n".join([*lines, "No scored ends: no prediction falls in a class's block"])
     recalls = zip(classes.names, seconds.recall, strict=True)
     lines += [
         f"Per second: balanced accuracy {seconds.balanced_accuracy:.3f} (chance "

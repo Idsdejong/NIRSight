@@ -48,7 +48,9 @@ checks, the pairs filled from training, the first prediction, the per-second bal
 against chance with the recall and confusion matrix, and the blocks with the median switch
 delay. On a recording the model was trained on, the session predicts and scores only after the
 trained span ([model files](../program/formats.md#model)), so the scores are of held-out time.
-A model trained on a whole run is blocked on that run.
+The span ends at the last window with a class, so a model trained on a whole run may still
+predict an unlabelled tail of it (a final rest), unscored; it is blocked only when no window
+fits after the span.
 
 The tests check that on a recording not trained on, the session's probabilities equal
 `predict_proba` of the training features at the same ends.
