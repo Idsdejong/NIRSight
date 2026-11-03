@@ -66,14 +66,21 @@ or the model change; a missing file is written with the defaults and the first r
   "processing": {"pipeline": {"format": "fnirs-analyses/preset", "...": "..."},
                  "sample_rate_hz": null},
   "quality": {"sci_good": 0.8, "sci_bad": 0.6, "cv_check_percent": 7.5, "cv_bad_percent": 15.0},
+  "response": {"pages": [{"3": 1, "4": -1}], "linear": true, "high_pass": true,
+               "serial_correlation": true, "high_pass_cutoff_hz": 0.006,
+               "expected_run_seconds": 600.0, "refit_seconds": 5.0},
   "model": "rest-vs-tapping-lda"
 }
 ```
 
-- `schema_version` other than 1 is an error; unknown or missing keys are errors.
+- `schema_version` other than 1 is an error; unknown or missing keys are errors, except
+  `response`, which came in M12.3: a file without it reads with the default GLM settings.
 - `task`: the task label of new recordings. `markers`: the marker map. `baseline`: the baseline
   rule. `processing`: the view preset (the embedded preset) and the processing sample rate (null:
-  the source's). `quality`: the thresholds. `model`: the name of a model in
+  the source's). `quality`: the thresholds. `response`: the Response GLM's contrast pages (a weight
+  of 1 or −1 per marker value; an empty list means one page with every condition at +1), its
+  confounds, serial correlation and refit interval; every key is required. `model`: the name of
+  a model in
   `derivatives/nirsight/models/`, or null.
 - It is written through a temporary file, so a failed write keeps the old one.
 

@@ -13,6 +13,7 @@ import math
 import os
 from dataclasses import dataclass
 
+from fnirs_analyses.analysis.response.settings import ResponseSettings
 from fnirs_analyses.core.baseline import BaselineRule
 from fnirs_analyses.core.events import MarkerMap
 from fnirs_analyses.processing.base import check_processing_sample_rate
@@ -28,6 +29,7 @@ __all__ = [
     "Seek",
     "SetBaselineRule",
     "SetMarkers",
+    "SetResponse",
     "SetSpeed",
     "SetViewPreset",
     "SetProcessingSampleRate",
@@ -65,6 +67,14 @@ class SetProcessingSampleRate:
 
     def __post_init__(self) -> None:
         check_processing_sample_rate(self.rate_hz)
+
+
+@dataclass(frozen=True, slots=True)
+class SetResponse:
+    """Fit the Response GLM with ``settings``; a contrast change only re-evaluates the latest fit,
+    a model change refits."""
+
+    settings: ResponseSettings
 
 
 @dataclass(frozen=True, slots=True)
@@ -124,6 +134,7 @@ Command = (
     | SetBaselineRule
     | SetViewPreset
     | SetProcessingSampleRate
+    | SetResponse
     | Pause
     | Resume
     | SetSpeed

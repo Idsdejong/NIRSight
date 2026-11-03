@@ -9,6 +9,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from fnirs_analyses.analysis.quality import DEFAULT_THRESHOLDS, QualityThresholds
+from fnirs_analyses.analysis.response.settings import DEFAULT_RESPONSE, ResponseSettings
 from fnirs_analyses.core.baseline import BaselineRule, FirstSeconds
 from fnirs_analyses.core.events import MarkerMap
 from fnirs_analyses.processing.base import check_processing_sample_rate
@@ -25,6 +26,8 @@ class SessionSettings:
     - ``thresholds``: when quality flags a pair.
     - ``processing_sample_rate_hz``: the rate the per-sample methods count samples with; None
       means the source's rate.
+    - ``response``: the Response GLM's confounds, serial correlation, refit interval and contrast
+      pages.
     """
 
     markers: MarkerMap = MarkerMap()
@@ -32,6 +35,7 @@ class SessionSettings:
     view_preset: Preset = REFERENCE
     thresholds: QualityThresholds = DEFAULT_THRESHOLDS
     processing_sample_rate_hz: float | None = None
+    response: ResponseSettings = DEFAULT_RESPONSE
 
     def __post_init__(self) -> None:
         check_processing_sample_rate(self.processing_sample_rate_hz)

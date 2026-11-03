@@ -10,10 +10,8 @@ tooling. Every milestone ends with something you can run.
 This is the preserved M0–M13 task record. Completed tasks describe their implementation
 at that milestone; later tasks can supersede an earlier API, number or format version.
 Use [program docs](../../program/overview.md) for current behavior.
-Tool paths in this record now follow the [completed code separation](code-separation.md);
-the original paths are preserved in that migration's inventory.
-See the [roadmap](../roadmap.md) for current status, the [module design](module-layout.md)
-for the detailed layout, and [contributing](../contributing.md#how-to-work-through-this-plan)
+Tool paths in this record now follow the completed code separation.
+See the [roadmap](../roadmap.md) for current status, and [contributing](../contributing.md#how-to-work-through-this-plan)
 for the workflow and [definition of done](../contributing.md#definition-of-done).
 
 Cross-reference key: spec/Engine → [runtime specification](../../program/specification.md);
@@ -39,7 +37,7 @@ Response → [M12 plan](response.md). These replace the former sections of `spec
 | M9 | Batch and evaluation | model comparison over S01–S24 |
 | M10 | Pipeline tab and TS presets | preset editing; TS-inspired view |
 | M11 | GRU, leave-one-run-out, TS comparison | |
-| M12 | Response tab | GLM map and event averages |
+| M12 | Response tab and positions | live event averages, the GLM map and channel table; choose and edit a subject's positions |
 | M13 | Dataset-owned BIDS experiments | import a file or capture LSL into a BIDS dataset; replay equals live |
 
 ### M0 Groundwork
@@ -340,7 +338,7 @@ Read [UI guide](../../program/ui.md) first. Rules for every task:
     shows snapshots from a max-speed file session, a speed click, only the visible tab updates,
     opening a source (settings and bundle carried, a failure keeps the session), close stops the
     runner; the tab registry.
-  - Done: a message bar shows the newest session message (see [design changes](../reviews/appearance.md#changes-from-the-design)). Fonts
+  - Done: a message bar shows the newest session message. Fonts
     are set in code and colors in the QSS, on the Fusion style; the combo paints its own chevron.
     Offscreen Qt has no fonts: set `QT_QPA_FONTDIR=C:/Windows/Fonts` to render screenshots.
 - [x] **M6.2 Classify tab.** `docs/program/ui.md`: Classify. **interface:** `SecondScores.expected`.
@@ -356,7 +354,7 @@ Read [UI guide](../../program/ui.md) first. Rules for every task:
     paints at 400 and 1400 px.
   - Done: the reference run's setup moved to `helpers.reference_run`, shared with
     `test_reference_run.py`. Rendered at 215 s, the tab matches the artboard apart from the changes
-    noted in [appearance history](../reviews/appearance.md#changes-from-the-design) (six checks, no batch footer, "about" warm-up times, measured lag).
+    noted at the time (six checks, no batch footer, "about" warm-up times, measured lag).
 - [x] **M6.3 Classify without triggers.** **interface:** `Behaviour` extras. Designed in planning;
   the layout stays as with triggers. When scoring is off (no marker stream, no protocol, or a
   protocol that can't score the task):
@@ -521,12 +519,10 @@ Read [UI guide](../../program/ui.md) first. Rules for every task:
     three legacy test files. Removed textual/textual-plotext and their unused dependencies.
   - Dropped the test exemption and updated layers and working rules.
 
-See the [M8 runtime validation](../reviews/runtime-validation.md) for test counts, live-drive
-timings, recording replay equality and the deliberate connection delay.
-
 **Later seams:** Pipeline will set Tab.freezes=False when M10 adds editing. M12 maps read the
-source montage or settings.montage. Recording model folders already cover successive slots;
-simultaneous models, batch labels and Aurora metadata interpretation remain later work.
+source montage (`SourceInfo.montage`; `settings.montage` went in M13.11). Recording model folders
+already cover successive slots; simultaneous models, batch labels and Aurora metadata
+interpretation remain later work.
 
 ### M9 Batch and evaluation
 
@@ -707,15 +703,85 @@ The planned model file is `model.pt`: a `state_dict` plus an architecture name, 
   lazily), architecture registry.
 - [ ] **M11.2** `leave_one_run_out`; scoring against `ts_predictions.csv`.
 
-### M12 Response tab
+### M12 Response tab and positions
 
-- [ ] **M12.1** HRF, design matrix and GLM (spec: Response); synthetic AR(1) validation.
-- [ ] **M12.2** Event average; the Response tab with an empty state when events or a protocol are
-  missing.
-  - Reuse `core/blocks.py` for boxcars/event windows, `SharedPairs` for the selected pair and
-    `PlotView`/`Plot` for fits and event averages (add fills for ± SE when needed). Add Signals'
-    “Top response” action to the pair picker.
-- [ ] **M12.3** Single-trial GLM betas as features.
+Design: [Response and positions plan](response.md), re-planned with the user on 2026-11-03 after
+M13; it replaces the earlier M12.1–M12.3. Each task is one commit and leaves `ruff`, `pytest` and
+the app working. TS-dependent details follow contributing's "don't guess Turbo-Satori": they stay
+open until the export comparison or the user settles them (M12.4).
+
+- [x] **M12.0 Record the design.**
+  - [response.md](response.md) rewritten; these tasks; the roadmap row; the Response evidence
+    and open questions in [TS replication](../turbosatori/replication.md#response-m12).
+  - Done (2026-11-03). New evidence while planning: TS's GLM results and AR orders change with
+    its Hb filters, so its GLM reads the filtered signal.
+- [x] **M12.1 Epochs.** **interface**
+  - `core/epochs.py`: windows from onsets, nearest-sample alignment, pre-onset baseline, complete
+    and excluded trials, the live trial, ROI pooling, mean with SD or SE.
+  - Tests on synthetic responses: a known amplitude recovered, NaN and excluded trials, the live
+    trial, late markers, a window before the first sample.
+  - Done (2026-11-03): `EpochWindow`, `epochs`, `pooled`, `average`; the condition rule as
+    `core.events.conditions` and `onsets`, shared with the GLM. A trial whose window starts in the
+    baseline is excluded ("has missing values"), since Hb is NaN there.
+- [x] **M12.2 Response tab: event averages.**
+  - `app/tabs/response/` and `app/views/response/` (choice, sidebar, averages, channels): the
+    event-averages card, the Channels card with ROI toggles (statistic columns come in M12.5), the
+    empty states.
+  - `PlotView.fills` and `y_range`; HbO, HbR and HbT theme tokens.
+  - Pipeline's `ResponseView`/`ResponseCard` become `FrequencyResponseView`/`FrequencyResponseCard`
+    to free the name.
+  - Replace the placeholder and its test (`tests/fnirs_analyses/app/tabs/test_tabs.py`); ui.md's
+    Response section.
+  - Done (2026-11-03). The sidebar has the event-average choices only; the statistic, contrast and
+    GLM controls come with M12.5–M12.6. `PlaceholderTab` went with the last placeholder. Until M12.5's Map + Channels row, the Channels card sits below the averages:
+    with S01's 48 pairs the full-height table pushed them off the page. M12.5 caps its height.
+- [x] **M12.3 GLM engine.** **interface**
+  - `analysis/response/`: HRF, design (conditions, constant, linear, high-pass set), Burg AR with
+    BIC, the prewhitened fit, contrast pages; TS-dependent parameters as settings or constants
+    marked unverified.
+  - `ResponseSettings` in `SessionSettings`, `SetResponse`, `nirsight.json` `"response"` (schema
+    and formats.md), the worker-thread tracker (contributing's thread list), `ResponseStatus` on
+    the snapshot.
+  - Synthetic validation: known betas recovered; under AR(1) and AR(2) null noise, about 5% of
+    channels pass p < 0.05; a condition without onsets stays NaN.
+  - Done (2026-11-03). A condition without a block so far has no column (rather than a NaN
+    column), so `ResponseStatus.conditions` lists the fitted ones. `"response"` is optional in
+    `nirsight.json`, so pre-M12 files still load. `Session(background_fits=False)` fits inside
+    `step()` for tests.
+- [x] **M12.4 TS GLM comparison.**
+  - Decode the export's 15 predictor columns per channel (its protocol has 7 conditions and
+    `ProtocolIncludesRest: 0`) and its empty contrast section.
+  - A `data` test fitting sport2 `sub-Sub1` Motor run-1 with the export's settings for `none` and
+    `default`, against `_GLMResults_TSI.txt` and `_AROrders_TSI.txt`.
+  - Settle the open GLM questions from the comparison, asking the user what it can't show; record
+    them in TS replication and mark the GLM verified or say what differs.
+  - Done (2026-11-03): `tools/turbosatori/glm_exports.py`, `tools.turbosatori.compare_glm` and
+    the `data` test. Settled: the 15 columns (7 conditions, 8 confounds); every AR order equals
+    TS's (120 of 120). Open and asked: HbR's opposite sign and the export-dependent beta scale;
+    the GLM stays unverified ([evidence](../turbosatori/replication.md#response-m12)).
+- [ ] **M12.5 Map and statistics.**
+  - `app/views/montage.py` (patches, projection) with tests; `app/widgets/montage_map.py`.
+  - `views/response/statistics.py`: Beta, t, Ch.-Corr., Anti-Corr., conjunction, the corrections
+    and the colour scale, with tests (Bonferroni and FDR on known p-values).
+  - The Map card, the Channels table's statistic columns, and the sidebar's statistic,
+    chromophore, threshold and correction.
+- [ ] **M12.6 Contrasts.** The conditions table (show; +, −, off), contrast pages and conjunction,
+  sending `SetResponse`.
+- [ ] **M12.7 Positions: card, presets, From file.** **interface**
+  - A replace path for the subject's optode files (`formats/bids/write.py`, `session/dataset.py`)
+    with the coverage check; `AppFolders.montages`; `tools/datasets/export_montages.py`.
+  - `SetPositions` with the recompute; the Positions card with the map and From file….
+  - Remove the optode-file row from the import and Connect forms (`TargetFields`,
+    `LslSpec.optodes`, `import_file`, `open_capture`).
+  - Tests: write and read back; a file that doesn't cover the source is refused and nothing is
+    written; the recompute changes Hb; finalising a capture keeps the saved file.
+  - ui.md Session section, formats.md, bids-datasets.md's note on the editor.
+- [ ] **M12.8 Edit on map.**
+  - `core/montage.py` `with_distance` and `scaled`, tested: the exact distance after a move, the
+    knock-on distances, the median after scaling.
+  - The editor dialog: channel distance field, move toggle, knock-on preview, table, Scale all.
+  - decisions.md (positions editable as distances; the presets folder; the GLM model).
+- **Later:** single-trial GLM betas as features, re-planned with M11.
 
 ### M13 Dataset-owned BIDS experiments
 
@@ -997,7 +1063,7 @@ milestone removes; re-plan them after M13.
     `trigger` (as a name) and `duration_seconds`; fix code and wording.
   - Docs: architecture (components, layers, flow), contributing (rules, recipes, "never commit …
     models"), `src/fnirs_analyses/CLAUDE.md`, `README.md`, `docs/README.md`,
-    `documentation-map.md`, roadmap. Check `ALLOWED`/`RESTRICTED` in `test_layers.py`.
+    roadmap. Check `ALLOWED`/`RESTRICTED` in `test_layers.py`.
   - End to end: Sport2 with mapped markers and Hb available; import S01R1 `.nirs` (never S25)
     into a new dataset and validate; capture a `fnirs_streaming` replay stream, Stop, and compare
     replay with live; Discard leaves no files and keeps the run number free.

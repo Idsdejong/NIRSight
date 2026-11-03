@@ -70,7 +70,7 @@ def test_the_tab_starts_with_the_view_preset(tab: PipelineTab) -> None:
     ]
     assert [button.isChecked() for button in tab.sidebar.buttons()] == [True, False]
     assert not tab.actions.apply_button.isEnabled()
-    assert len(tab.response.plot.curves) == 2
+    assert len(tab.frequency_response.plot.curves) == 2
 
 
 def test_starting_from_a_built_in_and_editing_it_then_apply_sends_it(
@@ -130,7 +130,7 @@ def test_add_stage_appends_the_chosen_kind(tab: PipelineTab) -> None:
     actions[3].trigger()
 
     assert tab.cards[-1].title == "Linear detrend" and tab.cards[-1].view.status == "unverified"
-    assert "4. Linear detrend" in tab.response.view.notes[0]
+    assert "4. Linear detrend" in tab.frequency_response.view.notes[0]
 
 
 def test_revert_goes_back_to_the_view_preset(tab: PipelineTab) -> None:

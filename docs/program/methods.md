@@ -134,7 +134,43 @@ stage sits where its kind allows. The pipeline exposes four taps, each with its 
 
 Baseline regression measurements are in the [reference report](../development/experiments/reference-run.md#quality-regression).
 
-## Method rules
+## Response
+
+**Event averages** (`core/epochs.py`, computed by the Response view, M12.1):
+
+- A condition is a marker value with the task role, or an unmapped value once seen
+  (`core.events.conditions`); its trials start at its markers.
+- A trial's window runs from `onset − pre` for `round(full · sfreq)` samples, starting at the
+  sample nearest `onset − pre` (defaults 10 and 30 s, TS's). Each trial minus its mean over its
+  pre-onset samples, per column.
+- A trial counts once its window is covered without NaN; one whose window starts in the baseline
+  (Hb is NaN there) or before the first sample never counts. The newest uncovered trial is the
+  live trial, once its pre-onset samples are in.
+- ROI: per trial, the mean of the ROI pairs' columns per species; then the mean over trials with
+  the SD (ddof 1) or SE (SD / √n), shown from 3 trials on.
+
+**GLM** (`analysis/response/`, M12.3; status unverified, compared in M12.4:
+[TS replication](../development/turbosatori/replication.md#response-m12)):
+
+- **Signal:** the view preset's filtered Hb tap, else Hb; each channel uses its rows with a value,
+  so the fit starts at the baseline's end, as TS's does.
+- **Design:** per condition with a block so far, its boxcar (the block rule) convolved causally
+  with a two-gamma HRF (response mode 5 s, undershoot mode 15 s at 1/6, dispersion 1, 30 s,
+  scaled to sum to 1, so a long block plateaus at 1). Then a constant, a linear trend and the
+  high-pass set: sine/cosine pairs of 1 … ⌊cutoff · expected run length⌋ cycles over the expected
+  run length (defaults 0.006 Hz and 600 s: 3 pairs). Time runs from the first sample, so columns
+  never change as data arrive.
+- **Fit:** OLS; with serial correlation, an AR model of each channel's residuals by Burg's method
+  with the order minimising `n · ln σ² + p · ln n`, up to 10 s of samples (at most n / 4); data
+  and design prewhitened (the first p rows dropped) and refitted. A channel needs 10 rows more than
+  columns and a full-rank design; otherwise its values are NaN.
+- **Statistics:** covariance `σ² (XᵀX)⁻¹` with `σ²` the residual variance over `n − k` (n after
+  whitening); a contrast page's t is `cᵀβ / √(cᵀ C c)`, p two-sided from Student's t. Its effect
+  is the mean of its conditions' signed betas. Without pages, one page has every condition at +1.
+- **Live:** a refit on all data so far after `refit_seconds` (5 s) of new data, at once after a
+  recompute, a marker or a marker-map change, or a model setting change, on one worker thread;
+  the newest request wins. A contrast change re-evaluates the latest fit without refitting.
+
 
 These are the adopted Turbo-Satori 2.2.2 compatibility rules. Their source, validation
 scope and unresolved questions are recorded in the

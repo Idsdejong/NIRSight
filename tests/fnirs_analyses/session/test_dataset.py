@@ -10,6 +10,11 @@ from pathlib import Path
 import pytest
 
 from fnirs_analyses.analysis.quality import QualityThresholds
+from fnirs_analyses.analysis.response.settings import (
+    DEFAULT_RESPONSE,
+    ContrastPage,
+    ResponseSettings,
+)
 from fnirs_analyses.core.baseline import BaselineMarkers
 from fnirs_analyses.formats.bids.paths import recording_path
 from fnirs_analyses.formats.bids.write import create_dataset, import_recording
@@ -40,6 +45,7 @@ def test_the_config_round_trips(tmp_path: Path) -> None:
         view_preset=TS_INSPIRED,
         thresholds=QualityThresholds(sci_good=0.9),
         processing_sample_rate_hz=10.0,
+        response=ResponseSettings(pages=(ContrastPage((("3", 1),)),), linear=False),
     )
     config = DatasetConfig("motor", settings, "rest-vs-task")
 
@@ -54,11 +60,23 @@ def test_the_config_round_trips(tmp_path: Path) -> None:
         "baseline",
         "processing",
         "quality",
+        "response",
         "model",
     ]
     assert data["markers"]["1"] == {"name": "baseline", "role": "baseline"}
     assert data["processing"]["sample_rate_hz"] == 10.0
+    assert data["response"]["pages"] == [{"3": 1}]
     assert not (dataset / "nirsight.json.tmp").exists()
+
+
+def test_a_config_from_before_m12_reads_with_the_default_response(tmp_path: Path) -> None:
+    dataset = new_dataset(tmp_path, "study", "motor")
+    path = dataset / "nirsight.json"
+    data = json.loads(path.read_text(encoding="utf-8"))
+    del data["response"]
+    path.write_text(json.dumps(data), encoding="utf-8")
+
+    assert load_config(dataset).settings.response == DEFAULT_RESPONSE
 
 
 def test_a_new_dataset_has_default_settings_and_its_task(tmp_path: Path) -> None:

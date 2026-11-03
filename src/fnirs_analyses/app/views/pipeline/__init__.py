@@ -1,6 +1,6 @@
 """The Pipeline tab's view: the built-in presets, the draft's stage cards, its frequency response
 and the actions. A module per part: ``draft`` (the preset being edited and the edits),
-``sidebar``, ``stages`` and ``response``.
+``sidebar``, ``stages`` and ``frequency_response``.
 """
 
 from __future__ import annotations
@@ -9,7 +9,10 @@ from dataclasses import dataclass
 
 from fnirs_analyses.app.views.common import Status, StatusLineView
 from fnirs_analyses.app.views.pipeline.draft import PresetDraft
-from fnirs_analyses.app.views.pipeline.response import ResponseView, response_view
+from fnirs_analyses.app.views.pipeline.frequency_response import (
+    FrequencyResponseView,
+    frequency_response_view,
+)
 from fnirs_analyses.app.views.pipeline.sidebar import SidebarView, sidebar_view
 from fnirs_analyses.app.views.pipeline.stages import (
     AddChoice,
@@ -42,7 +45,7 @@ class PipelineView:
     context: str
     cards: tuple[StageCardView, ...]
     add: tuple[AddChoice, ...]
-    response: ResponseView
+    frequency_response: FrequencyResponseView
     actions: ActionsView
     error: StatusLineView | None
 
@@ -57,7 +60,7 @@ def pipeline_view(
         context=CONTEXT,
         cards=stage_cards(snapshot, draft),
         add=add_choices(draft),
-        response=response_view(snapshot, draft),
+        frequency_response=frequency_response_view(snapshot, draft),
         actions=actions_view(snapshot, draft),
         error=None if error is None else StatusLineView(Status.BAD, *error),
     )

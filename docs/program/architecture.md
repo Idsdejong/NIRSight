@@ -2,17 +2,16 @@
 
 The runtime is organized into the layers below. Exact runtime behavior is in the
 [specification](specification.md), numerical definitions in [methods](methods.md), and saved
-contracts in [formats](formats.md). The [detailed module design](../development/plans/module-layout.md)
-also retains planned modules and historical implementation names.
+contracts in [formats](formats.md).
 
 ## Components and boundaries
 
 | Component | Responsibility |
 |---|---|
-| `core/` | Channels, time-indexed history, events (markers, blocks, the marker map), montages and baseline rules |
+| `core/` | Channels, time-indexed history, events (markers, blocks, the marker map, conditions), epochs (event averages), montages and baseline rules |
 | `formats/`, `sources/` | Read/write recordings and BIDS datasets (`formats/bids/`); feed file or LSL samples into the engine |
 | `processing/` | Stateful causal stages, presets, chain validation and frequency response |
-| `analysis/` | Raw-signal quality metrics and frozen baseline flags |
+| `analysis/` | Raw-signal quality metrics and frozen baseline flags; the response GLM (`analysis/response/`) |
 | `classify/` | The model file, windows, features, supported model identifiers, inference and scoring |
 | `session/` | Own runtime state, apply commands, publish snapshots, capture a live stream and open datasets for the app |
 | `app/` | Qt widgets and pure view models; renders snapshots and submits commands |
@@ -66,6 +65,8 @@ GUI thread: QTimer (~10 Hz) reads runner.latest → visible tab.update_view(snap
 GUI actions → runner.submit(Command) → applied at the start of the next step
 ```
 
+- The Response GLM refits on the response tracker's worker thread; it reads append-only Hb
+  history views, and the session publishes the latest finished fit.
 - Stream discovery runs on a short-lived app daemon thread and emits a frozen result to Qt.
   Opening an already discovered stream uses the GUI thread with the wait cursor, as file opening does.
 - `Session` is synchronous and has no threads; tests and batch call `step()` directly with a

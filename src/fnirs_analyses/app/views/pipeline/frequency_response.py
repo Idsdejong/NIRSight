@@ -21,7 +21,7 @@ CHAIN_WIDTH_PX = 3.0
 
 
 @dataclass(frozen=True, slots=True, eq=False)
-class ResponseView:
+class FrequencyResponseView:
     """The plot, the legends of its stages and its chains, a muted line per stage without a
     response, and the context."""
 
@@ -32,7 +32,7 @@ class ResponseView:
     context: str
 
 
-def response_view(snapshot: Snapshot, draft: PresetDraft) -> ResponseView:
+def frequency_response_view(snapshot: Snapshot, draft: PresetDraft) -> FrequencyResponseView:
     """Return the frequency response of ``draft`` at the source's rate, up to Nyquist; the same
     object for the same presets and rates."""
     return _response_view(
@@ -46,7 +46,7 @@ def response_view(snapshot: Snapshot, draft: PresetDraft) -> ResponseView:
 @lru_cache(maxsize=16)
 def _response_view(
     preset: Preset, view_preset: Preset, sfreq: float, processing_rate_hz: float | None
-) -> ResponseView:
+) -> FrequencyResponseView:
     context = PipelineContext((), sfreq, processing_sample_rate_hz=processing_rate_hz)
     nyquist = sfreq / 2
     freqs = _read_only(np.geomspace(LOWEST_HZ, nyquist, N_FREQUENCIES))
@@ -85,7 +85,9 @@ def _response_view(
     context_line = f"input at {sfreq:.2f} Hz"
     if rate != sfreq:
         context_line += f" · per-sample filters at {rate:g} Hz"
-    return ResponseView(plot, tuple(legend), tuple(chain_legend), tuple(notes), context_line)
+    return FrequencyResponseView(
+        plot, tuple(legend), tuple(chain_legend), tuple(notes), context_line
+    )
 
 
 def _read_only(array: np.ndarray) -> np.ndarray:

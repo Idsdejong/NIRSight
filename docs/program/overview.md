@@ -56,12 +56,11 @@ Numbered rules below refer to the [causality and recomputation contract](specifi
    replays the file up to the position, so nothing after it is known (rules 5 and 6); the speed
    and pause state carry over. A live stream can't seek.
 
-Response is currently a placeholder. Its column below records the intended event
-requirements for the [planned Response tab](../development/plans/response.md), not an
-implemented map or score.
+Response shows event averages per condition and the engine fits the GLM; its map, statistics
+and contrasts are [planned](../development/plans/response.md).
 
-| Situation | Signals | Quality | Response (planned) | Classify |
+| Situation | Signals | Quality | Response | Classify |
 |---|---|---|---|---|
 | Markers named like the model's labels | Named markers | Flags at baseline end | On | Predictions and scores |
 | Markers, none named like a label | Raw values or names | Same | On | Predictions; "No marker name matches the model's labels (…): scoring off; …" |
-| No markers | No marker list | Same (first N s baseline) | Off: "needs events" | Predictions only; "No markers: scoring off" |
+| No markers | No marker list | Same (first N s baseline) | Off: "Needs markers: …" | Predictions only; "No markers: scoring off" |

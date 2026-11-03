@@ -105,13 +105,18 @@ class Tokens:
     plot_zero: str = "#5c5869"
     plot_band: str = "#2e2b37"
     plot_grid: str = "#34323e"
+    fill_alpha: float = 0.22  # a spread band's opacity over its curve's colour
+    # Haemoglobin series: warm, cool and violet from the channel hues (Response).
+    hbo: str = "#f8907f"
+    hbr: str = "#7ab4fe"
+    hbt: str = "#be9df7"
 
 
 TOKENS = Tokens()
 
 # Colors painted by widgets rather than set in the stylesheet: the status icons, the strip ticks.
 PAINTED_COLORS = frozenset(
-    {"good", "warning", "bad", "tick", "plot_zero", "plot_band", "plot_grid"}
+    {"good", "warning", "bad", "tick", "plot_zero", "plot_band", "plot_grid", "hbo", "hbr", "hbt"}
 )
 
 

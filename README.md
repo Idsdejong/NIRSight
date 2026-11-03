@@ -31,7 +31,7 @@ under `data/bids/`: in the Session tab, open one of a dataset's recordings, impo
 - **Development:** [contributing](docs/development/contributing.md), [roadmap](docs/development/roadmap.md),
   [development tools](docs/development/tools.md), [experiments](docs/development/experiments/classifier-comparison.md),
   [Turbo-Satori replication](docs/development/turbosatori/replication.md).
-- [Complete documentation index](docs/README.md) and [migration map](docs/development/documentation-map.md).
+- [Complete documentation index](docs/README.md).
 
 Dataset helpers, Turbo-Satori audits and development utilities live in [tools/](tools/README.md).
 Shared processing, model loading, inference, scoring and supported headless replay remain

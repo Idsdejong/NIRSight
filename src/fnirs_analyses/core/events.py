@@ -11,6 +11,9 @@ while live). Shading, the baseline, scoring and the views all use ``blocks``; no
 duration.
 
 The marker map is embedded in session settings, so it has no file header of its own.
+
+Conditions (Response): a value with the task role, or an unmapped value once seen. Rest and
+baseline values are the GLM's implicit baseline; ignored values are left out.
 """
 
 from __future__ import annotations
@@ -193,6 +196,29 @@ class MarkerMap:
                 )
             )
         return cls(tuple(entries))
+
+
+def conditions(
+    marker_map: MarkerMap, markers: Sequence[Marker], roles: Iterable[Role] = (Role.TASK,)
+) -> tuple[str, ...]:
+    """Return the marker values that are conditions: those with one of ``roles``, in map order,
+    then the unmapped values among ``markers``, numbers in numeric order before other text."""
+    wanted = set(roles)
+    mapped = tuple(entry.value for entry in marker_map.entries if entry.role in wanted)
+    unmapped = {marker.value for marker in markers if marker_map.entry(marker.value) is None}
+    return mapped + tuple(sorted(unmapped, key=_value_order))
+
+
+def onsets(markers: Sequence[Marker], value: str) -> tuple[float, ...]:
+    """Return the times of the markers with ``value``, in time order."""
+    return tuple(marker.time for marker in markers if marker.value == value)
+
+
+def _value_order(value: str) -> tuple[int, float, str]:
+    try:
+        return (0, float(value), value)
+    except ValueError:
+        return (1, 0.0, value)
 
 
 def _role(role: object, value: str) -> Role:

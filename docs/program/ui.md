@@ -2,8 +2,7 @@
 
 Current Qt layout, visual tokens and interaction rules. The approved Signals artboard is
 the appearance reference: cool dark surfaces, thin violet-to-peach active outlines and
-restrained fades. [Design sources and deviations](../development/reviews/appearance.md)
-record its provenance; the [design files](../development/design_files/) retain the artboards.
+restrained fades. The [design files](../development/design_files/) retain the artboards.
 Illustrative numbers below originated in the prototype artboards; the
 [reference report](../development/experiments/reference-run.md) owns current regression
 numbers and explains the differences. Current behavior takes precedence over the artboards.
@@ -30,6 +29,8 @@ stylesheet is generated from the tokens.
 | `text_muted` | `#aaa6b5` | labels, captions, axes |
 | `tick` | `#938d9f` | marker ticks on the class strip |
 | `plot_band` / `plot_grid` / `plot_zero` | `#2e2b37` / `#34323e` / `#5c5869` | scientific overlays, independent of decorative selection colours |
+| `hbo` / `hbr` / `hbt` | `#f8907f` / `#7ab4fe` / `#be9df7` | haemoglobin species in Response (warm, cool, violet from the channel hues) |
+| `fill_alpha` | `0.22` | a spread band's opacity over its curve's colour |
 | `good` / `warning` / `bad` | `#0ca30c` / `#fab219` / `#d03b3b` | status only, always with an icon and words |
 
 **Gradients and states.** Gradient tokens are immutable `(position, colour)` tuples, shared by
@@ -59,7 +60,7 @@ the stylesheet and Qt brushes; `app/theme.py` stays free of Qt imports.
 `#e1a447`, `#4fcb9c`, `#eb8ec4`, `#be9df7`, `#a7bd58`, `#0ec7de`, `#f8907f`. The categorical
 hues form four complementary pairs at OKLCH lightness 0.76 and chroma up to 0.13; each exceeds
 6:1 contrast on the plot background and task bands. Context beyond eight slots is cool neutral
-`#8d8996`. See [appearance history](../development/reviews/appearance.md) for the review record and provenance.
+`#8d8996`.
 
 Class identities keep the established `DATA_COLORS` slots: `#3987e5`, `#d95926`, `#199e70`,
 `#c98500`, `#d55181`, `#008300`, `#9085e9`, `#e66767`.
@@ -174,8 +175,8 @@ A widget gets data only through `update_view(view)`, where `view` is a frozen vi
 
 ## Tabs
 
-Classify, Session, Signals, Quality and Pipeline are implemented. Response remains a
-placeholder that says what it will show and when. Milestone identifiers below refer to the
+Every tab is implemented; Response gains its map, statistics and contrasts in later M12 tasks
+([plan](../development/plans/response.md)). Milestone identifiers below refer to the
 [development roadmap](../development/roadmap.md).
 
 ### Classify (M6.2)
@@ -356,7 +357,7 @@ the marker-map draft, discovery and choices, and the datasets with the chosen on
     colour; a pair keeps its colour while selected; more draw as grey context lines."
     Six pairs are chosen on the first snapshot. A new source restricts the selection, defaulting
     again if it loses every selected pair; an intentional None stays empty. This app-only
-    selection is shared with Quality, and later Response.
+    selection is shared with Quality and Response.
 - **Main:**
   - One pyqtgraph panel per measure, sharing the x axis ("Seconds since the session's first
     sample").
@@ -403,7 +404,7 @@ the marker-map draft, discovery and choices, and the datasets with the chosen on
 
 ### Pipeline (M10.5–M10.6)
 
-Built from `app/views/pipeline/` (`draft`, `sidebar`, `stages`, `response`) and
+Built from `app/views/pipeline/` (`draft`, `sidebar`, `stages`, `frequency_response`) and
 `app/tabs/pipeline/` (`PresetEditing`, the sidebar, the stage card). There are no preset files
 (M13.5).
 
@@ -436,16 +437,44 @@ Built from `app/views/pipeline/` (`draft`, `sidebar`, `stages`, `response`) and
     preset or has fields typed wrong) and the primary "Apply and recompute" (disabled, with the
     reason as a tooltip, for the view preset itself or a placeholder).
 
-### Response
+### Response (M12.2)
 
-Currently a placeholder. The [M12 plan](../development/plans/response.md) owns its proposed GLM,
-event-average and empty-state behavior.
+Built from `app/views/response/` (`choice`, `averages`, `channels`) and `app/tabs/response/`. The
+event averages come from `core/epochs.py`. The map, the statistic columns, contrasts and the GLM
+settings are planned ([M12 plan](../development/plans/response.md)); the engine already fits the
+GLM (M12.3) and publishes it on the snapshot.
+
+**Sidebar "Event average":** pre-onset window and full window in s (defaults 10 and 30, as in
+TS; the full window always stays longer), the band (SD, SE or None), "Earlier trials" and "HbT".
+These are GUI-only choices.
+
+**Main:**
+- Title "Response" and the context: "at 215.0 s · filtered Hb (preset Reference) · ROI 6 pairs ·
+  names from the marker map".
+- **Event averages** card: one panel per condition (two per row from 760 px), titled
+  `3 · thumb · 7 trials` (`· live` while a trial runs). A condition is a marker value with the
+  task role, or an unmapped value once seen.
+  - Signal: the view preset's filtered Hb, else Hb. Per trial, the ROI's mean per species,
+    corrected by its mean over the pre-onset window.
+  - HbO and HbR (and HbT when chosen) as the mean over the counted trials with the band, which
+    shows from 3 trials on. The live trial is drawn lighter and bolder up to the newest sample;
+    between trials the last counted one stays highlighted. Earlier trials are thin faint lines.
+  - Every panel shares one y range; x runs from −pre to the window's end, with an "onset" line.
+  - A muted line counts trials that never count: "Not counted: 1 with missing values" (a window
+    starting in the baseline, where Hb has no value yet) or "before the first sample".
+- **Channels** card, below the averages (until the map's row comes): a row per pair of the signal, with its selection swatch and "in ROI". A click
+  or Enter toggles the pair in the selection shared with Signals and Quality; the selected pairs
+  are the ROI. The footer counts them ("6 of 20 in the ROI").
+- **Empty states**, in order: "Waiting for data"; "Needs optode positions for Hb: …" with "Set
+  them in Session"; "Needs markers: …"; "No task markers: give a marker value the task role in
+  Session" with "Set them in Session"; "Waiting for the baseline: …". Without ROI pairs each panel
+  says "Select channels in the Channels table".
 
 ## States when information is missing
 
 | Missing | What shows |
 |---|---|
-| Positions (e.g. LSL) | Signals falls back from Hb to OD with the reason; choose positions in Session; Quality's map comes later |
+| Positions (e.g. LSL) | Signals falls back from Hb to OD with the reason; Response says "Needs optode positions for Hb" and links to Session; Quality's map comes later |
 | Marker map | Raw marker values; no task shading; Classify scores only markers already named like a class label, else "No marker name matches the model's labels (…): scoring off; …"; baseline can only be first N s |
 | Markers | No marker list; Classify shows what each prediction refers to and its behaviour: "No markers: scoring off" |
 | Baseline not complete | OD, Hb and filtered are empty; header and Quality say "flags pending"; Classify shows warm-up |

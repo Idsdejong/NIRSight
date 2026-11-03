@@ -26,12 +26,9 @@
 | [Preset comparison](development/experiments/preset-comparison.md) | M10.4 results, settings and reproduction |
 | [Limitations](development/experiments/limitations.md) | Interpretation, confounds and uncertainty |
 | [Turbo-Satori replication](development/turbosatori/replication.md) | Export provenance, experiments and open questions |
-| [Runtime validation](development/reviews/runtime-validation.md) and [appearance](development/reviews/appearance.md) | Review and validation history |
 | [Lab environment](development/lab-environment.md) | Dated installed/verified state for replication |
-| [Documentation map](development/documentation-map.md) | Where the previous documents' sections moved |
 
 Program docs describe the software and its adopted rules. Development docs describe the work
 that builds, tests and investigates it. Future features stay in plans; results link to the
 decisions they support. Training and batch tooling lives in
-[`tools/`](../tools/README.md); the [code migration record](development/plans/code-separation.md)
-explains the boundary and maps the former paths.
+[`tools/`](../tools/README.md).

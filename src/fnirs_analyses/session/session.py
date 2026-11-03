@@ -8,7 +8,8 @@ change and the first sample are one code path: a window change rebuilds the view
 quality tracker from the raw history; otherwise only the step's new rows are pushed, which chunk
 invariance makes equal. A view-preset change rebuilds the view pipeline only, since quality uses
 the raw intensities. A marker-map change that keeps the window only relabels, and rescores the
-model.
+model. The response tracker refits the GLM on the fitted Hb tap every few seconds of data, on its
+own worker thread, and at once after a recompute or a marker change.
 A live session's capture writes the step's new raw rows and markers before they are processed.
 After processing, the model slot checks, builds or pushes the loaded model's LiveModel. A step
 receives at most ``MAX_STEP_SECONDS`` of data, so a large backlog (after a seek) is processed over
@@ -28,6 +29,8 @@ import numpy as np
 
 from fnirs_analyses.analysis.quality import QualityMetrics
 from fnirs_analyses.analysis.quality_tracker import QualityTracker
+from fnirs_analyses.analysis.response.settings import ResponseSettings
+from fnirs_analyses.analysis.response.tracker import ResponseTracker
 from fnirs_analyses.classify.model import load_model
 from fnirs_analyses.core.baseline import BaselineWindow, resolve
 from fnirs_analyses.processing.base import PipelineContext, StageUnavailable
@@ -43,6 +46,7 @@ from fnirs_analyses.session.commands import (
     SetBaselineRule,
     SetMarkers,
     SetProcessingSampleRate,
+    SetResponse,
     SetSpeed,
     SetViewPreset,
     StopModel,
@@ -71,8 +75,9 @@ class Session:
     window, run over the whole raw history. ``transport`` is the file source behind the feed, for
     pause, speed and seeking; without it those commands give a warning. ``capture`` writes the
     raw samples and markers of a live session as they arrive. ``clock`` is the feed's clock, which
-    stamps chunk arrivals; the model's lag is measured on it. Owns the feed and the capture and
-    closes them.
+    stamps chunk arrivals; the model's lag is measured on it. ``background_fits`` fits the
+    Response GLM on a worker thread; without it (tests) each fit runs inside ``step()``. Owns the
+    feed, the capture and the GLM worker and closes them.
 
     A view preset with placeholder methods raises ``NotImplementedError`` here; later, through
     ``SetViewPreset``, it gives a warning instead.
@@ -87,6 +92,7 @@ class Session:
         link: LslSource | None = None,
         capture: Capture | None = None,
         clock: Callable[[], float] = time.monotonic,
+        background_fits: bool = True,
     ) -> None:
         self._feed = feed
         self._capture = capture
@@ -108,6 +114,7 @@ class Session:
         self._view = ViewPipeline(settings.view_preset, self._context(), self._intake.raw)
         self._notes.unavailable(self._view.pipeline.unavailable)
         self._tracker = self._build_tracker()
+        self._response = ResponseTracker(settings.response, background=background_fits)
 
     @property
     def info(self) -> SourceInfo:
@@ -156,6 +163,7 @@ class Session:
         else:
             self._process(start)
         self._update_model(start)
+        self._update_response()
         self._notes.changes(
             None if self._tracker is None else self._tracker.baseline,
             self._feed_status,
@@ -193,16 +201,19 @@ class Session:
                 now=self._now_quality(),
                 unavailable=self._quality_unavailable,
             ),
+            response=self._response.status(),
             model=None if model is None else model.status(self._settings.markers, markers),
             messages=self._messages.messages,
             capture=None if self._capture is None else self._capture.status(),
         )
 
     def close(self) -> None:
-        """Close the capture and the feed, and with it the source; safe to call again."""
+        """Close the capture, the feed and with it the source, and the GLM worker; safe to call
+        again."""
         if self._closed:
             return
         self._closed = True
+        self._response.close()
         try:
             if self._capture is not None:
                 self._capture.close()
@@ -216,6 +227,10 @@ class Session:
             case SetMarkers(markers=markers):
                 self._settings = replace(self._settings, markers=markers)
                 self._post(Level.INFO, f"Marker map: {len(markers.entries)} value(s) mapped")
+            case SetResponse(settings=response):
+                self._settings = replace(self._settings, response=response)
+                self._response.set_settings(response)
+                self._post(Level.INFO, f"Response GLM: {_describe_response(response)}")
             case SetBaselineRule(rule=rule):
                 self._settings = replace(self._settings, baseline_rule=rule)
                 self._post(Level.INFO, f"Baseline rule: {rule.describe()}")
@@ -253,6 +268,7 @@ class Session:
             self._post(Level.WARNING, str(error))
             return
         self._view = view
+        self._response.refit()
         self._settings = replace(self._settings, view_preset=preset)
         n_samples = len(self._intake.raw)
         self._post(Level.INFO, f"View preset {preset.name}; recomputed {n_samples} samples")
@@ -262,6 +278,7 @@ class Session:
         """Change settings the pipelines read and recompute the view; the model follows."""
         self._settings = replace(self._settings, **settings)
         self._view = ViewPipeline(self._settings.view_preset, self._context(), self._intake.raw)
+        self._response.refit()
         self._post(Level.INFO, f"{change}; recomputed {len(self._intake.raw)} samples")
         self._notes.unavailable(self._view.pipeline.unavailable)
 
@@ -316,6 +333,7 @@ class Session:
         self._view = ViewPipeline(self._settings.view_preset, self._context(), self._intake.raw)
         self._notes.unavailable(self._view.pipeline.unavailable)
         self._tracker = self._build_tracker()
+        self._response.refit()
         self._now = None
         if window is None:
             self._post(
@@ -357,6 +375,24 @@ class Session:
         if self._tracker is not None:
             self._tracker.push(times, values)
 
+    def _update_response(self) -> None:
+        """Hand the fitted Hb tap (filtered, else Hb) to the response tracker."""
+        histories = self._view.histories
+        tap = next((tap for tap in ("filtered", "hb") if tap in histories), None)
+        if tap is None:
+            reason = self._view.pipeline.unavailable.get("hb", "No Hb")
+            self._response.unavailable(f"Needs Hb: {reason}")
+            return
+        history = histories[tap]
+        self._response.update(
+            history.times,
+            history.values,
+            self._view.pipeline.tap(tap).channels,
+            self.info.sfreq,
+            self._intake.markers.markers,
+            self._settings.markers,
+        )
+
     def _update_model(self, start: int) -> None:
         if self._model is None:
             return
@@ -388,3 +424,15 @@ class Session:
         if self._now is None or last_time - self._now[0] >= NOW_REFRESH_SECONDS:
             self._now = (last_time, self._tracker.now())
         return self._now[1]
+
+
+def _describe_response(settings: ResponseSettings) -> str:
+    """Return the GLM settings in a message: confounds, serial correlation and pages."""
+    confounds = ["constant"]
+    if settings.linear:
+        confounds.append("linear")
+    if settings.high_pass:
+        confounds.append(f"high-pass {settings.high_pass_cutoff_hz:g} Hz")
+    serial = "AR" if settings.serial_correlation else "no AR"
+    pages = len(settings.pages) or 1
+    return f"{', '.join(confounds)}; {serial}; {pages} contrast page{'s' if pages > 1 else ''}"

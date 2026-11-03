@@ -18,6 +18,9 @@ import numpy as np
 
 from fnirs_analyses.analysis.quality import Flag, QualityMetrics, QualityThresholds
 from fnirs_analyses.analysis.quality_tracker import BaselineQuality
+from fnirs_analyses.analysis.response.glm import ContrastResult
+from fnirs_analyses.analysis.response.settings import ContrastPage, ResponseSettings
+from fnirs_analyses.analysis.response.tracker import PageResult, ResponseStatus
 from fnirs_analyses.classify.checks import ChannelUse, Check
 from fnirs_analyses.classify.features import FeatureInput
 from fnirs_analyses.classify.model import NO_CLASS, Classes, ModelInfo
@@ -56,6 +59,8 @@ __all__ = [
     "ChannelUse",
     "Check",
     "Classes",
+    "ContrastPage",
+    "ContrastResult",
     "ExpectedNow",
     "FeatureInput",
     "Flag",
@@ -64,12 +69,15 @@ __all__ = [
     "ModelNow",
     "ModelState",
     "ModelStatus",
+    "PageResult",
     "Predictions",
     "Preset",
     "Progress",
     "QualityMetrics",
     "QualityStatus",
     "QualityThresholds",
+    "ResponseSettings",
+    "ResponseStatus",
     "RunState",
     "Scores",
     "SecondScores",
@@ -259,6 +267,7 @@ class Snapshot:
     - ``taps``: the available taps in ``TAPS`` order, ``"raw"`` first; a read-only mapping.
     - ``unavailable_taps``: why each missing tap is missing.
     - ``markers``: raw, in session s, in time order.
+    - ``response``: the latest Response GLM fit, or why there is none.
     - ``model``: the loaded model; None without a model.
     - ``messages``: the newest messages, oldest first.
     - ``capture``: the live capture so far; None without one (a file replay).
@@ -272,6 +281,7 @@ class Snapshot:
     unavailable_taps: Mapping[Tap, str]
     markers: tuple[Marker, ...]
     quality: QualityStatus
+    response: ResponseStatus
     model: ModelStatus | None
     messages: tuple[Message, ...]
     capture: CaptureStatus | None = None

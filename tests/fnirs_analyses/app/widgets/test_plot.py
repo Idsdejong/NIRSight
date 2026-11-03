@@ -7,7 +7,7 @@ import pytest
 from PySide6.QtWidgets import QApplication
 from pytestqt.qtbot import QtBot
 
-from fnirs_analyses.app.views.plot import Band, Curve, Mark, PlotView
+from fnirs_analyses.app.views.plot import Band, Curve, Fill, Mark, PlotView
 from fnirs_analyses.app.widgets.plot import Plot
 
 pytestmark = pytest.mark.qt
@@ -77,3 +77,30 @@ def test_scoped_y_only_grows_until_the_scope_changes(qtbot: QtBot, themed: QAppl
     assert plot.graph.viewRange()[1][1] > 100
     plot.update_view(view(0, "hbr", 0.01))  # x moved back (a restart): starts over
     assert plot.graph.viewRange()[1][1] < 2
+
+
+def test_fills_skip_nan_and_a_fixed_y_range_wins(qtbot: QtBot, themed: QApplication) -> None:
+    plot = Plot()
+    qtbot.addWidget(plot)
+    x = np.arange(10.0)
+    lower = np.where(x < 3, np.nan, x - 1)
+    fill = Fill(x, lower, x + 1, "#f8907f")
+    view = PlotView(
+        "3 · task",
+        "µM",
+        (Curve("A", "#f8907f", x, x),),
+        (),
+        (),
+        (0, 9),
+        True,
+        True,
+        fills=(fill,),
+        y_range=(-50.0, 50.0),
+    )
+    plot.update_view(view)
+
+    (item, low, _) = plot.fills[0]
+    assert len(low.getData()[0]) == 7
+    assert plot.graph.viewRange()[1] == [-50.0, 50.0]
+    plot.update_view(PlotView("3 · task", "µM", (), (), (), (0, 9), True, True))
+    assert plot.fills == []

@@ -1,5 +1,5 @@
-"""Analyses of the signals: channel quality (quality.py, quality_tracker.py), and later the Response
-tab's GLM and event averages.
+"""Analyses of the signals: channel quality (quality.py, quality_tracker.py) and the Response GLM
+(response/). The event averages are in core/epochs.py, since the app computes them.
 
 May import: core, processing. Third-party: numpy, scipy.
 

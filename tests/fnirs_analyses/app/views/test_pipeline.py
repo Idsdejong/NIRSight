@@ -146,7 +146,7 @@ def test_the_response_shows_each_filter_and_the_chain_against_the_view_preset(
 ) -> None:
     draft = PresetDraft(insert_stage(TS_INSPIRED, 3, "linear_detrend"))
 
-    view = pipeline_view(snapshot, draft).response
+    view = pipeline_view(snapshot, draft).frequency_response
 
     labels = [curve.label for curve in view.plot.curves]
     assert labels == [
@@ -175,11 +175,11 @@ def test_the_response_is_cached_and_names_the_processing_rate(snapshot: Snapshot
         settings=dataclasses.replace(snapshot.settings, processing_sample_rate_hz=8.0),
     )
 
-    first = pipeline_view(snapshot, draft).response
+    first = pipeline_view(snapshot, draft).frequency_response
 
-    assert pipeline_view(snapshot, draft).response is first
+    assert pipeline_view(snapshot, draft).frequency_response is first
     assert [curve.label for curve in first.plot.curves] == ["3. Butterworth", "This preset"]
-    assert pipeline_view(faster, draft).response.context == (
+    assert pipeline_view(faster, draft).frequency_response.context == (
         "input at 4.00 Hz · per-sample filters at 8 Hz"
     )
 

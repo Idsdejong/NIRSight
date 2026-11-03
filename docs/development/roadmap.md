@@ -1,6 +1,6 @@
 # Development roadmap
 
-Status on 2026-11-02, after the M13 design was accepted. Detailed task checkboxes, interface
+Status on 2026-11-03, after M13 and the M12 re-plan. Detailed task checkboxes, interface
 notes and implementation history are preserved in the [implementation plan](plans/implementation.md).
 Completed milestones are history, not instructions to rerun or reimplement them.
 
@@ -11,15 +11,16 @@ Completed milestones are history, not instructions to rerun or reimplement them.
 | M9: batch and evaluation | Complete | [Results](experiments/classifier-comparison.md) |
 | M10.1–M10.7: TS methods, preset comparison, Pipeline editing | Complete | [Tasks](plans/implementation.md#m10-pipeline-tab-and-ts-presets), [comparison](experiments/preset-comparison.md), [TS evidence](turbosatori/replication.md) |
 | M11: GRU, leave-one-run-out, TS classifier comparison | Planned; re-plan after M13 | [Tasks](plans/implementation.md#m11-gru-leave-one-run-out-ts-comparison) |
-| M12: Response, event averages, GLM features | Planned; re-plan after M13 | [Response design](plans/response.md), [tasks](plans/implementation.md#m12-response-tab) |
-| Appearance refresh and palette follow-up | Complete; spacing proposals remain unapplied | [Review history](reviews/appearance.md) |
-| Program/development documentation separation | Complete | [Content map](documentation-map.md) |
-| Training, batch and development code separation into `tools/` | Complete; training and batch removed in M13.3 | [Migration plan](plans/code-separation.md) |
+| M12: Response (live event averages, TS-style GLM map and channel table) and positions (presets, distance editing) | M12.0–M12.4 done (event averages, GLM engine, TS comparison); M12.5–M12.8 planned | [Design](plans/response.md), [tasks](plans/implementation.md#m12-response-tab-and-positions) |
+| Appearance refresh and palette follow-up | Complete; spacing proposals remain unapplied | |
+| Program/development documentation separation | Complete | |
+| Training, batch and development code separation into `tools/` | Complete; training and batch removed in M13.3 | [Tools](../../tools/README.md) |
 | M13: dataset-owned BIDS experiments (import, LSL capture, replay = live; removes the global libraries and training tools) | Complete (2026-11-03) | [Design](plans/bids-datasets.md), [tasks](plans/implementation.md#m13-dataset-owned-bids-experiments) |
 
 ## Later
 
-- Quality's montage map and editable thresholds (including a decision on recomputing frozen flags).
+- Quality's montage map (reusing M12's map widget) and editable thresholds (including a decision
+  on recomputing frozen flags).
 - Quality flags from an earlier run.
 - Subject-specific finger decoding on Sport 2 with a pretrained fNIRS encoder:
   [MtReNIRS plan](plans/mtrenirs-classifier.md) (main approach). Proposed.

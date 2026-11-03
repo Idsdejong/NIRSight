@@ -7,11 +7,11 @@ from collections.abc import Sequence
 import numpy as np
 import pyqtgraph as pg
 from PySide6.QtCore import QEvent, QObject, Qt, Signal
-from PySide6.QtGui import QResizeEvent
+from PySide6.QtGui import QColor, QResizeEvent
 from PySide6.QtWidgets import QFrame, QVBoxLayout, QWidget
 
 from fnirs_analyses.app.theme import TOKENS
-from fnirs_analyses.app.views.plot import PlotView
+from fnirs_analyses.app.views.plot import Fill, PlotView
 from fnirs_analyses.app.widgets.labels import font, label
 
 
@@ -62,6 +62,7 @@ class Plot(QFrame):
         self._dots = pg.ScatterPlotItem(size=9, pxMode=True)
         self.graph.addItem(self._dots, ignoreBounds=True)
         self.curves: list[pg.PlotDataItem] = []
+        self.fills: list[tuple[pg.FillBetweenItem, pg.PlotDataItem, pg.PlotDataItem]] = []
         self.bands: list[pg.LinearRegionItem] = []
         self.marks: list[pg.InfiniteLine] = []
         self._view: PlotView | None = None
@@ -89,6 +90,7 @@ class Plot(QFrame):
             self.graph.addItem(item)
             self.curves.append(item)
         self.graph.setLogMode(x=view.log_x, y=False)
+        self._update_fills(view)
         for item, curve in zip(self.curves, view.curves, strict=True):
             style = Qt.PenStyle.DashLine if curve.dashed else Qt.PenStyle.SolidLine
             item.setPen(pg.mkPen(curve.color, width=curve.width_px, style=style))
@@ -112,7 +114,30 @@ class Plot(QFrame):
             start, end = np.log10(start), np.log10(end)
         self.graph.setXRange(start, end if end > start else start + 1, padding=0)
 
+    def _update_fills(self, view: PlotView) -> None:
+        while len(self.fills) > len(view.fills):
+            self.graph.removeItem(self.fills.pop()[0])
+        while len(self.fills) < len(view.fills):
+            lower, upper = pg.PlotDataItem(), pg.PlotDataItem()
+            item = pg.FillBetweenItem(lower, upper, pen=pg.mkPen(None))
+            item.setZValue(-5)
+            self.graph.addItem(item)
+            self.fills.append((item, lower, upper))
+        for (item, lower, upper), fill in zip(self.fills, view.fills, strict=True):
+            lower.setData(*_finite(fill, fill.lower))
+            upper.setData(*_finite(fill, fill.upper))
+            color = QColor(fill.color)
+            color.setAlphaF(TOKENS.fill_alpha)
+            item.setBrush(pg.mkBrush(color))
+            item.setVisible(not view.empty)
+
     def _fit_y(self, view: PlotView, previous: PlotView | None) -> None:
+        if view.y_range is not None:
+            self._y = None
+            self.graph.enableAutoRange(y=False)
+            low, high = view.y_range
+            self.graph.setYRange(low, high if high > low else low + 1, padding=0)
+            return
         if view.y_scope is None:
             self._y = None
             self.graph.enableAutoRange(y=True)
@@ -211,3 +236,9 @@ class Plot(QFrame):
 
     def _place_empty(self) -> None:
         self.empty.setGeometry(self.graph.rect().adjusted(64, 20, -16, -20))
+
+
+def _finite(fill: Fill, y: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """Return the points of ``fill`` where both bounds are finite; a fill can't break at NaN."""
+    keep = np.isfinite(fill.lower) & np.isfinite(fill.upper)
+    return fill.x[keep], y[keep]

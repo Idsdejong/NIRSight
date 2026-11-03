@@ -11,6 +11,7 @@ import numpy as np
 import pytest
 
 from fnirs_analyses.analysis.quality import Flag
+from fnirs_analyses.analysis.response.settings import ContrastPage, ResponseSettings
 from fnirs_analyses.core.baseline import (
     BaselineMarkers,
     BaselineRule,
@@ -32,6 +33,7 @@ from fnirs_analyses.session.commands import (
     SetBaselineRule,
     SetMarkers,
     SetProcessingSampleRate,
+    SetResponse,
     SetSpeed,
     SetViewPreset,
     StopModel,
@@ -575,6 +577,59 @@ def test_close_closes_the_feed(recording: Recording) -> None:
     Session(feed).close()
 
     assert feed.closed
+
+
+# ---------------------------------------------------------------------------
+# the response GLM (the tracker's behaviour is in analysis/response/test_tracker.py)
+# ---------------------------------------------------------------------------
+
+
+def test_the_snapshot_carries_the_glm_fit_of_the_filtered_hb(recording: Recording) -> None:
+    snapshot = helpers.session_at(recording, 120, settings_with(FirstSeconds(20.0)))
+
+    response = snapshot.response
+    assert response.unavailable == ""
+    assert response.conditions == ("3",)
+    assert response.channels == snapshot.taps["filtered"].channels
+    assert response.fitted_until == snapshot.stream.newest_time
+    assert response.pages[0].page.weight("3") == 1
+
+
+def test_set_response_changes_the_settings_and_a_contrast_change_keeps_the_fit(
+    recording: Recording,
+) -> None:
+    session = helpers.session_until(recording, 120, settings_with(FirstSeconds(20.0)))
+    before = session.snapshot().response
+    flipped = ResponseSettings(pages=(ContrastPage((("3", -1),)),))
+
+    session.step([SetResponse(flipped)])
+    after = session.snapshot().response
+
+    assert session.settings.response == flipped
+    assert after.fitted_until == before.fitted_until
+    np.testing.assert_allclose(after.pages[0].result.t, -before.pages[0].result.t)
+    assert (
+        texts(session)[-1]
+        == "Response GLM: constant, linear, high-pass 0.006 Hz; AR; 1 contrast page"
+    )
+
+
+def test_a_recompute_refits_the_glm(recording: Recording) -> None:
+    session = helpers.session_until(recording, 120, settings_with(FirstSeconds(20.0)))
+    before = session.snapshot().response
+
+    session.step([SetViewPreset(Preset("No filters", REFERENCE.stages[:2]))])
+    after = session.snapshot().response
+
+    assert not np.array_equal(after.betas, before.betas, equal_nan=True)
+
+
+def test_without_hb_the_glm_says_why(recording: Recording) -> None:
+    recording = dataclasses.replace(recording, montage=None)
+
+    snapshot = helpers.session_at(recording, 60, settings_with(FirstSeconds(20.0)))
+
+    assert snapshot.response.unavailable.startswith("Needs Hb: ")
 
 
 # ---------------------------------------------------------------------------

@@ -18,7 +18,7 @@ from fnirs_analyses.app.tabs.pipeline.stage_card import StageCard
 from fnirs_analyses.app.theme import TOKENS
 from fnirs_analyses.app.views.pipeline import ActionsView, PipelineView, pipeline_view
 from fnirs_analyses.app.views.pipeline.draft import AddStage
-from fnirs_analyses.app.views.pipeline.response import ResponseView
+from fnirs_analyses.app.views.pipeline.frequency_response import FrequencyResponseView
 from fnirs_analyses.app.views.pipeline.stages import AddChoice, StageCardView
 from fnirs_analyses.app.widgets.card import Card
 from fnirs_analyses.app.widgets.labels import label, page_title
@@ -32,7 +32,7 @@ from fnirs_analyses.session.snapshot import Snapshot
 COLUMNS_BREAKPOINT_PX = 980  # the stage cards beside the response and actions from this width
 
 
-class ResponseCard(Card):
+class FrequencyResponseCard(Card):
     """The frequency response: a legend of the stages and one of the chains, the plot and a
     muted line per stage without a response."""
 
@@ -51,14 +51,14 @@ class ResponseCard(Card):
             self.body.addLayout(row)
         self.body.addWidget(self.plot)
         self.body.addWidget(self._notes)
-        self._view: ResponseView | None = None
+        self._view: FrequencyResponseView | None = None
 
     @property
-    def view(self) -> ResponseView | None:
+    def view(self) -> FrequencyResponseView | None:
         """Return the view shown."""
         return self._view
 
-    def update_view(self, view: ResponseView) -> None:
+    def update_view(self, view: FrequencyResponseView) -> None:
         """Show ``view``."""
         if view is self._view:
             return
@@ -138,13 +138,13 @@ class PipelineTab(Tab):
         add_row.addStretch(1)
         stages_layout.addLayout(add_row)
         stages_layout.addStretch(1)
-        self.response = ResponseCard()
+        self.frequency_response = FrequencyResponseCard()
         self.actions = ActionsCard()
         side = QWidget()
         side_layout = QVBoxLayout(side)
         side_layout.setContentsMargins(0, 0, 0, 0)
         side_layout.setSpacing(TOKENS.card_gap)
-        side_layout.addWidget(self.response)
+        side_layout.addWidget(self.frequency_response)
         side_layout.addWidget(self.actions)
         side_layout.addStretch(1)
         row = ResponsiveRow(COLUMNS_BREAKPOINT_PX, TOKENS.card_gap)
@@ -179,7 +179,7 @@ class PipelineTab(Tab):
         self._update_cards(view.cards)
         if previous is None or previous.add != view.add:
             self._fill_add_menu(view.add)
-        self.response.update_view(view.response)
+        self.frequency_response.update_view(view.frequency_response)
         self.actions.update_view(view.actions, view.error)
 
     # building and refreshing

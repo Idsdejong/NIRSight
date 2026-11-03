@@ -7,7 +7,7 @@ tools without test/lint dependencies, use `uv sync --locked --no-dev --group too
 | Directory | Responsibility |
 |---|---|
 | `datasets/` | Dataset discovery, exceptions, demographics and the Sport2 conversion to BIDS |
-| `turbosatori/` | Export and acquisition audits and the `.ntc` export reader; numerical compatibility code stays in `src/` |
+| `turbosatori/` | Export and acquisition audits, the `.ntc` and GLM export readers and the GLM comparison; numerical compatibility code stays in `src/` |
 | `diagnostics/` | UI rendering and measurements |
 
 Training, batch and experiment tools were removed in M13.3 and will be re-added; see
@@ -29,6 +29,7 @@ on import. Their inputs remain local; generated reports and images remain under 
 | Command (`uv run python -m …`) | Required local inputs | New output |
 |---|---|---|
 | `tools.turbosatori.verify_exports` | Published S01/S03 inputs and the complete `data/raw/ts-exports` collection documented in the TS report | `outputs/turbosatori/export-audit/` |
+| `tools.turbosatori.compare_glm` | The Sport2 `none` and `default` exports in `data/raw/comparison-data` | The Response GLM against TS's GLM results and AR orders, on the console |
 | `tools.datasets.sport2_to_bids` | The original Sport2 dataset in `data/raw/Sport2FingerTapping` | `data/bids/sport2/` and a loss report on the console; validated when `bids-validator-deno` is installed |
 | `tools.diagnostics.render_review` | S01R2 and the finger-tapping marker map; optional `QT_SCALE_FACTOR` | `outputs/diagnostics/theme-review/scale-<scale>/` |
 | `tools.diagnostics.colour_spacing_review` | Same as theme review; optionally the original theme screenshot for comparison | `outputs/diagnostics/colour-spacing-review/` |

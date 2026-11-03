@@ -95,6 +95,118 @@ version 1, int32 sources, detectors and samples (14 bytes), then float64 values 
 HbO for every channel, then HbR, then HbT, each `samples` long, channels in the input's pair
 order.
 
+## Response (M12)
+
+Evidence gathered for the [Response plan](../plans/response.md) on 2026-11-03. Nothing here is
+verified against our code yet; M12.4 compares the GLM.
+
+**TS user guide** (BrainVoyager's online TSI user guide):
+
+- [Channel selection and analysis](https://download.brainvoyager.com/Satori/TSI/TSIUsersGuide/07_channelSelectionAnalysis.html):
+  - Ch.-Corr., Anti-Corr., Beta and t-Test switch the statistic in every view that shows one.
+  - Ch.-Corr. is the Pearson r of one channel with the others, or with the selected channels'
+    average when "Show avg." is on.
+  - Anti-Corr. is the Pearson r of HbO with Hb within each channel, the same in every column.
+  - Beta shows each channel's beta for the selected contrast; with several conditions of one
+    sign, the mean of their betas.
+  - The threshold spin boxes set the colour coding from min to max.
+  - FDR and Bonferroni apply only to the t-Test.
+- [Contrasts](https://download.brainvoyager.com/Satori/TSI/TSIUsersGuide/08_Contrasts.html):
+  - Each condition's square cycles +1, −1 and off. Contrasts are two-sided: positive red,
+    negative blue.
+  - A condition's check box shows or hides its modelled HRF and event-related average.
+  - Conjunction takes "the minimum of t values of all active contrasts", over contrast pages.
+  - For Beta, a "−" inverts a beta's sign before averaging.
+- [The GLM](https://download.brainvoyager.com/Satori/TSI/TSIUsersGuide/12_GLM.html):
+  - Conditions are modelled without a baseline predictor, and tests are two-sided by default.
+  - Serial correlation: an AR model per channel, with the order chosen by BIC and parameters
+    estimated by Burg's method rather than Yule–Walker; then the GLM is refitted on the whitened
+    data.
+- [GLM dialog](https://download.brainvoyager.com/Satori/TSI/TSIUsersGuide/11_GLMWindow.html):
+  - Confounds: linear, high-pass (sine and cosine at the cutoff), heartbeat and channel
+    predictors.
+  - "Use fully preprocessed signal for GLM" decides what a channel confound uses.
+- [Layout manager](https://download.brainvoyager.com/Satori/TSI/TSIUsersGuide/16_LayoutManager.html):
+  - Statistics are drawn as connection strength and colour between sources and detectors.
+  - Layouts come from NIRStar's `*_probeInfo.mat` or a `.slf` file.
+  - The editor adds optodes and drags them in 2D.
+
+**The user's TS screenshots:**
+
+- **Channel Selection / Analysis:**
+  - A table of Beta HbO, Beta Hb and Beta Total Hb per channel; Select All and Mask All.
+  - HbO, Hb and Total (the guide says "Mean HbO/Hb") and a threshold of 0.20 to 0.80 for Beta.
+  - FDR q, Bonferroni and P value threshold.
+  - Show Channel Average and Apply Channel Mask.
+  - A contrast table (Cond. 3–5 with +/−), Conjunction and "Contr." (the contrast page).
+- **Event-related average:** a protocol-cycle panel and a single-condition panel with "Error
+  Intervals".
+
+**The Sport2 exports** (the 16 folders above):
+
+- **Identical in every export:**
+  - `.sri`: `ErAVGValuesType: Seconds`, `ErAVGFullWindowSize: 30`, `ErAVGPreOnsetWindow: 10`,
+    `ProtocolIncludesRest: 0`.
+  - `_filtered_TSI.txt`: GLM Filter off; linear confound on; high-pass confound on, with an
+    expected run length of 600 and a cutoff of 0.006; heartbeat and channel confounds off; serial
+    correlation correction on.
+- **The protocol:** `_autosave.prt` has 7 conditions, with 25, 5, 5, 5, 5, 5 and 1 blocks, in
+  volumes.
+- **`_GLMResults_TSI.txt`:**
+  - For oxy, deoxy and total Hb, each channel has 15 (beta, t, p) triplets.
+  - The "GLM CONTRAST RESULTS" section lists the channels with no values.
+- **The GLM follows the Hb filters.** The results differ in every export except `none` and
+  `none-with-raw` (15 distinct files out of 16). S1-D1's first HbO beta (t):
+
+  | Export | Beta | t |
+  |---|---|---|
+  | `none` | −0.305 | −1.062 |
+  | `default` | −0.511 | −1.727 |
+  | `ma-lp` | −0.461 | −1.858 |
+  | `ma-hp` | −0.401 | −1.235 |
+  | `bw-lp` | −0.202 | −0.817 |
+
+  The AR orders differ too: S1-D1 to S1-D3 HbO are 10, 25 and 25 in `none`, and 101, 101 and 101
+  in `default`. So TS fits the filtered Hb, despite "GLM Filter: off".
+
+**Comparison with our GLM (M12.4, 2026-11-03).** `uv run python -m tools.turbosatori.compare_glm`
+fits TS's own exported filtered Hb (`_filtered_TSI.ntc`) with our GLM (`analysis/response/`), so
+only the GLM is compared. Settings: `ResponseSettings()` (constant, linear, 3 sine/cosine pairs over
+600 s from the first sample, AR by Burg and BIC up to 10 s of samples); TS's protocol as the
+conditions; TS's rate 10.172772 Hz; rows from TS's first processed sample (203) on, as our
+filtered Hb is NaN in the baseline. Conditions 1–6 compared (condition 7 is one volume at the end).
+`tests/fnirs_analyses/analysis/response/test_glm_ts_export.py` keeps the bounds.
+
+| Export | Species | AR orders equal | median \|Δβ\| | median \|Δt\| | r(β) | TS β ≈ k × ours |
+|---|---|---|---|---|---|---|
+| `none` | HbO | 20/20 | 0.069 | 0.39 | +0.947 | +0.85 |
+| `none` | HbR | 20/20 | 0.160 | 1.25 | −0.934 | −2.81 |
+| `none` | HbT | 20/20 | 0.103 | 0.29 | +0.961 | +1.29 |
+| `default` | HbO | 20/20 | 0.048 | 0.16 | +0.985 | +1.07 |
+| `default` | HbR | 20/20 | 0.291 | 1.95 | −0.974 | −3.62 |
+| `default` | HbT | 20/20 | 0.143 | 0.17 | +0.969 | +1.50 |
+
+- **Settled:**
+  - The 15 columns are the 7 conditions, then 8 confounds: TS's 7th column holds condition 7's
+    single-volume block (huge, noisy betas), and 6 high-pass columns plus linear plus constant
+    make 8. The confounds' order within the 8 isn't known; it doesn't change the condition
+    betas.
+  - Serial correlation: every AR order equals TS's, for all three species, 20 channels and both
+    exports (120 of 120), with Burg's method, BIC `n · ln σ² + p · ln n`, a limit of 10 s of
+    samples (TS's highest, 101) and the rows from the baseline's end. So the residuals TS models
+    match ours closely, and TS fits from the end of the baseline.
+  - TS's GLM reads the filtered Hb (the orders follow the filters, above).
+- **Differs (open):**
+  - **HbR's sign.** TS's deoxy t is ours with the opposite sign (`default`: median
+    \|t_TS + t_ours\| 0.10), and its deoxy beta is −2.8 to −3.6 × ours. TS seems to report HbR
+    inverted and rescaled; we keep HbR's own sign until the user decides.
+  - **Beta scale.** TS's betas are k × ours with k varying by export (HbO 0.85 and 1.07), so it
+    isn't one HRF scaling. Our HRF sums to 1 (a long block plateaus at 1). TS's t is closest for
+    HbO and HbT in `default` (median \|Δt\| 0.16, 0.17).
+  - Candidate causes, not tested apart: the HRF's exact shape or sampling in TS, the high-pass
+    basis (a cosine set with 6 columns fitted the betas slightly better with OLS in a probe, but
+    TS's guide says sines and cosines), and how TS treats the samples before its baseline.
+
 ## Open questions and future comparisons
 
 **SVM** (M11, M12): TS's SVM (LIBSVM) reads per-sample rows built after the baseline: a linear
@@ -109,7 +221,7 @@ Still to ask the user (they can check TS); record each answer here:
 | Question | Needed for |
 |---|---|
 | Where TS's "SamplingRate" setting (10.172772 here) comes from, and when it is written | Setting `processing_sample_rate_hz` for new data |
-| GLM: HRF parameters, the high-pass confound, the serial-correlation method | Response (M12) |
+| GLM: why TS's HbR t has the opposite sign and its betas a different, export-dependent scale; the HRF's exact shape and scaling; the high-pass basis; what "GLM Filter" does and whether the design is filtered too; conjunction with negative t (see [Response](#response-m12)). Settled in M12.4: the 15 columns, the AR method, order limit and rows | Response (asked in M12.4) |
 | SVM: input features (single-trial betas?), window, normalisation, kernel and C, classes, training runs | TS comparison (M11) |
 | Per-trial TS predictions for `ts_predictions.csv` | M11 |
 | Aurora: channel names, montage, marker stream name, type and value format (first lab check) | LSL (M8) |

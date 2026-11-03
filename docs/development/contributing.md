@@ -66,7 +66,8 @@ Working rules for the Qt app, engine and associated tools. Read [program specifi
   - `Session.step()` runs on the runner thread; the GUI only calls `runner.submit(command)` and
     reads `runner.latest`.
   - Histories are append-only, so snapshots can hold views instead of copies.
-  - Other threads: `SourceReader` and the app's short-lived stream discovery worker.
+  - Other threads: `SourceReader`, the response tracker's GLM worker (it reads append-only
+    history views and publishes finished fits) and the app's short-lived stream discovery worker.
 - **Inject time.** Code that reads a clock takes `clock: Callable[[], float] = time.monotonic`.
   Tests pass a fake.
 - **Keep modules focused.**
@@ -225,7 +226,7 @@ For every task:
 - Put datasets (recordings, models) under `data/bids/` and bulk output under `outputs/`, both ignored;
   keep the explanatory reports and reproducible tool code versioned. Link between a result,
   decision and specification rather than maintaining competing accounts of the same rule.
-- The [code separation](plans/code-separation.md) is implemented. Tools depend on the runtime;
+- The code separation is implemented. Tools depend on the runtime;
   runtime imports of tools are forbidden, including in launchers. Shared runtime algorithms are
   not copied. The installed wheel excludes tools; tooling-only dependencies belong in the
   `tools` dependency group, included by `dev`.

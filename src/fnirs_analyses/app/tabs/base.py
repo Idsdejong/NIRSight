@@ -1,5 +1,5 @@
-"""What every tab gets and is: the context it is built with, the ``Tab`` base, the page layout
-(a sidebar and a scrolling main column), and the placeholder for tabs not built yet."""
+"""What every tab gets and is: the context it is built with, the ``Tab`` base and the page layout
+(a sidebar and a scrolling main column)."""
 
 from __future__ import annotations
 
@@ -38,7 +38,7 @@ class TabContext:
     - ``open_source``: starts a new session on a source; None restarts the current one.
     - ``source``: returns the current source.
     - ``folders``: where file dialogs start.
-    - ``pairs``: app-only selection shared by Signals, Quality and later Response.
+    - ``pairs``: app-only selection shared by Signals, Quality and Response.
     - ``show_tab``: selects a named tab (for links back to Session).
     - ``report``: shows an error of the app's own in the message bar.
     """
@@ -110,16 +110,3 @@ def title_row(title: str, context: str = "") -> tuple[QHBoxLayout, QLabel]:
     row.addWidget(context_label)
     row.addStretch(1)
     return row, context_label
-
-
-class PlaceholderTab(Tab):
-    """A tab not built yet: its title, what it will show and the milestone that builds it."""
-
-    def __init__(self, title: str, text: str, milestone: str) -> None:
-        super().__init__()
-        column = page_layout(self)
-        row, _ = title_row(title)
-        column.addLayout(row)
-        self.text = f"{text} Comes in {milestone}."
-        column.addWidget(label(self.text, tone="muted", wrap=True))
-        column.addStretch(1)

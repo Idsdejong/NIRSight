@@ -8,7 +8,10 @@ it when the settings or the model change.
 ``nirsight.json`` holds what BIDS has no place for, and nothing else::
 
     {"schema_version": 1, "task": "motor", "markers": {…}, "baseline": {…},
-     "processing": {"pipeline": {…}, "sample_rate_hz": null}, "quality": {…}, "model": null}
+     "processing": {"pipeline": {…}, "sample_rate_hz": null}, "quality": {…},
+     "response": {…}, "model": null}
+
+``"response"`` came with M12.3; a file without it reads with the default GLM settings.
 """
 
 from __future__ import annotations
@@ -20,6 +23,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from fnirs_analyses.analysis.quality import QualityThresholds
+from fnirs_analyses.analysis.response.settings import DEFAULT_RESPONSE, ResponseSettings
 from fnirs_analyses.core.baseline import baseline_rule_from_dict
 from fnirs_analyses.core.events import MarkerMap
 from fnirs_analyses.core.json_files import (
@@ -68,6 +72,7 @@ CONFIG_NAME = "nirsight.json"
 SCHEMA_VERSION = 1
 MODELS = Path("derivatives") / "nirsight" / "models"
 _KEYS = ("schema_version", "task", "markers", "baseline", "processing", "quality", "model")
+_OPTIONAL_KEYS = ("response",)
 _LABEL = re.compile(r"^[A-Za-z0-9]+$")
 
 
@@ -97,6 +102,7 @@ class DatasetConfig:
                 "sample_rate_hz": settings.processing_sample_rate_hz,
             },
             "quality": settings.thresholds.to_dict(),
+            "response": settings.response.to_dict(),
             "model": self.model,
         }
 
@@ -109,7 +115,7 @@ class DatasetConfig:
                 f"schema_version {version!r} is not supported; this program reads version "
                 f"{SCHEMA_VERSION}"
             )
-        check_keys(data, _KEYS, "nirsight.json")
+        check_keys(data, _KEYS, "nirsight.json", _OPTIONAL_KEYS)
         processing = require_object(data["processing"], "processing")
         check_keys(processing, ("pipeline", "sample_rate_hz"), "processing")
         model = data["model"]
@@ -121,6 +127,11 @@ class DatasetConfig:
                 view_preset=Preset.from_dict(require_object(processing["pipeline"], "pipeline")),
                 thresholds=QualityThresholds.from_dict(require_object(data["quality"], "quality")),
                 processing_sample_rate_hz=processing.get("sample_rate_hz"),
+                response=(
+                    ResponseSettings.from_dict(require_object(data["response"], "response"))
+                    if "response" in data
+                    else DEFAULT_RESPONSE
+                ),
             ),
             model=None if model is None else require_text(model, "model"),
         )

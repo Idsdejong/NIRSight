@@ -1,0 +1,82 @@
+"""The Response tab: panels per condition, ROI toggles through the shared selection, the sidebar's
+choices and the link to Session."""
+
+from __future__ import annotations
+
+from dataclasses import replace
+
+import pytest
+from PySide6.QtCore import Qt
+from PySide6.QtWidgets import QApplication
+from pytestqt.qtbot import QtBot
+
+from fnirs_analyses.app.tabs.base import AppFolders
+from fnirs_analyses.app.tabs.response import ResponseTab
+from fnirs_analyses.app.views.pairs import PairSelection, select
+from fnirs_analyses.core.epochs import Spread
+from fnirs_analyses.session.settings import SessionSettings
+from tests.fnirs_analyses import helpers
+from tests.fnirs_analyses.app.tabs.test_tabs import context
+
+pytestmark = pytest.mark.qt
+
+
+def test_panels_roi_toggles_and_choices(
+    qtbot: QtBot, themed: QApplication, folders: AppFolders
+) -> None:
+    shared = context(folders)
+    shared.pairs.set(select(PairSelection(), ("S1_D1",)))
+    recording = helpers.as_recording(helpers.synthetic_recording())
+    snapshot = helpers.session_at(
+        recording, 200, SessionSettings(markers=helpers.SYNTHETIC_MARKERS)
+    )
+    tab = ResponseTab(shared)
+    qtbot.addWidget(tab)
+    tab.resize(1200, 900)
+    tab.show()
+    tab.update_snapshot(snapshot)
+
+    assert len(tab.averages.panels) == 1
+    assert tab.averages.panels[0].view.title.startswith("3 · task · 3 trials")
+    assert tab.empty.isHidden()
+    table = tab.channels.table.table
+    index = table.model().index(1, 0)
+    qtbot.mouseClick(
+        table.viewport(), Qt.MouseButton.LeftButton, pos=table.visualRect(index).center()
+    )
+    assert shared.pairs.selection.pairs == ("S1_D1", "S2_D2")
+    assert "ROI 2 pairs" in tab.view.context
+    tab.sidebar.spread.button(2).click()
+    assert tab.view.averages.legend[0].text == "HbO mean"
+    tab.sidebar.hbt.click()
+    assert tab.view.averages.legend[2].text == "HbT mean"
+    assert tab.sidebar._choice.spread is Spread.NONE
+
+
+def test_an_empty_state_links_to_session(
+    qtbot: QtBot, themed: QApplication, folders: AppFolders
+) -> None:
+    calls = []
+    shared = replace(context(folders), show_tab=calls.append)
+    recording = replace(helpers.as_recording(helpers.synthetic_recording()), montage=None)
+    tab = ResponseTab(shared)
+    qtbot.addWidget(tab)
+    tab.show()
+    tab.update_snapshot(helpers.session_at(recording, 60))
+
+    assert tab.empty.text().startswith("Needs optode positions for Hb")
+    assert tab.averages.isHidden()
+    tab.action.click()
+    assert calls == ["Session"]
+
+
+def test_the_window_stays_valid_when_pre_passes_full(
+    qtbot: QtBot, themed: QApplication, folders: AppFolders
+) -> None:
+    tab = ResponseTab(context(folders))
+    qtbot.addWidget(tab)
+    tab.sidebar.pre.setValue(40.0)
+    tab.sidebar.pre.editingFinished.emit()
+
+    window = tab.sidebar._choice.window
+    assert (window.pre_seconds, window.full_seconds) == (40.0, 41.0)

@@ -13,6 +13,8 @@ from fnirs_analyses.core.events import (
     MarkerMap,
     Role,
     blocks,
+    conditions,
+    onsets,
 )
 
 MARKERS = MarkerMap(
@@ -129,3 +131,16 @@ def test_invalid_dicts_are_refused(data: object, message: str) -> None:
 def test_a_value_has_one_entry() -> None:
     with pytest.raises(ValueError, match="Marker 1 has two entries"):
         MarkerMap((MarkerEntry("1", "a", Role.TASK), MarkerEntry("1", "b", Role.REST)))
+
+
+def test_conditions_are_task_values_in_map_order_then_unmapped_values_seen() -> None:
+    markers = (Marker(0.0, "1"), Marker(5.0, "x"), Marker(9.0, "12"), Marker(12.0, "4"))
+
+    assert conditions(MARKERS, markers) == ("3", "4", "12", "x")
+    assert conditions(MARKERS, (), (Role.TASK, Role.REST)) == ("2", "3")
+
+
+def test_onsets_are_the_times_of_one_value() -> None:
+    markers = (Marker(1.0, "3"), Marker(2.0, "2"), Marker(4.0, "3"))
+
+    assert onsets(markers, "3") == (1.0, 4.0)

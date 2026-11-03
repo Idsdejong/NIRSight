@@ -573,11 +573,11 @@ def session_until(
 ) -> Session:
     """Return a session stepped once over the samples up to ``until_seconds`` (session time) of
     ``recording``, with ``commands`` applied first; the rest of the recording is still queued, so
-    one more ``step()`` processes it."""
+    one more ``step()`` processes it. The Response GLM fits inside the steps."""
     times = recording.times - recording.times[0]
     first = int(np.searchsorted(times, until_seconds, side="right"))
     sizes = [first, len(times) - first] if first < len(times) else [len(times)]
-    session = Session(recording_feed(recording, sizes), settings)
+    session = Session(recording_feed(recording, sizes), settings, background_fits=False)
     session.step(commands)
     return session
 
