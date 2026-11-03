@@ -81,6 +81,20 @@ def test_a_contrast_page_averages_signed_betas(rng: np.random.Generator) -> None
     assert np.isnan(contrast(result, first()).t).all()
 
 
+def test_early_in_a_run_a_nearly_collinear_design_still_fits(rng: np.random.Generator) -> None:
+    times = TIMES[: int(45 * SFREQ)]  # the high-pass set spans 600 s: nearly collinear here
+    early = design(times, BLOCKS, two_gamma(SFREQ), ResponseSettings())
+    noise = lfilter([1.0], [1.0, -0.8], rng.standard_normal((len(times), 20)), axis=0)
+
+    result = fit(early.matrix, noise, SFREQ, serial_correlation=True)
+
+    variances = np.diagonal(result.covariances, axis1=1, axis2=2)
+    assert np.isfinite(result.betas).all()
+    assert (variances > 0).all()
+    weights = np.eye(early.matrix.shape[1])[0]
+    assert (np.abs(contrast(result, weights).t) < 10).all()
+
+
 def test_nan_rows_are_skipped_and_too_few_rows_give_no_fit(rng: np.random.Generator) -> None:
     values = rng.standard_normal((len(TIMES), 2))
     values[:100, 0] = np.nan  # before the baseline ended

@@ -4,15 +4,18 @@ The session calls ``update`` after each step with views of the Hb history it fit
 so the worker may read them while the session appends). A refit is requested after
 ``refit_seconds`` of new data, at once when the markers, the marker map, the signal (a recompute)
 or the model settings change. The worker runs one fit at a time and always takes the newest
-request; requests that were overtaken are dropped. ``status()`` publishes the latest finished fit,
-with the contrast pages evaluated for the current settings, so a contrast change shows without a
-refit. With ``background=False`` (tests) a fit runs inside ``update``.
+request; requests that were overtaken are dropped. After a fit it rests twice as long as the fit
+took (``MAX_DUTY``), so when fits are slower than the data ask for (a long run, a fast replay) it
+leaves the GIL to the GUI and the session most of the time. ``status()`` publishes the latest
+finished fit, with the contrast pages evaluated for the current settings, so a contrast change
+shows without a refit. With ``background=False`` (tests) a fit runs inside ``update``.
 """
 
 from __future__ import annotations
 
 import logging
 import threading
+import time
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
 
@@ -28,6 +31,7 @@ from fnirs_analyses.core.events import Marker, MarkerMap, blocks, conditions
 logger = logging.getLogger(__name__)
 
 WAITING = "Waiting for the first fit"
+MAX_DUTY = 1 / 3  # the worker fits at most this share of the time
 
 
 @dataclass(frozen=True, slots=True, eq=False)
@@ -222,7 +226,11 @@ class ResponseTracker:
                 if self._closed:
                     return
                 job, self._job = self._job, None
+            started = time.monotonic()
             self._run(job)
+            rest = (time.monotonic() - started) * (1 / MAX_DUTY - 1)
+            with self._lock:
+                self._lock.wait_for(lambda: self._closed, timeout=rest)
 
     def _run(self, job: _Job) -> None:
         try:

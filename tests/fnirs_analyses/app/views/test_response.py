@@ -14,6 +14,7 @@ from fnirs_analyses.app.views.response import SESSION_ACTION, response_view
 from fnirs_analyses.app.views.response.choice import ResponseChoice
 from fnirs_analyses.app.views.response.statistics import Statistic
 from fnirs_analyses.core.epochs import EpochWindow, Spread
+from fnirs_analyses.session.session import Session
 from fnirs_analyses.session.settings import SessionSettings
 from fnirs_analyses.session.snapshot import Snapshot
 from tests.fnirs_analyses import helpers
@@ -78,6 +79,29 @@ def test_the_live_trial_runs_until_the_newest_sample() -> None:
     assert panel.title == "3 · task · 0 trials · live"
     live = next(curve for curve in panel.curves if curve.label == "HbO live").y
     assert np.isfinite(live).any() and np.isnan(live[-1])
+
+
+def test_a_panel_is_redrawn_only_while_its_trial_is_live() -> None:
+    recording = helpers.as_recording(helpers.synthetic_recording())
+    second = round(recording.sfreq)
+    sizes = [second] * (len(recording.times) // second)
+    session = Session(helpers.recording_feed(recording, sizes), SETTINGS, background_fits=False)
+    reused = redrawn = 0
+    previous = None
+    for _ in sizes:
+        session.step()
+        snapshot = session.snapshot()
+        if snapshot.taps.get("filtered") is None or not snapshot.baseline.complete:
+            continue
+        (panel,) = response_view(snapshot, CHOICE, ROI).averages.panels
+        if previous is not None and previous.title.endswith("live"):
+            assert panel is not previous  # the live trial grew
+            redrawn += 1
+        elif previous is not None:
+            reused += panel is previous
+        previous = panel
+
+    assert reused and redrawn
 
 
 def test_without_roi_pairs_each_panel_asks_for_channels(finished: Snapshot) -> None:

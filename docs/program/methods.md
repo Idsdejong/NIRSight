@@ -165,11 +165,14 @@ Baseline regression measurements are in the [reference report](../development/ex
   and design prewhitened (the first p rows dropped) and refitted. A channel needs 10 rows more than
   columns and a full-rank design; otherwise its values are NaN.
 - **Statistics:** covariance `σ² (XᵀX)⁻¹` with `σ²` the residual variance over `n − k` (n after
-  whitening); a contrast page's t is `cᵀβ / √(cᵀ C c)`, p two-sided from Student's t. Its effect
+  whitening), from the design's QR (`R⁻¹ R⁻ᵀ`) rather than inverting `XᵀX`: early in a run the
+  high-pass columns are nearly collinear, and the inverse then gave negative variances; a contrast page's t is `cᵀβ / √(cᵀ C c)`, p two-sided from Student's t. Its effect
   is the mean of its conditions' signed betas. Without pages, one page has every condition at +1.
 - **Live:** a refit on all data so far after `refit_seconds` (5 s) of new data, at once after a
   recompute, a marker or a marker-map change, or a model setting change, on one worker thread;
-  the newest request wins. A contrast change re-evaluates the latest fit without refitting.
+  the newest request wins. After a fit the worker rests twice as long as it took, so at most a
+  third of the time goes to fitting when fits are slower than the data (a long run, a fast
+  replay). A contrast change re-evaluates the latest fit without refitting.
 
 **Map statistics** (`app/views/response/statistics.py`, M12.5), one value per pair and measure:
 

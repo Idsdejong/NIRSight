@@ -6,7 +6,16 @@ import numpy as np
 import pytest
 from scipy.signal import lfilter
 
-from fnirs_analyses.analysis.response.ar import ArModel, bic_model, burg, max_order, whiten
+from fnirs_analyses.analysis.response.ar import (
+    ArModel,
+    bic_model,
+    bic_models,
+    burg,
+    lagged,
+    max_order,
+    whiten,
+    whitened,
+)
 
 
 def ar_noise(coefficients: list[float], n: int, rng: np.random.Generator) -> np.ndarray:
@@ -47,6 +56,34 @@ def test_whitening_undoes_the_ar_filter_and_drops_the_first_rows(
 
     assert white.shape == (199, 2)
     np.testing.assert_allclose(white[:, 0], noise[1:])
+
+
+def test_bic_models_pick_each_columns_burg_model_by_bic(rng: np.random.Generator) -> None:
+    n = 800
+    x = np.column_stack(
+        [ar_noise([0.7], n, rng), ar_noise([1.2, -0.5], n, rng), rng.standard_normal(n)]
+    )
+    x = np.column_stack([x, np.zeros(n)])  # stops at once: no variance to explain
+
+    models = bic_models(x, 12)
+
+    for column, model in enumerate(models[:3]):
+        each = burg(x[:, column], 12)
+        scores = [n * np.log(m.variance) + m.order * np.log(n) for m in each]
+        expected = each[int(np.argmin(scores))]
+        assert model.order == expected.order
+        np.testing.assert_allclose(model.coefficients, expected.coefficients, rtol=1e-10)
+        assert model.variance == pytest.approx(expected.variance, rel=1e-10)
+    assert models[3].order == 0 and models[3].variance == 0.0
+
+
+def test_whitening_from_shared_delays_equals_whitening(rng: np.random.Generator) -> None:
+    values = rng.standard_normal((300, 3))
+    delays = lagged(values, 5)
+
+    for coefficients in ([], [0.5], [0.4, -0.2, 0.1]):
+        model = ArModel(np.array(coefficients), 1.0)
+        np.testing.assert_allclose(whitened(model, delays), whiten(model, values), atol=1e-12)
 
 
 def test_the_highest_order_is_10_s_of_samples_at_most_a_quarter_of_the_data() -> None:

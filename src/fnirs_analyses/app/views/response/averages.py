@@ -1,10 +1,16 @@
 """Event averages: one panel per condition, the ROI's mean ± band per haemoglobin species, the
-live trial over it, and optionally the earlier trials; every panel on one y scale."""
+live trial over it, and optionally the earlier trials; every panel on one y scale.
+
+A condition's trials and panel are kept between snapshots (``_HELD``): new samples change them
+only while a trial is pending, so between trials, and in every panel but the live one, the same
+``PlotView`` comes back and the plot isn't redrawn.
+"""
 
 from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import dataclass, field
+from typing import Any
 
 import numpy as np
 
@@ -25,6 +31,21 @@ EARLIER_WIDTH_PX = 1.0
 LIVE_LIGHTER = 0.55  # the live trial's mix toward the text colour, to stand out from the mean
 EARLIER_FAINTER = 0.6  # the earlier trials' mix toward the card colour
 Y_PAD = 0.05
+
+
+@dataclass(slots=True, eq=False)
+class _Held:
+    """A condition's last trials: the buffer and inputs they were cut from, the number of rows
+    (which matters only while a trial is pending), and the last panel drawn from them."""
+
+    owner: np.ndarray
+    inputs: tuple[Any, ...]
+    rows: int
+    trials: Epochs
+    panel: tuple[tuple[Any, ...], PlotView] | None = None
+
+
+_HELD: dict[str, _Held] = {}
 
 
 @dataclass(frozen=True, slots=True, eq=False)
@@ -76,16 +97,33 @@ def averages_view(
     measures = species(data, choice.show_hbt)
     groups = roi_groups(data, measures, roi)
     window = choice.window
+    owner = _owner(data.values)
     cut = []
     for value in conditions:
-        trials = epochs(data.times, data.values, onsets(markers, value), window, sfreq)
-        cut.append((value, pooled(trials, groups)))
-    y_range = _y_range([trials for _, trials in cut], choice) if roi else None
-    panels = tuple(
-        _panel(value, trials, measures, marker_map, data.unit, choice, y_range, bool(roi))
-        for value, trials in cut
-    )
-    return AveragesView(panels, _legend(measures, choice), _excluded_note(cut))
+        inputs = (tuple(onsets(markers, value)), window, sfreq, groups)
+        held = _HELD.get(value)
+        if (
+            held is None
+            or held.owner is not owner
+            or held.inputs != inputs
+            or (held.trials.pending and held.rows != len(data.times))
+        ):
+            trials = epochs(data.times, data.values, inputs[0], window, sfreq)
+            held = _Held(owner, inputs, len(data.times), pooled(trials, groups))
+            _HELD[value] = held
+        cut.append((value, held))
+    y_range = _y_range([held.trials for _, held in cut], choice) if roi else None
+    panels = []
+    for value, held in cut:
+        key = (held.trials, measures, marker_map.display(value), data.unit, choice, y_range)
+        if held.panel is None or held.panel[0] != key:
+            panel = _panel(
+                value, held.trials, measures, marker_map, data.unit, choice, y_range, bool(roi)
+            )
+            held.panel = (key, panel)
+        panels.append(held.panel[1])
+    trials = [(value, held.trials) for value, held in cut]
+    return AveragesView(tuple(panels), _legend(measures, choice), _excluded_note(trials))
 
 
 def _panel(
@@ -210,6 +248,13 @@ def _excluded_note(cut: Sequence[tuple[str, Epochs]]) -> str:
             counts[reason] += 1
     parts = [f"{n} {reason}" for reason, n in counts.items() if n]
     return f"Not counted: {', '.join(parts)}" if parts else ""
+
+
+def _owner(array: np.ndarray) -> np.ndarray:
+    """Return the buffer behind a history view; a recompute makes a new one."""
+    while isinstance(array.base, np.ndarray):
+        array = array.base
+    return array
 
 
 def _read_only(array: np.ndarray) -> np.ndarray:
