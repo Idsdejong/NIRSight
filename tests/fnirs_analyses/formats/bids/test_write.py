@@ -15,7 +15,12 @@ from fnirs_analyses.core.recording import Recording
 from fnirs_analyses.formats.bids import write
 from fnirs_analyses.formats.bids.paths import capture_path, recording_path
 from fnirs_analyses.formats.bids.read import read_bids_recording
-from fnirs_analyses.formats.bids.write import create_dataset, finalize_capture, import_recording
+from fnirs_analyses.formats.bids.write import (
+    create_dataset,
+    finalize_capture,
+    import_recording,
+    write_positions,
+)
 from fnirs_analyses.session.capture import Capture
 from fnirs_analyses.sources.file import FileSource
 from tests.fnirs_analyses import helpers
@@ -133,23 +138,60 @@ def test_an_existing_recording_is_never_overwritten(dataset: Path, snirf: Path) 
     assert {path: path.read_bytes() for path in dataset.rglob("*") if path.is_file()} == before
 
 
-def test_a_given_optode_file_wins_over_snirf_positions(
+def test_positions_from_a_file_replace_the_subjects_and_need_its_coordsystem(
     dataset: Path, snirf: Path, tmp_path: Path
 ) -> None:
     given = tmp_path / "positions" / "sub-x_optodes.tsv"
     given.parent.mkdir()
     given.write_text("name\ttype\tx\ty\tz\nS1\tsource\t1\t2\t3\n", encoding="utf-8")
     target = recording_path(dataset, "01", "tapping", 1)
+    import_recording(snirf, target)
+    before = (target.parent / "sub-01_optodes.tsv").read_bytes()
 
     with pytest.raises(FileNotFoundError, match="needs sub-x_coordsystem.json next to it"):
-        import_recording(snirf, target, optodes=given)
-    assert not target.exists()
+        write_positions(target, optodes=given)
+    assert (target.parent / "sub-01_optodes.tsv").read_bytes() == before
 
     coordsystem = given.with_name("sub-x_coordsystem.json")
     coordsystem.write_text('{"NIRSCoordinateUnits": "mm", "Extra": 1}', encoding="utf-8")
-    import_recording(snirf, target, optodes=given)
-    assert (target.parent / "sub-01_optodes.tsv").read_bytes() == given.read_bytes()
-    assert (target.parent / "sub-01_coordsystem.json").read_bytes() == coordsystem.read_bytes()
+    written = write_positions(target, optodes=given)
+    assert written == (
+        target.parent / "sub-01_optodes.tsv",
+        target.parent / "sub-01_coordsystem.json",
+    )
+    assert written[0].read_bytes() == given.read_bytes()
+    assert written[1].read_bytes() == coordsystem.read_bytes()
+
+
+def test_edited_positions_are_written_in_mm_keeping_the_coordsystem_fields(
+    dataset: Path, snirf: Path, recording: Recording
+) -> None:
+    target = recording_path(dataset, "01", "tapping", 1)
+    import_recording(snirf, target)
+    coordsystem = target.parent / "sub-01_coordsystem.json"
+    coordsystem.write_text(
+        json.dumps(
+            {
+                "NIRSCoordinateUnits": "cm",
+                "NIRSCoordinateSystem": "CapTrak",
+                "AnatomicalLandmarkCoordinates": {"Nz": [1.0, 2.0, 3.0]},
+            }
+        ),
+        encoding="utf-8",
+    )
+    moved = replace(recording.montage, sources=((1.5, 0.0, 0.0),) * 4)
+
+    write_positions(target, montage=moved)
+
+    fields = json.loads(coordsystem.read_text(encoding="utf-8"))
+    assert fields == {
+        "NIRSCoordinateUnits": "mm",
+        "NIRSCoordinateSystem": "CapTrak",
+        "AnatomicalLandmarkCoordinates": {"Nz": [10.0, 20.0, 30.0]},
+    }
+    assert read_bids_recording(target).montage == replace(moved, pairs=recording.montage.pairs)
+    with pytest.raises(ValueError, match="give optodes or montage"):
+        write_positions(target)
 
 
 def test_later_recordings_keep_the_subjects_files_and_participant_row(

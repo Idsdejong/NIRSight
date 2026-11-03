@@ -1,6 +1,6 @@
 """The Session tab: a sidebar with the dataset, its recordings, the source and what it provides,
-then the markers, baseline and method settings cards (docs/program/ui.md "Session"); for LSL, the
-Streams card above them.
+then the markers, baseline and method settings cards and the Positions card (docs/program/ui.md
+"Session"); for LSL, the Streams card above them.
 
 The marker map, the baseline rule and the processing sample rate apply to the running session at
 once (``SetMarkers``, ``SetBaselineRule``, ``SetProcessingSampleRate``); the Markers card's edits
@@ -9,7 +9,8 @@ are carried out by ``MarkersEditing``. Open starts a new session on the chosen r
 another dataset's. Open file… opens a recording of a dataset under ``data/bids`` and imports any
 other file first (``ImportDialog``, then ``session.dataset.import_file``). Connect captures the
 chosen stream into the new recording set on the Streams card, in the sidebar's dataset. Restart,
-Stop and Discard are in the transport row.
+Stop and Discard are in the transport row. Positions… From file saves a checked ``optodes.tsv``
+as the subject's (``session.dataset.save_positions``) and sends ``SetPositions``.
 """
 
 from __future__ import annotations
@@ -17,7 +18,7 @@ from __future__ import annotations
 from dataclasses import replace
 from pathlib import Path
 
-from PySide6.QtWidgets import QFileDialog, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QFileDialog, QMessageBox, QVBoxLayout, QWidget
 
 from fnirs_analyses.app.discovery import StreamDiscovery
 from fnirs_analyses.app.tabs.base import Tab, TabContext, page_layout, title_row
@@ -27,6 +28,7 @@ from fnirs_analyses.app.tabs.session.markers_card import MarkersCard
 from fnirs_analyses.app.tabs.session.markers_editing import MarkersEditing
 from fnirs_analyses.app.tabs.session.method_settings_card import MethodSettingsCard
 from fnirs_analyses.app.tabs.session.new_dataset_dialog import NewDatasetDialog
+from fnirs_analyses.app.tabs.session.positions_card import PositionsCard
 from fnirs_analyses.app.tabs.session.sidebar import SourceSidebar
 from fnirs_analyses.app.tabs.session.streams_card import StreamsCard
 from fnirs_analyses.app.theme import TOKENS
@@ -46,14 +48,19 @@ from fnirs_analyses.app.views.session.streams import (
     default_choice,
 )
 from fnirs_analyses.app.widgets.responsive import ResponsiveRow
+from fnirs_analyses.session.commands import SetPositions
 from fnirs_analyses.session.dataset import (
+    PositionsFacts,
+    check_positions,
     dataset_of,
     has_positions,
     import_file,
     list_datasets,
     list_recordings,
     new_dataset,
+    positions_facts,
     recording_path,
+    save_positions,
     subject_facts,
 )
 from fnirs_analyses.session.factory import FileSpec, LslSpec, SourceSpec
@@ -61,11 +68,24 @@ from fnirs_analyses.session.snapshot import Snapshot
 
 CARDS_BREAKPOINT_PX = 920  # the Markers card and the other cards side by side from this width
 RECORDING_FILTER = "Recordings (*.nirs *.snirf)"
+OPTODES_FILTER = "Optode positions (*optodes.tsv)"
 
 
 def choose_recording(parent: QWidget, start: Path) -> str:
     """Return the recording the user picks, starting in ``start``; ``""`` when cancelled."""
     return QFileDialog.getOpenFileName(parent, "Open recording", str(start), RECORDING_FILTER)[0]
+
+
+def choose_optodes(parent: QWidget, start: Path) -> str:
+    """Return the ``optodes.tsv`` the user picks, starting in ``start``; ``""`` when
+    cancelled."""
+    return QFileDialog.getOpenFileName(parent, "Positions from file", str(start), OPTODES_FILTER)[0]
+
+
+def confirm(parent: QWidget, title: str, text: str) -> bool:
+    """Return whether the user goes ahead with ``text``."""
+    answer = QMessageBox.question(parent, title, text)
+    return answer == QMessageBox.StandardButton.Yes
 
 
 class SessionTab(Tab):
@@ -90,6 +110,7 @@ class SessionTab(Tab):
         self._dataset: Path | None = None
         self._recordings: tuple[Path, ...] = ()
         self._chosen: Path | None = None
+        self._positions: PositionsFacts | None = None
         self.sidebar = SourceSidebar()
         column = page_layout(self, self.sidebar)
         row, _ = title_row(TITLE, CONTEXT)
@@ -107,6 +128,10 @@ class SessionTab(Tab):
         self.cards.add(self.markers, 4)
         self.cards.add(self._settings_column(), 3)
         column.addWidget(self.cards)
+        self.positions = PositionsCard()
+        self.positions.hide()
+        self.positions.from_file.connect(self._positions_from_file)
+        column.addWidget(self.positions)
         column.addStretch(1)
         self.sidebar.open_button.clicked.connect(self._open)
         self.sidebar.open_file_button.clicked.connect(self._open_file)
@@ -135,6 +160,7 @@ class SessionTab(Tab):
             else:
                 self._show_dataset(dataset_of(source.recording))
             self.streams.fields.refresh()  # a capture or a finalized one takes a run
+            self._positions = self._read_positions()
         self._editing.follow(snapshot.settings.markers)
         self._show()
 
@@ -150,6 +176,9 @@ class SessionTab(Tab):
         self.streams.setVisible(view.streams is not None)
         if view.streams is not None:
             self.streams.update_view(view.streams)
+        self.positions.setVisible(view.positions is not None)
+        if view.positions is not None:
+            self.positions.update_view(view.positions)
 
     def _settings_column(self) -> QWidget:
         """Return the column of the baseline and method settings cards."""
@@ -178,6 +207,7 @@ class SessionTab(Tab):
                     self._dataset,
                     self._recordings,
                     self._chosen,
+                    self._positions,
                 ),
             )
         )
@@ -226,7 +256,6 @@ class SessionTab(Tab):
                 inputs.subject,
                 inputs.run,
                 age=inputs.age,
-                optodes=inputs.optodes or None,
             )
         except (OSError, ValueError) as error:
             report(f"Could not import {Path(path).name}: {error}")
@@ -320,10 +349,54 @@ class SessionTab(Tab):
                 *chosen,
                 str(recording.absolute()),
                 None if facts.participant else inputs.age,
-                inputs.optodes or None,
             )
         )
         fields.refresh()
+
+    def _recording(self) -> Path:
+        """Return the open source's recording: the file, or the stream's capture target."""
+        source = self._context.source()
+        return Path(source.path if isinstance(source, FileSpec) else source.recording).absolute()
+
+    def _read_positions(self) -> PositionsFacts | None:
+        try:
+            return positions_facts(self._recording())
+        except (OSError, ValueError) as error:
+            self._context.report(f"Could not read the positions' files: {error}")
+            return None
+
+    def _positions_from_file(self) -> None:
+        """Set the positions from an ``optodes.tsv`` the user picks, after checking it covers
+        the source and, when the subject has positions, asking first."""
+        if self._snapshot is None or self._view is None or self._view.positions is None:
+            return
+        folder = self._context.folders.montages
+        folder.mkdir(parents=True, exist_ok=True)
+        path = choose_optodes(self, folder)
+        if not path:
+            return
+        channels = self._snapshot.source.channels
+        report = self._context.report
+        try:
+            check_positions(path, channels)
+        except (OSError, ValueError) as error:
+            report(f"Could not use {Path(path).name}: {error}")
+            return
+        replaces = self._view.positions.replaces
+        if replaces and not confirm(self, "Replace positions", f"{replaces} Go ahead?"):
+            return
+        self._save_positions(optodes=path)
+
+    def _save_positions(self, **given: object) -> None:
+        """Save ``optodes`` or ``montage`` as the subject's positions and send them."""
+        try:
+            montage = save_positions(self._recording(), self._snapshot.source.channels, **given)
+        except (OSError, ValueError) as error:
+            self._context.report(f"Could not save the positions: {error}")
+            return
+        self._context.submit(SetPositions(montage))
+        self._positions = self._read_positions()
+        self._show()
 
     def _edit_markers(self, edit: object) -> None:
         self._editing.edit(edit)

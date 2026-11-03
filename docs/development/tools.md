@@ -30,7 +30,8 @@ demographics workbook (`read_ages`, which refuses missing or invalid ages).
 
 `tools/datasets/sport2_to_bids.py` converts the Sport2 dataset (`SOURCE`, the untouched original
 in `data/raw/Sport2FingerTapping`) into `data/bids/sport2` (`TARGET`) with the program's own
-importer: each subject's SNIRF with its optode files and the finger-tapping marker names. It
+importer: each subject's SNIRF with the finger-tapping marker names, then its optode files
+(`write_positions`). It
 carries over everything else the original supplies (participants, description fields,
 `optodes.json`, extra sidecar keys, `acq_time`, `sourcedata/` and the in-folder `.nirs` exports,
 which go to `sourcedata/`) and prints a loss report: every original file with its destination,

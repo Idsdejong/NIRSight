@@ -1,7 +1,8 @@
 """The Session tab's view: the dataset and its recordings, the source and what it provides, the
-marker map and its editor, the baseline rule and the method settings. A module per card:
-``markers`` (with the draft in ``draft``), ``baseline`` and ``method_settings``; ``streams`` for
-discovery and ``import_form`` for a new recording's fields; the sidebar is here.
+marker map and its editor, the baseline rule, the method settings and the positions. A module
+per card: ``markers`` (with the draft in ``draft``), ``baseline``, ``method_settings`` and
+``positions``; ``streams`` for discovery and ``import_form`` for a new recording's fields; the
+sidebar is here.
 
 File and LSL sources share the dataset, marker and baseline controls; streams add discovery
 through a frozen SessionInputs.
@@ -24,6 +25,7 @@ from fnirs_analyses.app.views.session.method_settings import (
     MethodSettingsView,
     method_settings_view,
 )
+from fnirs_analyses.app.views.session.positions import PositionsView, positions_view
 from fnirs_analyses.app.views.session.streams import (
     Discovery,
     MarkerMode,
@@ -32,6 +34,7 @@ from fnirs_analyses.app.views.session.streams import (
     streams_view,
 )
 from fnirs_analyses.core.channels import pairs, wavelengths
+from fnirs_analyses.session.dataset import PositionsFacts
 from fnirs_analyses.session.factory import FileSpec, LslSpec, SourceSpec
 from fnirs_analyses.session.snapshot import Snapshot, SourceInfo
 
@@ -74,11 +77,12 @@ class SessionInputs:
     dataset: Path | None = None
     recordings: tuple[Path, ...] = ()
     chosen: Path | None = None
+    positions: PositionsFacts | None = None
 
 
 @dataclass(frozen=True, slots=True)
 class SessionView:
-    """The Session tab."""
+    """The Session tab; ``positions`` is None for a source of no dataset recording."""
 
     title: str
     context: str
@@ -87,6 +91,7 @@ class SessionView:
     baseline: BaselineView
     method_settings: MethodSettingsView
     streams: StreamsView | None
+    positions: PositionsView | None = None
 
 
 def session_view(
@@ -96,7 +101,8 @@ def session_view(
     """Return the Session tab for ``snapshot``.
 
     ``inputs`` holds the source, the marker-map draft, the selected source kind,
-    discovery results, stream choices, and the datasets and recordings.
+    discovery results, stream choices, the datasets and recordings, and what the open
+    recording's dataset holds for its positions.
     """
     source = inputs.source
     live = inputs.kind == "lsl"
@@ -133,6 +139,9 @@ def session_view(
         baseline=baseline_view(snapshot),
         method_settings=method_settings_view(snapshot),
         streams=streams_view(inputs.discovery, inputs.choice) if live else None,
+        positions=(
+            None if inputs.positions is None else positions_view(snapshot.source, inputs.positions)
+        ),
     )
 
 

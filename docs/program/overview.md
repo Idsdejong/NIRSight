@@ -22,7 +22,7 @@ classifiers beat TS's built-in SVM without depending on TS's features.
 | Information | Comes from | Without it |
 |---|---|---|
 | Channel names, wavelengths, sample rate | The source (file or LSL stream info) | Required |
-| Optode positions, distances | The subject's BIDS `optodes.tsv`/`coordsystem.json` (written from the SNIRF's positions when missing; for a stream without them, an optode file given at Connect) | Raw and OD only; no Hb, no maps |
+| Optode positions, distances | The subject's BIDS `optodes.tsv`/`coordsystem.json` (written from the SNIRF's positions when missing; otherwise set on Session's Positions card from a file or a preset, also mid-capture) | Raw and OD only; no Hb, no maps |
 | Marker values and times | The recording's `events.tsv` (written from the SNIRF's stim groups when missing) or the marker stream, text or numbers | No events: Response off, Classify predicts only |
 | Marker names and roles | The dataset's marker map (`nirsight.json`), edited in the Session tab's Markers card | Raw values; the baseline-markers rule and task shading off; scoring only for markers already named like a class label |
 | Which names a model's classes accept | The model | Required for Classify |

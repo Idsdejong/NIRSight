@@ -55,15 +55,16 @@ def test_a_known_participant_keeps_its_age() -> None:
     assert target_view(INPUTS, FACTS).age_enabled
 
 
-def test_an_optode_file_is_asked_only_without_other_positions() -> None:
+def test_positions_come_from_the_subject_the_file_or_later_in_session() -> None:
     subject = target_view(INPUTS, SubjectFacts("motor", positions=True))
-    assert (subject.positions, subject.asks_optodes) == ("From sub-01's optodes.tsv", False)
+    assert subject.positions == "From sub-01's optodes.tsv"
     file = target_view(INPUTS, FACTS, file_positions=True)
-    assert not file.asks_optodes and file.positions.startswith("From the file")
-    neither = target_view(INPUTS, FACTS)
-    assert (neither.positions, neither.asks_optodes) == (NO_POSITIONS, True)
-    given = target_view(TargetInputs(STUDY, "01", optodes="x/sub-01_optodes.tsv"), FACTS)
-    assert given.positions == "From sub-01_optodes.tsv"
+    assert file.positions.startswith("From the file")
+    assert (
+        target_view(INPUTS, FACTS).positions
+        == NO_POSITIONS
+        == ("None: set them in Session once open")
+    )
 
 
 def test_the_form_shows_the_file_and_the_chosen_dataset() -> None:

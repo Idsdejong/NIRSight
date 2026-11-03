@@ -306,14 +306,14 @@ the marker-map draft, discovery and choices, and the datasets with the chosen on
     - Age ("not set" at 0, in years) with a muted note: "Optional; written to participants.tsv",
       or, for a participant with a row, the field off and "From participants.tsv: 30 years".
     - Positions: "From sub-01's optodes.tsv", "From the file; written as the subject's
-      optodes.tsv", or, with neither, "None: Hb is unavailable; …" and an optode-file row
-      (read-only path, Choose… for an `*optodes.tsv`, Clear).
+      optodes.tsv", or, with neither, "None: set them in Session once open" (the Positions card;
+      M12.7 removed the form's optode-file row).
     - Recording: `sub-01_task-motor_run-03` (mono), and in the warning color what is missing:
       "Choose a dataset", "Enter a subject label", "A subject label has only letters and digits
       (BIDS)", the dataset's read error, or "Run 02 of sub-01 exists; run 03 is free".
     - A muted note on what Import does, then Cancel and **Import**, enabled while nothing is
       missing. Import runs `session.dataset.import_file` and opens the new recording; an error
-      (an existing recording, an unreadable optode file) shows in the message bar.
+      (an existing recording, an unreadable file) shows in the message bar.
   - For LSL: the marker-stream choice (same host, pick from the table, none).
   - "What the source provides": channels ("96 · 48 pairs at 760 and 850 nm"), rate, length,
     positions ("48 pairs", or "none: no Hb"), participant age ("30 years" or "unknown"), markers
@@ -324,11 +324,11 @@ the marker-map draft, discovery and choices, and the datasets with the chosen on
     and again on Discover. Context says "Discovering?", the number found, or the error. Selecting
     a regular row chooses data; in Pick mode an irregular row chooses markers. It never opens a
     source. Below the table, the new recording's fields, as in the import dialog (subject, run,
-    age, an optode file when the subject has no positions, the recording's name and what is
-    missing), then a muted note and **Connect**, enabled once a data stream (and in Pick mode a
-    marker stream) is chosen and the recording can be made. Connect starts a new session that
-    captures the stream into that recording (`LslSpec` with its path, the age for a new
-    participant, the optode file); the run moves on to the next free one.
+    age, where positions come from, the recording's name and what is missing), then a muted
+    note and **Connect**, enabled once a data stream (and in Pick mode a marker stream) is chosen
+    and the recording can be made. Connect starts a new session that captures the stream into
+    that recording (`LslSpec` with its path and the age for a new participant); the run moves on
+    to the next free one. A stream without positions gets them on the Positions card.
   - **Markers** ("Names and roles for marker values"; M13.7): the marker map is edited here, and
     there are no files or file buttons.
     - With a cross, while the draft isn't a valid map: "Not applied: 2 problems · the session keeps
@@ -349,7 +349,22 @@ the marker-map draft, discovery and choices, and the datasets with the chosen on
     source's ("Reset to the source's rate (10.1725 Hz)"), enabled while a rate is set. The note
     says the per-sample methods count samples at the rate and a change recomputes the history.
     The participant's age is a fact of the recording (`participants.tsv`), shown in the sidebar.
-
+  - **Positions** (M12.7), below the cards row, for any source of a dataset recording, file or
+    stream (`app/views/session/positions.py`, `app/tabs/session/positions_card.py`):
+    - Where they come from: "From sub-01's optodes.tsv · 3D, in mm", "From the source; saving
+      writes them as the subject's optodes.tsv", or "None: Hb is unavailable. From file… sets
+      them, e.g. a preset in data/montages"; in the warning colour, "No positions for S3_D4, …"
+      when they miss pairs.
+    - The montage map (as on Response) with each channel in `CONTEXT_SERIES` grey and labelled
+      with its distance in mm; hover shows "S1_D1 · 30.0 mm".
+    - A muted note (positions belong to the subject; saving recomputes Hb at once, also during a
+      capture) and **From file…**: a picker for `*optodes.tsv`, starting in `data/montages/`
+      (created when missing). The file is checked first: one that misses pairs, numbers its
+      optodes with gaps, or has no `coordsystem.json` with its units is refused in the message bar
+      ("Could not use x_optodes.tsv: x_optodes.tsv has no positions for S2_D2, …") and nothing is
+      written. When the subject has positions, a question asks first: "Replaces sub-01's
+      positions, used by its 3 runs. Go ahead?". Then the files are copied as the subject's
+      (`session.dataset.save_positions`) and `SetPositions` recomputes the session.
 ### Signals (M7.1–M7.2)
 
 - **Sidebar:**

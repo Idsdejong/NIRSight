@@ -16,6 +16,7 @@ from dataclasses import dataclass
 from fnirs_analyses.analysis.response.settings import ResponseSettings
 from fnirs_analyses.core.baseline import BaselineRule
 from fnirs_analyses.core.events import MarkerMap
+from fnirs_analyses.core.montage import Montage
 from fnirs_analyses.processing.base import check_processing_sample_rate
 from fnirs_analyses.processing.presets import Preset
 from fnirs_analyses.sources.file import MAX_SPEED
@@ -29,6 +30,7 @@ __all__ = [
     "Seek",
     "SetBaselineRule",
     "SetMarkers",
+    "SetPositions",
     "SetResponse",
     "SetSpeed",
     "SetViewPreset",
@@ -75,6 +77,14 @@ class SetResponse:
     a model change refits."""
 
     settings: ResponseSettings
+
+
+@dataclass(frozen=True, slots=True)
+class SetPositions:
+    """Use ``montage`` for the source's optode positions; recomputes the view and refits the GLM.
+    A montage that doesn't cover the source's pairs gives a warning and changes nothing."""
+
+    montage: Montage
 
 
 @dataclass(frozen=True, slots=True)
@@ -135,6 +145,7 @@ Command = (
     | SetViewPreset
     | SetProcessingSampleRate
     | SetResponse
+    | SetPositions
     | Pause
     | Resume
     | SetSpeed

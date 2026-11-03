@@ -7,6 +7,7 @@ import json
 from dataclasses import replace
 from pathlib import Path
 
+import numpy as np
 import pytest
 
 from fnirs_analyses.analysis.quality import QualityThresholds
@@ -16,13 +17,19 @@ from fnirs_analyses.analysis.response.settings import (
     ResponseSettings,
 )
 from fnirs_analyses.core.baseline import BaselineMarkers
-from fnirs_analyses.formats.bids.paths import recording_path
+from fnirs_analyses.core.montage import Montage
+from fnirs_analyses.core.recording import Recording
+from fnirs_analyses.formats.bids.paths import capture_path, recording_path
+from fnirs_analyses.formats.bids.read import read_bids_recording
 from fnirs_analyses.formats.bids.write import create_dataset, import_recording
 from fnirs_analyses.processing.presets import TS_INSPIRED
+from fnirs_analyses.session.capture import Capture
 from fnirs_analyses.session.dataset import (
     DatasetConfig,
+    PositionsFacts,
     SubjectFacts,
     dataset_of,
+    finish_capture,
     has_positions,
     import_file,
     list_datasets,
@@ -30,10 +37,13 @@ from fnirs_analyses.session.dataset import (
     model_path,
     models,
     new_dataset,
+    positions_facts,
     save_config,
+    save_positions,
     subject_facts,
 )
 from fnirs_analyses.session.settings import SessionSettings
+from fnirs_analyses.sources.file import FileSource
 from tests.fnirs_analyses import helpers
 
 
@@ -174,3 +184,71 @@ def test_has_positions_reads_the_file(tmp_path: Path) -> None:
 
     assert has_positions(with_positions)
     assert not has_positions(without)
+
+
+def _imported(tmp_path: Path) -> tuple[Path, Recording]:
+    dataset = new_dataset(tmp_path, "study", "motor")
+    recording = helpers.as_recording(helpers.synthetic_recording())
+    snirf = helpers.write_snirf(recording, tmp_path / "r.snirf")
+    target = recording_path(dataset, "01", "motor", 1)
+    import_recording(snirf, target)
+    return target, recording
+
+
+def test_positions_that_do_not_cover_the_source_are_refused_and_nothing_is_written(
+    tmp_path: Path,
+) -> None:
+    target, recording = _imported(tmp_path)
+    optodes = target.with_name("sub-01_optodes.tsv")
+    before = optodes.read_bytes()
+    preset = tmp_path / "montages" / "small_optodes.tsv"
+    preset.parent.mkdir()
+    preset.write_text("name\ttype\tx\ty\tz\nS1\tsource\t0\t0\t0\nD1\tdetector\t25\t0\t0\n", "utf-8")
+    preset.with_name("small_coordsystem.json").write_text('{"NIRSCoordinateUnits": "mm"}', "utf-8")
+
+    with pytest.raises(ValueError, match="no positions for S2_D2, S3_D3, S4_D4"):
+        save_positions(target, recording.channels, optodes=preset)
+    assert optodes.read_bytes() == before
+    with pytest.raises(ValueError, match="miss S2_D2"):
+        save_positions(
+            target, recording.channels, montage=Montage(((0, 0, 0),), ((1, 0, 0),), ("S1_D1",))
+        )
+
+
+def test_saved_positions_are_the_subjects_for_every_run(tmp_path: Path) -> None:
+    target, recording = _imported(tmp_path)
+    farther = replace(
+        recording.montage,
+        detectors=tuple((x + 10.0, y, z) for x, y, z in recording.montage.detectors),
+    )
+
+    saved = save_positions(target, recording.channels, montage=farther)
+
+    assert saved == farther
+    assert saved.distances_mm(saved.pairs).tolist() == [40.0] * 4
+    second = recording_path(target.parents[2], "01", "motor", 2)
+    assert read_bids_recording(target).montage == farther
+    facts = positions_facts(second)  # a run not recorded yet, as during a capture
+    assert facts == PositionsFacts("01", target.with_name("sub-01_optodes.tsv"), 1)
+    assert positions_facts(tmp_path / "outside.snirf") is None
+
+
+def test_finalizing_a_capture_keeps_the_positions_saved_meanwhile(tmp_path: Path) -> None:
+    dataset = new_dataset(tmp_path, "study", "motor")
+    recording = helpers.as_recording(helpers.synthetic_recording())
+    target = recording_path(dataset, "01", "motor", 1)
+    info = replace(FileSource(recording).info, kind="lsl")
+    capture = Capture(capture_path(target), info, "01")
+    capture.write(
+        recording.times - recording.times[0], recording.intensities, np.empty(0), np.empty(0)
+    )
+    capture.close()
+    farther = replace(
+        recording.montage,
+        detectors=tuple((x + 10.0, y, z) for x, y, z in recording.montage.detectors),
+    )
+    save_positions(target, recording.channels, montage=farther)
+
+    finish_capture(target)
+
+    assert read_bids_recording(target).montage == farther

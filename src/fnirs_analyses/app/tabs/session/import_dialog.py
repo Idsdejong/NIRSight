@@ -1,6 +1,6 @@
 """The import dialog: a file from outside ``data/bids`` becomes a recording of a dataset. It asks
-for the dataset (or a new one), subject, run, age and, when nothing else has positions, an optode
-file; the tab then imports and opens the recording."""
+for the dataset (or a new one), subject, run and age, and says where positions will come from;
+the tab then imports and opens the recording."""
 
 from __future__ import annotations
 

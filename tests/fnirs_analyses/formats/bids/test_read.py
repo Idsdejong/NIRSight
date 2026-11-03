@@ -12,7 +12,7 @@ import pytest
 from fnirs_analyses.core.events import Marker
 from fnirs_analyses.core.recording import Recording
 from fnirs_analyses.formats.bids.paths import recording_path
-from fnirs_analyses.formats.bids.read import read_bids_recording
+from fnirs_analyses.formats.bids.read import check_optodes, read_bids_recording
 from fnirs_analyses.formats.bids.write import import_recording
 
 EVENTS = "sub-01_task-tapping_run-01_events.tsv"
@@ -112,3 +112,30 @@ def test_a_shared_events_file_is_read_and_never_shadowed(dataset: Path, snirf: P
 
     assert not (target.parent / EVENTS).exists()
     assert found.markers == (Marker(101.0, "go"),)
+
+
+def _optodes(folder: Path, rows: list[str], units: str | None = "mm") -> Path:
+    folder.mkdir(parents=True, exist_ok=True)
+    tsv = folder / "preset_optodes.tsv"
+    tsv.write_text("\n".join(["name\ttype\tx\ty\tz", *rows]) + "\n", encoding="utf-8")
+    if units is not None:
+        coordsystem = folder / "preset_coordsystem.json"
+        coordsystem.write_text(json.dumps({"NIRSCoordinateUnits": units}), encoding="utf-8")
+    return tsv
+
+
+def test_a_chosen_optode_file_must_cover_every_pair(tmp_path: Path, recording: Recording) -> None:
+    optodes = [f"S{k}\tsource\t{k}\t0\t0" for k in range(1, 5)]
+    optodes += [f"D{k}\tdetector\t{k}\t3\t0" for k in range(1, 4)]
+
+    with pytest.raises(ValueError, match="has no positions for S4_D4"):
+        check_optodes(_optodes(tmp_path / "a", optodes), recording.channels)
+    covering = optodes + ["D4\tdetector\t4\t3\t0"]
+    montage = check_optodes(_optodes(tmp_path / "b", covering, "cm"), recording.channels)
+    assert montage.pairs == ("S1_D1", "S2_D2", "S3_D3", "S4_D4")
+    assert montage.distances_mm(montage.pairs).tolist() == [30.0] * 4
+    with pytest.raises(ValueError, match="has no coordsystem.json with its units"):
+        check_optodes(_optodes(tmp_path / "c", covering, None), recording.channels)
+    gaps = [row for row in covering if not row.startswith("S2")]
+    with pytest.raises(ValueError, match="without gaps"):
+        check_optodes(_optodes(tmp_path / "d", gaps), recording.channels)

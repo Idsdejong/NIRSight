@@ -779,7 +779,7 @@ open until the export comparison or the user settles them (M12.4).
     came with it. The tab shows sent settings until a snapshot carries them, or until other
     settings replace them. Rest values can be shown as averages; hidden task conditions drop
     their panels only, not their predictors.
-- [ ] **M12.7 Positions: card, presets, From file.** **interface**
+- [x] **M12.7 Positions: card, presets, From file.** **interface**
   - A replace path for the subject's optode files (`formats/bids/write.py`, `session/dataset.py`)
     with the coverage check; `AppFolders.montages`; `tools/datasets/export_montages.py`.
   - `SetPositions` with the recompute; the Positions card with the map and From file….
@@ -788,6 +788,15 @@ open until the export comparison or the user settles them (M12.4).
   - Tests: write and read back; a file that doesn't cover the source is refused and nothing is
     written; the recompute changes Hb; finalising a capture keeps the saved file.
   - ui.md Session section, formats.md, bids-datasets.md's note on the editor.
+  - Done (2026-11-03). `formats.bids.write.write_positions` replaces the files that apply (else
+    writes the subject's); `read.check_optodes` refuses a file that misses pairs, has gaps or no
+    units, naming why (the reader's silent `None` stays for opening a recording).
+    `session.dataset.save_positions` checks, writes and reads back; `positions_facts` says what a
+    recording's dataset holds. `Session.info` now carries the positions `SetPositions` set, and a
+    capture's SNIRF probe follows them (`Capture.set_montage`). The optode argument went from
+    `import_recording`, `finalize_capture` and `complete_recording` too; `sport2_to_bids` writes
+    the original optode files with `write_positions` after the import. The card sits below the
+    cards row; Edit on map… comes with M12.8.
 - [ ] **M12.8 Edit on map.**
   - `core/montage.py` `with_distance` and `scaled`, tested: the exact distance after a move, the
     knock-on distances, the median after scaling.

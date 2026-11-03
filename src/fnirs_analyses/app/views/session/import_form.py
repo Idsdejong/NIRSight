@@ -1,6 +1,6 @@
 """The import form, and the new recording it shares with the stream capture: the dataset, subject,
-run, age and optode file, what the dataset already holds for them, and why the recording can't be
-made yet. Pure: the facts come from ``session.dataset.subject_facts``.
+run and age, where positions will come from, what the dataset already holds for them, and why the
+recording can't be made yet. Pure: the facts come from ``session.dataset.subject_facts``.
 
 The run is the next free one until the user picks another; choosing another dataset or subject
 goes back to the next free one.
@@ -15,33 +15,31 @@ from pathlib import Path
 from fnirs_analyses.session.dataset import SubjectFacts
 
 LABEL = re.compile(r"^[A-Za-z0-9]+$")
-NO_POSITIONS = "None: Hb is unavailable; an optodes.tsv (with its coordsystem.json) gives them"
+NO_POSITIONS = "None: set them in Session once open"
 
 
 @dataclass(frozen=True, slots=True)
 class TargetInputs:
     """The new recording as the user has set it; ``run`` None is the next free run, ``age`` None
-    is not set, ``optodes`` ``""`` is none."""
+    is not set."""
 
     dataset: Path | None = None
     subject: str = ""
     run: int | None = None
     age: int | None = None
-    optodes: str = ""
 
 
 @dataclass(frozen=True, slots=True)
 class TargetView:
     """The new recording's fields: the run shown, its name (``""`` until known), the age field and
-    its note, where positions come from, whether an optode file is asked for, and the problem that
-    keeps it from being made (``""``: none)."""
+    its note, where positions come from, and the problem that keeps it from being made (``""``:
+    none)."""
 
     run: int
     name: str
     age_enabled: bool
     age_note: str
     positions: str
-    asks_optodes: bool
     problem: str
 
     @property
@@ -78,17 +76,13 @@ def target_view(
         age_enabled, age_note = False, f"From participants.tsv: {age}"
     else:
         age_enabled, age_note = True, "Optional; written to participants.tsv"
-    asks_optodes = False
     if facts is not None and facts.positions:
         positions = f"From sub-{subject}'s optodes.tsv"
     elif file_positions:
         positions = "From the file; written as the subject's optodes.tsv"
     else:
-        asks_optodes = True
-        positions = f"From {Path(inputs.optodes).name}" if inputs.optodes else NO_POSITIONS
-    return TargetView(
-        run, name, age_enabled, age_note, positions, asks_optodes, _problem(inputs, facts, error)
-    )
+        positions = NO_POSITIONS
+    return TargetView(run, name, age_enabled, age_note, positions, _problem(inputs, facts, error))
 
 
 def import_form_view(

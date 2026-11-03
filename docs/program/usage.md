@@ -23,15 +23,15 @@ any other `.nirs` or `.snirf` file first. The import form asks for:
   keeps **Import** off and names the free one;
 - the age, for a participant without a `participants.tsv` row (optional; a known participant's
   age is shown and kept);
-- an optode file (an `optodes.tsv` with its `coordsystem.json` next to it), asked only when
-  neither the subject's BIDS files nor the file has positions; without one, Hb is unavailable.
+- where positions will come from: the subject's BIDS files, else the file; with neither, Hb is
+  unavailable until the Positions card sets them (below).
 
 **Import** copies a SNIRF byte for byte (a `.nirs` file is converted), writes its BIDS files with
 `trial_type` from the dataset's marker map, and opens the new recording. BIDS files next to the
 file are ignored. An existing recording is never replaced, and an error shows in the message
 bar; a failure partway leaves what was written, and importing again writes only what is still
 missing. Scripts can call `fnirs_analyses.session.dataset.import_file(source, dataset, subject,
-run, age=, optodes=)`, for example S01R1 and S01R2 into `finger-tapping-2025` (task `tapping`):
+run, age=)`, for example S01R1 and S01R2 into `finger-tapping-2025` (task `tapping`):
 
 ```powershell
 uv run python -c "from fnirs_analyses.session.dataset import import_file as i; [i(f'data/raw/NIRS-FingerTappingDataset_Published2025/S01/S01R{r}_TRIM.nirs', 'data/bids/finger-tapping-2025', '01', r) for r in (1, 2)]"
@@ -113,13 +113,23 @@ always stay. The frequency response shows each filter's gain and the whole chain
 view preset's. "Apply and recompute" makes the draft the view preset and recomputes the history;
 Revert goes back to the view preset. Presets aren't saved as files.
 
+## Positions
+
+**Session → Positions** shows the open recording's positions on a map with each channel's
+distance. **From file…** opens in `data/montages/`, the presets folder (`uv run python -m
+tools.datasets.export_montages` writes the finger-tapping-2025 and Sport2 presets there), and
+takes any `optodes.tsv` with its `coordsystem.json` next to it. A file that doesn't cover every
+pair of the source is refused with the missing pairs named, and nothing is written. Otherwise,
+after a question when the subject has positions, it becomes the subject's `optodes.tsv` for all of
+its runs, and the session recomputes Hb at once, also during a capture.
+
 ## Live input
 
 For live input, choose **Session → LSL stream → Discover**, choose a regular data stream and
 same-host, picked or no markers, and the dataset in the sidebar. Then fill in the new recording
 below the table: the subject, the run (the next free one unless you pick another), the age for a
-new participant and, when the subject has no optode files, an optode file (without one, Hb is
-unavailable). **Connect** stays off until the recording can be made. Channel names come from the
+new participant. A subject without optode files streams without Hb until the Positions card
+sets them (below), also during the capture. **Connect** stays off until the recording can be made. Channel names come from the
 sender and must read `S#_D# <nm>`; markers may be text or numbers. Both inlets use clocksync
 only, so timestamp gaps stay visible. The old Textual monitor and live plot have been retired.
 

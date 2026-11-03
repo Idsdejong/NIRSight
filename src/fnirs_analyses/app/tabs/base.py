@@ -20,7 +20,8 @@ from fnirs_analyses.session.snapshot import Snapshot
 
 @dataclass(frozen=True, slots=True)
 class AppFolders:
-    """The data root, whose ``bids/`` holds the datasets."""
+    """The data root, whose ``bids/`` holds the datasets and ``montages/`` the position presets
+    (``<name>_optodes.tsv`` with ``<name>_coordsystem.json``)."""
 
     data: Path
 
@@ -28,6 +29,11 @@ class AppFolders:
     def bids(self) -> Path:
         """Return the folder of the datasets."""
         return self.data / "bids"
+
+    @property
+    def montages(self) -> Path:
+        """Return the folder of the position presets."""
+        return self.data / "montages"
 
 
 @dataclass(frozen=True, slots=True)

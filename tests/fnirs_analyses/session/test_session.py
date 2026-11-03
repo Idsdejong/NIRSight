@@ -19,6 +19,7 @@ from fnirs_analyses.core.baseline import (
     FirstSeconds,
 )
 from fnirs_analyses.core.events import Marker, MarkerMap
+from fnirs_analyses.core.montage import Montage
 from fnirs_analyses.core.recording import Recording
 from fnirs_analyses.formats.nirs import read_nirs
 from fnirs_analyses.processing.base import PipelineContext
@@ -32,6 +33,7 @@ from fnirs_analyses.session.commands import (
     Seek,
     SetBaselineRule,
     SetMarkers,
+    SetPositions,
     SetProcessingSampleRate,
     SetResponse,
     SetSpeed,
@@ -270,6 +272,29 @@ def test_a_view_preset_change_rebuilds_the_pipeline_only(recording: Recording) -
     assert snapshot.quality.baseline is flags
     assert snapshot.settings.view_preset.name == "No filters"
     assert texts(session)[-1] == "View preset No filters; recomputed 240 samples"
+
+
+def test_positions_recompute_hb_and_positions_missing_pairs_are_refused(
+    recording: Recording,
+) -> None:
+    session = started(recording, settings_with(FirstSeconds(20.0)), 30)
+    before = session.snapshot().taps["hb"].values.copy()
+    montage = recording.montage
+    farther = dataclasses.replace(  # every distance from 30 to 60 mm
+        montage, detectors=tuple((x + 30.0, y, z) for x, y, z in montage.detectors)
+    )
+
+    session.step([SetPositions(farther)])
+    snapshot = session.snapshot()
+
+    assert snapshot.source.montage == farther
+    np.testing.assert_allclose(snapshot.taps["hb"].values[: len(before)], before / 2, rtol=1e-9)
+    assert texts(session)[-1] == "Positions of 4 pairs; recomputed 240 samples"
+    session.step([SetPositions(Montage(((0.0, 0.0, 0.0),), ((30.0, 0.0, 0.0),), ("S1_D1",)))])
+    assert texts(session, Level.WARNING)[-1] == (
+        "Positions miss S2_D2, S3_D3, S4_D4; the positions in use stay"
+    )
+    assert session.snapshot().source.montage == farther
 
 
 def test_a_placeholder_preset_gives_a_warning_and_changes_nothing(

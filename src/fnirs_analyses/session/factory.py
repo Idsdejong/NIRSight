@@ -86,15 +86,14 @@ class LslSpec:
     """A live data stream and optional markers, captured as ``recording``: a new recording's path
     in a dataset (``sub-01_task-motor_run-03_nirs.snirf``).
 
-    ``age`` is used when the subject has no ``participants.tsv`` row, ``optodes`` (an
-    ``optodes.tsv`` with its ``coordsystem.json``) when it has no optode files.
+    ``age`` is used when the subject has no ``participants.tsv`` row. Positions come from the
+    subject's optode files; without them they are set in Session once open (``SetPositions``).
     """
 
     stream: LslStream
     markers: LslStream | None
     recording: str
     age: int | None = None
-    optodes: str | None = None
 
     @property
     def label(self) -> str:
@@ -103,8 +102,6 @@ class LslSpec:
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "recording", os.fspath(self.recording))
-        if self.optodes is not None:
-            object.__setattr__(self, "optodes", os.fspath(self.optodes))
 
 
 SourceSpec = FileSpec | LslSpec
@@ -198,8 +195,8 @@ def open_session(
 def open_capture(spec: LslSpec) -> tuple[LslSource, Capture]:
     """Open the stream of ``spec`` and its capture at ``capture_path(spec.recording)``.
 
-    Positions come from the subject's optode files, else ``spec.optodes``, else none; the age from
-    the subject's ``participants.tsv`` row, else ``spec.age``. Raise ``FileExistsError`` when the
+    Positions come from the subject's optode files, else none; the age from the subject's
+    ``participants.tsv`` row, else ``spec.age``. Raise ``FileExistsError`` when the
     recording or its capture exists; the capture writer refuses channels not named ``S#_D# nm``.
     """
     recording = Path(spec.recording).absolute()
@@ -209,11 +206,10 @@ def open_capture(spec: LslSpec) -> tuple[LslSource, Capture]:
             raise FileExistsError(f"{path} exists; choose another run")
     source = LslSource.open(spec.stream, spec.markers)
     try:
-        optodes = None if spec.optodes is None else Path(spec.optodes)
         known = read_participant(recording) is not None
         source.info = replace(
             source.info,
-            montage=read_montage(recording, source.info.channels, optodes),
+            montage=read_montage(recording, source.info.channels),
             participant_age_years=read_age(recording) if known else spec.age,
         )
         return source, Capture(capture, source.info, parse_name(recording.name)[0]["sub"])

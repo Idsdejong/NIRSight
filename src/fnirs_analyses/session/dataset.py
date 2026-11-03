@@ -25,6 +25,7 @@ from pathlib import Path
 from fnirs_analyses.analysis.quality import QualityThresholds
 from fnirs_analyses.analysis.response.settings import DEFAULT_RESPONSE, ResponseSettings
 from fnirs_analyses.core.baseline import baseline_rule_from_dict
+from fnirs_analyses.core.channels import ChannelInfo
 from fnirs_analyses.core.events import MarkerMap
 from fnirs_analyses.core.json_files import (
     check_keys,
@@ -33,6 +34,7 @@ from fnirs_analyses.core.json_files import (
     require_text,
     write_json,
 )
+from fnirs_analyses.core.montage import Montage
 from fnirs_analyses.formats import read_recording
 from fnirs_analyses.formats.bids.paths import (
     capture_path,
@@ -43,15 +45,27 @@ from fnirs_analyses.formats.bids.paths import (
     recording_path,
     taken_runs,
 )
-from fnirs_analyses.formats.bids.read import read_age, read_participant
-from fnirs_analyses.formats.bids.write import create_dataset, finalize_capture, import_recording
+from fnirs_analyses.formats.bids.read import (
+    check_optodes,
+    read_age,
+    read_montage,
+    read_participant,
+)
+from fnirs_analyses.formats.bids.write import (
+    create_dataset,
+    finalize_capture,
+    import_recording,
+    write_positions,
+)
 from fnirs_analyses.processing.presets import Preset
 from fnirs_analyses.session.settings import SessionSettings
 
 __all__ = [
     "CONFIG_NAME",
     "DatasetConfig",
+    "PositionsFacts",
     "SubjectFacts",
+    "check_positions",
     "dataset_of",
     "discard_capture",
     "finish_capture",
@@ -63,8 +77,10 @@ __all__ = [
     "model_path",
     "models",
     "new_dataset",
+    "positions_facts",
     "recording_path",
     "save_config",
+    "save_positions",
     "subject_facts",
 ]
 
@@ -218,7 +234,6 @@ def import_file(
     run: int,
     *,
     age: int | None = None,
-    optodes: str | os.PathLike[str] | None = None,
 ) -> Path:
     """Import the file ``source`` as run ``run`` of ``subject`` with the dataset's task, its
     ``trial_type`` from the dataset's marker map; return the new recording. An existing recording
@@ -226,9 +241,7 @@ def import_file(
     _check_label(subject, "subject")
     config = load_config(dataset)
     target = recording_path(dataset, subject, config.task, run)
-    import_recording(
-        source, target, age=age, optodes=optodes, names=config.settings.markers.names()
-    )
+    import_recording(source, target, age=age, names=config.settings.markers.names())
     return target
 
 
@@ -236,7 +249,6 @@ def finish_capture(
     recording: str | os.PathLike[str],
     *,
     age: int | None = None,
-    optodes: str | os.PathLike[str] | None = None,
     markers: MarkerMap | None = None,
 ) -> Path:
     """Finalize the capture of ``recording`` into it, with ``trial_type`` from ``markers``; return
@@ -245,9 +257,66 @@ def finish_capture(
     return finalize_capture(
         capture_path(recording),
         age=age,
-        optodes=optodes,
         names=None if markers is None else markers.names(),
     )
+
+
+@dataclass(frozen=True, slots=True)
+class PositionsFacts:
+    """What a dataset holds for a recording's positions: its subject, the ``optodes.tsv`` that
+    applies (None for none) and how many of the subject's recordings the dataset holds."""
+
+    subject: str
+    file: Path | None
+    runs: int
+
+
+def positions_facts(recording: str | os.PathLike[str]) -> PositionsFacts | None:
+    """Return the positions facts of ``recording`` (which may not exist yet, as during a
+    capture); None when it is in no dataset."""
+    if dataset_of(recording) is None:
+        return None
+    subject = parse_name(Path(recording).name)[0]["sub"]
+    runs = sum(
+        parse_name(path.name)[0].get("sub") == subject
+        for path in list_recordings(dataset_root(recording))
+    )
+    return PositionsFacts(subject, find_sidecar(recording, "optodes.tsv"), runs)
+
+
+def check_positions(optodes: str | os.PathLike[str], channels: tuple[ChannelInfo, ...]) -> Montage:
+    """Return the positions in the ``optodes.tsv`` at ``optodes`` (with its ``coordsystem.json``
+    next to it) when they cover every pair of ``channels``; raise ``ValueError`` saying why
+    they don't, or ``OSError`` when they can't be read."""
+    return check_optodes(Path(optodes), channels)
+
+
+def save_positions(
+    recording: str | os.PathLike[str],
+    channels: tuple[ChannelInfo, ...],
+    *,
+    optodes: str | os.PathLike[str] | None = None,
+    montage: Montage | None = None,
+) -> Montage:
+    """Make ``optodes`` (copied with its ``coordsystem.json``) or ``montage`` (written in mm) the
+    positions of ``recording``'s subject, and return them as read back for ``channels``.
+
+    A file is checked first (``check_positions``): one that doesn't cover ``channels`` raises
+    ``ValueError`` and nothing is written.
+    """
+    if optodes is not None:
+        check_positions(optodes, channels)
+    elif montage is not None and montage.missing(_pairs(channels)):
+        raise ValueError(f"The positions miss {', '.join(montage.missing(_pairs(channels)))}")
+    write_positions(recording, optodes=optodes, montage=montage)
+    saved = read_montage(Path(recording).absolute(), channels)
+    if saved is None:
+        raise ValueError(f"The positions saved for {Path(recording).name} can't be read back")
+    return saved
+
+
+def _pairs(channels: tuple[ChannelInfo, ...]) -> tuple[str, ...]:
+    return tuple(dict.fromkeys(channel.pair for channel in channels))
 
 
 def discard_capture(recording: str | os.PathLike[str]) -> None:

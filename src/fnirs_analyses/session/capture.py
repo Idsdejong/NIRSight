@@ -17,6 +17,7 @@ from pathlib import Path
 
 import numpy as np
 
+from fnirs_analyses.core.montage import Montage
 from fnirs_analyses.formats.snirf_writer import SnirfWriter
 from fnirs_analyses.sources.base import SourceInfo
 
@@ -78,6 +79,11 @@ class Capture:
         if self._seconds - self._flushed >= FLUSH_SECONDS:
             self._writer.flush()
             self._flushed = self._seconds
+
+    def set_montage(self, montage: Montage | None) -> None:
+        """Replace the positions in the capture's probe; the dataset's optode files are what a
+        BIDS reader uses, so this only keeps the SNIRF consistent."""
+        self._writer.set_montage(montage)
 
     def status(self) -> CaptureStatus:
         """Return the capture so far."""

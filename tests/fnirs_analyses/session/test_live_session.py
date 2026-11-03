@@ -17,8 +17,13 @@ from fnirs_analyses.formats.bids.paths import capture_path, next_run, recording_
 from fnirs_analyses.formats.bids.read import read_bids_recording
 from fnirs_analyses.formats.snirf import read_snirf
 from fnirs_analyses.session.capture import Capture
-from fnirs_analyses.session.commands import LoadModel
-from fnirs_analyses.session.dataset import discard_capture, finish_capture, new_dataset
+from fnirs_analyses.session.commands import LoadModel, SetPositions
+from fnirs_analyses.session.dataset import (
+    discard_capture,
+    finish_capture,
+    new_dataset,
+    save_positions,
+)
 from fnirs_analyses.session.factory import LslSpec, LslStream, open_session
 from fnirs_analyses.session.runner import SessionRunner
 from fnirs_analyses.session.session import Session
@@ -219,3 +224,26 @@ def test_a_failing_capture_stops_the_run_and_keeps_its_file(tmp_path) -> None:
     runner.stop()
     discard_capture(target)
     assert not capture_path(target).exists()
+
+
+def test_positions_set_during_a_capture_give_hb_and_reach_the_capture(tmp_path) -> None:
+    recording = helpers.as_recording(helpers.synthetic_recording())
+    dataset = new_dataset(tmp_path / "bids", "study", "motor")
+    target = recording_path(dataset, "01", "motor", 1)
+    feed = helpers.recording_feed(
+        replace(recording, montage=None), [240, len(recording.times) - 240]
+    )
+    capture = Capture(capture_path(target), feed.info, "01")
+    session = Session(feed, SETTINGS, capture=capture, background_fits=False)
+    session.step()
+    assert "hb" not in session.snapshot().taps
+
+    montage = save_positions(target, recording.channels, montage=recording.montage)
+    session.step([SetPositions(montage)])
+
+    assert "hb" in session.snapshot().taps
+    session.close()
+    captured = read_snirf(capture_path(target)).montage
+    assert (captured.sources, captured.detectors) == (montage.sources, montage.detectors)
+    finish_capture(target)
+    assert read_bids_recording(target).montage == montage

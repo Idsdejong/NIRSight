@@ -1,11 +1,12 @@
 """Convert the Sport2 finger-tapping dataset into a NIRsight BIDS dataset with the normal importer.
 
 Each subject's SNIRF, whose stim groups 1–8 hold the triggers, goes through ``import_recording``
-with that subject's ``optodes.tsv``/``coordsystem.json`` and the names of
-``finger_tapping.MARKERS``. Everything else the dataset supplies is carried over:
-``participants.tsv`` whole, ``participants.json`` and ``dataset_description.json`` merged, each
-subject's ``optodes.json``, sidecar keys the new files lack, ``scans.tsv``'s ``acq_time``,
-``sourcedata/`` and the in-folder ``.nirs`` exports (into ``sourcedata/``). The original
+with the names of ``finger_tapping.MARKERS``, then ``write_positions`` puts that subject's
+``optodes.tsv``/``coordsystem.json`` over the SNIRF's positions. Everything else the dataset
+supplies is carried over: ``participants.tsv`` whole, ``participants.json`` and
+``dataset_description.json`` merged, each subject's ``optodes.json``, sidecar keys the new files
+lack, ``scans.tsv``'s ``acq_time``, ``sourcedata/`` and the in-folder ``.nirs`` exports (into
+``sourcedata/``). The original
 ``events.tsv`` (one row of zeros) and ``channels.tsv`` are written again from the SNIRF.
 
 The original numbers each subject's only run by the subject (``sub-Sub9`` has ``run-9``); the
@@ -33,7 +34,11 @@ from fnirs_analyses.formats.bids.paths import (
     recording_path,
 )
 from fnirs_analyses.formats.bids.tsv import read_tsv, write_tsv
-from fnirs_analyses.formats.bids.write import create_dataset, import_recording
+from fnirs_analyses.formats.bids.write import (
+    create_dataset,
+    import_recording,
+    write_positions,
+)
 from tools.datasets.finger_tapping import MARKERS
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -87,9 +92,9 @@ def convert(source: Path, target: Path) -> Report:
         runs[subject] += 1
         new = recording_path(target, subject, entities["task"], runs[subject])
         optodes = recording.parent / build_name({"sub": subject}, "optodes.tsv")
-        import_recording(
-            recording, new, optodes=optodes if optodes.is_file() else None, names=names
-        )
+        import_recording(recording, new, names=names)
+        if optodes.is_file():  # the original's positions, over the SNIRF's
+            write_positions(new, optodes=optodes)
         report.carry(recording, new, "copied byte for byte")
         _carry_subject(source, recording, new, report)
 

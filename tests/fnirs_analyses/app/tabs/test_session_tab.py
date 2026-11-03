@@ -24,10 +24,12 @@ from fnirs_analyses.app.views.session.import_form import TargetInputs
 from fnirs_analyses.core.baseline import BaselineMarkers, FirstSeconds
 from fnirs_analyses.core.events import MarkerEntry, MarkerMap, Role
 from fnirs_analyses.core.recording import Recording
+from fnirs_analyses.formats.bids.read import read_bids_recording
 from fnirs_analyses.session.commands import (
     Command,
     SetBaselineRule,
     SetMarkers,
+    SetPositions,
     SetProcessingSampleRate,
 )
 from fnirs_analyses.session.dataset import list_recordings, new_dataset, subject_facts
@@ -454,3 +456,75 @@ def test_the_import_dialog_needs_a_free_run_and_can_make_a_dataset(
         session_module.import_dialog.NewDatasetDialog = original
     assert dialog.datasets.currentText() == "other"
     assert dialog.view.target.name == "sub-02_task-rest_run-01"
+
+
+# positions
+
+
+def _preset(folder: Path, name: str, detectors_x: tuple[float, ...]) -> Path:
+    """Write a preset whose source k sits at (100·k, 0, 0) and detector k at the given x."""
+    folder.mkdir(parents=True, exist_ok=True)
+    rows = [f"S{k}\tsource\t{100.0 * k}\t0\t0" for k in range(1, 5)]
+    rows += [f"D{k}\tdetector\t{x}\t0\t0" for k, x in enumerate(detectors_x, start=1)]
+    tsv = folder / f"{name}_optodes.tsv"
+    tsv.write_text("\n".join(["name\ttype\tx\ty\tz", *rows]) + "\n", encoding="utf-8")
+    (folder / f"{name}_coordsystem.json").write_text('{"NIRSCoordinateUnits": "mm"}', "utf-8")
+    return tsv
+
+
+def test_positions_from_a_file_are_checked_saved_and_sent(
+    qtbot: QtBot,
+    themed: QApplication,
+    folders: AppFolders,
+    calls: Calls,
+    runs: list[Path],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    source = FileSpec(runs[0], 2.0)
+    context = TabContext(
+        calls.commands.append,
+        calls.opened.append,
+        lambda: source,
+        folders,
+        report=calls.reports.append,
+    )
+    tab = SessionTab(context)
+    qtbot.addWidget(tab)
+    recording = helpers.as_recording(helpers.synthetic_recording())
+    tab.update_snapshot(helpers.session_at(recording, 30.0))
+    card = tab.positions
+    assert not card.isHidden()
+    assert card.view.origin == "From sub-01's optodes.tsv · 3D, in mm"
+    assert [mark.label for mark in card.map.view.marks] == ["30.0"] * 4
+    small = _preset(folders.montages, "small", (130.0,))
+    chosen = []
+
+    def choose(parent: object, start: Path) -> str:
+        chosen.append(start)
+        return str(small)
+
+    monkeypatch.setattr(session_module, "choose_optodes", choose)
+    card.from_file_button.click()
+
+    assert chosen == [folders.montages]
+    assert calls.reports[-1].startswith(
+        "Could not use small_optodes.tsv: small_optodes.tsv has no positions for S2_D2"
+    )
+    assert calls.commands == []
+    farther = _preset(folders.montages, "farther", (140.0, 240.0, 340.0, 440.0))
+    asked = []
+    monkeypatch.setattr(session_module, "choose_optodes", lambda parent, start: str(farther))
+    monkeypatch.setattr(
+        session_module, "confirm", lambda parent, title, text: asked.append(text) or True
+    )
+    card.from_file_button.click()
+
+    assert asked == ["Replaces sub-01's positions, used by its 2 runs. Go ahead?"]
+    (command,) = calls.commands
+    assert isinstance(command, SetPositions)
+    assert command.montage.distances_mm(command.montage.pairs).tolist() == [40.0] * 4
+    assert read_bids_recording(runs[1]).montage == command.montage
+
+
+def test_no_positions_card_for_a_source_outside_a_dataset(tab: SessionTab) -> None:
+    assert tab.view.positions is None and tab.positions.isHidden()

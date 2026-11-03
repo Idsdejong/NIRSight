@@ -4,7 +4,8 @@ Samples, channels and the rate come from the SNIRF; everything else from the BID
 
 - markers from ``events.tsv`` (``onset`` and ``value`` only), at ``first sample time + onset`` so
   they are on the file's clock like the samples;
-- positions from ``optodes.tsv`` with the ``NIRSCoordinateUnits`` of ``coordsystem.json``, in mm;
+- positions from ``optodes.tsv`` with the ``NIRSCoordinateUnits`` of ``coordsystem.json``, in mm
+  (``check_optodes`` checks a chosen file covers a source before it replaces them);
 - the age from the subject's ``participants.tsv`` row (``n/a`` is unknown).
 
 Missing BIDS files are first written from the SNIRF (``write.complete_recording``), so opening a
@@ -70,19 +71,13 @@ def read_markers(events: Path, first_time: float) -> tuple[Marker, ...]:
     )
 
 
-def read_montage(
-    recording: Path, channels: Sequence[ChannelInfo], optodes: Path | None = None
-) -> Montage | None:
+def read_montage(recording: Path, channels: Sequence[ChannelInfo]) -> Montage | None:
     """Return the positions of the pairs in ``channels`` from the optode files that apply to
-    ``recording``, else from ``optodes`` (with its ``coordsystem.json`` next to it); None without
-    usable ones."""
+    ``recording``; None without usable ones."""
     found = find_sidecar(recording, "optodes.tsv")
-    if found is not None:
-        return read_optodes(found, find_sidecar(recording, "coordsystem.json"), channels)
-    if optodes is not None:
-        coordsystem = coordsystem_of(Path(optodes))
-        return read_optodes(Path(optodes), coordsystem if coordsystem.is_file() else None, channels)
-    return None
+    if found is None:
+        return None
+    return read_optodes(found, find_sidecar(recording, "coordsystem.json"), channels)
 
 
 def read_optodes(
@@ -90,13 +85,42 @@ def read_optodes(
 ) -> Montage | None:
     """Return the positions in ``optodes`` of the pairs in ``channels``, or None when they can't
     be used (no ``coordsystem`` with the units, or gaps in the numbering)."""
-    if coordsystem is None:
-        logger.warning("%s has no coordsystem.json with its units; no positions", optodes.name)
+    try:
+        return parse_optodes(optodes, coordsystem, channels)
+    except ValueError as error:
+        logger.warning("%s; no positions", error)
         return None
+
+
+def check_optodes(optodes: Path, channels: Sequence[ChannelInfo]) -> Montage:
+    """Return the positions in ``optodes`` (with its ``coordsystem.json`` next to it) when they
+    cover every pair of ``channels``; raise ``ValueError`` saying why they don't."""
+    coordsystem = coordsystem_of(optodes)
+    montage = parse_optodes(optodes, coordsystem if coordsystem.is_file() else None, channels)
+    missing = montage.missing(tuple(dict.fromkeys(channel.pair for channel in channels)))
+    if missing:
+        listed = ", ".join(missing[:6]) + (
+            f" and {len(missing) - 6} more" if len(missing) > 6 else ""
+        )
+        raise ValueError(f"{optodes.name} has no positions for {listed}")
+    return montage
+
+
+def parse_optodes(
+    optodes: Path, coordsystem: Path | None, channels: Sequence[ChannelInfo]
+) -> Montage:
+    """Return the positions in ``optodes`` of the pairs in ``channels``; raise ``ValueError`` when
+    there is no ``coordsystem`` with known units, or the optodes aren't numbered S1…/D1… without
+    gaps (or a column is missing)."""
+    if coordsystem is None:
+        raise ValueError(f"{optodes.name} has no coordsystem.json with its units")
     unit = json.loads(coordsystem.read_text(encoding="utf-8")).get("NIRSCoordinateUnits", "")
     scale = millimetres_per(str(unit))
+    columns, rows = read_tsv(optodes)
+    if not {"name", "x", "y", "z"} <= set(columns):
+        raise ValueError(f"{optodes.name} needs the columns name, x, y and z; it has {columns}")
     positions: dict[str, dict[int, tuple[float, float, float]]] = {"S": {}, "D": {}}
-    for row in read_tsv(optodes)[1]:
+    for row in rows:
         match = _OPTODE.match(row["name"])
         if match is None or MISSING in (row["x"], row["y"], row["z"]):
             continue
@@ -104,8 +128,7 @@ def read_optodes(
         positions[match.group(1).upper()][int(match.group(2))] = xyz
     sources, detectors = positions["S"], positions["D"]
     if any(sorted(found) != list(range(1, len(found) + 1)) for found in (sources, detectors)):
-        logger.warning("%s doesn't number its optodes S1…/D1… without gaps; no positions", optodes)
-        return None
+        raise ValueError(f"{optodes.name} doesn't number its optodes S1…/D1… without gaps")
     pairs = []
     for channel in channels:
         source, detector = parse_pair(channel.pair) or (0, 0)

@@ -145,8 +145,13 @@ clock, which stamps each chunk's arrival; the model's issued times and lag are o
 - **Commands:** `SetMarkers(markers)` ("Marker map: 8 value(s) mapped"), `SetBaselineRule`,
   `SetViewPreset`, `Pause`, `Resume`, `SetSpeed`,
   `Seek(position_seconds)`, `LoadModel(path)`, `StopModel()` and
-  `SetProcessingSampleRate(rate_hz)`. The rate command recomputes the view ("Processing
-  sample rate 4.5 Hz; recomputed N samples"), and the model is checked and rebuilt with it. Pause,
+  `SetProcessingSampleRate(rate_hz)`, `SetResponse(settings)` (the Response GLM) and
+  `SetPositions(montage)`. The rate command recomputes the view ("Processing
+  sample rate 4.5 Hz; recomputed N samples"), and the model is checked and rebuilt with it.
+  `SetPositions` replaces the source's positions (`snapshot.source.montage`), recomputes the view
+  and refits the GLM ("Positions of 48 pairs; recomputed N samples"), also during a capture, whose
+  SNIRF probe it updates; positions that miss a pair of the source give a warning and change
+  nothing. Pause,
   speed and seek reach the
   `FileSource` passed as `transport`; a seek posts "Seek to 215.0 s: every sample up to it is
   processed", or a warning when the replay is already past it. A command the session can't carry out never raises; it becomes a warning or an
@@ -203,7 +208,7 @@ clock, which stamps each chunk's arrival; the model's issued times and lag are o
   and goes to `error`; `stop()` closes it again harmlessly.
 - **Factory** (`session/factory.py`): `app/` can't import formats or sources, so it describes a
   source as `FileSpec(path, speed, start_seconds=0.0, paused=False)` or
-  `LslSpec(stream, markers, recording, age=None, optodes=None)`, and calls
+  `LslSpec(stream, markers, recording, age=None)`, and calls
   `open_session(spec, settings, model=)`. A `FileSpec` is a recording in a BIDS dataset: it is
   read with `read_bids_recording` (samples from the SNIRF; markers, positions and age from the
   BIDS files, which are written first when missing); a file in no dataset raises `ValueError`.
@@ -216,7 +221,8 @@ clock, which stamps each chunk's arrival; the model's issued times and lag are o
   `OSError` or `ValueError` passes through. `replay_headless.py` and the app both use it.
   An `LslSpec` is always captured as `recording`, a new recording's path in a dataset
   (`open_capture`): an existing recording or capture raises `FileExistsError` before the stream
-  is opened; positions come from the subject's optode files, else `optodes`, else none; the age
+  is opened; positions come from the subject's optode files, else none (then `SetPositions`
+  sets them once open); the age
   from the subject's `participants.tsv` row, else `age`; both go into the source's `SourceInfo`.
   Then the capture is created and LslSource's reader is wired into Session with `link=source`
   and `capture=`. A stream whose channels aren't named `S#_D# <nm>` fails here with the capture
@@ -386,7 +392,7 @@ state and no backfill.
   on close. `snapshot.capture` is a `CaptureStatus` (path, seconds, samples, markers).
 - A write error propagates: the runner closes the session (reader and writer) and keeps the
   error; the partial file stays, readable, to be finalized or discarded.
-- Stop: the app stops the runner, then `session.dataset.finish_capture(recording, age=, optodes=,
+- Stop: the app stops the runner, then `session.dataset.finish_capture(recording, age=,
   markers=)` runs `finalize_capture`, which writes `events.tsv` (`trial_type` from the marker
   map), the participant row and optode files when new, and moves the SNIRF into place last; on
   failure the capture stays and the call can be repeated. Discard: `discard_capture(recording)`

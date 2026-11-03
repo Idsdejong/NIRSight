@@ -6,8 +6,11 @@
   ``scans.tsv`` row, and put the SNIRF in place last. The SNIRF is the commit point: a failure
   before it leaves no SNIRF, and calling again writes only what is still missing.
 - ``complete_recording`` writes whichever BIDS files a recording lacks: ``events.tsv``/``.json``,
-  ``channels.tsv``, ``nirs.json``, the subject's ``optodes.tsv``/``coordsystem.json`` and the
-  participant row. A file that already applies (``find_sidecar``) is never written or replaced.
+  ``channels.tsv``, ``nirs.json``, the subject's ``optodes.tsv``/``coordsystem.json`` (from the
+  recording's own positions) and the participant row. A file that already applies
+  (``find_sidecar``) is never written or replaced.
+- ``write_positions`` is the one path that replaces files: the optode files that apply to a
+  recording (else the subject's new ones), from a chosen pair of files or from edited positions.
 """
 
 from __future__ import annotations
@@ -22,8 +25,8 @@ import numpy as np
 
 from fnirs_analyses.core.channels import parse_pair
 from fnirs_analyses.core.events import blocks
-from fnirs_analyses.core.json_files import write_json
-from fnirs_analyses.core.montage import Montage
+from fnirs_analyses.core.json_files import read_json, write_json
+from fnirs_analyses.core.montage import Montage, millimetres_per
 from fnirs_analyses.core.recording import Recording
 from fnirs_analyses.formats import read_recording
 from fnirs_analyses.formats.bids.paths import (
@@ -81,19 +84,17 @@ def import_recording(
     target: PathLike,
     *,
     age: int | None = None,
-    optodes: PathLike | None = None,
     names: Mapping[str, str] | None = None,
 ) -> None:
     """Add the ``.snirf`` or ``.nirs`` file ``source`` to a dataset as ``target``.
 
-    A SNIRF is copied byte for byte; a ``.nirs`` file is converted. ``optodes`` is an
-    ``optodes.tsv`` with its ``coordsystem.json`` next to it; ``names`` gives ``trial_type`` per
-    marker value. Any BIDS files around ``source`` are ignored.
+    A SNIRF is copied byte for byte; a ``.nirs`` file is converted. ``names`` gives
+    ``trial_type`` per marker value. Any BIDS files around ``source`` are ignored.
     """
     source, target = Path(source), Path(target).absolute()
     _refuse_existing(target)
     recording = read_recording(source)
-    complete_recording(target, recording, age=age, optodes=optodes, names=names)
+    complete_recording(target, recording, age=age, names=names)
     is_snirf = source.suffix.lower() == ".snirf"
     _add_scan(target, read_measurement_time(source) if is_snirf else None)
     part = target.with_name(target.name + ".part")
@@ -109,7 +110,6 @@ def finalize_capture(
     capture: PathLike,
     *,
     age: int | None = None,
-    optodes: PathLike | None = None,
     names: Mapping[str, str] | None = None,
 ) -> Path:
     """Move a capture from ``sourcedata/nirsight/`` into place with its BIDS files; return the
@@ -117,7 +117,7 @@ def finalize_capture(
     capture = Path(capture).absolute()
     target = capture_target(capture)
     _refuse_existing(target)
-    complete_recording(target, read_snirf(capture), age=age, optodes=optodes, names=names)
+    complete_recording(target, read_snirf(capture), age=age, names=names)
     _add_scan(target, read_measurement_time(capture))
     os.replace(capture, target)
     return target
@@ -128,13 +128,12 @@ def complete_recording(
     recording: Recording,
     *,
     age: int | None = None,
-    optodes: PathLike | None = None,
     names: Mapping[str, str] | None = None,
 ) -> None:
     """Write the BIDS files that ``target`` lacks, from ``recording`` and the given facts.
 
-    Positions come from ``optodes`` when given, else from the recording; without either no optode
-    files are written. ``age`` is used only for a new participant row.
+    Positions come from the recording; without them no optode files are written. ``age`` is used
+    only for a new participant row.
     """
     target = Path(target).absolute()
     if not target.name.endswith("_" + RECORDING_SUFFIX):
@@ -146,8 +145,9 @@ def complete_recording(
         _write_channels(target, recording)
     if find_sidecar(target, "nirs.json") is None:
         _write_nirs_json(target, recording)
-    if find_sidecar(target, "optodes.tsv") is None:
-        _write_optodes(target, recording.montage, optodes)
+    if find_sidecar(target, "optodes.tsv") is None and recording.montage is not None:
+        tsv, coordsystem = _optode_files(target)
+        _write_montage(tsv, coordsystem, recording.montage, _FROM_SNIRF)
     _add_participant(target, age)
 
 
@@ -235,10 +235,22 @@ def _write_nirs_json(target: Path, recording: Recording) -> None:
     )
 
 
-def _write_optodes(target: Path, montage: Montage | None, optodes: PathLike | None) -> None:
-    entities = _subject_entities(target)
-    tsv = target.parent / build_name(entities, "optodes.tsv")
-    coordsystem = target.parent / build_name(entities, "coordsystem.json")
+def write_positions(
+    target: PathLike, *, optodes: PathLike | None = None, montage: Montage | None = None
+) -> tuple[Path, Path]:
+    """Replace the optode files that apply to the recording ``target`` (else write the subject's)
+    and return them (``optodes.tsv``, ``coordsystem.json``).
+
+    Give one of: ``optodes``, an ``optodes.tsv`` with its ``coordsystem.json`` next to it, both
+    copied as they are; or ``montage``, written in mm, keeping the other fields of the
+    ``coordsystem.json`` there is (landmarks converted to mm). Checking that the positions fit
+    the recording is the caller's.
+    """
+    if (optodes is None) == (montage is None):
+        raise ValueError("write_positions: give optodes or montage, not both or neither")
+    target = Path(target).absolute()
+    tsv, coordsystem = _optode_files(target)
+    tsv.parent.mkdir(parents=True, exist_ok=True)
     if optodes is not None:
         given = Path(optodes)
         given_coordsystem = coordsystem_of(given)
@@ -248,24 +260,59 @@ def _write_optodes(target: Path, montage: Montage | None, optodes: PathLike | No
             )
         shutil.copyfile(given_coordsystem, coordsystem)
         shutil.copyfile(given, tsv)
-    elif montage is not None:
-        write_json(
-            coordsystem,
-            {
-                "NIRSCoordinateSystem": "Other",
-                "NIRSCoordinateUnits": "mm",
-                "NIRSCoordinateSystemDescription": "Optode positions from the recording's SNIRF",
-            },
+    else:
+        fields = dict(_FROM_EDITS)
+        if coordsystem.is_file():
+            fields = _in_mm(read_json(coordsystem)) | {"NIRSCoordinateUnits": "mm"}
+        _write_montage(tsv, coordsystem, montage, fields)
+    return tsv, coordsystem
+
+
+_FROM_SNIRF = {
+    "NIRSCoordinateSystem": "Other",
+    "NIRSCoordinateUnits": "mm",
+    "NIRSCoordinateSystemDescription": "Optode positions from the recording's SNIRF",
+}
+_FROM_EDITS = {**_FROM_SNIRF, "NIRSCoordinateSystemDescription": "Optode positions set in NIRsight"}
+
+
+def _optode_files(target: Path) -> tuple[Path, Path]:
+    """Return the optode files that apply to ``target``, else the subject's to write."""
+    found = find_sidecar(target, "optodes.tsv")
+    if found is not None:
+        return found, coordsystem_of(found)
+    entities = _subject_entities(target)
+    return (
+        target.parent / build_name(entities, "optodes.tsv"),
+        target.parent / build_name(entities, "coordsystem.json"),
+    )
+
+
+def _in_mm(fields: Mapping[str, object]) -> dict[str, object]:
+    """Return ``coordsystem.json`` fields with the landmarks in mm."""
+    scale = millimetres_per(str(fields.get("NIRSCoordinateUnits", "mm")))
+    landmarks = fields.get("AnatomicalLandmarkCoordinates")
+    result = dict(fields)
+    if scale != 1.0 and isinstance(landmarks, Mapping):
+        result["AnatomicalLandmarkCoordinates"] = {
+            name: [float(x) * scale for x in xyz] for name, xyz in landmarks.items()
+        }
+    return result
+
+
+def _write_montage(
+    tsv: Path, coordsystem: Path, montage: Montage, fields: Mapping[str, object]
+) -> None:
+    write_json(coordsystem, dict(fields))
+    rows = [
+        {"name": f"{letter}{k}", "type": kind, "x": repr(x), "y": repr(y), "z": repr(z)}
+        for letter, kind, positions in (
+            ("S", "source", montage.sources),
+            ("D", "detector", montage.detectors),
         )
-        rows = [
-            {"name": f"{letter}{k}", "type": kind, "x": repr(x), "y": repr(y), "z": repr(z)}
-            for letter, kind, positions in (
-                ("S", "source", montage.sources),
-                ("D", "detector", montage.detectors),
-            )
-            for k, (x, y, z) in enumerate(positions, start=1)
-        ]
-        write_tsv(tsv, OPTODE_COLUMNS, rows)
+        for k, (x, y, z) in enumerate(positions, start=1)
+    ]
+    write_tsv(tsv, OPTODE_COLUMNS, rows)
 
 
 def _add_participant(target: Path, age: int | None) -> None:

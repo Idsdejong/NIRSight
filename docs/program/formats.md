@@ -155,7 +155,7 @@ only NIRS, and only the files below. It is the app's working context from M13.11
 - **Missing files are written first.** Reading, importing and finalizing write whichever of these
   doesn't apply yet, and never replace one that does: `events.tsv`/`.json` (from the recording's
   markers), `channels.tsv`, `nirs.json`, the subject's `optodes.tsv`/`coordsystem.json` (from the
-  given optode file, else the SNIRF's positions, else none) and the participant row (age `n/a`
+  SNIRF's positions, else none) and the participant row (age `n/a`
   unless given; columns the program doesn't know are `n/a`). So opening a recording can write
   into its dataset.
 - **`events.tsv`**, one row per marker:
@@ -172,11 +172,20 @@ only NIRS, and only the files below. It is the app's working context from M13.11
   source `S<k>`, detector `D<k>`, `wavelength_nominal`, units `n/a`). **`nirs.json`**: TaskName,
   SamplingFrequency, the channel, source and detector counts, PowerLineFrequency and
   SoftwareFilters `n/a`, RecordingDuration. Both are written, never read.
-- **Import** (`import_recording(source, target, *, age, optodes, names)`): refuses a target whose
+- **Import** (`import_recording(source, target, *, age, names)`): refuses a target whose
   SNIRF exists, writes the missing files and the `scans.tsv` row (acq_time from the SNIRF's
   MeasurementDate and MeasurementTime, else `n/a`), then puts the SNIRF in place last: a `.snirf`
-  is copied byte for byte, a `.nirs` converted. BIDS files around the source are ignored. The
-  optode file is an `optodes.tsv` with its `coordsystem.json` next to it; both are copied.
+  is copied byte for byte, a `.nirs` converted. BIDS files around the source are ignored.
+- **Positions** (`write_positions(target, *, optodes=None, montage=None)`, M12.7): the one path
+  that replaces files. It writes the optode files that apply to the recording, else the
+  subject's: a chosen `optodes.tsv` and the `coordsystem.json` next to it are copied as they are;
+  edited positions are written in mm, keeping the other `coordsystem.json` fields (landmarks
+  converted to mm). The app checks a chosen file first (`read.check_optodes`): it must have its
+  `coordsystem.json` with known units, number its optodes without gaps and cover every pair of
+  the source, else it is refused with the reason and nothing is written.
+- **Presets** (`data/montages/`, M12.7): `<name>_optodes.tsv` with `<name>_coordsystem.json`, the
+  folder Session's From file… opens in; `tools.datasets.export_montages` writes the first ones
+  from the finger-tapping-2025 and Sport2 datasets.
 - **Finalize** (`finalize_capture(capture, …)`): the same with a move from
   `sourcedata/nirsight/<file name>` as the last step; the file name gives the target.
 - **The SNIRF is the commit point.** A failure before it leaves no SNIRF at the target, and

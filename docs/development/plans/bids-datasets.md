@@ -24,7 +24,7 @@ A file from outside `data/bids/` is copied into a new or existing dataset. The u
 | Marker meaning | Events are stored as raw marker values. The dataset's marker mapping (value → name, role), edited in session settings as today, translates a value whenever it's used. A mapping change applies at once to every marker, old and new. |
 | Event durations | None configured. Every marker lasts until the next marker begins; the last lasts until the recording ends (live: still running). Shading, baseline, scoring and views all use this one rule. Durations in SNIRF stimuli or `events.tsv` are ignored. |
 | Missing BIDS files | BIDS wins. If a BIDS file is missing but the SNIRF or LSL stream holds the information, it is written to BIDS once, and the program always reads from BIDS. This applies to events and optodes alike. |
-| Optode positions | From the BIDS optode files. If none exist: positions embedded in the SNIRF, else a BIDS `optodes.tsv` + `coordsystem.json` the user provides in the import/Connect form. No fixed-distance default. Without positions, Hb conversion is unavailable and optical density and quality still work. A position editor comes later. |
+| Optode positions | From the BIDS optode files. If none exist: positions embedded in the SNIRF, else a BIDS `optodes.tsv` + `coordsystem.json` the user provides in the import/Connect form. No fixed-distance default. Without positions, Hb conversion is unavailable and optical density and quality still work. A position editor comes later. *Since M12.7 the forms no longer ask for a file: Session's Positions card sets positions from a file or preset, and M12.8 edits them as distances ([positions plan](response.md#positions-session)).* |
 | Participant age | An optional field in the import/Connect form, written to `participants.tsv` and read from that row. Never a program setting. |
 | BIDS reading and writing | The project's own small reader and writers; no MNE-BIDS. The official BIDS validator, run in a test, is the authority on whether the output is valid. |
 | Outside files | Import treats every file from outside `data/bids/` as raw: BIDS sidecars around it are ignored. A valid BIDS dataset is used by placing it under `data/bids/`. |
@@ -143,7 +143,7 @@ The program reads only these BIDS files:
 | File | Read for | Written from, when missing |
 |---|---|---|
 | `events.tsv` / `events.json` | Markers: `onset` and `value` only | Embedded SNIRF stimuli (values by the condition rule above) or the capture's embedded LSL markers. |
-| `optodes.tsv` / `coordsystem.json` | Positions, converted to mm with the `NIRSCoordinateUnits` of `coordsystem.json` | The file given in the form, else SNIRF probe positions. Not written when neither exists. |
+| `optodes.tsv` / `coordsystem.json` | Positions, converted to mm with the `NIRSCoordinateUnits` of `coordsystem.json` | The file given in the form, else SNIRF probe positions. Not written when neither exists. *Since M12.7: SNIRF probe positions only; Session's Positions card replaces them (`write_positions`).* |
 | `participants.tsv` | Age (`n/a` means unknown) | Subject label and age from the form; age `n/a` when left empty. Columns the program doesn't know are filled with `n/a`. |
 
 `channels.tsv` (from the SNIRF measurement list), `nirs.json`, `scans.tsv` and `dataset_description.json` are written when a recording or dataset is created, never read: the rate, channels and channel count come from the SNIRF. Nothing in the program uses channel status yet.

@@ -6,10 +6,10 @@ the current baseline window, run over the whole raw history (causality rule 5). 
 resolved again every step, so a late marker, a marker-map change under the marker rule, a rule
 change and the first sample are one code path: a window change rebuilds the view pipeline and the
 quality tracker from the raw history; otherwise only the step's new rows are pushed, which chunk
-invariance makes equal. A view-preset change rebuilds the view pipeline only, since quality uses
-the raw intensities. A marker-map change that keeps the window only relabels, and rescores the
-model. The response tracker refits the GLM on the fitted Hb tap every few seconds of data, on its
-own worker thread, and at once after a recompute or a marker change.
+invariance makes equal. A view-preset or a positions change rebuilds the view pipeline only,
+since quality uses the raw intensities. A marker-map change that keeps the window only relabels,
+and rescores the model. The response tracker refits the GLM on the fitted Hb tap every few
+seconds of data, on its own worker thread, and at once after a recompute or a marker change.
 A live session's capture writes the step's new raw rows and markers before they are processed.
 After processing, the model slot checks, builds or pushes the loaded model's LiveModel. A step
 receives at most ``MAX_STEP_SECONDS`` of data, so a large backlog (after a seek) is processed over
@@ -33,6 +33,8 @@ from fnirs_analyses.analysis.response.settings import ResponseSettings
 from fnirs_analyses.analysis.response.tracker import ResponseTracker
 from fnirs_analyses.classify.model import load_model
 from fnirs_analyses.core.baseline import BaselineWindow, resolve
+from fnirs_analyses.core.channels import pairs
+from fnirs_analyses.core.montage import Montage
 from fnirs_analyses.processing.base import PipelineContext, StageUnavailable
 from fnirs_analyses.processing.pipeline import Pipeline, Tap
 from fnirs_analyses.processing.presets import Preset
@@ -45,6 +47,7 @@ from fnirs_analyses.session.commands import (
     Seek,
     SetBaselineRule,
     SetMarkers,
+    SetPositions,
     SetProcessingSampleRate,
     SetResponse,
     SetSpeed,
@@ -101,6 +104,7 @@ class Session:
         self._transport = transport
         self._link = link
         self._clock = clock
+        self._info = feed.info
         info = feed.info
         self._intake = Intake(len(info.channels), info.sfreq)
         self._pending = PendingChunks(max(1, round(MAX_STEP_SECONDS * info.sfreq)))
@@ -118,8 +122,8 @@ class Session:
 
     @property
     def info(self) -> SourceInfo:
-        """Return what the source provides."""
-        return self._feed.info
+        """Return what the source provides, with the positions ``SetPositions`` set."""
+        return self._info
 
     @property
     def settings(self) -> SessionSettings:
@@ -231,6 +235,8 @@ class Session:
                 self._settings = replace(self._settings, response=response)
                 self._response.set_settings(response)
                 self._post(Level.INFO, f"Response GLM: {_describe_response(response)}")
+            case SetPositions(montage=montage):
+                self._set_positions(montage)
             case SetBaselineRule(rule=rule):
                 self._settings = replace(self._settings, baseline_rule=rule)
                 self._post(Level.INFO, f"Baseline rule: {rule.describe()}")
@@ -272,6 +278,26 @@ class Session:
         self._settings = replace(self._settings, view_preset=preset)
         n_samples = len(self._intake.raw)
         self._post(Level.INFO, f"View preset {preset.name}; recomputed {n_samples} samples")
+        self._notes.unavailable(self._view.pipeline.unavailable)
+
+    def _set_positions(self, montage: Montage) -> None:
+        missing = montage.missing(pairs(self.info.channels))
+        if missing:
+            self._post(
+                Level.WARNING,
+                f"Positions miss {', '.join(missing)}; the positions in use stay",
+            )
+            return
+        self._info = replace(self._info, montage=montage)
+        if self._capture is not None:
+            self._capture.set_montage(montage)
+        self._view = ViewPipeline(self._settings.view_preset, self._context(), self._intake.raw)
+        self._response.refit()
+        n_pairs = len(montage.pairs)
+        self._post(
+            Level.INFO,
+            f"Positions of {n_pairs} pairs; recomputed {len(self._intake.raw)} samples",
+        )
         self._notes.unavailable(self._view.pipeline.unavailable)
 
     def _recompute(self, change: str, **settings: object) -> None:

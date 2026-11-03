@@ -348,9 +348,7 @@ class MainWindow(QMainWindow):
         (and say why) when that fails."""
         markers = None if latest is None else latest.settings.markers
         try:
-            return finish_capture(
-                spec.recording, age=spec.age, optodes=spec.optodes, markers=markers
-            )
+            return finish_capture(spec.recording, age=spec.age, markers=markers)
         except (OSError, ValueError) as error:
             logger.exception("Finalizing the capture of %s", spec.recording)
             self._show_error(
