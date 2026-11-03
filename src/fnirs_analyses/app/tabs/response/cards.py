@@ -1,5 +1,6 @@
-"""The Response cards: the event averages (one panel per condition, two per row when there is
-room) and the Channels table with the ROI toggles."""
+"""The Response cards: the map of the statistic, the Channels table with the ROI toggles and the
+statistic per measure, and the event averages (one panel per condition, two per row when there
+is room)."""
 
 from __future__ import annotations
 
@@ -8,15 +9,45 @@ from PySide6.QtGui import QResizeEvent
 from PySide6.QtWidgets import QGridLayout, QHBoxLayout, QWidget
 
 from fnirs_analyses.app.theme import TOKENS
-from fnirs_analyses.app.views.common import TableView
+from fnirs_analyses.app.views.common import LegendItem, TableView
+from fnirs_analyses.app.views.montage import MapView
 from fnirs_analyses.app.views.response.averages import AveragesView
 from fnirs_analyses.app.widgets.card import Card
 from fnirs_analyses.app.widgets.labels import label
 from fnirs_analyses.app.widgets.legend import Legend
+from fnirs_analyses.app.widgets.montage_map import MontageMap
 from fnirs_analyses.app.widgets.plot import Plot
 from fnirs_analyses.app.widgets.table import Table
 
 TWO_COLUMNS_PX = 760  # the panels sit two per row from this card width
+TABLE_ROWS = 10  # the Channels table scrolls beyond this many rows, next to the map
+
+
+class MapCard(Card):
+    """The montage map of the statistic, its colour scale and what it shows; a click on a
+    channel emits its pair."""
+
+    channel_clicked = Signal(str)
+
+    def __init__(self, parent: QWidget | None = None) -> None:
+        super().__init__("Map", parent=parent)
+        self._note = label(tone="muted", px=TOKENS.small_px, wrap=True)
+        self.body.addWidget(self._note)
+        self.map = MontageMap()
+        self.body.addWidget(self.map)
+        legend_row = QHBoxLayout()
+        self.legend = Legend()
+        legend_row.addWidget(self.legend)
+        legend_row.addStretch(1)
+        self.body.addLayout(legend_row)
+        self.map.channel_clicked.connect(self.channel_clicked.emit)
+
+    def update_view(self, view: MapView, legend: tuple[LegendItem, ...], note: str) -> None:
+        """Show the map, its legend and its note."""
+        self._note.setText(note)
+        self.map.update_view(view)
+        self.legend.update_view(legend)
+        self.legend.setVisible(view.layout is not None)
 
 
 class AveragesCard(Card):
@@ -94,7 +125,7 @@ class ChannelsCard(Card):
         super().__init__("Channels", parent=parent)
         self._note = label(tone="muted", px=TOKENS.small_px, wrap=True)
         self.body.addWidget(self._note)
-        self.table = Table(selectable=True)
+        self.table = Table(selectable=True, max_rows=TABLE_ROWS)
         self.body.addWidget(self.table)
         self.table.row_activated.connect(self.row_activated.emit)
 

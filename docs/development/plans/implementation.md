@@ -733,8 +733,9 @@ open until the export comparison or the user settles them (M12.4).
   - Replace the placeholder and its test (`tests/fnirs_analyses/app/tabs/test_tabs.py`); ui.md's
     Response section.
   - Done (2026-11-03). The sidebar has the event-average choices only; the statistic, contrast and
-    GLM controls come with M12.5–M12.6. `PlaceholderTab` went with the last placeholder. Until M12.5's Map + Channels row, the Channels card sits below the averages:
-    with S01's 48 pairs the full-height table pushed them off the page. M12.5 caps its height.
+    GLM controls come with M12.5–M12.6. `PlaceholderTab` went with the last placeholder. Until
+    M12.5's Map + Channels row, the Channels card sat below the averages: with S01's 48 pairs the
+    full-height table pushed them off the page. M12.5 caps its height.
 - [x] **M12.3 GLM engine.** **interface**
   - `analysis/response/`: HRF, design (conditions, constant, linear, high-pass set), Burg AR with
     BIC, the prewhitened fit, contrast pages; TS-dependent parameters as settings or constants
@@ -759,12 +760,18 @@ open until the export comparison or the user settles them (M12.4).
     the `data` test. Settled: the 15 columns (7 conditions, 8 confounds); every AR order equals
     TS's (120 of 120). Open and asked: HbR's opposite sign and the export-dependent beta scale;
     the GLM stays unverified ([evidence](../turbosatori/replication.md#response-m12)).
-- [ ] **M12.5 Map and statistics.**
+- [x] **M12.5 Map and statistics.**
   - `app/views/montage.py` (patches, projection) with tests; `app/widgets/montage_map.py`.
   - `views/response/statistics.py`: Beta, t, Ch.-Corr., Anti-Corr., conjunction, the corrections
     and the colour scale, with tests (Bonferroni and FDR on known p-values).
   - The Map card, the Channels table's statistic columns, and the sidebar's statistic,
     chromophore, threshold and correction.
+  - Done (2026-11-03). The Map and Channels cards share a row above the averages; the table
+    scrolls beyond 10 rows (`Table(max_rows=…)`). A correction sets t's minimum to the passing
+    channels' smallest |t|. `ResponseStatus.revision` counts fits, so the view can tell two fits
+    of the same length apart. The map's `ChannelMark` labels and highlights wait for the editor
+    (M12.8). On noise-free synthetic data AR prewhitening has only the model's misfit to whiten,
+    so the view tests fit without serial correlation.
 - [ ] **M12.6 Contrasts.** The conditions table (show; +, −, off), contrast pages and conjunction,
   sending `SetResponse`.
 - [ ] **M12.7 Positions: card, presets, From file.** **interface**

@@ -49,6 +49,7 @@ class ResponseStatus:
     - ``dof``, ``ar_orders``: ``(n_channels,)``.
     - ``fitted_until``: the newest sample the fit used, in session s; None before a fit.
     - ``unavailable``: why there is no fit (``""`` when there is one).
+    - ``revision``: counts the finished fits (0 before one), so views can tell two fits apart.
     """
 
     conditions: tuple[str, ...]
@@ -59,6 +60,7 @@ class ResponseStatus:
     ar_orders: np.ndarray
     fitted_until: float | None
     unavailable: str
+    revision: int = 0
 
 
 def no_response(reason: str) -> ResponseStatus:
@@ -87,6 +89,7 @@ class _Fitted:
     channels: tuple[ChannelInfo, ...]
     fit: GlmFit
     fitted_until: float
+    revision: int = 0
 
 
 class ResponseTracker:
@@ -102,6 +105,7 @@ class ResponseTracker:
         self._thread: threading.Thread | None = None
         self._fitted: _Fitted | None = None
         self._failure = ""
+        self._revision = 0
         self._requested: tuple[object, ...] | None = None
         self._requested_until: float | None = None
         self._pages: tuple[tuple[ContrastPage, ...], _Fitted, tuple[PageResult, ...]] | None = None
@@ -185,6 +189,7 @@ class ResponseTracker:
             fitted.fit.ar_orders,
             fitted.fitted_until,
             "",
+            fitted.revision,
         )
 
     def close(self) -> None:
@@ -227,6 +232,8 @@ class ResponseTracker:
             fitted, reason = None, f"The GLM fit failed: {type(error).__name__}: {error}"
         with self._lock:
             if fitted is not None:
+                self._revision += 1
+                fitted = replace(fitted, revision=self._revision)
                 self._fitted, self._failure = fitted, ""
             else:
                 self._fitted, self._failure = None, reason

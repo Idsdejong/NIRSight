@@ -11,7 +11,7 @@ Completed milestones are history, not instructions to rerun or reimplement them.
 | M9: batch and evaluation | Complete | [Results](experiments/classifier-comparison.md) |
 | M10.1–M10.7: TS methods, preset comparison, Pipeline editing | Complete | [Tasks](plans/implementation.md#m10-pipeline-tab-and-ts-presets), [comparison](experiments/preset-comparison.md), [TS evidence](turbosatori/replication.md) |
 | M11: GRU, leave-one-run-out, TS classifier comparison | Planned; re-plan after M13 | [Tasks](plans/implementation.md#m11-gru-leave-one-run-out-ts-comparison) |
-| M12: Response (live event averages, TS-style GLM map and channel table) and positions (presets, distance editing) | M12.0–M12.4 done (event averages, GLM engine, TS comparison); M12.5–M12.8 planned | [Design](plans/response.md), [tasks](plans/implementation.md#m12-response-tab-and-positions) |
+| M12: Response (live event averages, TS-style GLM map and channel table) and positions (presets, distance editing) | M12.0–M12.5 done (event averages, GLM engine, TS comparison, map and statistics); M12.6–M12.8 planned | [Design](plans/response.md), [tasks](plans/implementation.md#m12-response-tab-and-positions) |
 | Appearance refresh and palette follow-up | Complete; spacing proposals remain unapplied | |
 | Program/development documentation separation | Complete | |
 | Training, batch and development code separation into `tools/` | Complete; training and batch removed in M13.3 | [Tools](../../tools/README.md) |

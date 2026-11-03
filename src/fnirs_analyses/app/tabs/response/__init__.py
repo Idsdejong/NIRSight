@@ -1,12 +1,13 @@
-"""Response tab: event averages per condition over the ROI, which the Channels table builds from
-the selection shared with Signals and Quality (docs/program/ui.md "Response")."""
+"""Response tab: the statistic on a montage map and in the Channels table, and event averages per
+condition over the ROI, which a click on either builds from the selection shared with Signals
+and Quality (docs/program/ui.md "Response")."""
 
 from __future__ import annotations
 
 from PySide6.QtWidgets import QHBoxLayout
 
 from fnirs_analyses.app.tabs.base import Tab, TabContext, page_layout, title_row
-from fnirs_analyses.app.tabs.response.cards import AveragesCard, ChannelsCard
+from fnirs_analyses.app.tabs.response.cards import AveragesCard, ChannelsCard, MapCard
 from fnirs_analyses.app.tabs.response.sidebar import ResponseSidebar
 from fnirs_analyses.app.theme import TOKENS
 from fnirs_analyses.app.views.pairs import toggle
@@ -14,7 +15,10 @@ from fnirs_analyses.app.views.response import ResponseView, response_view
 from fnirs_analyses.app.views.response.choice import ResponseChoice
 from fnirs_analyses.app.widgets.labels import label
 from fnirs_analyses.app.widgets.outlined import PushButton as QPushButton
+from fnirs_analyses.app.widgets.responsive import ResponsiveRow
 from fnirs_analyses.session.snapshot import Snapshot
+
+MAP_ROW_PX = 820  # the map and the Channels table sit side by side from this width
 
 
 class ResponseTab(Tab):
@@ -41,16 +45,19 @@ class ResponseTab(Tab):
         empty_row.addWidget(self.empty, 1)
         empty_row.addWidget(self.action)
         column.addLayout(empty_row)
+        self.map = MapCard()
         self.channels = ChannelsCard()
         self.averages = AveragesCard()
-        # The averages first: the table lists every pair, which pushes them far down on a large
-        # montage. M12.5 puts the Map and Channels cards in one row (docs/development/plans).
+        row = ResponsiveRow(MAP_ROW_PX, TOKENS.card_gap)
+        row.add(self.map, 3)
+        row.add(self.channels, 2)
+        column.addWidget(row)
         column.addWidget(self.averages)
-        column.addWidget(self.channels)
         column.addStretch(1)
         column.setSpacing(TOKENS.card_gap)
         self.sidebar.choice_changed.connect(self._choose)
         self.channels.row_activated.connect(self._activate)
+        self.map.channel_clicked.connect(self._toggle)
         self._pairs.changed.connect(self._selection_changed)
 
     @property
@@ -76,6 +83,7 @@ class ResponseTab(Tab):
         self.action.setText(view.action)
         self.action.setVisible(bool(view.action))
         self.channels.update_view(view.channels, view.channels_note)
+        self.map.update_view(view.map, view.map_legend, view.map_note)
         self.averages.setVisible(view.averages is not None)
         if view.averages is not None:
             self.averages.update_view(view.averages)
@@ -86,7 +94,10 @@ class ResponseTab(Tab):
 
     def _activate(self, row: int) -> None:
         if self._view is not None and 0 <= row < len(self._view.row_pairs):
-            self._pairs.set(toggle(self._pairs.selection, self._view.row_pairs[row]))
+            self._toggle(self._view.row_pairs[row])
+
+    def _toggle(self, pair: str) -> None:
+        self._pairs.set(toggle(self._pairs.selection, pair))
 
     def _selection_changed(self) -> None:
         if self.isVisible():

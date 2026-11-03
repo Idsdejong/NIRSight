@@ -6,10 +6,11 @@ from __future__ import annotations
 from dataclasses import replace
 
 import pytest
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QPoint, Qt
 from PySide6.QtWidgets import QApplication
 from pytestqt.qtbot import QtBot
 
+from fnirs_analyses.analysis.response.settings import ResponseSettings
 from fnirs_analyses.app.tabs.base import AppFolders
 from fnirs_analyses.app.tabs.response import ResponseTab
 from fnirs_analyses.app.views.pairs import PairSelection, select
@@ -80,3 +81,38 @@ def test_the_window_stays_valid_when_pre_passes_full(
 
     window = tab.sidebar._choice.window
     assert (window.pre_seconds, window.full_seconds) == (40.0, 41.0)
+
+
+def test_a_click_on_the_map_toggles_the_pair_and_the_sidebar_recolours(
+    qtbot: QtBot, themed: QApplication, folders: AppFolders
+) -> None:
+    shared = context(folders)
+    shared.pairs.set(select(PairSelection(), ("S1_D1",)))
+    recording = helpers.as_recording(helpers.synthetic_recording())
+    settings = SessionSettings(
+        markers=helpers.SYNTHETIC_MARKERS, response=ResponseSettings(serial_correlation=False)
+    )
+    tab = ResponseTab(shared)
+    qtbot.addWidget(tab)
+    tab.resize(1200, 900)
+    tab.show()
+    tab.update_snapshot(helpers.session_at(recording, 200, settings))
+    widget = tab.map.map
+    segment = widget.view.layout.segments[2]
+    a, b = widget.widget_point(segment.source), widget.widget_point(segment.detector)
+    middle = QPoint(round((a.x() + b.x()) / 2), round((a.y() + b.y()) / 2))
+
+    qtbot.mouseClick(widget, Qt.MouseButton.LeftButton, pos=middle)
+
+    assert shared.pairs.selection.pairs == ("S1_D1", "S3_D3")
+    assert widget.view.marks[2].outlined
+    tab.sidebar.statistic.activated.emit(2)  # Ch.-Corr.
+    assert tab.view.map_note == "Ch.-Corr."
+    assert not tab.sidebar.correction.isEnabled()
+    tab.sidebar.statistic.activated.emit(1)  # t-Test
+    tab.sidebar.correction.activated.emit(3)  # FDR
+    assert tab.sidebar.alpha_label.text() == "q" and not tab.sidebar.minimum.isEnabled()
+    assert "FDR q 0.05" in tab.view.map_legend[2].text
+    tab.sidebar.maximum.setValue(1.0)
+    tab.sidebar.maximum.editingFinished.emit()
+    assert tab.sidebar._choice.threshold() == (0.5, 1.0)

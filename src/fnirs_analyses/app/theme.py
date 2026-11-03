@@ -110,13 +110,36 @@ class Tokens:
     hbo: str = "#f8907f"
     hbr: str = "#7ab4fe"
     hbt: str = "#be9df7"
+    # The map's two-sided statistic scale (Response): warm for positive, cool for negative, each
+    # from its low color at the minimum to its high one at the maximum; neutral below it.
+    map_neutral: str = "#4a4754"
+    map_positive_low: str = "#c4553f"
+    map_positive_high: str = "#f6d55c"
+    map_negative_low: str = "#3f6fd1"
+    map_negative_high: str = "#5fd3e6"
 
 
 TOKENS = Tokens()
 
 # Colors painted by widgets rather than set in the stylesheet: the status icons, the strip ticks.
 PAINTED_COLORS = frozenset(
-    {"good", "warning", "bad", "tick", "plot_zero", "plot_band", "plot_grid", "hbo", "hbr", "hbt"}
+    {
+        "good",
+        "warning",
+        "bad",
+        "tick",
+        "plot_zero",
+        "plot_band",
+        "plot_grid",
+        "hbo",
+        "hbr",
+        "hbt",
+        "map_neutral",
+        "map_positive_low",
+        "map_positive_high",
+        "map_negative_low",
+        "map_negative_high",
+    }
 )
 
 

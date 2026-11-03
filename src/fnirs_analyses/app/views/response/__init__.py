@@ -1,7 +1,8 @@
-"""The Response tab's view: the context, the empty state, the event averages and the Channels
-table, from a snapshot, the GUI choices and the shared pair selection.
+"""The Response tab's view: the context, the empty state, the event averages, the map and the
+Channels table, from a snapshot, the GUI choices and the shared pair selection.
 
-One module per card: ``averages`` and ``channels``; ``choice`` holds the GUI choices.
+One module per card: ``averages`` and ``channels`` (the map and the table); ``statistics`` turns
+the GLM and the signal into the statistic they show; ``choice`` holds the GUI choices.
 """
 
 from __future__ import annotations
@@ -10,15 +11,29 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
-from fnirs_analyses.app.views.common import TableView
+from fnirs_analyses.app.views.common import LegendItem, TableView
 from fnirs_analyses.app.views.formatting import baseline_text, seconds
+from fnirs_analyses.app.views.montage import MapView
 from fnirs_analyses.app.views.pairs import PairSelection
 from fnirs_analyses.app.views.response.averages import AveragesView, averages_view
-from fnirs_analyses.app.views.response.channels import CHANNELS_NOTE, channels_table
+from fnirs_analyses.app.views.response.channels import (
+    CHANNELS_NOTE,
+    channels_map,
+    channels_table,
+    scale_legend,
+)
 from fnirs_analyses.app.views.response.choice import ResponseChoice, response_tap
-from fnirs_analyses.core.channels import pairs
+from fnirs_analyses.app.views.response.statistics import (
+    STATISTIC_NAMES,
+    Statistic,
+    Statistics,
+    correlations,
+    glm_values,
+    statistics,
+)
+from fnirs_analyses.core.channels import HB_MEASURES, pairs
 from fnirs_analyses.core.events import conditions
-from fnirs_analyses.session.snapshot import Snapshot
+from fnirs_analyses.session.snapshot import Snapshot, TapView
 
 SESSION_ACTION = "Set them in Session"
 TAP_NAMES = {"filtered": "filtered Hb", "hb": "Hb"}
@@ -32,6 +47,8 @@ class ResponseView:
       link to Session that helps (``""`` for none).
     - ``averages``: None while ``empty`` is set.
     - ``row_pairs``: the Channels table's pair per row.
+    - ``map``, ``map_legend``, ``map_note``: the map, its colour scale and what it shows (or why
+      it has no values).
     """
 
     key: tuple[object, ...]
@@ -41,6 +58,9 @@ class ResponseView:
     averages: AveragesView | None = field(compare=False)
     channels: TableView = field(compare=False)
     row_pairs: tuple[str, ...] = field(compare=False)
+    map: MapView = field(compare=False)
+    map_legend: tuple[LegendItem, ...] = field(compare=False)
+    map_note: str = field(compare=False)
     channels_note: str = field(default=CHANNELS_NOTE, compare=False)
 
 
@@ -66,6 +86,8 @@ def response_view(
             roi,
             choice,
         )
+    values = _statistics(snapshot, data, names, roi, choice)
+    response = snapshot.response
     key = (
         tap,
         None if data is None else _owner(data.values),
@@ -77,6 +99,9 @@ def response_view(
         snapshot.markers,
         choice,
         selection,
+        response.revision,
+        response.unavailable,
+        snapshot.settings.response,
     )
     return ResponseView(
         key,
@@ -84,9 +109,59 @@ def response_view(
         empty,
         action,
         averages,
-        channels_table(names, selection),
+        channels_table(names, _measures(data), selection, values, choice.statistic),
         names,
+        channels_map(
+            snapshot.source.montage, names, selection, values, choice.statistic, choice.measure
+        ),
+        scale_legend(values, choice.measure),
+        _map_note(values, choice),
     )
+
+
+def _measures(data: TapView | None) -> tuple[str, ...]:
+    """Return the haemoglobin measures of ``data``, in HbO, HbR, HbT order."""
+    present = set() if data is None else {channel.measure for channel in data.channels}
+    return tuple(measure for measure in HB_MEASURES if measure in present)
+
+
+def _statistics(
+    snapshot: Snapshot,
+    data: TapView | None,
+    names: tuple[str, ...],
+    roi: tuple[str, ...],
+    choice: ResponseChoice,
+) -> Statistics:
+    """Return the statistic shown, per pair and measure."""
+    if choice.statistic in (Statistic.BETA, Statistic.T):
+        found, reason = glm_values(
+            snapshot.response, choice.statistic, choice.page, choice.conjunction
+        )
+    elif data is None:
+        found, reason = {}, "Needs Hb"
+    else:
+        found, reason = correlations(data, snapshot.source.sfreq, choice.statistic, roi)
+    return statistics(
+        names,
+        found,
+        choice.statistic,
+        choice.threshold(),
+        choice.correction,
+        choice.alpha,
+        reason,
+    )
+
+
+def _map_note(values: Statistics, choice: ResponseChoice) -> str:
+    """Return what the map shows: the statistic and page, or why it has no values."""
+    if values.unavailable:
+        return values.unavailable
+    text = STATISTIC_NAMES[choice.statistic]
+    if choice.statistic is Statistic.T and choice.conjunction:
+        text += " · conjunction of the pages"
+    elif choice.statistic in (Statistic.BETA, Statistic.T):
+        text += f" · page {choice.page + 1}"
+    return text
 
 
 def _owner(array: np.ndarray) -> int:

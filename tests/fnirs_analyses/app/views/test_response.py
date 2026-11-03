@@ -7,9 +7,12 @@ from dataclasses import replace
 import numpy as np
 import pytest
 
+from fnirs_analyses.analysis.response.settings import ResponseSettings
+from fnirs_analyses.app.theme import TOKENS
 from fnirs_analyses.app.views.pairs import PairSelection, select
 from fnirs_analyses.app.views.response import SESSION_ACTION, response_view
 from fnirs_analyses.app.views.response.choice import ResponseChoice
+from fnirs_analyses.app.views.response.statistics import Statistic
 from fnirs_analyses.core.epochs import EpochWindow, Spread
 from fnirs_analyses.session.settings import SessionSettings
 from fnirs_analyses.session.snapshot import Snapshot
@@ -140,3 +143,57 @@ def test_without_markers_the_view_says_so(finished: Snapshot) -> None:
     snapshot = replace(finished, markers=())
 
     assert response_view(snapshot, CHOICE, ROI).empty.startswith("Needs markers")
+
+
+@pytest.fixture(scope="module")
+def ols() -> Snapshot:
+    """Return the finished synthetic snapshot fitted without serial correlation: noise-free data
+    leave AR models nothing to whiten but the model's misfit."""
+    settings = replace(SETTINGS, response=ResponseSettings(serial_correlation=False))
+    recording = helpers.as_recording(helpers.synthetic_recording())
+    return helpers.session_at(recording, 200, settings)
+
+
+def test_the_channels_table_and_map_show_the_t_of_each_measure(ols: Snapshot) -> None:
+    view = response_view(ols, CHOICE, ROI)
+
+    assert [cell.text for cell in view.channels.columns] == ["Channel", "ROI", "HbO", "HbR", "HbT"]
+    hbo = float(view.channels.rows[0].cells[2].text)
+    hbr = float(view.channels.rows[0].cells[3].text)
+    assert hbo > 8 and hbr < -8  # past the maximum: saturated
+    assert view.channels.rows[0].cells[2].swatch == TOKENS.map_positive_high
+    assert view.channels.rows[0].cells[3].swatch == TOKENS.map_negative_high
+    assert view.map_note == "t-Test · page 1"
+    assert [mark.pair for mark in view.map.marks] == ["S1_D1", "S2_D2", "S3_D3", "S4_D4"]
+    assert [mark.outlined for mark in view.map.marks] == [True, True, False, False]
+    assert view.map.marks[0].color == TOKENS.map_positive_high
+    assert view.map.marks[0].tooltip.startswith("S1_D1 · HbO t-Test ")
+
+
+def test_the_measure_and_statistic_recolour_the_map(ols: Snapshot) -> None:
+    hbr = response_view(ols, replace(CHOICE, measure="hbr"), ROI)
+    corr = response_view(ols, replace(CHOICE, statistic=Statistic.CORRELATION), ROI)
+
+    assert hbr.map.marks[0].color == TOKENS.map_negative_high
+    assert corr.map_note == "Ch.-Corr."
+    # Every pair follows the same time course, so each correlates with the ROI's mean.
+    assert float(corr.channels.rows[3].cells[2].text) > 0.99
+
+
+def test_without_a_fit_the_map_says_why() -> None:
+    recording = helpers.as_recording(helpers.synthetic_recording())
+    snapshot = helpers.session_at(recording, 10, SETTINGS)
+
+    view = response_view(snapshot, CHOICE, ROI)
+
+    assert view.map_note == "No condition has a marker yet"
+    assert all(mark.color == TOKENS.map_neutral for mark in view.map.marks)
+    assert view.channels.rows[0].cells[2].text == "–"
+
+
+def test_without_positions_there_is_no_map() -> None:
+    recording = replace(helpers.as_recording(helpers.synthetic_recording()), montage=None)
+
+    view = response_view(helpers.session_at(recording, 60, SETTINGS), CHOICE, ROI)
+
+    assert view.map.layout is None and view.map.empty.startswith("Needs optode positions")

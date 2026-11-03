@@ -31,6 +31,9 @@ stylesheet is generated from the tokens.
 | `plot_band` / `plot_grid` / `plot_zero` | `#2e2b37` / `#34323e` / `#5c5869` | scientific overlays, independent of decorative selection colours |
 | `hbo` / `hbr` / `hbt` | `#f8907f` / `#7ab4fe` / `#be9df7` | haemoglobin species in Response (warm, cool, violet from the channel hues) |
 | `fill_alpha` | `0.22` | a spread band's opacity over its curve's colour |
+| `map_neutral` | `#4a4754` | a map channel below the threshold or without a value |
+| `map_positive_low` / `map_positive_high` | `#c4553f` / `#f6d55c` | positive statistic, from the minimum to the maximum (warm) |
+| `map_negative_low` / `map_negative_high` | `#3f6fd1` / `#5fd3e6` | negative statistic, from the minimum to the maximum (cool) |
 | `good` / `warning` / `bad` | `#0ca30c` / `#fab219` / `#d03b3b` | status only, always with an icon and words |
 
 **Gradients and states.** Gradient tokens are immutable `(position, colour)` tuples, shared by
@@ -175,7 +178,7 @@ A widget gets data only through `update_view(view)`, where `view` is a frozen vi
 
 ## Tabs
 
-Every tab is implemented; Response gains its map, statistics and contrasts in later M12 tasks
+Every tab is implemented; Response gains its contrasts and GLM settings in a later M12 task
 ([plan](../development/plans/response.md)). Milestone identifiers below refer to the
 [development roadmap](../development/roadmap.md).
 
@@ -437,16 +440,23 @@ Built from `app/views/pipeline/` (`draft`, `sidebar`, `stages`, `frequency_respo
     preset or has fields typed wrong) and the primary "Apply and recompute" (disabled, with the
     reason as a tooltip, for the view preset itself or a placeholder).
 
-### Response (M12.2)
+### Response (M12.2, M12.5)
 
-Built from `app/views/response/` (`choice`, `averages`, `channels`) and `app/tabs/response/`. The
-event averages come from `core/epochs.py`. The map, the statistic columns, contrasts and the GLM
-settings are planned ([M12 plan](../development/plans/response.md)); the engine already fits the
-GLM (M12.3) and publishes it on the snapshot.
+Built from `app/views/response/` (`choice`, `averages`, `channels`, `statistics`),
+`app/views/montage.py` (the map's layout), `app/widgets/montage_map.py` and
+`app/tabs/response/`. The event averages come from `core/epochs.py`, the GLM from the snapshot
+(M12.3). Contrasts and the GLM settings are planned
+([M12 plan](../development/plans/response.md)).
+
+**Sidebar "Map":** the statistic (Beta, t-Test, Ch.-Corr., Anti-Corr.; default t-Test), the
+measure (HbO, HbR, HbT), the minimum and maximum (remembered per statistic; defaults Beta 0.1–1,
+t 2–8, correlations 0.3–1; the maximum always stays larger), and t's correction (None, p < α,
+Bonferroni, FDR) with its α (q for FDR, default 0.05). A correction sets t's minimum, so the
+minimum field is off then; for the other statistics the correction is off.
 
 **Sidebar "Event average":** pre-onset window and full window in s (defaults 10 and 30, as in
 TS; the full window always stays longer), the band (SD, SE or None), "Earlier trials" and "HbT".
-These are GUI-only choices.
+All of these are GUI-only choices.
 
 **Main:**
 - Title "Response" and the context: "at 215.0 s · filtered Hb (preset Reference) · ROI 6 pairs ·
@@ -462,9 +472,21 @@ These are GUI-only choices.
   - Every panel shares one y range; x runs from −pre to the window's end, with an "onset" line.
   - A muted line counts trials that never count: "Not counted: 1 with missing values" (a window
     starting in the baseline, where Hb has no value yet) or "before the first sample".
-- **Channels** card, below the averages (until the map's row comes): a row per pair of the signal, with its selection swatch and "in ROI". A click
-  or Enter toggles the pair in the selection shared with Signals and Quality; the selected pairs
-  are the ROI. The footer counts them ("6 of 20 in the ROI").
+- A row of the **Map** card (3 parts) and the **Channels** card (2 parts), stacked below 820 px.
+  - Map: a muted line on what it shows ("t-Test · page 1", or why there are no values: "Waiting
+    for the first fit"); each patch of connected optodes on its own plane seen from outside the
+    head, superior up, patches left to right; channels as thick segments in the statistic's
+    colour, ROI channels outlined in `text`; sources as filled dots, detectors as rings, both
+    labelled. Hover shows "S1_D1 · HbO t-Test 3.55". The legend: negative (cool), below
+    (`map_neutral`) and positive (warm) with the threshold, e.g. "HbO |t| ≥ 3.12 · FDR q 0.05" or
+    "HbO no channel passes FDR q 0.05". Without positions: "Needs optode positions: set them in
+    Session".
+  - Channels: a row per pair of the signal, with its selection swatch, "in ROI", then the
+    statistic per measure (HbO, HbR, HbT; mono, right-aligned) with a swatch of its map colour
+    when it passes. It shows 10 rows and scrolls. The footer counts the ROI ("6 of 20 in the
+    ROI").
+  - A click on a channel in either card, or Enter on a row, toggles the pair in the selection
+    shared with Signals and Quality; the selected pairs are the ROI.
 - **Empty states**, in order: "Waiting for data"; "Needs optode positions for Hb: …" with "Set
   them in Session"; "Needs markers: …"; "No task markers: give a marker value the task role in
   Session" with "Set them in Session"; "Waiting for the baseline: …". Without ROI pairs each panel

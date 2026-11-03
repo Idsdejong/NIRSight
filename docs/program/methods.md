@@ -171,6 +171,20 @@ Baseline regression measurements are in the [reference report](../development/ex
   recompute, a marker or a marker-map change, or a model setting change, on one worker thread;
   the newest request wins. A contrast change re-evaluates the latest fit without refitting.
 
+**Map statistics** (`app/views/response/statistics.py`, M12.5), one value per pair and measure:
+
+- **Beta, t-Test:** the contrast page's effect and t from the latest fit. **Conjunction** (t only)
+  takes per channel the minimum t over the pages, with that page's p; how TS treats negative t
+  in a conjunction is open ([TS replication](../development/turbosatori/replication.md#response-m12)).
+- **Ch.-Corr.:** Pearson's r of each channel with the mean of the ROI pairs' channels of its
+  measure (NaN rows skipped per channel). **Anti-Corr.:** r of a pair's HbO with its HbR, shown
+  in every measure. Both use the samples up to the last whole second.
+- **Threshold:** a value is coloured when `|value| ≥ min`; the colour runs from the low to the
+  high end of its side (positive warm, negative cool) and saturates at `max`.
+- **Correction** (t only), over the N channels of the measure with a p: p < α; Bonferroni
+  `p ≤ α / N`; FDR (Benjamini–Hochberg) `p ≤ p₍ₖ₎` for the largest k with `p₍ₖ₎ ≤ k / N · q`.
+  The passing channels' smallest |t| is the minimum shown; when none passes, nothing is coloured.
+
 
 These are the adopted Turbo-Satori 2.2.2 compatibility rules. Their source, validation
 scope and unresolved questions are recorded in the

@@ -178,12 +178,20 @@ def _cell_font(cell: TableCell) -> QFont:
 
 
 class Table(QWidget):
-    """A ``TableView`` as a read-only table that shows every row, with its footer below."""
+    """A ``TableView`` as a read-only table that shows every row, or ``max_rows`` of them with a
+    scroll bar, with its footer below."""
 
     row_activated = Signal(int)
 
-    def __init__(self, parent: QWidget | None = None, *, selectable: bool = False) -> None:
+    def __init__(
+        self,
+        parent: QWidget | None = None,
+        *,
+        selectable: bool = False,
+        max_rows: int | None = None,
+    ) -> None:
         super().__init__(parent)
+        self._max_rows = max_rows
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(6)
@@ -245,7 +253,13 @@ class Table(QWidget):
             for column in range(len(view.columns))
         ]
         self._table.setMinimumWidth(sum(self._content_widths) + 2)
-        self._table.setFixedHeight(header.height() + ROW_HEIGHT_PX * len(view.rows) + 2)
+        shown = len(view.rows) if self._max_rows is None else min(len(view.rows), self._max_rows)
+        self._table.setVerticalScrollBarPolicy(
+            Qt.ScrollBarPolicy.ScrollBarAsNeeded
+            if shown < len(view.rows)
+            else Qt.ScrollBarPolicy.ScrollBarAlwaysOff
+        )
+        self._table.setFixedHeight(header.height() + ROW_HEIGHT_PX * shown + 2)
         self._fit_columns()
         self._footer.setText(view.footer)
         self._footer.setVisible(bool(view.footer))
