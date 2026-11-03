@@ -1,10 +1,11 @@
 """Model checks: can this model run on this session's data, and which channels it fills in.
 
-``check_model()`` returns six checks in a fixed order. Each passed, gave a warning or failed; a
+``check_model()`` returns seven checks in a fixed order. Each passed, gave a warning or failed; a
 failure blocks the model, a warning doesn't. The model classifies the session's signal, so a
-setting that shapes that signal differently from training (the baseline rule, the preset) is a
-warning: the user decides. ``check_model()`` is pure, a function of the model and the facts of the
-run (``RunFacts``): the session runs it when a model is loaded and whenever those facts change.
+setting that shapes that signal differently from training (the baseline rule, the preset, the
+processing sample rate) is a warning: the user decides. ``check_model()`` is pure, a function of
+the model and the facts of the run (``RunFacts``): the session runs it when a model is loaded and
+whenever those facts change.
 ``channel_use()`` lists the pairs the model reads that were flagged bad (their features become NaN
 and the imputer fills them from training statistics) or check (kept).
 """
@@ -85,7 +86,8 @@ class ChannelUse:
 
 
 def check_model(info: ModelInfo, facts: RunFacts) -> tuple[Check, ...]:
-    """Return the Channels, Wavelengths, Rate, Baseline rule, Preset and Processing checks."""
+    """Return the Channels, Wavelengths, Rate, Baseline rule, Preset, Processing rate and
+    Processing checks."""
     context = facts.context
     return (
         _channels(info, context),
@@ -93,6 +95,7 @@ def check_model(info: ModelInfo, facts: RunFacts) -> tuple[Check, ...]:
         _rate(info, context),
         _baseline_rule(info, facts.rule),
         _preset(info, facts.preset),
+        _processing_rate(info, context),
         _processing(info, facts),
     )
 
@@ -176,6 +179,18 @@ def _preset(info: ModelInfo, preset: Preset) -> Check:
     return Check(
         "Preset", CheckLevel.WARNING, f"{preset.name} is shown; trained with {info.preset.name}"
     )
+
+
+def _processing_rate(info: ModelInfo, context: PipelineContext) -> Check:
+    rate = context.processing_sample_rate_hz
+    if rate == info.processing_sample_rate_hz:
+        return Check("Processing rate", CheckLevel.PASSED, f"{_rate_text(rate)}, as trained")
+    trained = _rate_text(info.processing_sample_rate_hz)
+    return Check("Processing rate", CheckLevel.WARNING, f"{_rate_text(rate)}; trained at {trained}")
+
+
+def _rate_text(rate_hz: float | None) -> str:
+    return "the source rate" if rate_hz is None else f"{rate_hz:g} Hz"
 
 
 def _processing(info: ModelInfo, facts: RunFacts) -> Check:

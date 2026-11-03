@@ -1,4 +1,4 @@
-"""Tests for classify/checks.py: the six model checks, their levels and the channels a model
+"""Tests for classify/checks.py: the seven model checks, their levels and the channels a model
 fills in."""
 
 from __future__ import annotations
@@ -70,6 +70,7 @@ def test_every_check_passes_for_matching_data(info: ModelInfo, recording: Record
         Check("Rate", PASSED, "4.00 Hz, as trained"),
         Check("Baseline rule", PASSED, "first 20 s, as trained"),
         Check("Preset", PASSED, "Reference, as trained"),
+        Check("Processing rate", PASSED, "the source rate, as trained"),
         Check("Processing", PASSED, "filtered tap available"),
     )
     assert first_failure(checks) is None
@@ -144,6 +145,31 @@ def test_another_view_preset_warns_and_a_renamed_copy_passes(
     )
     assert first_failure(other) is None
     assert check_named(copy, "Preset") == Check("Preset", PASSED, "Copy, as trained")
+
+
+@pytest.mark.parametrize(
+    ("trained", "session", "level", "text"),
+    [
+        (None, 4.5, WARNING, "4.5 Hz; trained at the source rate"),
+        (4.5, None, WARNING, "the source rate; trained at 4.5 Hz"),
+        (4.5, 3.0, WARNING, "3 Hz; trained at 4.5 Hz"),
+        (4.5, 4.5, PASSED, "4.5 Hz, as trained"),
+    ],
+)
+def test_another_processing_rate_warns_without_blocking(
+    trained: float | None,
+    session: float | None,
+    level: CheckLevel,
+    text: str,
+    info: ModelInfo,
+    recording: Recording,
+) -> None:
+    context = PipelineContext.of(recording, processing_sample_rate_hz=session)
+
+    checks = check_model(replace(info, processing_sample_rate_hz=trained), facts(context))
+
+    assert check_named(checks, "Processing rate") == Check("Processing rate", level, text)
+    assert first_failure(checks) is None
 
 
 def test_a_view_without_the_tap_fails_processing_with_the_pipeline_reason(

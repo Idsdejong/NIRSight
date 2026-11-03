@@ -26,7 +26,14 @@ from sklearn.preprocessing import StandardScaler
 
 from fnirs_analyses.classify.feature_stream import WindowCutter
 from fnirs_analyses.classify.features import FeatureInput
-from fnirs_analyses.classify.model import NO_CLASS, Classes, Model, ModelInfo, save_model
+from fnirs_analyses.classify.model import (
+    NO_CLASS,
+    Classes,
+    Model,
+    ModelInfo,
+    TrainedRecording,
+    save_model,
+)
 from fnirs_analyses.classify.scoring import expected_classes
 from fnirs_analyses.classify.windows import WindowSpec
 from fnirs_analyses.core.baseline import BaselineRule, BaselineWindow, FirstSeconds, resolve
@@ -400,13 +407,16 @@ def synthetic_model(
     rule: BaselineRule = FirstSeconds(20.0),
     window: WindowSpec = WindowSpec(),
     preset: Preset = REFERENCE,
+    training: Sequence[TrainedRecording] = (),
 ) -> Model:
     """Return a rest vs task LDA model fitted on ``recording`` with ``SYNTHETIC_MARKERS``.
 
     The model reads the mean and slope of every HbO and HbR channel of ``preset``'s filtered tap,
     cut by the live model's ``WindowCutter`` from the whole recording in one chunk; the
     labels are the classes at ``e − D``. The recording's age goes to the pipeline (a TS preset
-    needs one). A test-only fit: the program doesn't train.
+    needs one). A test-only fit: the program doesn't train. It records ``training`` as its
+    training data, none by default, so a session may replay the recording it was fitted on
+    (chunk invariance needs that).
     """
     origin = float(recording.times[0])
     markers = tuple(Marker(m.time - origin, m.value) for m in recording.markers)
@@ -439,7 +449,7 @@ def synthetic_model(
         wavelengths_nm=recording.wavelengths,
         preset=preset,
         baseline_rule=rule,
-        training_recordings=(recording.name,),
+        training=tuple(training),
     )
     return Model(info, estimator)
 

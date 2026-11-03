@@ -16,6 +16,7 @@ from fnirs_analyses.app.theme import DATA_COLORS, NEUTRAL_CLASS
 from fnirs_analyses.app.views.classify import classify_view
 from fnirs_analyses.app.views.classify.now import ExpectedLine, NowKind
 from fnirs_analyses.app.views.common import Definition, Status
+from fnirs_analyses.classify.model import RecordingRef, TrainedRecording
 from fnirs_analyses.classify.predictions import Predictions
 from fnirs_analyses.classify.scoring import behaviour
 from fnirs_analyses.core.baseline import BaselineMarkers, BaselineRule, FirstSeconds
@@ -174,23 +175,48 @@ def test_running_lists_the_model_in_the_sidebar(running: Snapshot) -> None:
     assert sidebar.definitions[0] == Definition("Classes", "rest ← rest\ntask ← task")
     assert Definition("Window", "10 s, step 1 s") in sidebar.definitions
     assert Definition("Label delay", "5 s") in sidebar.definitions
+    assert Definition("Trained on", "–") in sidebar.definitions
     assert (sidebar.state, sidebar.can_stop) == ("Running", True)
     assert sidebar.scoring.startswith("Uses the markers, named by the marker map.")
+    assert classify_view(running).context == "synthetic at 60.0 s"
+
+
+def test_the_training_data_shows_in_the_sidebar_and_the_context(
+    recording: Recording, tmp_path: Path
+) -> None:
+    run_1 = RecordingRef("tapping", (("sub", "01"), ("run", "01")))
+    run_2 = RecordingRef("tapping", (("sub", "01"), ("run", "02")))
+    training = (TrainedRecording(run_1, 20.5, 100.0), TrainedRecording(run_2, 20.5, 541.25))
+    path = helpers.fixture_model(tmp_path / "m.json", recording, training=training)
+
+    view = classify_view(with_model(recording, 40.0, FIRST_20, path))
+
+    assert (
+        Definition(
+            "Trained on",
+            "tapping sub-01 run-01, 20.5–100.0 s\ntapping sub-01 run-02, 20.5–541.2 s",
+        )
+        in view.sidebar.definitions
+    )
+    assert view.context == (
+        "synthetic at 40.0 s · model trained on tapping sub-01 run-01, tapping sub-01 run-02"
+    )
 
 
 def test_running_checks_pass_and_the_flags_are_known(running: Snapshot) -> None:
     lines = classify_view(running).checks.lines
 
-    assert [line.label for line in lines[:6]] == [
+    assert [line.label for line in lines[:7]] == [
         "Channels",
         "Wavelengths",
         "Rate",
         "Baseline rule",
         "Preset",
+        "Processing rate",
         "Processing",
     ]
-    assert all(line.status is Status.GOOD for line in lines[:6])
-    assert lines[6].value == "none in use · flags from the baseline"
+    assert all(line.status is Status.GOOD for line in lines[:7])
+    assert lines[7].value == "none in use · flags from the baseline"
     assert [line.label for line in lines[-2:]] == ["Lag", "Backlog"]
 
 

@@ -200,15 +200,37 @@ only NIRS, and only the files below. It is the app's working context from M13.11
 **Model**: two files with one name, `<name>.json` and `<name>.joblib`. In code it is
 `Model(info, estimator)`, and snapshots carry the `ModelInfo` only.
 
-- `<name>.json` (`ModelInfo`), version 1, keys in this order: `format`
+- `<name>.json` (`ModelInfo`), version 2, keys in this order: `format`
   (`fnirs-analyses/model`), `version`, `name`, `classes` (`[{name, labels}]`: the marker names
   each class accepts, in the estimator's column order), `algorithm`, `feature_input`
   (`{tap, channels, features}`), `window` (`{window_seconds, step_seconds, delay_seconds}`),
-  `sfreq`, `wavelengths_nm`, `preset` (the full preset, header included), `baseline_rule`
-  (`first_seconds` or `baseline_markers`) and `training_recordings` (file names). Strict: unknown
-  and missing keys are errors.
-- `algorithm` and `training_recordings` are informational: the program shows them and never acts
-  on them.
+  `sfreq`, `wavelengths_nm`, `preset` (the full preset, header included),
+  `processing_sample_rate_hz` (a number, or null for the source's rate), `baseline_rule`
+  (`first_seconds` or `baseline_markers`) and `training`. Strict: unknown and missing keys are
+  errors. Version 1 is refused; no version-1 models were kept.
+- `preset`, `processing_sample_rate_hz` and `baseline_rule` record what training computed the
+  signal with. The model classifies the session's signal; the model checks compare these with the
+  session's settings and warn on a difference.
+- `training` lists what the model was trained on, per dataset:
+
+  ```json
+  "training": [
+    {"dataset": "sport2",
+     "recordings": [
+       {"entities": {"sub": "Sub5", "task": "Motor", "run": "01"},
+        "from_seconds": 35.5, "until_seconds": 250.0}]}
+  ]
+  ```
+
+  - `dataset` is the dataset's folder name; `entities` are the recording's BIDS entities, in
+    file-name order. A recording is matched on both, so the same entities in another dataset
+    folder are another recording.
+  - `from_seconds` and `until_seconds` are the span the training windows covered: from the first
+    window's start (its end − W) to the last window's end, in s from the recording's first sample,
+    the session's time axis. `from_seconds < until_seconds`, both finite.
+  - Each dataset appears once and each recording once. An empty list means no recorded training
+    data (test models).
+- `algorithm` is informational: the program shows it and never acts on it.
 - `<name>.joblib` is the fitted estimator (an sklearn pipeline); its `predict_proba` gives one
   column per class.
 - Saving never overwrites: when either file exists it refuses ("… exists; choose another model

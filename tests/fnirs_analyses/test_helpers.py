@@ -251,7 +251,7 @@ def test_the_synthetic_model_reads_hb_means_and_slopes(rng: np.random.Generator)
 
     assert model.info.classes.names == ("rest", "task")
     assert model.info.feature_input.names()[:2] == ("S1_D1 hbo mean", "S1_D1 hbo slope")
-    assert model.info.training_recordings == ("synthetic",)
+    assert model.info.training == ()
 
 
 def baseline_flags(recording) -> tuple[Flag, ...]:

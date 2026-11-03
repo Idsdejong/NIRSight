@@ -28,7 +28,8 @@ _STATES = {
 class SidebarView:
     """The sidebar.
 
-    - ``definitions``: classes (one line each), trained on, window, label delay, model, preset.
+    - ``definitions``: classes (one line each), trained on (one recording and span per line),
+      window, label delay, model, preset.
     - ``state``: ``"Running"``, ``"Warming up"``, ``"Waiting for the baseline"``,
       ``"Blocked: …"``, ``"Stopped"``; ``""`` without a model.
     - ``scoring``: how the expected class is found, or why scoring is off.
@@ -75,7 +76,7 @@ def sidebar_view(snapshot: Snapshot) -> SidebarView:
 def _definitions(model: ModelStatus) -> tuple[Definition, ...]:
     info = model.info
     classes = "\n".join(f"{name} ← " + ", ".join(labels) for name, labels in info.classes.classes)
-    trained_on = ", ".join(info.training_recordings) or "–"
+    trained_on = "\n".join(trained.describe() for trained in info.training) or "–"
     window = info.window
     return (
         Definition("Classes", classes),

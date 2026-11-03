@@ -192,7 +192,8 @@ widget module per card).
   it opens) with None first; choosing one sends `LoadModel`, None stops a running model. Off for
   a source in no dataset. Then the model name, or "No model loaded".
 - A definition list: classes with their labels (`rest ← rest`, `tapping ← thumb, index, …`),
-  trained on, window and step, label delay, algorithm, preset.
+  trained on (a line per recording: "sport2 sub-Sub5 task-Motor run-01, 35.5–250.0 s", or "–"),
+  window and step, label delay, algorithm, preset.
 - Stop, and the state ("Running", "Blocked: …").
 - Muted text: "One model at a time, from the dataset's derivatives/nirsight/models. Models are
   fitted outside the program for now."
@@ -201,8 +202,9 @@ widget module per card).
 
 **Main**, top to bottom:
 
-1. **Title:** "Live classification" and the context line "S01R2 at 215.0 s · model trained on
-   S01R1".
+1. **Title:** "Live classification" and the context line "sub-01_task-tapping_run-02_nirs.snirf
+   at 215.0 s · model trained on finger-tapping-2025 sub-01 task-tapping run-01" (without
+   training data, no "model trained on").
 2. **Now** card:
    - The predicted class in 30 px with its color swatch, `P 1.00` and `since 214.0 s`.
    - **Expected:** the class, with "marker 7 · little at 209.9 s + 5 s delay", and a status icon
@@ -222,7 +224,8 @@ widget module per card).
 3. **Checks** card:
    - One status line per model check, with a check, a warning or a cross: "Channels 48 of 48
      matched", "Rate 3.91 Hz, as trained", "Baseline rule baseline markers, as trained", "Preset
-     Reference, as trained"; a warning such as "Preset Mine is shown; trained with Reference".
+     Reference, as trained", "Processing rate the source rate, as trained"; a warning such as
+     "Preset Mine is shown; trained with Reference".
    - Then "Bad channels none in use · flags from the baseline", and a warning line per check
      channel ("To check S3_D3 · SCI 0.80, kept").
    - Lag in ms and backlog in s.

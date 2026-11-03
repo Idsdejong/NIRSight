@@ -317,6 +317,7 @@ that shapes it differently from training is the user's choice. The checks come i
 | Rate | Within 1 % of the training rate | `3.91 Hz, as trained` | fails: `7.81 Hz; trained at 3.91 Hz (more than 1 % apart)` |
 | Baseline rule | Same rule as in training (same N for first N s) | `baseline markers, as trained` | warns: `first 30 s; trained with baseline markers` |
 | Preset | The view preset has the stages of the model's preset (names aren't compared) | `Reference, as trained` | warns: `Mine is shown; trained with Reference` |
+| Processing rate | The same processing sample rate setting as in training | `the source rate, as trained` | warns: `4.5 Hz; trained at the source rate` |
 | Processing | The view pipeline has the model's tap, with every channel the model reads (Hb needs positions) | `filtered tap available` | fails: the pipeline's reason, or `the filtered tap lacks S1_D1 hbo` |
 
 Not blocking: channels used by the model that were flagged **bad** at baseline are set to NaN and

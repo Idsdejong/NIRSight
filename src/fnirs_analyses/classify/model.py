@@ -1,15 +1,18 @@
 """Models: a fitted estimator and what is needed to feed it, as ``<name>.json`` + ``<name>.joblib``.
 
 The JSON sidecar holds ``ModelInfo``: the classes (the marker names each accepts), the model input,
-the windows, the sample rate and wavelengths it expects, the frozen preprocessing preset and the
-baseline rule. ``algorithm`` and ``training_recordings`` are informational only. The joblib file
-holds the fitted estimator (an sklearn pipeline). Snapshots carry the info only.
+the windows, the sample rate and wavelengths it expects, the preset, processing sample rate and
+baseline rule it was trained with, and its training data: per dataset (by folder name), the
+recordings (by BIDS entities) and the span of each that the training windows covered.
+``algorithm`` is informational only. The joblib file holds the fitted estimator (an sklearn
+pipeline). Snapshots carry the info only.
 
 joblib files can run code when loaded: load only models you made.
 """
 
 from __future__ import annotations
 
+import math
 import os
 import pickle
 from collections.abc import Mapping, Sequence
@@ -34,10 +37,11 @@ from fnirs_analyses.core.json_files import (
     require_text,
     write_json,
 )
+from fnirs_analyses.processing.base import check_processing_sample_rate
 from fnirs_analyses.processing.presets import Preset
 
 FORMAT = "fnirs-analyses/model"
-VERSION = 1
+VERSION = 2
 NO_CLASS = -1  # a label in none of the classes, or no label yet
 
 _KEYS = (
@@ -51,9 +55,11 @@ _KEYS = (
     "sfreq",
     "wavelengths_nm",
     "preset",
+    "processing_sample_rate_hz",
     "baseline_rule",
-    "training_recordings",
+    "training",
 )
+_TRAINED_KEYS = ("entities", "from_seconds", "until_seconds")
 
 
 @dataclass(frozen=True, slots=True)
@@ -127,14 +133,67 @@ class Classes:
 
 
 @dataclass(frozen=True, slots=True)
+class RecordingRef:
+    """A recording in a dataset: the dataset's folder name (``"sport2"``) and the recording's BIDS
+    entities in file-name order (``(("sub", "Sub5"), ("task", "Motor"), ("run", "01"))``)."""
+
+    dataset: str
+    entities: tuple[tuple[str, str], ...]
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "entities", tuple((key, value) for key, value in self.entities))
+        if not self.dataset.strip():
+            raise ValueError("A recording's dataset name is empty")
+        keys = [key for key, _ in self.entities]
+        if not keys or not all(key and value for key, value in self.entities):
+            raise ValueError(f"A recording needs BIDS entities, key-value; got {self.entities}")
+        if len(set(keys)) < len(keys):
+            raise ValueError(f"A recording names an entity twice: {keys}")
+
+    def describe(self) -> str:
+        """Return ``"sport2 sub-Sub5 task-Motor run-01"``."""
+        return " ".join([self.dataset, *(f"{key}-{value}" for key, value in self.entities)])
+
+
+@dataclass(frozen=True, slots=True)
+class TrainedRecording:
+    """A recording a model was trained on and the span of it the training windows covered: from
+    the first window's start to the last window's end, in s from the recording's first sample
+    (the session's time axis). ``from_seconds < until_seconds``, both finite."""
+
+    recording: RecordingRef
+    from_seconds: float
+    until_seconds: float
+
+    def __post_init__(self) -> None:
+        for name in ("from_seconds", "until_seconds"):
+            object.__setattr__(self, name, require_number(getattr(self, name), name))
+        if not (math.isfinite(self.from_seconds) and math.isfinite(self.until_seconds)):
+            raise ValueError(f"A trained span must be finite; got {self.span()}")
+        if not self.from_seconds < self.until_seconds:
+            raise ValueError(f"A trained span must end after it starts; got {self.span()}")
+
+    def span(self) -> str:
+        """Return ``"35.5–250.0 s"``."""
+        return f"{self.from_seconds:.1f}–{self.until_seconds:.1f} s"
+
+    def describe(self) -> str:
+        """Return ``"sport2 sub-Sub5 task-Motor run-01, 35.5–250.0 s"``."""
+        return f"{self.recording.describe()}, {self.span()}"
+
+
+@dataclass(frozen=True, slots=True)
 class ModelInfo:
     """Everything in the JSON sidecar.
 
     - ``classes``: the marker names each class accepts; column order of the estimator.
     - ``algorithm``: what the estimator is (``"lda"``), for people; informational only.
     - ``sfreq``: the training sample rate in Hz; ``wavelengths_nm`` the training wavelengths.
-    - ``preset``: the frozen preprocessing; editing the view preset never changes it.
-    - ``training_recordings``: the recordings it was fitted on, informational only.
+    - ``preset``, ``processing_sample_rate_hz`` (None: the source's rate) and
+      ``baseline_rule``: what training computed the signal with. The model classifies the
+      session's signal; the checks compare these with the session's settings.
+    - ``training``: the recordings it was trained on, each once, with the span used; kept
+      grouped by dataset, the datasets in the order they first appear (as the file stores them).
     """
 
     name: str
@@ -146,11 +205,29 @@ class ModelInfo:
     wavelengths_nm: tuple[float, ...]
     preset: Preset
     baseline_rule: BaselineRule
-    training_recordings: tuple[str, ...] = ()
+    processing_sample_rate_hz: float | None = None
+    training: tuple[TrainedRecording, ...] = ()
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "wavelengths_nm", tuple(float(nm) for nm in self.wavelengths_nm))
-        object.__setattr__(self, "training_recordings", tuple(self.training_recordings))
+        datasets = list(dict.fromkeys(t.recording.dataset for t in self.training))
+        grouped = sorted(self.training, key=lambda t: datasets.index(t.recording.dataset))
+        object.__setattr__(self, "training", tuple(grouped))
+        check_processing_sample_rate(self.processing_sample_rate_hz)
+        refs = [trained.recording for trained in self.training]
+        twice = [ref.describe() for i, ref in enumerate(refs) if ref in refs[:i]]
+        if twice:
+            raise ValueError(f"A model lists a training recording twice: {', '.join(twice)}")
+
+    def trained_span(self, recording: RecordingRef | None) -> TrainedRecording | None:
+        """Return the span of ``recording`` the model was trained on; None if it wasn't."""
+        return next((t for t in self.training if t.recording == recording), None)
+
+    def held_out_from(self, recording: RecordingRef | None) -> float | None:
+        """Return the first window end, in s, whose window holds no trained sample of
+        ``recording``: the trained span's end + W. None when the model wasn't trained on it."""
+        trained = self.trained_span(recording)
+        return None if trained is None else trained.until_seconds + self.window.window_seconds
 
     def to_dict(self) -> dict[str, object]:
         """Return the info as a JSON-ready dict, header included."""
@@ -164,8 +241,9 @@ class ModelInfo:
             "sfreq": self.sfreq,
             "wavelengths_nm": list(self.wavelengths_nm),
             "preset": self.preset.to_dict(),
+            "processing_sample_rate_hz": self.processing_sample_rate_hz,
             "baseline_rule": self.baseline_rule.to_dict(),
-            "training_recordings": list(self.training_recordings),
+            "training": _training_to_dict(self.training),
         }
 
     @classmethod
@@ -187,14 +265,57 @@ class ModelInfo:
                 for nm in require_list(data["wavelengths_nm"], "The wavelengths")
             ),
             preset=Preset.from_dict(require_object(data["preset"], "The preset")),
+            processing_sample_rate_hz=_rate_from_dict(data["processing_sample_rate_hz"]),
             baseline_rule=baseline_rule_from_dict(
                 require_object(data["baseline_rule"], "The baseline rule")
             ),
-            training_recordings=tuple(
-                require_text(name, "A training recording")
-                for name in require_list(data["training_recordings"], "The training recordings")
-            ),
+            training=_training_from_dict(require_list(data["training"], "The training data")),
         )
+
+
+def _rate_from_dict(value: object) -> float | None:
+    return None if value is None else require_number(value, "The processing sample rate")
+
+
+def _training_to_dict(training: Sequence[TrainedRecording]) -> list[dict[str, object]]:
+    """Return ``[{"dataset", "recordings": [{"entities", "from_seconds", "until_seconds"}]}]``."""
+    datasets: dict[str, list[dict[str, object]]] = {}
+    for trained in training:
+        datasets.setdefault(trained.recording.dataset, []).append(
+            {
+                "entities": dict(trained.recording.entities),
+                "from_seconds": trained.from_seconds,
+                "until_seconds": trained.until_seconds,
+            }
+        )
+    return [{"dataset": name, "recordings": items} for name, items in datasets.items()]
+
+
+def _training_from_dict(data: Sequence[object]) -> tuple[TrainedRecording, ...]:
+    """Return the training data stored by ``_training_to_dict()``; each dataset appears once."""
+    training: list[TrainedRecording] = []
+    seen: set[str] = set()
+    for item in data:
+        item = require_object(item, "A training dataset")
+        check_keys(item, ("dataset", "recordings"), "A training dataset")
+        dataset = require_text(item["dataset"], "A training dataset's name")
+        if dataset in seen:
+            raise ValueError(f"The training data lists dataset {dataset} twice; list it once")
+        seen.add(dataset)
+        for recording in require_list(item["recordings"], "A training dataset's recordings"):
+            recording = require_object(recording, "A training recording")
+            check_keys(recording, _TRAINED_KEYS, "A training recording")
+            entities = require_object(recording["entities"], "A training recording's entities")
+            pairs = tuple((key, require_text(value, key)) for key, value in entities.items())
+            ref = RecordingRef(dataset, pairs)
+            training.append(
+                TrainedRecording(
+                    ref,
+                    require_number(recording["from_seconds"], "from_seconds"),
+                    require_number(recording["until_seconds"], "until_seconds"),
+                )
+            )
+    return tuple(training)
 
 
 @dataclass(frozen=True, slots=True, eq=False)

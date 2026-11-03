@@ -1,4 +1,5 @@
-"""Tests for classify/model.py: the classes, ModelInfo, saving and loading, and predicting."""
+"""Tests for classify/model.py: the classes, ModelInfo and its training data, saving and loading,
+and predicting."""
 
 from __future__ import annotations
 
@@ -19,6 +20,8 @@ from fnirs_analyses.classify.model import (
     Classes,
     Model,
     ModelInfo,
+    RecordingRef,
+    TrainedRecording,
     load_model,
     save_model,
 )
@@ -30,6 +33,14 @@ from tests.fnirs_analyses import helpers
 
 REST_VS_ACTIVE = Classes((("rest", ("rest",)), ("active", ("left", "right"))))
 FEATURE_INPUT = FeatureInput("filtered", ("S1_D1 hbo", "S1_D1 hbr", "S2_D2 hbo"), ("mean",))
+RUN_1 = RecordingRef("tapping", (("sub", "01"), ("task", "x"), ("run", "01")))
+RUN_2 = RecordingRef("tapping", (("sub", "01"), ("task", "x"), ("run", "02")))
+OTHER_RUN_1 = RecordingRef("other", RUN_1.entities)
+TRAINING = (
+    TrainedRecording(RUN_1, 25.5, 250.0),
+    TrainedRecording(OTHER_RUN_1, 30.5, 120.0),
+    TrainedRecording(RUN_2, 30.5, 541.25),
+)
 
 
 def make_info(**changes: object) -> ModelInfo:
@@ -43,7 +54,8 @@ def make_info(**changes: object) -> ModelInfo:
         wavelengths_nm=(760, 850),
         preset=REFERENCE,
         baseline_rule=BaselineMarkers(),
-        training_recordings=("sub-01_task-x_run-01_nirs.snirf",),
+        processing_sample_rate_hz=4.5,
+        training=TRAINING,
     )
     return replace(info, **changes)
 
@@ -118,7 +130,7 @@ def test_the_json_has_the_header_and_documented_keys(
     data = json.loads((tmp_path / "m.json").read_text(encoding="utf-8"))
 
     assert data["format"] == "fnirs-analyses/model"
-    assert data["version"] == 1
+    assert data["version"] == 2
     assert list(data) == [
         "format",
         "version",
@@ -130,12 +142,84 @@ def test_the_json_has_the_header_and_documented_keys(
         "sfreq",
         "wavelengths_nm",
         "preset",
+        "processing_sample_rate_hz",
         "baseline_rule",
-        "training_recordings",
+        "training",
     ]
     assert data["classes"][1] == {"name": "task", "labels": ["task"]}
     assert data["window"] == {"window_seconds": 10.0, "step_seconds": 1.0, "delay_seconds": 5.0}
     assert data["baseline_rule"] == {"kind": "baseline_markers"}
+    assert data["processing_sample_rate_hz"] == 4.5
+    assert data["training"] == [
+        {
+            "dataset": "tapping",
+            "recordings": [
+                {
+                    "entities": {"sub": "01", "task": "x", "run": "01"},
+                    "from_seconds": 25.5,
+                    "until_seconds": 250.0,
+                },
+                {
+                    "entities": {"sub": "01", "task": "x", "run": "02"},
+                    "from_seconds": 30.5,
+                    "until_seconds": 541.25,
+                },
+            ],
+        },
+        {
+            "dataset": "other",
+            "recordings": [
+                {
+                    "entities": {"sub": "01", "task": "x", "run": "01"},
+                    "from_seconds": 30.5,
+                    "until_seconds": 120.0,
+                }
+            ],
+        },
+    ]
+
+
+def test_the_training_data_is_grouped_by_dataset_and_round_trips() -> None:
+    info = make_info()
+    bare = make_info(training=(), processing_sample_rate_hz=None)
+
+    assert info.training == (TRAINING[0], TRAINING[2], TRAINING[1])
+    assert ModelInfo.from_dict(info.to_dict()) == info
+    assert ModelInfo.from_dict(bare.to_dict()) == bare
+
+
+def test_trained_span_matches_the_dataset_and_the_entities() -> None:
+    info = make_info(training=TRAINING[:1])
+    renamed = RecordingRef("tapping", (("sub", "01"), ("task", "y"), ("run", "01")))
+
+    assert info.trained_span(RUN_1) == TRAINING[0]
+    assert info.trained_span(OTHER_RUN_1) is None
+    assert info.trained_span(RUN_2) is None
+    assert info.trained_span(renamed) is None
+    assert info.trained_span(None) is None
+    assert RUN_1.describe() == "tapping sub-01 task-x run-01"
+    assert TRAINING[0].describe() == "tapping sub-01 task-x run-01, 25.5–250.0 s"
+
+
+def test_a_recording_listed_twice_is_refused() -> None:
+    with pytest.raises(ValueError, match="training recording twice: tapping sub-01 task-x run-01"):
+        make_info(training=(*TRAINING, TrainedRecording(RUN_1, 300.0, 400.0)))
+
+
+@pytest.mark.parametrize(
+    ("make", "match"),
+    [
+        (lambda: TrainedRecording(RUN_1, 250.0, 250.0), "end after it starts"),
+        (lambda: TrainedRecording(RUN_1, 0.0, float("inf")), "must be finite"),
+        (lambda: RecordingRef("tapping", ()), "needs BIDS entities"),
+        (lambda: RecordingRef("tapping", (("sub", "01"), ("sub", "02"))), "entity twice"),
+        (lambda: RecordingRef(" ", RUN_1.entities), "dataset name is empty"),
+        (lambda: make_info(processing_sample_rate_hz=0.0), "processing sample rate"),
+    ],
+)
+def test_invalid_training_data_is_refused(make, match: str) -> None:
+    with pytest.raises(ValueError, match=match):
+        make()
 
 
 def test_a_custom_preset_round_trips() -> None:
@@ -155,9 +239,11 @@ def test_any_algorithm_name_is_informational() -> None:
 @pytest.mark.parametrize(
     ("change", "match"),
     [
-        (lambda data: data.update(version=2), "version 2 is not supported"),
+        (lambda data: data.update(version=1), "version 1 is not supported"),
         (lambda data: data.update(extra=1), "unknown keys"),
-        (lambda data: data.pop("training_recordings"), "missing training_recordings"),
+        (lambda data: data.pop("training"), "missing training"),
+        (lambda data: data["training"].append(data["training"][0]), "dataset tapping twice"),
+        (lambda data: data["training"][0]["recordings"][0].pop("until_seconds"), "until_seconds"),
         (lambda data: data.update(format="fnirs-analyses/bundle"), "fnirs-analyses/bundle"),
     ],
 )

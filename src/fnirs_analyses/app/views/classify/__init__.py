@@ -31,7 +31,8 @@ TITLE = "Live classification"
 class ClassifyView:
     """The Classify tab.
 
-    - ``context``: ``"S01R2_TRIM.nirs at 215.0 s · model trained on S01R1_TRIM.nirs"``.
+    - ``context``: ``"sub-01_task-motor_run-02_nirs.snirf at 215.0 s · model trained on study
+      sub-01 task-motor run-01"``.
     - ``checks``, ``strip``, ``scores``: None without a model.
     """
 
@@ -54,7 +55,7 @@ def classify_view(snapshot: Snapshot) -> ClassifyView:
         return ClassifyView(
             TITLE, context, sidebar_view(snapshot), now_view(snapshot, ()), None, None, None
         )
-    trained_on = ", ".join(model.info.training_recordings)
+    trained_on = ", ".join(trained.recording.describe() for trained in model.info.training)
     if trained_on:
         context += f" · model trained on {trained_on}"
     colors = class_colors(model.info.classes, snapshot.settings.markers)
