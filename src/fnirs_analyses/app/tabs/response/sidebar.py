@@ -1,5 +1,10 @@
-"""The Response sidebar: the map's statistic, measure, threshold and correction, then the
-event-average window, the band, earlier trials and HbT."""
+"""The Response sidebar: the map's statistic, measure, threshold and correction; the conditions
+table with the contrast pages; the event-average window, the band, earlier trials and HbT; the
+GLM settings.
+
+The map and event-average choices are the sidebar's own (``choice_changed``); the conditions and
+GLM sections emit their clicks and settings for the tab to apply.
+"""
 
 from __future__ import annotations
 
@@ -9,6 +14,7 @@ from PySide6.QtCore import QSignalBlocker, Signal
 from PySide6.QtWidgets import QCheckBox, QDoubleSpinBox, QFrame, QGridLayout, QVBoxLayout
 
 from fnirs_analyses.app.tabs.base import sidebar_layout
+from fnirs_analyses.app.tabs.response.conditions import ConditionsSection, GlmSection
 from fnirs_analyses.app.theme import TOKENS
 from fnirs_analyses.app.views.response.choice import MEASURES, SPREADS, ResponseChoice
 from fnirs_analyses.app.views.response.statistics import (
@@ -46,7 +52,11 @@ class ResponseSidebar(QFrame):
         self._choice = ResponseChoice()
         column = sidebar_layout(self)
         column.addLayout(self._map_section())
+        self.conditions = ConditionsSection()
+        column.addWidget(self.conditions)
         column.addLayout(self._average_section())
+        self.glm = GlmSection()
+        column.addWidget(self.glm)
         column.addStretch(1)
         self.update_view(self._choice)
 

@@ -10,11 +10,12 @@ from PySide6.QtCore import QPoint, Qt
 from PySide6.QtWidgets import QApplication
 from pytestqt.qtbot import QtBot
 
-from fnirs_analyses.analysis.response.settings import ResponseSettings
+from fnirs_analyses.analysis.response.settings import ContrastPage, ResponseSettings
 from fnirs_analyses.app.tabs.base import AppFolders
 from fnirs_analyses.app.tabs.response import ResponseTab
 from fnirs_analyses.app.views.pairs import PairSelection, select
 from fnirs_analyses.core.epochs import Spread
+from fnirs_analyses.session.commands import SetResponse
 from fnirs_analyses.session.settings import SessionSettings
 from tests.fnirs_analyses import helpers
 from tests.fnirs_analyses.app.tabs.test_tabs import context
@@ -116,3 +117,57 @@ def test_a_click_on_the_map_toggles_the_pair_and_the_sidebar_recolours(
     tab.sidebar.maximum.setValue(1.0)
     tab.sidebar.maximum.editingFinished.emit()
     assert tab.sidebar._choice.threshold() == (0.5, 1.0)
+
+
+def test_weights_pages_and_glm_settings_are_sent_and_shown_until_carried_out(
+    qtbot: QtBot, themed: QApplication, folders: AppFolders
+) -> None:
+    sent = []
+    shared = replace(context(folders), submit=sent.append)
+    recording = helpers.as_recording(helpers.synthetic_recording())
+    snapshot = helpers.session_at(
+        recording, 200, SessionSettings(markers=helpers.SYNTHETIC_MARKERS)
+    )
+    tab = ResponseTab(shared)
+    qtbot.addWidget(tab)
+    tab.show()
+    tab.update_snapshot(snapshot)
+    conditions = tab.sidebar.conditions
+
+    assert conditions.weights["3"].text() == "+"
+    conditions.weights["3"].click()
+    assert sent[-1] == SetResponse(replace(ResponseSettings(), pages=(ContrastPage((("3", -1),)),)))
+    assert conditions.weights["3"].text() == "−"  # shown before the session carries it out
+    conditions.add.click()
+    assert len(sent[-1].settings.pages) == 2 and conditions.page.text() == "Page 2 of 2"
+    assert conditions.conjunction.isEnabled()
+    conditions.previous.click()
+    assert conditions.weights["3"].text() == "−"
+    tab.sidebar.glm.serial.click()
+    assert sent[-1].settings.serial_correlation is False
+    assert len(sent[-1].settings.pages) == 2
+
+    conditions.shown["3"].click()
+    assert tab.view.averages.panels == ()
+    assert tab.view.averages.note.startswith("No condition shown")
+    conditions.shown["2"].click()  # rest, as a control
+    assert tab.view.averages.panels[0].title.startswith("2 · rest")
+
+
+def test_a_snapshot_with_other_settings_ends_the_pending_ones(
+    qtbot: QtBot, themed: QApplication, folders: AppFolders
+) -> None:
+    shared = replace(context(folders), submit=lambda command: None)
+    recording = helpers.as_recording(helpers.synthetic_recording())
+    settings = SessionSettings(markers=helpers.SYNTHETIC_MARKERS)
+    tab = ResponseTab(shared)
+    qtbot.addWidget(tab)
+    tab.update_snapshot(helpers.session_at(recording, 200, settings))
+    tab.sidebar.conditions.weights["3"].click()
+    assert tab.settings.pages
+
+    carried = replace(settings, response=ResponseSettings(linear=False))
+    tab.update_snapshot(helpers.session_at(recording, 200, carried))
+
+    assert tab.settings == ResponseSettings(linear=False)
+    assert not tab.sidebar.glm.linear.isChecked()

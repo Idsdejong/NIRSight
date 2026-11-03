@@ -2,7 +2,8 @@
 Channels table, from a snapshot, the GUI choices and the shared pair selection.
 
 One module per card: ``averages`` and ``channels`` (the map and the table); ``statistics`` turns
-the GLM and the signal into the statistic they show; ``choice`` holds the GUI choices.
+the GLM and the signal into the statistic they show; ``conditions`` is the sidebar's conditions
+table and its edits of the contrast pages; ``choice`` holds the GUI choices.
 """
 
 from __future__ import annotations
@@ -23,6 +24,7 @@ from fnirs_analyses.app.views.response.channels import (
     scale_legend,
 )
 from fnirs_analyses.app.views.response.choice import ResponseChoice, response_tap
+from fnirs_analyses.app.views.response.conditions import shown_conditions
 from fnirs_analyses.app.views.response.statistics import (
     STATISTIC_NAMES,
     Statistic,
@@ -37,6 +39,7 @@ from fnirs_analyses.session.snapshot import Snapshot, TapView
 
 SESSION_ACTION = "Set them in Session"
 TAP_NAMES = {"filtered": "filtered Hb", "hb": "Hb"}
+NONE_SHOWN = "No condition shown: tick one under Conditions"
 
 
 @dataclass(frozen=True, slots=True)
@@ -76,11 +79,14 @@ def response_view(
     found = conditions(snapshot.settings.markers, snapshot.markers)
     empty, action = _empty(snapshot, tap, found)
     averages = None
-    if not empty:
+    shown = shown_conditions(snapshot.settings.markers, snapshot.markers, choice)
+    if not empty and not shown:
+        averages = AveragesView((), (), NONE_SHOWN)
+    elif not empty:
         averages = averages_view(
             data,
             snapshot.source.sfreq,
-            found,
+            shown,
             snapshot.markers,
             snapshot.settings.markers,
             roi,

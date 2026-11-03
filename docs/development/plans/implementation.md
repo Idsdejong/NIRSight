@@ -772,8 +772,13 @@ open until the export comparison or the user settles them (M12.4).
     of the same length apart. The map's `ChannelMark` labels and highlights wait for the editor
     (M12.8). On noise-free synthetic data AR prewhitening has only the model's misfit to whiten,
     so the view tests fit without serial correlation.
-- [ ] **M12.6 Contrasts.** The conditions table (show; +, −, off), contrast pages and conjunction,
+- [x] **M12.6 Contrasts.** The conditions table (show; +, −, off), contrast pages and conjunction,
   sending `SetResponse`.
+  - Done (2026-11-03): `views/response/conditions.py` (the table and its pure edits of the
+    pages), `tabs/response/conditions.py` (the conditions and GLM sections). The GLM settings
+    came with it. The tab shows sent settings until a snapshot carries them, or until other
+    settings replace them. Rest values can be shown as averages; hidden task conditions drop
+    their panels only, not their predictors.
 - [ ] **M12.7 Positions: card, presets, From file.** **interface**
   - A replace path for the subject's optode files (`formats/bids/write.py`, `session/dataset.py`)
     with the coverage check; `AppFolders.montages`; `tools/datasets/export_montages.py`.

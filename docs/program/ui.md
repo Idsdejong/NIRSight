@@ -178,8 +178,7 @@ A widget gets data only through `update_view(view)`, where `view` is a frozen vi
 
 ## Tabs
 
-Every tab is implemented; Response gains its contrasts and GLM settings in a later M12 task
-([plan](../development/plans/response.md)). Milestone identifiers below refer to the
+Every tab is implemented. Milestone identifiers below refer to the
 [development roadmap](../development/roadmap.md).
 
 ### Classify (M6.2)
@@ -440,13 +439,13 @@ Built from `app/views/pipeline/` (`draft`, `sidebar`, `stages`, `frequency_respo
     preset or has fields typed wrong) and the primary "Apply and recompute" (disabled, with the
     reason as a tooltip, for the view preset itself or a placeholder).
 
-### Response (M12.2, M12.5)
+### Response (M12.2, M12.5, M12.6)
 
 Built from `app/views/response/` (`choice`, `averages`, `channels`, `statistics`),
 `app/views/montage.py` (the map's layout), `app/widgets/montage_map.py` and
 `app/tabs/response/`. The event averages come from `core/epochs.py`, the GLM from the snapshot
-(M12.3). Contrasts and the GLM settings are planned
-([M12 plan](../development/plans/response.md)).
+(M12.3); its weights, pages and settings are session settings, sent as `SetResponse` and saved
+in `nirsight.json` ([M12 plan](../development/plans/response.md)).
 
 **Sidebar "Map":** the statistic (Beta, t-Test, Ch.-Corr., Anti-Corr.; default t-Test), the
 measure (HbO, HbR, HbT), the minimum and maximum (remembered per statistic; defaults Beta 0.1–1,
@@ -454,9 +453,21 @@ t 2–8, correlations 0.3–1; the maximum always stays larger), and t's correct
 Bonferroni, FDR) with its α (q for FDR, default 0.05). A correction sets t's minimum, so the
 minimum field is off then; for the other statistics the correction is off.
 
+**Sidebar "Conditions":** like TS's contrasts table, a row per condition: a show box (its event
+average; task conditions on, rest values off by default) and its weight on the page shown, a
+button that cycles `+`, `−` and `off`; rest values say "rest" (the GLM's baseline). Then "‹ Page
+1 of 2 ›", "Add page" (every condition at +), "Remove" (the last page stays) and "Conjunction"
+(t's minimum over the pages; off with one page). Until the first edit there is one page with
+every condition at +; once written out, a condition first seen later is off on the pages there
+are. The weights are shown at once, before the session carries them out.
+
 **Sidebar "Event average":** pre-onset window and full window in s (defaults 10 and 30, as in
 TS; the full window always stays longer), the band (SD, SE or None), "Earlier trials" and "HbT".
-All of these are GUI-only choices.
+These, the show boxes, the page shown, conjunction and the map's choices are GUI-only.
+
+**Sidebar "GLM":** "Linear trend", "High-pass" with its cutoff (Hz) and the expected run length
+(s), "Refit every" (s) and "Serial correlation (AR)" (defaults: TS's export settings). A change
+refits; a weight only re-tests the latest fit.
 
 **Main:**
 - Title "Response" and the context: "at 215.0 s · filtered Hb (preset Reference) · ROI 6 pairs ·

@@ -22,8 +22,8 @@ DEFAULT_THRESHOLDS = (
 class ResponseChoice:
     """What the Response tab shows; none of it reaches the session.
 
-    - Event averages: the window, the band around the mean, earlier trials as faint lines and
-      whether HbT is drawn.
+    - Event averages: the window, the band around the mean, earlier trials as faint lines,
+      whether HbT is drawn, the task conditions hidden and the rest values shown.
     - Map: the statistic, the measure, a ``(statistic, min, max)`` threshold per statistic, t's
       correction with its α (FDR's q), the contrast page shown (0-based) and conjunction.
     """
@@ -32,6 +32,8 @@ class ResponseChoice:
     spread: Spread = Spread.SD
     earlier_trials: bool = False
     show_hbt: bool = False
+    hidden: frozenset[str] = frozenset()
+    shown_rest: frozenset[str] = frozenset()
     statistic: Statistic = Statistic.T
     measure: str = "hbo"
     thresholds: tuple[tuple[Statistic, float, float], ...] = DEFAULT_THRESHOLDS

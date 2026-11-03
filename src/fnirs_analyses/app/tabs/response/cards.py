@@ -84,6 +84,7 @@ class AveragesCard(Card):
         self._view = view
         self.legend.update_view(view.legend)
         self._x_label.setText(view.x_label)
+        self._x_label.setVisible(bool(view.panels))
         self._note.setText(view.note)
         self._note.setVisible(bool(view.note))
         if len(self.panels) != len(view.panels):
