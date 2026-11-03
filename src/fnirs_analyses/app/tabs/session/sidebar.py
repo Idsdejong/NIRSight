@@ -103,6 +103,7 @@ class SourceSidebar(QFrame):
         self._path.setCursorPosition(len(view.path))  # the file name, not the start of the path
         self._path.setToolTip(view.path)
         self._note.setText(view.note)
+        self._note.setVisible(bool(view.note))
         self._provides.update_view(view.provides)
         live = view.kind == "LSL stream"
         self.kinds.set_selected(1 if live else 0)

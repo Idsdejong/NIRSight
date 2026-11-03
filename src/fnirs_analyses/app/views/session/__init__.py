@@ -37,11 +37,6 @@ from fnirs_analyses.session.snapshot import Snapshot, SourceInfo
 
 TITLE = "Session"
 CONTEXT = "Where the data comes from, and what the app is told about it"
-FILE_NOTE = (
-    "A recording of the dataset, replayed at the speed set in the transport row. Another recording "
-    "of the same dataset keeps its settings and model; another dataset brings its own. Open file… "
-    "imports a file from outside data/bids into a dataset first."
-)
 NO_DATASET = "No dataset under data/bids yet: New dataset… makes one."
 
 
@@ -109,7 +104,7 @@ def session_view(
         "Choose a data stream and optional markers, and the dataset to capture into, then "
         "Connect. Freeze in the transport row holds the display while data keeps arriving."
         if live
-        else FILE_NOTE
+        else ""
         if inputs.datasets
         else NO_DATASET
     )

@@ -61,7 +61,7 @@ def test_windows_curves_legend_and_key(snapshot: Snapshot) -> None:
     assert panel.x_range == (40, 100)
     assert panel.curves[0].label == "S9_D9"
     assert [c.width_px for c in panel.curves] == [1.25, 1.25, *([2.5] * 8)]
-    assert panel.curves[0].x[0] == 39.75
+    assert panel.curves[0].x[0] == 37.75  # the scroll margin left of the window
     assert np.shares_memory(panel.curves[0].y, snapshot.taps["filtered"].values)
     assert np.shares_memory(panel.curves[0].x, snapshot.taps["filtered"].times)
     assert "context" in [item.text for item in view.legend]

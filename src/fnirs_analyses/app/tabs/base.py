@@ -7,6 +7,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QScrollArea, QVBoxLayout, QWidget
 
 from fnirs_analyses.app.selection import SharedPairs
@@ -61,13 +62,20 @@ class Tab(QWidget):
 
 
 def page_layout(tab: QWidget, sidebar: QWidget | None = None) -> QVBoxLayout:
-    """Lay ``tab`` out as ``sidebar`` (when given) and a scrolling main column; return the main
-    column's layout, for the page title and the cards."""
+    """Lay ``tab`` out as ``sidebar`` (when given, scrolling when taller than the window) and a
+    scrolling main column; return the main column's layout, for the page title and the cards."""
     row = QHBoxLayout(tab)
     row.setContentsMargins(0, 0, 0, 0)
     row.setSpacing(0)
     if sidebar is not None:
-        row.addWidget(sidebar)
+        rail = QScrollArea()
+        rail.setWidgetResizable(True)
+        rail.setFrameShape(QFrame.Shape.NoFrame)
+        rail.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        rail.setFixedWidth(TOKENS.sidebar_width)
+        sidebar.setMinimumWidth(1)  # takes the rail's width, as a fixed width did, not its hint's
+        rail.setWidget(sidebar)
+        row.addWidget(rail)
     page = QWidget()
     page.setObjectName("page")
     column = QVBoxLayout(page)
@@ -83,9 +91,9 @@ def page_layout(tab: QWidget, sidebar: QWidget | None = None) -> QVBoxLayout:
 
 
 def sidebar_layout(frame: QFrame) -> QVBoxLayout:
-    """Style ``frame`` as a sidebar of the theme's width; return its layout, for sections."""
+    """Style ``frame`` as a sidebar (``page_layout`` gives it the theme's width); return its
+    layout, for sections."""
     frame.setObjectName("sidebar")
-    frame.setFixedWidth(TOKENS.sidebar_width)
     layout = QVBoxLayout(frame)
     padding = TOKENS.page_padding
     layout.setContentsMargins(padding, padding, padding, padding)

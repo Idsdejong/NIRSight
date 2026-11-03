@@ -41,7 +41,8 @@ class Mark:
 @dataclass(frozen=True, slots=True, eq=False)
 class PlotView:
     """A figure caption, series, overlays, fixed x range and empty state; ``log_x`` draws x on a
-    log scale (``x_range`` stays in x's units)."""
+    log scale (``x_range`` stays in x's units). With ``y_scope`` None, y fits the visible data;
+    otherwise y only grows while ``y_scope`` stays equal (and x doesn't move back)."""
 
     title: str
     unit: str
@@ -53,3 +54,4 @@ class PlotView:
     show_x_axis: bool
     empty: str = ""
     log_x: bool = False
+    y_scope: object = None

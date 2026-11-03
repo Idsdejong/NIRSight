@@ -53,3 +53,27 @@ def test_y_fits_visible_data_and_mouse_cannot_change_x(qtbot: QtBot, themed: QAp
     )
     qtbot.waitUntil(lambda: plot.graph.viewRange()[1][1] < 20)
     assert plot.graph.getViewBox().state["mouseEnabled"] == [False, False]
+
+
+def test_scoped_y_only_grows_until_the_scope_changes(qtbot: QtBot, themed: QApplication) -> None:
+    plot = Plot()
+    qtbot.addWidget(plot)
+    x = np.arange(20.0)
+    y = np.where(x < 10, 100.0, 1.0)
+
+    def view(start: float, scope: object = "hbo", scale: float = 1.0) -> PlotView:
+        curve = Curve("A", "#3987e5", x, y * scale)
+        return PlotView(
+            "HbO", "µM", (curve,), (), (), (start, start + 10), True, True, y_scope=scope
+        )
+
+    plot.update_view(view(0))
+    assert plot.graph.viewRange()[1][1] > 100
+    plot.update_view(view(10))  # the large values scrolled out: y keeps them
+    assert plot.graph.viewRange()[1][1] > 100
+    plot.update_view(view(10, "hbr"))  # another measure starts over
+    assert plot.graph.viewRange()[1][1] < 2
+    plot.update_view(view(15, "hbr", 100))
+    assert plot.graph.viewRange()[1][1] > 100
+    plot.update_view(view(0, "hbr", 0.01))  # x moved back (a restart): starts over
+    assert plot.graph.viewRange()[1][1] < 2

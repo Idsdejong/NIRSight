@@ -16,7 +16,8 @@ from fnirs_analyses.app.widgets.labels import font, label
 
 
 class Plot(QFrame):
-    """Render a generic plot; window controls own x, while y follows visible finite data."""
+    """Render a generic plot; window controls own x, while y follows visible finite data, or
+    only grows while the view's ``y_scope`` stays equal."""
 
     hovered = Signal(object)
 
@@ -64,6 +65,7 @@ class Plot(QFrame):
         self.bands: list[pg.LinearRegionItem] = []
         self.marks: list[pg.InfiniteLine] = []
         self._view: PlotView | None = None
+        self._y: tuple[float, float] | None = None  # the grown y range, for a scoped view
         self.graph.viewport().setMouseTracking(True)
         self.graph.viewport().installEventFilter(self)
 
@@ -98,13 +100,44 @@ class Plot(QFrame):
             self._update_marks(view)
         self._zero.setVisible(view.zero_line)
         self.graph.showAxis("bottom", view.show_x_axis)
-        start, end = view.x_range
-        if view.log_x:
-            start, end = np.log10(start), np.log10(end)
-        self.graph.setXRange(start, end if end > start else start + 1, padding=0)
+        self.set_x_range(*view.x_range)
+        self._fit_y(view, previous)
         self.empty.setText(view.empty)
         self.empty.setVisible(bool(view.empty))
         self._place_empty()
+
+    def set_x_range(self, start: float, end: float) -> None:
+        """Show x from ``start`` to ``end``, in x's units even on a log axis."""
+        if self._view is not None and self._view.log_x:
+            start, end = np.log10(start), np.log10(end)
+        self.graph.setXRange(start, end if end > start else start + 1, padding=0)
+
+    def _fit_y(self, view: PlotView, previous: PlotView | None) -> None:
+        if view.y_scope is None:
+            self._y = None
+            self.graph.enableAutoRange(y=True)
+            return
+        if (
+            previous is None
+            or previous.y_scope != view.y_scope
+            or view.x_range[1] < previous.x_range[1]
+        ):
+            self._y = None
+        start, end = view.x_range
+        for curve in view.curves:
+            shown = curve.y[(curve.x >= start) & (curve.x <= end) & np.isfinite(curve.y)]
+            if shown.size:
+                low, high = float(shown.min()), float(shown.max())
+                self._y = (
+                    (low, high)
+                    if self._y is None
+                    else (min(self._y[0], low), max(self._y[1], high))
+                )
+        self.graph.enableAutoRange(y=False)
+        if self._y is not None:
+            low, high = self._y
+            pad = 0.05 * (high - low) if high > low else max(abs(low) * 0.05, 1e-9)
+            self.graph.setYRange(low - pad, high + pad, padding=0)
 
     def _update_bands(self, view: PlotView) -> None:
         while len(self.bands) > len(view.bands):

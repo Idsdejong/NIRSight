@@ -28,6 +28,8 @@ TITLES = {
     "filtered": "Hemoglobin, filtered",
 }
 X_LABEL = "Seconds since the session's first sample"
+# Data kept left of the window, so the window can glide a little behind the newest sample.
+SCROLL_MARGIN_SECONDS = 2.0
 
 
 @dataclass(frozen=True, slots=True)
@@ -50,10 +52,9 @@ def _owner(array: np.ndarray) -> int:
     return id(array)
 
 
-def _window(snapshot: Snapshot, choice: SignalsChoice) -> tuple[float, float]:
-    newest = snapshot.stream.newest_time or 0.0
-    seconds = choice.window_seconds
-    return (0.0, newest) if seconds is None else (max(0.0, newest - seconds), max(seconds, newest))
+def window_bounds(end: float, seconds: float | None) -> tuple[float, float]:
+    """Return the x range of a window of ``seconds`` (None: the whole run) ending at ``end``."""
+    return (0.0, end) if seconds is None else (max(0.0, end - seconds), max(seconds, end))
 
 
 def _context(
@@ -136,17 +137,27 @@ def plots_view(snapshot: Snapshot, choice: SignalsChoice, selection: PairSelecti
     """Return panels for the shown measures with a fixed window and view-only array slices."""
     tap = shown_tap(choice, snapshot)
     data = snapshot.taps[tap]
-    bounds = _window(snapshot, choice)
-    start = max(0, int(np.searchsorted(data.times, bounds[0], side="left")) - 1)
+    bounds = window_bounds(snapshot.stream.newest_time or 0.0, choice.window_seconds)
+    reach = (max(0.0, bounds[0] - SCROLL_MARGIN_SECONDS), bounds[1])
+    start = max(0, int(np.searchsorted(data.times, reach[0], side="left")) - 1)
     end = int(
         np.searchsorted(data.times, min(bounds[1], snapshot.stream.newest_time or 0), side="right")
     )
     window = slice(start, end)
-    bands, marks = _overlays(snapshot, bounds)
+    bands, marks = _overlays(snapshot, reach)
     shown = [
         measure for measure in measures(data.channels) if measure not in choice.hidden_measures
     ]
     empty = _empty(snapshot, tap, selection)
+    # y grows with the data until the signal or what is shown of it changes.
+    y_scope = (
+        tap,
+        snapshot.source,
+        snapshot.baseline.window,
+        snapshot.settings.view_preset,
+        choice,
+        selection,
+    )
     panels = tuple(
         PlotView(
             measure_label(measure),
@@ -158,6 +169,7 @@ def plots_view(snapshot: Snapshot, choice: SignalsChoice, selection: PairSelecti
             tap != "raw",
             index == len(shown) - 1,
             empty,
+            y_scope=(*y_scope, measure),
         )
         for index, measure in enumerate(shown)
     )

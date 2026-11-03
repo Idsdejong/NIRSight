@@ -94,7 +94,8 @@ Class identities keep the established `DATA_COLORS` slots: `#3987e5`, `#d95926`,
 │ [❚❚] [↺] [1×|2×|10×|Max]  ━━━━━━━━━━━━━━━━━━━━━━──────── 215.0 / 349.7 s  Playing · backlog 0.0 s │
 ├ tabs ─────────────────────────────────────────────────────────────────────────┤
 │ Session  Signals  Pipeline  Quality  Response  Classify                       │
-├ sidebar (240 px) ┬ main (scrolls) ─────────────────────────────────────────────┤
+├ sidebar (240 px, ┬ main (scrolls) ─────────────────────────────────────────────┤
+│ scrolls)         │                                                            │
 │ settings for     │ page title + context line                                  │
 │ this tab         │ cards                                                      │
 └──────────────────┴────────────────────────────────────────────────────────────┘
@@ -153,7 +154,7 @@ Each is a small class in `app/widgets/`, styled only through theme tokens.
 | Thin progress bar | custom paint, 6 px, `border` track, `progress_gradient` fill |
 | Seek bar | the thin progress bar in a 20 px widget, draggable; a `text` handle on hover |
 | Table | `QTableView` + a small `QAbstractTableModel`; mono numbers, swatches and optional status icons; two-line headers; selectable rows use `bg_highlight`, focus and click/Enter activation |
-| Plot | generic `PlotView` rendered by pyqtgraph: `bg_card`, muted axes without SI prefixes, faint horizontal grid, zero line, antialiased series (Signals: 2.5 px coloured traces, 1.25 px context; other plots default to 2 px), peak downsampling, clipped visible data, linked x axes and fixed window; bands and marker marks ignore y bounds |
+| Plot | generic `PlotView` rendered by pyqtgraph: `bg_card`, muted axes without SI prefixes, faint horizontal grid, zero line, antialiased series (Signals: 2.5 px coloured traces, 1.25 px context; other plots default to 2 px), peak downsampling, clipped visible data, linked x axes and fixed window; y fits the visible data, or with a `y_scope` (Signals) only grows while the scope holds; bands and marker marks ignore y bounds |
 | Legend | shared swatches, series bars and gradients; used by Classify and Signals |
 | Pair list | filter, compact All/None over matching pairs, checkable 32 px mono rows with a faint checked-row fade and filled/outline swatches |
 | Hover box | floating nearest-sample table for coloured pairs, synchronized dashed crosshairs and 9 px dots with a 2 px card-colour ring |
@@ -291,8 +292,8 @@ the marker-map draft, discovery and choices, and the datasets with the chosen on
     shows why and stays open). A stream is captured into the chosen dataset.
   - For a file: the path of the open recording; "Recordings", the chosen dataset's recordings
     (`sub-01_task-motor_run-01`, mono), the open one selected; **Open**, enabled while one is
-    selected (a double click also opens); **Open file…** (`.nirs`, `.snirf`, starting in `data`);
-    and a note. Choosing a dataset only lists its recordings; Open starts the session. Open file…
+    selected (a double click also opens); and **Open file…** (`.nirs`, `.snirf`, starting in
+    `data`). Without any dataset a note says New dataset… makes one. Choosing a dataset only lists its recordings; Open starts the session. Open file…
     opens a recording of a dataset under `data/bids` and shows the import dialog for any other
     file; a file it can't read is reported in the message bar.
   - **Import dialog** ("Import recording"): the file (read-only, mono); "Dataset", a combo with
@@ -361,7 +362,15 @@ the marker-map draft, discovery and choices, and the datasets with the chosen on
     sample").
   - Task-role blocks are shaded in a faint neutral band; each lasts until the next marker, and the
     newest until the newest sample.
-  - Window: 10, 30, 60, 120 s or the whole run.
+  - Window: 10, 30, 60, 120 s or the whole run. While data arrive, the window glides at the
+    data's rate between snapshots (`views/signals/scroll.py`) instead of jumping a sample at a
+    time. A frame timer redraws only when the window moved at least a pixel, at most every 16 ms
+    and at least three times a frame's drawing time apart, so input keeps most of the GUI thread.
+    The window runs about 1.5 data steps behind the newest sample (0.4 s at 3.9 Hz,
+    at most 1 s) so the curves reach the right edge. It never passes the newest sample, shows it
+    once the data pause or end, and jumps on a seek or restart.
+  - The y axis only grows as data arrive; it starts over when the signal, measure, pairs,
+    window, baseline, preset or source changes, or the run restarts.
   - Hover shows the nearest sample's time, marker value and name, and the coloured
     pairs' values across all shown measures. Crosshairs and ringed dots are synchronized across
     panels, and refresh under a stationary cursor as the window advances. NaN is “–”.

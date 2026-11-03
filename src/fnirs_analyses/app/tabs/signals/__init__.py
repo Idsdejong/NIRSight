@@ -58,6 +58,7 @@ class SignalsTab(Tab):
     def update_snapshot(self, snapshot: Snapshot) -> None:
         """Hold the latest visible snapshot and show its signal view."""
         self._snapshot = snapshot
+        self.plots.follow(snapshot)
         self._render()
 
     def _render(self) -> None:

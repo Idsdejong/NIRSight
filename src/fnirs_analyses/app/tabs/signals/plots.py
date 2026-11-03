@@ -1,21 +1,30 @@
-"""The signal figure stack, its window control and synchronized hover tooltip."""
+"""The signal figure stack, its window control and synchronized hover tooltip; a frame timer
+glides the window between snapshots while data arrive, redrawing only when it moved a pixel and
+leaving the GUI thread most of its time for input."""
 
 from __future__ import annotations
 
-from PySide6.QtCore import Qt, Signal
-from PySide6.QtGui import QCursor, QHideEvent
+import time
+
+from PySide6.QtCore import Qt, QTimer, Signal
+from PySide6.QtGui import QCursor, QHideEvent, QShowEvent
 from PySide6.QtWidgets import QHBoxLayout, QVBoxLayout, QWidget
 
 from fnirs_analyses.app.theme import TOKENS
 from fnirs_analyses.app.views.signals.choice import WINDOWS
 from fnirs_analyses.app.views.signals.hover import hover_view
-from fnirs_analyses.app.views.signals.plots import PlotsView
+from fnirs_analyses.app.views.signals.plots import PlotsView, window_bounds
+from fnirs_analyses.app.views.signals.scroll import Scroll
 from fnirs_analyses.app.widgets.hover_box import HoverBox
 from fnirs_analyses.app.widgets.labels import label, page_title
 from fnirs_analyses.app.widgets.legend import Legend
 from fnirs_analyses.app.widgets.plot import Plot
 from fnirs_analyses.app.widgets.segmented import Segmented
-from fnirs_analyses.session.snapshot import Snapshot
+from fnirs_analyses.session.snapshot import RunState, Snapshot
+
+FRAME_MS = 16  # the glide's shortest frame interval, about 60 frames a second
+MAX_FRAME_MS = 100  # its longest, when drawing is slow
+FRAME_SHARE = 3  # the interval is at least this many times a frame's drawing time
 
 
 class SignalPlots(QWidget):
@@ -54,6 +63,10 @@ class SignalPlots(QWidget):
         self._snapshot: Snapshot | None = None
         self._hover_x: float | None = None
         self._hover_panel: Plot | None = None
+        self.scroll = Scroll()
+        self._frames = QTimer(self)
+        self._frames.setInterval(FRAME_MS)
+        self._frames.timeout.connect(self._frame)
 
     @property
     def view(self) -> PlotsView | None:
@@ -87,11 +100,61 @@ class SignalPlots(QWidget):
                 panel.link_x(self.panels[0])
         for panel, part in zip(self.panels, view.panels, strict=True):
             panel.update_view(part)
+        self._glide()
         self._refresh_hover(remap=True)
+
+    def follow(self, snapshot: Snapshot) -> None:
+        """Note every snapshot's newest sample and state, changed view or not, for the glide."""
+        stream = snapshot.stream
+        self.scroll.update(
+            stream.newest_time or 0.0,
+            time.monotonic(),
+            running=stream.state is RunState.RUNNING,
+        )
+        self._run_frames()
+        if not self.scroll.running:
+            self._glide()  # a pause or the end shows the newest sample
+
+    def showEvent(self, event: QShowEvent) -> None:
+        super().showEvent(event)
+        self._run_frames()
 
     def hideEvent(self, event: QHideEvent) -> None:
         self._hover(None)
+        self._frames.stop()
         super().hideEvent(event)
+
+    def _run_frames(self) -> None:
+        if not (self.scroll.running and self.isVisible()):
+            self._frames.stop()
+        elif not self._frames.isActive():
+            self._frames.start()
+
+    def _frame(self) -> None:
+        """Glide when the window moved at least a pixel, drawing at once; pace the next frame by
+        how long the drawing took."""
+        if not self.panels or self._view is None:
+            return
+        box = self.panels[0].graph.getViewBox()
+        low, high = self._bounds()
+        if abs(high - box.viewRange()[0][1]) * box.width() < max(high - low, 1e-9):
+            return
+        began = time.perf_counter()
+        self.panels[0].set_x_range(low, high)
+        for panel in self.panels:
+            panel.graph.viewport().repaint()
+        drawn_ms = (time.perf_counter() - began) * 1000
+        self._frames.setInterval(int(min(MAX_FRAME_MS, max(FRAME_MS, FRAME_SHARE * drawn_ms))))
+
+    def _glide(self) -> None:
+        """Move the linked panels' window to where the scroll is now."""
+        if self.panels and self._view is not None:
+            self.panels[0].set_x_range(*self._bounds())
+
+    def _bounds(self) -> tuple[float, float]:
+        assert self._view is not None
+        seconds = WINDOWS[self._view.window_index][0]
+        return window_bounds(self.scroll.at(time.monotonic()), seconds)
 
     def _hover(self, x: float | None, panel: Plot | None = None) -> None:
         self._hover_x = x

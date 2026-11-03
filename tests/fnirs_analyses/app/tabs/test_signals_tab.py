@@ -14,6 +14,7 @@ from fnirs_analyses.app.tabs.base import AppFolders
 from fnirs_analyses.app.tabs.signals import SignalsTab
 from fnirs_analyses.app.views.pairs import select
 from fnirs_analyses.app.views.signals.choice import SignalKind
+from fnirs_analyses.session.snapshot import RunState
 from tests.fnirs_analyses import helpers
 from tests.fnirs_analyses.app.tabs.test_tabs import context
 
@@ -89,3 +90,28 @@ def test_stationary_cursor_follows_moving_data(
         assert all(panel.crosshair.isVisible() for panel in tab.plots.panels)
     finally:
         QCursor.setPos(previous_cursor)
+
+
+def test_window_glides_while_running_and_settles_on_the_newest_sample(
+    qtbot: QtBot,
+    themed: QApplication,
+    folders: AppFolders,
+) -> None:
+    recording = helpers.as_recording(helpers.synthetic_recording())
+    shared = context(folders)
+    shared.pairs.follow(("S1_D1",))
+    tab = SignalsTab(shared)
+    qtbot.addWidget(tab)
+    tab.show()
+    running = helpers.session_at(recording, 100)
+    assert running.stream.state is RunState.RUNNING
+    tab.update_snapshot(running)
+    assert tab.plots._frames.isActive()
+    finished = replace(running, stream=replace(running.stream, state=RunState.FINISHED))
+    tab.update_snapshot(finished)
+    assert not tab.plots._frames.isActive()
+    newest = finished.stream.newest_time
+    assert tab.plots.panels[0].graph.viewRange()[0][1] == pytest.approx(newest)
+    tab.hide()
+    tab.update_snapshot(running)
+    assert not tab.plots._frames.isActive()
