@@ -10,9 +10,9 @@ for its components, and the [specification](specification.md) for exact behavior
 
 - look at the signals and their quality, live or replayed from a file;
 - run a trained classifier continuously and see how it behaves, second by second;
-- consume trained models, which use exactly the windows the live app sees. The training and
-  comparison tools were removed in M13.3 and will be re-added
-  ([development tools](../development/tools.md)).
+- consume trained models, which use exactly the windows the live app sees. The training tools
+  fit them on dataset recordings and test them in a headless session
+  ([development tools](../development/tools.md#training-and-evaluation)).
 
 It is comparable to Turbo-Satori (TS) but does not copy it. We want to test whether other
 classifiers beat TS's built-in SVM without depending on TS's features.

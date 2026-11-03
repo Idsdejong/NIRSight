@@ -1,0 +1,251 @@
+"""Training on dataset recordings, and evaluating the model through a headless session."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+from fnirs_analyses.classify.checks import CheckLevel
+from fnirs_analyses.classify.model import NO_CLASS, RecordingRef, load_model
+from fnirs_analyses.classify.windows import WindowSpec
+from fnirs_analyses.core.baseline import FirstSeconds
+from fnirs_analyses.core.recording import Recording
+from fnirs_analyses.formats.bids.paths import recording_path
+from fnirs_analyses.formats.bids.write import create_dataset, import_recording
+from fnirs_analyses.session.dataset import DatasetConfig, model_path, save_config
+from fnirs_analyses.session.settings import SessionSettings
+from fnirs_analyses.session.snapshot import ModelState
+from tests.fnirs_analyses import helpers
+from tools.training.evaluation import evaluate, report
+from tools.training.training import (
+    TrainingItem,
+    TrainingSetup,
+    class_counts,
+    fit,
+    recording_windows,
+    save_in_datasets,
+    summary,
+    svm,
+    train,
+    training_windows,
+    xgboost,
+)
+
+RULE = FirstSeconds(20.0)
+SETUP = TrainingSetup(helpers.REST_VS_TASK, baseline_rule=RULE)
+
+
+def dataset(root: Path, name: str) -> Path:
+    """Return a new dataset whose config maps the synthetic markers, with a 20 s baseline."""
+    folder = create_dataset(root / name, name)
+    settings = SessionSettings(helpers.SYNTHETIC_MARKERS, RULE)
+    save_config(folder, DatasetConfig("motor", settings))
+    return folder
+
+
+def add_run(folder: Path, recording: Recording, run: int) -> Path:
+    """Import ``recording`` as run ``run`` of subject 01 and return its file."""
+    source = helpers.write_snirf(recording, folder.parent / f"{folder.name}-{run}.snirf")
+    target = recording_path(folder, "01", "motor", run)
+    import_recording(source, target)
+    return target
+
+
+def ref(name: str, run: int) -> RecordingRef:
+    return RecordingRef(name, (("sub", "01"), ("task", "motor"), ("run", f"{run:02d}")))
+
+
+@pytest.fixture
+def study(tmp_path: Path, rng: np.random.Generator) -> tuple[Path, Path, Path]:
+    """Return a dataset with two runs of the synthetic blocks, and the runs' files."""
+    folder = dataset(tmp_path, "study")
+    first = add_run(folder, helpers.classify_recording(rng), 1)
+    second = add_run(folder, helpers.classify_recording(rng), 2)
+    return folder, first, second
+
+
+def test_the_windows_stop_at_until_and_record_the_exact_span(
+    study: tuple[Path, Path, Path],
+) -> None:
+    _, first, _ = study
+
+    every = recording_windows(first, SETUP)
+    used = training_windows(first, SETUP, 60.0)
+    trained = used.trained(SETUP.window.window_seconds)
+
+    labelled = every.ends[every.classes != NO_CLASS]
+    np.testing.assert_array_equal(used.ends, labelled[labelled <= 60.0])
+    assert used.recording == ref("study", 1)
+    assert trained.from_seconds == used.ends[0] - 10.0
+    assert trained.until_seconds == used.ends[-1] <= 60.0
+    assert not np.any(used.classes == NO_CLASS)
+
+
+def test_the_windows_are_the_whole_run_without_until(study: tuple[Path, Path, Path]) -> None:
+    _, first, _ = study
+
+    every = recording_windows(first, SETUP)
+    used = training_windows(first, SETUP)
+
+    np.testing.assert_array_equal(used.ends, every.ends[every.classes != NO_CLASS])
+    assert every.ends[0] == SETUP.window.first_end(20.0)
+
+
+def test_pairs_flagged_bad_are_nan(tmp_path: Path, rng: np.random.Generator) -> None:
+    folder = dataset(tmp_path, "study")
+    path = add_run(folder, helpers.classify_recording(rng, uncoupled_pairs=(2,)), 1)
+
+    windows = training_windows(path, SETUP)
+
+    assert windows.imputed == ("S2_D2",)
+    mask = windows.feature_input.pair_mask(("S2_D2",))
+    assert np.all(np.isnan(windows.features[:, mask]))
+    assert not np.any(np.isnan(windows.features[:, ~mask]))
+
+
+def test_a_recording_in_no_dataset_is_refused(tmp_path: Path, rng: np.random.Generator) -> None:
+    path = helpers.write_snirf(helpers.classify_recording(rng), tmp_path / "run.snirf")
+
+    with pytest.raises(ValueError, match="not a BIDS recording in a dataset"):
+        recording_windows(path, SETUP)
+
+
+def test_the_setup_takes_the_signal_settings_from_the_dataset(
+    study: tuple[Path, Path, Path],
+) -> None:
+    folder, _, _ = study
+
+    setup = TrainingSetup.from_dataset(folder, helpers.REST_VS_TASK, window=WindowSpec(8, 1, 4))
+
+    assert setup.baseline_rule == RULE
+    assert setup.preset.name == "Reference"
+    assert setup.processing_sample_rate_hz is None
+    assert setup.window == WindowSpec(8, 1, 4)
+
+
+def test_two_datasets_train_one_model_saved_in_both(
+    tmp_path: Path, rng: np.random.Generator
+) -> None:
+    study = dataset(tmp_path, "study")
+    other = dataset(tmp_path, "other")
+    items = [
+        TrainingItem(add_run(study, helpers.classify_recording(rng), 1), 80.0),
+        TrainingItem(add_run(other, helpers.classify_recording(rng), 1)),
+    ]
+    setup = TrainingSetup(helpers.REST_VS_TASK, baseline_rule=RULE, window=WindowSpec(8, 1, 4))
+
+    model = train(items, setup, "both", "svm", svm)
+    paths = save_in_datasets(model, items)
+
+    info = model.info
+    assert [trained.recording for trained in info.training] == [ref("study", 1), ref("other", 1)]
+    assert info.training[0].until_seconds <= 80.0
+    assert info.window == WindowSpec(8, 1, 4)
+    assert info.baseline_rule == RULE
+    assert info.preset == setup.preset
+    assert info.algorithm == "svm"
+    assert paths == [model_path(study, "both"), model_path(other, "both")]
+    for path in paths:
+        assert load_model(path).info == info
+
+
+def test_a_taken_name_in_any_dataset_writes_nothing(
+    tmp_path: Path, rng: np.random.Generator
+) -> None:
+    study = dataset(tmp_path, "study")
+    other = dataset(tmp_path, "other")
+    items = [
+        TrainingItem(add_run(study, helpers.classify_recording(rng), 1)),
+        TrainingItem(add_run(other, helpers.classify_recording(rng), 1)),
+    ]
+    model = train(items, SETUP, "taken", "svm", svm)
+    model_path(other, "taken").with_suffix(".joblib").parent.mkdir(parents=True)
+    model_path(other, "taken").with_suffix(".joblib").write_bytes(b"")
+
+    with pytest.raises(FileExistsError, match="taken.joblib exists"):
+        save_in_datasets(model, items)
+
+    assert not model_path(study, "taken").exists()
+
+
+def test_a_class_without_windows_is_refused(study: tuple[Path, Path, Path]) -> None:
+    _, first, _ = study
+    windows = [training_windows(first, SETUP, 33.0)]  # task windows only
+
+    with pytest.raises(ValueError, match="rest have no training windows"):
+        fit(windows, SETUP, "short", "svm", svm)
+
+
+def test_the_session_predicts_what_the_training_features_give(
+    study: tuple[Path, Path, Path],
+) -> None:
+    folder, first, second = study
+    model = train([TrainingItem(first)], SETUP, "first", "svm", svm)
+    save_in_datasets(model, [TrainingItem(first)])
+
+    status = evaluate(second, model_path(folder, "first"))
+
+    windows = recording_windows(second, SETUP)
+    predictions = status.predictions
+    assert status.checks[-1].text == "not trained on this recording"
+    np.testing.assert_array_equal(predictions.ends, windows.ends)
+    np.testing.assert_array_equal(predictions.probabilities, model.predict_proba(windows.features))
+
+
+def test_the_session_holds_out_the_trained_start(study: tuple[Path, Path, Path]) -> None:
+    folder, first, _ = study
+    items = [TrainingItem(first, 60.0)]
+    model = train(items, SETUP, "start", "xgboost", xgboost)
+    save_in_datasets(model, items)
+
+    status = evaluate(first, model_path(folder, "start"))
+
+    until = model.info.training[0].until_seconds
+    assert status.state is ModelState.RUNNING
+    assert status.predictions.ends[0] >= until + 10.0
+    assert (
+        status.checks[-1].text == f"trained on {model.info.training[0].span()}; predicts after it"
+    )
+    assert all(
+        block.next_onset is None or block.next_onset > until
+        for block in status.scores.blocks.blocks
+    )
+
+
+def test_a_model_trained_on_the_whole_run_is_blocked_on_it(
+    study: tuple[Path, Path, Path],
+) -> None:
+    folder, first, _ = study
+    items = [TrainingItem(first)]
+    model = train(items, SETUP, "whole", "svm", svm)
+    save_in_datasets(model, items)
+
+    status = evaluate(first, model_path(folder, "whole"))
+
+    assert status.state is ModelState.BLOCKED
+    assert status.checks[-1].level is CheckLevel.FAILED
+    assert status.checks[-1].text.startswith("trained on all of study sub-01 task-motor run-01")
+    assert len(status.predictions) == 0
+    assert report(status).endswith("No predictions")
+
+
+def test_the_report_and_the_summary_name_the_scores_and_the_spans(
+    study: tuple[Path, Path, Path],
+) -> None:
+    folder, first, second = study
+    windows = [training_windows(first, SETUP)]
+    model = fit(windows, SETUP, "first", "svm", svm)
+    paths = save_in_datasets(model, [TrainingItem(first)])
+
+    text = report(evaluate(second, paths[0]))
+    lines = summary(model, windows, paths).splitlines()
+
+    counts = class_counts(windows, helpers.REST_VS_TASK)
+    assert lines[:2] == [f"rest: {counts['rest']} windows", f"task: {counts['task']} windows"]
+    assert lines[2] == f"trained on {model.info.training[0].describe()}"
+    assert lines[3] == f"saved to {paths[0]}"
+    assert "  passed  Training data: not trained on this recording" in text
+    assert "Per second: balanced accuracy" in text
+    assert "completed blocks right" in text

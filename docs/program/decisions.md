@@ -36,8 +36,8 @@ tools reuse; program code must not import tools.
 
 Both documentation and code separation are implemented (2026-10-31). Dataset helpers live in
 `tools/datasets/`. The training, batch and preset-comparison tools that lived in `tools/` were
-removed in M13.3 (2026-11-02) and will be re-added against the new model format; the runtime
-keeps inference. Model files serialize third-party estimators; a model's `algorithm` is
+removed in M13.3 (2026-11-02); training returned in `tools/training/` with model format v2, and
+the runtime keeps inference. Model files serialize third-party estimators; a model's `algorithm` is
 informational (M13.8).
 Repository tools are excluded from the program wheel. `openpyxl` belongs to the `tools`
 dependency group (included by `dev`); inference dependencies remain with the program so existing

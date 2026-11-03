@@ -15,11 +15,11 @@ contracts in [formats](formats.md).
 | `classify/` | The model file, windows, features, supported model identifiers, inference and scoring |
 | `session/` | Own runtime state, apply commands, publish snapshots, capture a live stream and open datasets for the app |
 | `app/` | Qt widgets and pure view models; renders snapshots and submits commands |
-| `tools/` (outside `src/`) | Dataset helpers, Turbo-Satori audits and development diagnostics |
+| `tools/` (outside `src/`) | Dataset helpers, training and evaluation, Turbo-Satori audits and development diagnostics |
 
-The runtime imports no tools, including from its launchers. Training and batch tools were
-removed in M13.3 and will be re-added; tools that fit models must reuse the runtime's features
-so their windows match the app. The installed program wheel includes no tooling. `fnirs_streaming` remains a separate supported
+The runtime imports no tools, including from its launchers. The training tools reuse the
+runtime's pipeline and window cutter, so their windows match the app, and test models in a
+headless session ([development tools](../development/tools.md#training-and-evaluation)). The installed program wheel includes no tooling. `fnirs_streaming` remains a separate supported
 LSL utility package. The standalone `src/scripts/snirf-nirs.py` converter remains a supported headless utility.
 
 ## Layers

@@ -298,7 +298,7 @@ extensions are tracked in the [roadmap](../development/roadmap.md).
 **Models.** The program runs any fitted estimator whose `predict_proba` gives one column per
 class, in the order of `classes`. It predicts one row at a time, so a window gets the same
 probabilities in any batch, and it refuses features of the wrong count. The estimator is fitted
-outside the program (training was removed in M13.3 and will be re-added). Feature models should
+outside the program, by the [training tools](../development/tools.md#training-and-evaluation). Feature models should
 start with `SimpleImputer(keep_empty_features=True)`, so a NaN feature (a bad channel) is filled
 with the training mean. `algorithm` names the estimator for people only.
 

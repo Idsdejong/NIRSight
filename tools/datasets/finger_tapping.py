@@ -1,5 +1,5 @@
-"""The finger tapping dataset of 2025: run discovery, the runs' exceptions, demographics and
-the marker map (``MARKERS``).
+"""The finger tapping dataset of 2025: run discovery, the runs' exceptions, demographics,
+the marker map (``MARKERS``) and the classes rest vs tapping (``REST_VS_TAPPING``).
 
 Files live in ``<root>/Sxx/SxxRy_TRIM.nirs``; some names use ``S`` for ``R`` (``S07S2_TRIM.nirs``).
 S25 uses other trigger labels (0–5) and is never used. The exceptions come from the dataset's
@@ -17,6 +17,7 @@ from pathlib import Path
 
 from openpyxl import load_workbook
 
+from fnirs_analyses.classify.model import Classes
 from fnirs_analyses.core.events import MarkerEntry, MarkerMap, Role
 
 EXCLUDED_SUBJECTS = frozenset({25})  # labels 0–5: never used
@@ -32,6 +33,11 @@ MARKERS = MarkerMap(
         MarkerEntry("7", "little", Role.TASK),
         MarkerEntry("8", "final rest", Role.IGNORE),
     )
+)
+
+# Rest blocks against any finger; Sport2 was converted with the same marker names.
+REST_VS_TAPPING = Classes(
+    (("rest", ("rest",)), ("tapping", ("thumb", "index", "middle", "ring", "little")))
 )
 
 LONG_INITIAL_REST = "initial rest 120 s, final rest 5 s"

@@ -8,15 +8,60 @@ test/lint packages, use
 `uv sync --locked --no-dev --group tools`. The program wheel excludes tools and workbook support.
 The commands, inputs and outputs are listed in the [tools README](../../tools/README.md).
 
-## Training and batch (removed)
+## Training and evaluation
 
-Training, batch evaluation and the preset comparison were deleted in M13.3 (2026-11-02), as part
-of [dataset-owned BIDS experiments](plans/bids-datasets.md). They will be re-added against the
-new model format. Until then no tool fits a model; tests fit a small LDA model themselves
-(`tests/fnirs_analyses/helpers.synthetic_model`, saved with `fixture_model`).
+`tools/training/` fits models on dataset recordings and tests them through the program itself.
 
-The deleted code (`tools/training/`, `tools/batch/`, `tools/experiments/`, their tests and the
-M7/M8 validation drives) and this document's description of it are in commit `0ccb1cf`. The
+`training.py` prepares a recording as a session prepares its file replay, so a window's features
+are the numbers the session computes at the same end:
+
+1. `read_bids_recording`, then the session axis (s since the first sample).
+2. The baseline from the setup's rule, the recording's markers and its dataset's marker map.
+3. The quality flags of a `QualityTracker` fed the whole run with the dataset's thresholds.
+4. One push through `Pipeline.build(preset, PipelineContext.of(…))`; the model's tap is cut by the
+   live model's `WindowCutter`.
+5. The pairs flagged bad set to NaN (the estimator's imputer fills them), and the class of each
+   end at `e − D` (`expected_classes`).
+
+A `TrainingSetup` is the same for every recording: the classes, the preset, the baseline rule,
+the processing sample rate, the windows and the model input (tap, measures, features).
+`TrainingSetup.from_dataset` reads the first three of the signal settings from a dataset's
+`nirsight.json`. Per dataset come only its marker map and its quality thresholds.
+
+- `recording_windows(path, setup)` gives every window; `training_windows(path, setup, until)`
+  keeps the windows with a class whose end is at most `until` (None: the whole run).
+- `fit(windows, setup, name, algorithm, factory, seed)` (or `train` from `TrainingItem`s) fits
+  `factory(seed)` and records, per recording, the span its windows cover: from the first
+  window's start (first end − W) to the last end. The recordings need the same model input and
+  wavelengths, and rates within 1 %; every class needs a window.
+- `svm` (a linear SVC with Platt scaling over 5 folds) and `xgboost` (200 trees of depth 3, one
+  thread) are `SimpleImputer → StandardScaler → model`. An XGBoost model loads only with the
+  xgboost version it was saved with.
+- `save_in_datasets` saves the model in `derivatives/nirsight/models/` of every dataset it was
+  trained on, so each dataset's app finds it. It checks that the name is free in all of them
+  before writing any.
+
+`evaluation.py` tests a model the way the app runs it: `evaluate(recording, model)` opens the
+recording with `open_session` and its dataset's settings, replays it at max speed with the model
+loaded, and returns the model's status once every sample is processed. `report` prints the
+checks, the pairs filled from training, the first prediction, the per-second balanced accuracy
+against chance with the recall and confusion matrix, and the blocks with the median switch
+delay. On a recording the model was trained on, the session predicts and scores only after the
+trained span ([model files](../program/formats.md#model)), so the scores are of held-out time.
+A model trained on a whole run is blocked on that run.
+
+The tests check that on a recording not trained on, the session's probabilities equal
+`predict_proba` of the training features at the same ends.
+
+The launchers and their constants are listed in the [tools README](../../tools/README.md).
+
+## Batch and experiments (removed)
+
+Batch evaluation and the preset comparison were deleted in M13.3 (2026-11-02), as part of
+[dataset-owned BIDS experiments](plans/bids-datasets.md), together with the training tools of
+the old bundle format. Training returned with model format v2; batch and the experiments have
+not. The deleted code (`tools/training/`, `tools/batch/`, `tools/experiments/`, their tests and
+the M7/M8 validation drives) and this document's description of it are in commit `0ccb1cf`. The
 results it produced stay in [classifier comparison](experiments/classifier-comparison.md),
 [preset comparison](experiments/preset-comparison.md) and the
 [reference run](experiments/reference-run.md).

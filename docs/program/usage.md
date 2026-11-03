@@ -39,7 +39,7 @@ uv run python -c "from fnirs_analyses.session.dataset import import_file as i; [
 
 The Sport2 dataset is
 converted with `tools.datasets.sport2_to_bids` ([development tools](../development/tools.md)).
-No tool fits a model yet: training was removed in M13.3 and will be re-added.
+Models are fitted and tested with the training tools ([tools README](../../tools/README.md#training-and-evaluation)).
 
 ## Headless replay
 

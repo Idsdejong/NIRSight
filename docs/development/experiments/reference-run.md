@@ -1,7 +1,8 @@
 # Reference-run results and regressions
 
-**Model regressions suspended (2026-11-02, M13.3).** Training was removed, so nothing produces the
-S01R1 bundle these numbers need. These tests were deleted with it and return with training:
+**Model regressions suspended (2026-11-02, M13.3).** Training was removed, so nothing produced the
+S01R1 bundle these numbers need. Training returned with model format v2, but these deleted tests
+have not:
 `app/views/test_classify_reference.py` (the Classify view at 215 s), the reference replay in
 `session/test_live_session.py` (recorded replay exact at 215 s, balanced accuracy
 `0.7839181286549708`), the bundle replay in `test_replay_headless.py`, and the training and batch

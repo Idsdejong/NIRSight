@@ -1,7 +1,7 @@
 # M9: classifier comparison
 
 The training and batch tools that produced these results were removed in M13.3; their contract
-and code are in commit `0ccb1cf` ([development tools](../tools.md#training-and-batch-removed)).
+and code are in commit `0ccb1cf` ([development tools](../tools.md#batch-and-experiments-removed)).
 These are the measured results recorded with M9.2/M9.3. The
 [limitations](limitations.md) explain subject variation and rest-decay effects.
 

@@ -8,10 +8,11 @@ tools without test/lint dependencies, use `uv sync --locked --no-dev --group too
 |---|---|
 | `datasets/` | Dataset discovery, exceptions, demographics, the Sport2 conversion to BIDS and the position presets |
 | `turbosatori/` | Export and acquisition audits, the `.ntc` and GLM export readers and the GLM comparison; numerical compatibility code stays in `src/` |
+| `training/` | Models fitted on dataset recordings and tested in a headless session; see [training and evaluation](../docs/development/tools.md#training-and-evaluation) |
 | `diagnostics/` | UI rendering and measurements |
 
-Training, batch and experiment tools were removed in M13.3 and will be re-added; see
-[development tools](../docs/development/tools.md#training-and-batch-removed).
+Batch and experiment tools were removed in M13.3; see
+[development tools](../docs/development/tools.md#batch-and-experiments-removed).
 
 Edit the launchers' `# EDIT THESE CONSTANTS` blocks before a run. Use module invocation (`-m`)
 so imports resolve from the checkout without modifying `PYTHONPATH`. Inputs and output paths
@@ -20,6 +21,20 @@ resolve relative to the repository, not the shell's working directory.
 The program wheel excludes this package. Tools import shared code from `fnirs_analyses`; program
 modules never import tools. Tool tests live in `tests/tools/`; shared test fixtures live in
 `tests/conftest.py`.
+
+## Training and evaluation
+
+Each trainer saves its model in the models folder of the dataset it trained on
+(`derivatives/nirsight/models/<NAME>.json` and `.joblib`) and refuses a taken name; the evaluators
+replay a recording at max speed through the program with the dataset's `nirsight.json` settings
+and print the checks and the scores. The classes are rest vs tapping. S25 is never used.
+
+| Command (`uv run python -m …`) | Constants | Output |
+|---|---|---|
+| `tools.training.train_finger_tapping` | `data/bids/finger-tapping-2025`, `sub-01` run-01, the whole run, SVM, `s01r1-svm` | The model in the dataset; windows per class and the trained span on the console |
+| `tools.training.evaluate_finger_tapping` | The same dataset, `sub-01` run-02, `s01r1-svm` | The checks and the scores on the console |
+| `tools.training.train_sport2` | `data/bids/sport2`, `sub-Sub5` run-01, window ends up to 250 s, XGBoost, `sub5-250s-xgboost` | The model in the dataset; windows per class and the trained span on the console |
+| `tools.training.evaluate_sport2` | The same dataset and run, `sub5-250s-xgboost`: scored after the trained span only | The checks and the scores on the console |
 
 ## Audits and reviews
 
@@ -35,7 +50,7 @@ on import. Their inputs remain local; generated reports and images remain under 
 | `tools.diagnostics.render_review` | S01R2 and the finger-tapping marker map; optional `QT_SCALE_FACTOR` | `outputs/diagnostics/theme-review/scale-<scale>/` |
 | `tools.diagnostics.colour_spacing_review` | Same as theme review; optionally the original theme screenshot for comparison | `outputs/diagnostics/colour-spacing-review/` |
 
-The reviews render the app without a model, since no tool trains one until training returns.
+The reviews render the app without a model.
 Existing reports in the original output folders remain historical evidence; new reports use the
 folders above.
 
