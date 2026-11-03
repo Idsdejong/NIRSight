@@ -101,6 +101,17 @@ def test_the_sidebar_lists_the_datasets_and_the_chosen_ones_recordings(
     assert view_of(snapshot).source.note.startswith("No dataset under data/bids yet")
 
 
+def test_before_a_source_only_the_datasets_are_shown() -> None:
+    datasets = (Path("bids") / "a",)
+
+    view = session_view(None, SessionInputs(None, datasets=datasets))
+
+    assert (view.source.path, view.source.provides, view.source.datasets) == ("", (), ("a",))
+    assert view.source.note.startswith("Nothing is open")
+    assert (view.markers, view.baseline, view.method_settings, view.positions) == (None,) * 4
+    assert session_view(None, SessionInputs(None)).source.note.startswith("No dataset")
+
+
 def test_markers_before_any_and_without_a_marker_stream(recording: Recording) -> None:
     snapshot = at(recording, 50.0)
     silent = at(dataclasses.replace(recording, markers=()), 50.0)

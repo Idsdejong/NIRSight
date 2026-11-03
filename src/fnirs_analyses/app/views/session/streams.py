@@ -61,7 +61,7 @@ class StreamsView:
     discovering: bool
 
 
-def default_choice(streams: Sequence[LslStream], source: SourceSpec) -> StreamChoice:
+def default_choice(streams: Sequence[LslStream], source: SourceSpec | None) -> StreamChoice:
     """Choose the connected stream, else the first regular result."""
     if isinstance(source, LslSpec):
         automatic = same_host_markers(source.stream, streams)

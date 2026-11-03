@@ -308,7 +308,10 @@ the marker-map draft, discovery and choices, and the datasets with the chosen on
   - For a file: the path of the open recording; "Recordings", the chosen dataset's recordings
     (`sub-01_task-motor_run-01`, mono), the open one selected; **Open**, enabled while one is
     selected (a double click also opens); and **Open file…** (`.nirs`, `.snirf`, starting in
-    `data`). Without any dataset a note says New dataset… makes one. Choosing a dataset only lists its recordings; Open starts the session. Open file…
+    `data`). Without any dataset a note says New dataset… makes one. Choosing a dataset only lists its recordings; Open starts the session.
+    Before anything is open, the combo says "Choose a dataset", none is chosen, a note says
+    "Nothing is open: choose a dataset and a recording, then Open, or Open file….", and the
+    cards are hidden. Open file…
     opens a recording of a dataset under `data/bids` and shows the import dialog for any other
     file; a file it can't read is reported in the message bar.
   - **Import dialog** ("Import recording"): the file (read-only, mono); "Dataset", a combo with
@@ -557,3 +560,4 @@ refits; a weight only re-tests the latest fit.
 | Markers | No marker list; Classify shows what each prediction refers to and its behaviour: "No markers: scoring off" |
 | Baseline not complete | OD, Hb and filtered are empty; header and Quality say "flags pending"; Classify shows warm-up |
 | Model check failed | Classify: Now card "Blocked", failed check first, no predictions |
+| A session (at start) | The app opens on Session with no dataset chosen and its cards hidden; the header chips are empty and the other tabs stay empty until a source is opened |

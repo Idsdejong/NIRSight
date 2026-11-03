@@ -146,6 +146,7 @@ class SourceSidebar(QFrame):
         layout.setSpacing(6)
         layout.addWidget(label("Dataset", tone="secondary", px=TOKENS.small_px))
         self._datasets = ComboBox()
+        self._datasets.setPlaceholderText("Choose a dataset")
         self._datasets.currentIndexChanged.connect(self.dataset_chosen)
         layout.addWidget(self._datasets)
         self._new_dataset = QPushButton("New dataset…")

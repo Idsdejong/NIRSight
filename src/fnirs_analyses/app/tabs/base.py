@@ -42,7 +42,7 @@ class TabContext:
 
     - ``submit``: sends a command to the current session.
     - ``open_source``: starts a new session on a source; None restarts the current one.
-    - ``source``: returns the current source.
+    - ``source``: returns the current source, or None before one is opened.
     - ``folders``: where file dialogs start.
     - ``pairs``: app-only selection shared by Signals, Quality and Response.
     - ``show_tab``: selects a named tab (for links back to Session).
@@ -51,7 +51,7 @@ class TabContext:
 
     submit: Callable[[Command], None]
     open_source: Callable[[SourceSpec | None], None]
-    source: Callable[[], SourceSpec]
+    source: Callable[[], SourceSpec | None]
     folders: AppFolders
     pairs: SharedPairs = field(default_factory=SharedPairs, kw_only=True)
     show_tab: Callable[[str], None] = field(default=lambda name: None, kw_only=True)

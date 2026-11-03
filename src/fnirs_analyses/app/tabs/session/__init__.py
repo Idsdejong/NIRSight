@@ -154,6 +154,8 @@ class SessionTab(Tab):
         self.sidebar.kind_chosen.connect(self._choose_kind)
         self.sidebar.marker_chosen.connect(self._choose_markers)
         self.markers.edited.connect(self._edit_markers)
+        self._show_dataset(None)
+        self._show()
 
     @property
     def view(self) -> SessionView | None:
@@ -183,9 +185,11 @@ class SessionTab(Tab):
             return
         self._view = view
         self.sidebar.update_view(view.source)
-        self.markers.update_view(view.markers)
-        self.baseline.update_view(view.baseline)
-        self.method_settings.update_view(view.method_settings)
+        self.cards.setVisible(view.markers is not None)
+        if view.markers is not None:
+            self.markers.update_view(view.markers)
+            self.baseline.update_view(view.baseline)
+            self.method_settings.update_view(view.method_settings)
         self.streams.setVisible(view.streams is not None)
         if view.streams is not None:
             self.streams.update_view(view.streams)
@@ -205,8 +209,6 @@ class SessionTab(Tab):
         return widget
 
     def _show(self) -> None:
-        if self._snapshot is None:
-            return
         self.update_view(
             session_view(
                 self._snapshot,

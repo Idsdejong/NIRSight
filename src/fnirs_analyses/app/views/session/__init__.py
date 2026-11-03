@@ -5,7 +5,8 @@ per card: ``markers`` (with the draft in ``draft``), ``baseline``, ``method_sett
 sidebar is here.
 
 File and LSL sources share the dataset, marker and baseline controls; streams add discovery
-through a frozen SessionInputs.
+through a frozen SessionInputs. Before a source is opened there is no snapshot: the sidebar
+shows only the datasets and the source choice, and the cards are hidden.
 """
 
 from __future__ import annotations
@@ -41,6 +42,7 @@ from fnirs_analyses.session.snapshot import Snapshot, SourceInfo
 TITLE = "Session"
 CONTEXT = "Where the data comes from, and what the app is told about it"
 NO_DATASET = "No dataset under data/bids yet: New dataset… makes one."
+NOTHING_OPEN = "Nothing is open: choose a dataset and a recording, then Open, or Open file…."
 
 
 @dataclass(frozen=True, slots=True)
@@ -68,7 +70,7 @@ class SourceView:
 class SessionInputs:
     """App inputs for Session, separate from the live engine snapshot."""
 
-    source: SourceSpec
+    source: SourceSpec | None
     draft: MarkersDraft = MarkersDraft()
     kind: str = "file"
     discovery: Discovery = Discovery()
@@ -82,23 +84,24 @@ class SessionInputs:
 
 @dataclass(frozen=True, slots=True)
 class SessionView:
-    """The Session tab; ``positions`` is None for a source of no dataset recording."""
+    """The Session tab; ``positions`` is None for a source of no dataset recording, and the
+    cards are None before a source is opened."""
 
     title: str
     context: str
     source: SourceView
-    markers: MarkersView
-    baseline: BaselineView
-    method_settings: MethodSettingsView
+    markers: MarkersView | None
+    baseline: BaselineView | None
+    method_settings: MethodSettingsView | None
     streams: StreamsView | None
     positions: PositionsView | None = None
 
 
 def session_view(
-    snapshot: Snapshot,
+    snapshot: Snapshot | None,
     inputs: SessionInputs,
 ) -> SessionView:
-    """Return the Session tab for ``snapshot``.
+    """Return the Session tab for ``snapshot`` (None: no source opened yet).
 
     ``inputs`` holds the source, the marker-map draft, the selected source kind,
     discovery results, stream choices, the datasets and recordings, and what the open
@@ -110,9 +113,11 @@ def session_view(
         "Choose a data stream and optional markers, and the dataset to capture into, then "
         "Connect. Freeze in the transport row holds the display while data keeps arriving."
         if live
-        else ""
-        if inputs.datasets
         else NO_DATASET
+        if not inputs.datasets
+        else NOTHING_OPEN
+        if snapshot is None
+        else ""
     )
     path = (
         source.label
@@ -128,19 +133,21 @@ def session_view(
             "LSL stream" if live else "File",
             path,
             note,
-            _provides(snapshot),
+            () if snapshot is None else _provides(snapshot),
             inputs.choice.marker_mode,
             tuple(dataset.name for dataset in inputs.datasets),
             _index(inputs.datasets, inputs.dataset),
             tuple(recording_label(recording) for recording in inputs.recordings),
             _index(inputs.recordings, inputs.chosen),
         ),
-        markers=markers_view(snapshot, inputs.draft),
-        baseline=baseline_view(snapshot),
-        method_settings=method_settings_view(snapshot),
+        markers=None if snapshot is None else markers_view(snapshot, inputs.draft),
+        baseline=None if snapshot is None else baseline_view(snapshot),
+        method_settings=None if snapshot is None else method_settings_view(snapshot),
         streams=streams_view(inputs.discovery, inputs.choice) if live else None,
         positions=(
-            None if inputs.positions is None else positions_view(snapshot.source, inputs.positions)
+            None
+            if snapshot is None or inputs.positions is None
+            else positions_view(snapshot.source, inputs.positions)
         ),
     )
 

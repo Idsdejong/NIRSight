@@ -419,6 +419,34 @@ def test_opening_a_recording_from_the_session_tab_changes_the_source(
     window.close()
 
 
+def test_the_window_starts_blank_on_the_session_tab_and_opens_a_recording(
+    qtbot: QtBot, themed: QApplication, folders: AppFolders, recording: Recording, dataset: Path
+) -> None:
+    save_config(dataset, DatasetConfig("motor", SETTINGS))
+    opener = FakeOpener(recording)
+    window = MainWindow(None, None, folders, opener=opener, interval_ms=10)
+    qtbot.addWidget(window)
+    window.show()
+    tab = window.tabs.currentWidget()
+
+    assert window.runner is None
+    assert window.tabs.tabText(window.tabs.currentIndex()) == "Session"
+    assert not tab.cards.isVisible()
+    window.open_source(None)  # Restart with nothing open does nothing
+    assert opener.calls == []
+
+    tab.sidebar.datasets.setCurrentIndex(0)
+    tab.sidebar.recordings.setCurrentRow(0)
+    tab.sidebar.open_button.click()
+
+    first = list_recordings(dataset)[0].absolute()
+    assert opener.calls == [(FileSpec(str(first), 1.0), SETTINGS, None)]
+    assert window.dataset == dataset.absolute()
+    qtbot.waitUntil(lambda: window.shown >= 1, timeout=TIMEOUT_MS)
+    assert tab.cards.isVisible()
+    window.close()
+
+
 def test_the_dataset_config_follows_the_settings_and_is_saved_on_close(
     qtbot: QtBot, folders: AppFolders, recording: Recording, dataset: Path
 ) -> None:

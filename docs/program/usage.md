@@ -60,10 +60,10 @@ and the blocks right.
 
 ## Desktop application
 
-To watch the classification live in the Qt app, edit `DATASET` and `RECORDING` at the top of
-`src/fnirs_analyses/analyses_app.py` and run it. By default it replays S01R2 of
-`data/bids/finger-tapping-2025` at real time with that dataset's settings and model, and opens on
-the Classify tab.
+To watch the classification live in the Qt app, run `src/fnirs_analyses/analyses_app.py`. It
+starts with nothing open, on the Session tab: choose a dataset and a recording and Open it (it
+replays at real time with that dataset's settings and model), import a file with Open file…, or
+connect a stream.
 
 ```powershell
 uv run python src/fnirs_analyses/analyses_app.py

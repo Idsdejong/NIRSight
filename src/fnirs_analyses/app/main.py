@@ -1,6 +1,7 @@
 """The main window and the app: header, tabs and message bar, fed by a snapshot timer.
 
-The window owns the session runner. Every ``interval_ms`` it shows the runner's newest snapshot in
+The window owns the session runner, if any: it starts with none (on the Session tab) until a
+source is opened. Every ``interval_ms`` it shows the runner's newest snapshot in
 the header, the message bar and the visible tab only, and skips ticks that bring nothing new.
 Opening a source builds a new runner and stops the old one; if the source can't be read the old
 session keeps running and the message bar says why. A seek forward goes to the running session; a
@@ -64,6 +65,7 @@ from fnirs_analyses.session.settings import DEFAULT_SETTINGS, SessionSettings
 from fnirs_analyses.session.snapshot import ModelState, Snapshot
 
 INITIAL_TAB = "Classify"
+BLANK_TAB = "Session"  # the first tab when the window starts with no session
 WINDOW_SIZE = (1440, 960)
 logger = logging.getLogger(__name__)
 
@@ -72,14 +74,15 @@ class MainWindow(QMainWindow):
     """Header, tabs (each a sidebar and a scrolling main column) and message bar.
 
     A ``interval_ms`` timer shows the newest snapshot in the header, the message bar and the
-    visible tab only. Starts ``runner`` and stops it on close. ``opener`` builds a runner for
-    ``open_source``; tests pass a fake.
+    visible tab only. Starts ``runner`` and stops it on close; with no runner (and no source) it
+    starts blank, on the Session tab. ``opener`` builds a runner for ``open_source``; tests pass a
+    fake.
     """
 
     def __init__(
         self,
-        runner: SessionRunner,
-        source: SourceSpec,
+        runner: SessionRunner | None,
+        source: SourceSpec | None,
         folders: AppFolders,
         *,
         opener: Callable[..., SessionRunner] = open_session,
@@ -117,12 +120,13 @@ class MainWindow(QMainWindow):
             folders,
             pairs=self._pairs,
             show_tab=self.show_tab,
-            report=lambda text: self._show_error(text, self._runner.latest),
+            report=lambda text: self._show_error(text, self._latest()),
         )
         for name, factory in TABS.items():
             self._tabs.addTab(factory(context), name)
-        if INITIAL_TAB in TABS:
-            self._tabs.setCurrentIndex(list(TABS).index(INITIAL_TAB))
+        initial = INITIAL_TAB if runner is not None else BLANK_TAB
+        if initial in TABS:
+            self._tabs.setCurrentIndex(list(TABS).index(initial))
         self._tabs.currentChanged.connect(self._show_current_tab)
         self._message_bar = MessageBar()
         central = QWidget()
@@ -136,12 +140,13 @@ class MainWindow(QMainWindow):
         self.setCentralWidget(central)
         self._timer = QTimer(self)
         self._timer.timeout.connect(self._tick)
-        self._runner.start()
+        if self._runner is not None:
+            self._runner.start()
         self._timer.start(interval_ms)
 
     @property
-    def runner(self) -> SessionRunner:
-        """Return the current session's runner."""
+    def runner(self) -> SessionRunner | None:
+        """Return the current session's runner, or None before a source is opened."""
         return self._runner
 
     @property
@@ -178,8 +183,10 @@ class MainWindow(QMainWindow):
         """Start a new session on ``source`` (None: the current source again from the start, at
         the current speed); the old session stops. Within a dataset the settings and model carry
         over; a recording of another dataset opens with that dataset's. A capture running
-        until then is finalized (Stop)."""
-        latest = self._runner.latest
+        until then is finalized (Stop). With no session yet, None does nothing."""
+        if source is None and self._source is None:
+            return
+        latest = self._latest()
         settings = DEFAULT_SETTINGS if latest is None else latest.settings
         model = None if latest is None or latest.model is None else latest.model.path
         dataset, task = self._dataset, self._task
@@ -216,7 +223,8 @@ class MainWindow(QMainWindow):
         self._app_message = None
         self._seen = None
         self._frozen = None
-        old.stop()
+        if old is not None:
+            old.stop()
         if captured is not None:
             self._finish(captured, latest)
         runner.start()
@@ -274,7 +282,7 @@ class MainWindow(QMainWindow):
         session thread died): a new session replays the file up to it at the current speed and
         pause state, so nothing after it is known. Only a file replay seeks.
         """
-        latest = self._runner.latest
+        latest = self._latest()
         progress = None if latest is None else latest.stream.progress
         match self._source:
             case FileSpec() if progress is not None:
@@ -294,6 +302,9 @@ class MainWindow(QMainWindow):
 
     def closeEvent(self, event: QCloseEvent) -> None:
         self._timer.stop()
+        if self._runner is None:
+            super().closeEvent(event)
+            return
         latest = self._runner.latest
         if latest is not None:
             self._save_config(latest, force=True)
@@ -304,10 +315,16 @@ class MainWindow(QMainWindow):
         super().closeEvent(event)
 
     def _submit(self, command: Command) -> None:
-        self._runner.submit(command)
+        if self._runner is not None:
+            self._runner.submit(command)
+
+    def _latest(self) -> Snapshot | None:
+        return None if self._runner is None else self._runner.latest
 
     def _tick(self) -> None:
         runner = self._runner
+        if runner is None:
+            return
         seen = (id(runner), runner.sequence, runner.error)
         if seen == self._seen:
             return
@@ -382,13 +399,13 @@ class MainWindow(QMainWindow):
         return self._frozen if self._frozen is not None and self._current_tab().freezes else latest
 
     def _show_current_tab(self) -> None:
-        snapshot = self._runner.latest
+        snapshot = self._latest()
         if snapshot is not None:
             self._pairs.follow(pairs(snapshot.source.channels))
             self._current_tab().update_snapshot(self._tab_snapshot(snapshot))
 
 
-def _dataset(source: SourceSpec) -> Path | None:
+def _dataset(source: SourceSpec | None) -> Path | None:
     """Return the dataset of a recording or a capture, or None (a file in no dataset)."""
     match source:
         case FileSpec(path=path):
@@ -452,12 +469,11 @@ def apply_theme(app: QApplication, tokens: Tokens = TOKENS) -> None:
     app.setStyleSheet(stylesheet(tokens))
 
 
-def run_app(runner: SessionRunner, source: SourceSpec, folders: AppFolders) -> int:
-    """Show the main window on ``runner`` (not started) and run the event loop; return its exit
-    code."""
+def run_app(folders: AppFolders) -> int:
+    """Show the main window with no session and run the event loop; return its exit code."""
     app = QApplication.instance() or QApplication(sys.argv)
     apply_theme(app)
-    window = MainWindow(runner, source, folders)
+    window = MainWindow(None, None, folders)
     window.resize(*WINDOW_SIZE)
     window.show()
     return app.exec()
