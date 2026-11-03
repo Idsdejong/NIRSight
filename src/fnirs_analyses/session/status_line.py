@@ -84,9 +84,9 @@ def _model(model: ModelStatus) -> list[str]:
     if model.state is ModelState.BLOCKED:
         return [f"model blocked: {model.blocked_reason}"]
     if model.state is ModelState.WARMING_UP:
-        if model.first_end_seconds is None:
+        if model.first_prediction_seconds is None:
             return ["warming up, waiting for the baseline"]
-        return [f"warming up, first prediction at {model.first_end_seconds:.1f} s"]
+        return [f"warming up, first prediction at {model.first_prediction_seconds:.1f} s"]
     parts = ["stopped"] if model.state is ModelState.STOPPED else []
     names = model.info.classes.names
     if model.state is ModelState.WAITING:

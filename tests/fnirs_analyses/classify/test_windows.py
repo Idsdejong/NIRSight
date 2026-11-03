@@ -7,7 +7,8 @@ import pytest
 
 from fnirs_analyses.classify.windows import (
     WindowSpec,
-    first_index_after,
+    first_end_from,
+    first_index_from,
     grid_ends,
     label_margins,
     marker_in_force,
@@ -97,17 +98,22 @@ def test_grid_ends_are_the_exact_grid_expression() -> None:
     assert ends.tolist() == expected
 
 
-@pytest.mark.parametrize(("time", "index"), [(29.0, 0), (30.0, 1), (31.999, 2), (32.0, 3)])
-def test_first_index_after(time: float, index: int) -> None:
-    assert first_index_after(30.0, 1.0, time) == index
+@pytest.mark.parametrize(
+    ("time", "index"), [(29.0, 0), (30.0, 0), (30.001, 1), (31.999, 2), (32.0, 2)]
+)
+def test_first_index_from(time: float, index: int) -> None:
+    assert first_index_from(30.0, 1.0, time) == index
+    assert first_end_from(30.0, 1.0, time) == 30.0 + index
 
 
-def test_first_index_after_matches_the_grid_with_awkward_floats() -> None:
+def test_first_index_from_matches_the_grid_with_awkward_floats() -> None:
     first, step = 29.968, 0.1
     for k in range(200):
         end = first + k * step
-        assert first_index_after(first, step, end) == k + 1
-        assert grid_ends(first, step, first_index_after(first, step, end), end).size == 0
+        assert first_index_from(first, step, end) == k
+        assert first_index_from(first, step, np.nextafter(end, np.inf)) == k + 1
+        assert first_end_from(first, step, end) == end
+        assert grid_ends(first, step, first_index_from(first, step, end), end).tolist() == [end]
 
 
 def test_window_bounds_include_the_start_and_exclude_the_end() -> None:

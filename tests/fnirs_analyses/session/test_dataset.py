@@ -16,6 +16,7 @@ from fnirs_analyses.analysis.response.settings import (
     ContrastPage,
     ResponseSettings,
 )
+from fnirs_analyses.classify.model import RecordingRef
 from fnirs_analyses.core.baseline import BaselineMarkers
 from fnirs_analyses.core.montage import Montage
 from fnirs_analyses.core.recording import Recording
@@ -38,6 +39,7 @@ from fnirs_analyses.session.dataset import (
     models,
     new_dataset,
     positions_facts,
+    recording_ref,
     save_config,
     save_positions,
     subject_facts,
@@ -142,6 +144,17 @@ def test_datasets_and_models_are_listed(tmp_path: Path) -> None:
     assert model_path(first, "lda") == first / "derivatives" / "nirsight" / "models" / "lda.json"
     assert dataset_of(first / "sub-01" / "nirs" / "x.snirf") == first.absolute()
     assert dataset_of(tmp_path / "x.snirf") is None
+
+
+def test_a_recording_ref_names_the_dataset_folder_and_the_entities(tmp_path: Path) -> None:
+    dataset = new_dataset(tmp_path, "study", "motor")
+    folder = dataset / "sub-01" / "nirs"
+
+    found = recording_ref(folder / "sub-01_task-motor_run-02_nirs.snirf")
+
+    assert found == RecordingRef("study", (("sub", "01"), ("task", "motor"), ("run", "02")))
+    assert recording_ref(folder / "run 2.snirf") is None
+    assert recording_ref(tmp_path / "sub-01_task-motor_run-02_nirs.snirf") is None
 
 
 def test_subject_facts_give_the_task_runs_positions_and_age(tmp_path: Path) -> None:

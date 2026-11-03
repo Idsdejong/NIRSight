@@ -14,7 +14,7 @@ import numpy as np
 from fnirs_analyses.classify.features import FeatureInput, extract
 from fnirs_analyses.classify.windows import (
     WindowSpec,
-    first_index_after,
+    first_index_from,
     grid_ends,
     window_bounds,
 )
@@ -26,8 +26,8 @@ class WindowCutter:
 
     ``tap_channels`` are the tap's channels, in column order. The cutter keeps the input
     channels' columns for the windows still to come and cuts windows on the grid
-    ``first_end + k · step``, from the baseline window's end. ``after_seconds`` skips ends ≤ it
-    (a rebuild after issued predictions).
+    ``first_end + k · step``, from the baseline window's end. ``from_seconds`` skips the ends
+    before it (held-out time, or a rebuild after issued predictions).
 
     Raise ``ValueError`` when the tap lacks an input channel.
     """
@@ -39,7 +39,7 @@ class WindowCutter:
         tap_channels: Sequence[ChannelInfo],
         baseline_end: float,
         *,
-        after_seconds: float | None = None,
+        from_seconds: float | None = None,
     ) -> None:
         columns = {channel.name: i for i, channel in enumerate(tap_channels)}
         missing = [name for name in feature_input.channels if name not in columns]
@@ -51,8 +51,8 @@ class WindowCutter:
         self._first_end = window.first_end(baseline_end)
         self._next_index = (
             0
-            if after_seconds is None
-            else first_index_after(self._first_end, window.step_seconds, after_seconds)
+            if from_seconds is None
+            else first_index_from(self._first_end, window.step_seconds, from_seconds)
         )
         self._tail_times = np.empty(0)
         self._tail_values = np.empty((0, len(self._columns)))

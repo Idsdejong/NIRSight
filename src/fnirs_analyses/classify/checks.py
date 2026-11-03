@@ -1,9 +1,11 @@
 """Model checks: can this model run on this session's data, and which channels it fills in.
 
-``check_model()`` returns seven checks in a fixed order. Each passed, gave a warning or failed; a
+``check_model()`` returns eight checks in a fixed order. Each passed, gave a warning or failed; a
 failure blocks the model, a warning doesn't. The model classifies the session's signal, so a
 setting that shapes that signal differently from training (the baseline rule, the preset, the
-processing sample rate) is a warning: the user decides. ``check_model()`` is pure, a function of
+processing sample rate) is a warning: the user decides. Trained time is never tested: on a
+recording the model was trained on, it predicts only after the trained span, and when no window
+fits after it, the Training data check fails. ``check_model()`` is pure, a function of
 the model and the facts of the run (``RunFacts``): the session runs it when a model is loaded and
 whenever those facts change.
 ``channel_use()`` lists the pairs the model reads that were flagged bad (their features become NaN
@@ -19,7 +21,7 @@ from enum import StrEnum
 from fnirs_analyses.analysis.quality import Flag
 from fnirs_analyses.analysis.quality_tracker import BaselineQuality
 from fnirs_analyses.classify.features import FeatureInput
-from fnirs_analyses.classify.model import ModelInfo
+from fnirs_analyses.classify.model import ModelInfo, RecordingRef
 from fnirs_analyses.core.baseline import BaselineRule
 from fnirs_analyses.processing.base import PipelineContext, TapInfo
 from fnirs_analyses.processing.pipeline import Pipeline, Tap
@@ -55,6 +57,8 @@ class RunFacts:
     - ``preset``: the view preset, whose signal the model classifies.
     - ``taps``: the view pipeline's available taps, with their channels.
     - ``unavailable``: why each of its missing taps is missing.
+    - ``recording``: the dataset recording replayed; None for a stream.
+    - ``length_seconds``: the recording's length; None for a stream.
     """
 
     context: PipelineContext
@@ -62,12 +66,29 @@ class RunFacts:
     preset: Preset
     taps: Mapping[Tap, TapInfo]
     unavailable: Mapping[Tap, str]
+    recording: RecordingRef | None = None
+    length_seconds: float | None = None
 
     @classmethod
-    def of(cls, pipeline: Pipeline, rule: BaselineRule) -> RunFacts:
-        """Return the facts of a session whose view pipeline is ``pipeline``."""
+    def of(
+        cls,
+        pipeline: Pipeline,
+        rule: BaselineRule,
+        recording: RecordingRef | None = None,
+        length_seconds: float | None = None,
+    ) -> RunFacts:
+        """Return the facts of a session whose view pipeline is ``pipeline``, replaying
+        ``recording`` of ``length_seconds`` (None for both: a stream)."""
         taps = {tap: pipeline.tap(tap) for tap in pipeline.taps}
-        return cls(pipeline.context, rule, pipeline.preset, taps, dict(pipeline.unavailable))
+        return cls(
+            pipeline.context,
+            rule,
+            pipeline.preset,
+            taps,
+            dict(pipeline.unavailable),
+            recording,
+            length_seconds,
+        )
 
 
 @dataclass(frozen=True, slots=True)
@@ -86,8 +107,8 @@ class ChannelUse:
 
 
 def check_model(info: ModelInfo, facts: RunFacts) -> tuple[Check, ...]:
-    """Return the Channels, Wavelengths, Rate, Baseline rule, Preset, Processing rate and
-    Processing checks."""
+    """Return the Channels, Wavelengths, Rate, Baseline rule, Preset, Processing rate, Processing
+    and Training data checks."""
     context = facts.context
     return (
         _channels(info, context),
@@ -97,6 +118,7 @@ def check_model(info: ModelInfo, facts: RunFacts) -> tuple[Check, ...]:
         _preset(info, facts.preset),
         _processing_rate(info, context),
         _processing(info, facts),
+        _training_data(info, facts),
     )
 
 
@@ -204,6 +226,20 @@ def _processing(info: ModelInfo, facts: RunFacts) -> Check:
         more = f" and {len(missing) - MAX_NAMED} more" if len(missing) > MAX_NAMED else ""
         return Check("Processing", CheckLevel.FAILED, f"the {tap} tap lacks {named}{more}")
     return Check("Processing", CheckLevel.PASSED, f"{tap} tap available")
+
+
+def _training_data(info: ModelInfo, facts: RunFacts) -> Check:
+    """Pass when the model wasn't trained on this recording, or a window fits after the trained
+    span; fail when the span leaves no window to test."""
+    trained = info.trained_span(facts.recording)
+    if trained is None:
+        return Check("Training data", CheckLevel.PASSED, "not trained on this recording")
+    held_out = info.held_out_from(facts.recording)
+    if facts.length_seconds is not None and held_out > facts.length_seconds:
+        return Check("Training data", CheckLevel.FAILED, f"trained on all of {trained.describe()}")
+    return Check(
+        "Training data", CheckLevel.PASSED, f"trained on {trained.span()}; predicts after it"
+    )
 
 
 def _nm(wavelengths: Sequence[float] | set[float]) -> str:

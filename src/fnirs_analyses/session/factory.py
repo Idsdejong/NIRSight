@@ -20,6 +20,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, replace
 from pathlib import Path
 
+from fnirs_analyses.classify.model import RecordingRef
 from fnirs_analyses.core.recording import Recording
 from fnirs_analyses.formats.bids.paths import capture_path, parse_name
 from fnirs_analyses.formats.bids.read import (
@@ -30,6 +31,7 @@ from fnirs_analyses.formats.bids.read import (
 )
 from fnirs_analyses.session.capture import Capture
 from fnirs_analyses.session.commands import LoadModel
+from fnirs_analyses.session.dataset import recording_ref
 from fnirs_analyses.session.runner import SessionRunner
 from fnirs_analyses.session.session import Session
 from fnirs_analyses.session.settings import SessionSettings
@@ -134,9 +136,13 @@ def file_session(
     model: str | os.PathLike[str] | None = None,
     start_seconds: float = 0.0,
     paused: bool = False,
+    ref: RecordingRef | None = None,
     clock: Callable[[], float] = time.monotonic,
 ) -> SessionRunner:
     """Return a runner (not started) replaying ``recording`` at ``speed``, its reader started.
+
+    ``ref`` names the recording in its dataset, so a model never predicts over time it was
+    trained on (``Session``); None for a recording in no dataset.
 
     ``model`` is loaded before the first step, so even a max-speed replay runs the model from
     the first sample. The replay first catches up to ``start_seconds`` (``FileSource.seek``),
@@ -150,7 +156,7 @@ def file_session(
     if start_seconds > 0:
         source.seek(start_seconds)
     reader = SourceReader(source, clock=clock)
-    session = Session(reader, settings, transport=source, clock=clock)
+    session = Session(reader, settings, transport=source, recording_ref=ref, clock=clock)
     reader.start()
     runner = SessionRunner(session)
     if model is not None:
@@ -167,7 +173,8 @@ def open_session(
     """Return a runner (not started) for ``source``; see ``file_session``.
 
     A file is read with its BIDS files (``read_bids_recording``), which writes the ones it lacks
-    first. Raise ``FileNotFoundError`` for a missing file, and pass on the reader's ``OSError`` or
+    first, and named by its dataset and BIDS entities (``recording_ref``). Raise
+    ``FileNotFoundError`` for a missing file, and pass on the reader's ``OSError`` or
     ``ValueError`` for a file it can't read or one outside a dataset.
 
     A stream is captured (``open_capture``); raise ``FileExistsError`` when its recording or
@@ -184,6 +191,7 @@ def open_session(
                 model=model,
                 start_seconds=start,
                 paused=paused,
+                ref=recording_ref(path),
             )
         case LslSpec():
             source, capture = open_capture(source)

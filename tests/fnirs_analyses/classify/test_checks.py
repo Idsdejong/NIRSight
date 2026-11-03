@@ -1,4 +1,4 @@
-"""Tests for classify/checks.py: the seven model checks, their levels and the channels a model
+"""Tests for classify/checks.py: the eight model checks, their levels and the channels a model
 fills in."""
 
 from __future__ import annotations
@@ -21,7 +21,7 @@ from fnirs_analyses.classify.checks import (
     imputed_pairs,
 )
 from fnirs_analyses.classify.features import FeatureInput
-from fnirs_analyses.classify.model import ModelInfo
+from fnirs_analyses.classify.model import ModelInfo, RecordingRef, TrainedRecording
 from fnirs_analyses.core.baseline import BaselineMarkers, BaselineRule, BaselineWindow, FirstSeconds
 from fnirs_analyses.core.channels import describe_channels
 from fnirs_analyses.core.recording import Recording
@@ -72,6 +72,7 @@ def test_every_check_passes_for_matching_data(info: ModelInfo, recording: Record
         Check("Preset", PASSED, "Reference, as trained"),
         Check("Processing rate", PASSED, "the source rate, as trained"),
         Check("Processing", PASSED, "filtered tap available"),
+        Check("Training data", PASSED, "not trained on this recording"),
     )
     assert first_failure(checks) is None
 
@@ -201,6 +202,41 @@ def test_a_tap_without_an_input_channel_fails_processing(
     assert check_named(checks, "Processing") == Check(
         "Processing", FAILED, "the filtered tap lacks S9_D9 hbo"
     )
+
+
+RUN_1 = RecordingRef("study", (("sub", "01"), ("run", "01")))
+
+
+@pytest.mark.parametrize(
+    ("recording_ref", "length", "level", "text"),
+    [
+        (None, None, PASSED, "not trained on this recording"),
+        (
+            RecordingRef("study", (("sub", "01"), ("run", "02"))),
+            300.0,
+            PASSED,
+            "not trained on this recording",
+        ),
+        (RecordingRef("other", RUN_1.entities), 300.0, PASSED, "not trained on this recording"),
+        (RUN_1, 300.0, PASSED, "trained on 25.5–250.0 s; predicts after it"),
+        (RUN_1, 260.0, PASSED, "trained on 25.5–250.0 s; predicts after it"),
+        (RUN_1, 259.9, FAILED, "trained on all of study sub-01 run-01, 25.5–250.0 s"),
+    ],
+)
+def test_training_data_holds_out_the_trained_span(
+    recording_ref: RecordingRef | None,
+    length: float | None,
+    level: CheckLevel,
+    text: str,
+    info: ModelInfo,
+    recording: Recording,
+) -> None:
+    trained = replace(info, training=(TrainedRecording(RUN_1, 25.5, 250.0),))
+    pipeline = Pipeline.build(REFERENCE, context_of(recording))
+
+    checks = check_model(trained, RunFacts.of(pipeline, RULE, recording_ref, length))
+
+    assert checks[-1] == Check("Training data", level, text)
 
 
 def test_the_context_baseline_is_ignored(info: ModelInfo, recording: Recording) -> None:

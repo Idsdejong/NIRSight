@@ -237,8 +237,10 @@ class ModelStatus:
 
     - ``blocked_reason``: the first failed check (``"Processing: …"``).
     - ``channels``: the pairs the model reads, and those it fills in or keeps.
-    - ``first_end_seconds``: the first window end (``WindowSpec.first_end``); None until the
-      baseline window is known.
+    - ``first_end_seconds``: the first window end (``WindowSpec.first_end``), the grid's anchor;
+      None until the baseline window is known.
+    - ``first_prediction_seconds``: the first end the model may issue: ``first_end_seconds``, or
+      on a recording the model was trained on, the first end after the trained span + W.
     - ``predictions``: read-only views of every prediction issued, also by earlier builds.
     - ``expected``: None while scoring is off or before any prediction.
     - ``scoring_off``: why there are no scores (no markers, or none whose name is a class
@@ -253,6 +255,7 @@ class ModelStatus:
     checks: tuple[Check, ...]
     channels: ChannelUse
     first_end_seconds: float | None
+    first_prediction_seconds: float | None
     predictions: Predictions
     now: ModelNow | None
     expected: ExpectedNow | None

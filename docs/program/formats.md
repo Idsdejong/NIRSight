@@ -230,6 +230,10 @@ only NIRS, and only the files below. It is the app's working context from M13.11
     the session's time axis. `from_seconds < until_seconds`, both finite.
   - Each dataset appears once and each recording once. An empty list means no recorded training
     data (test models).
+- **Never test on trained time.** In a replay of a recording the model was trained on, it issues
+  only the window ends `e ≥ until_seconds + W`, so no window holds a trained sample; the time
+  before is neither predicted nor scored (the time before `from_seconds` too, for now). When
+  `until_seconds + W` is past the recording's end, no window fits and the model is blocked.
 - `algorithm` is informational: the program shows it and never acts on it.
 - `<name>.joblib` is the fitted estimator (an sklearn pipeline); its `predict_proba` gives one
   column per class.

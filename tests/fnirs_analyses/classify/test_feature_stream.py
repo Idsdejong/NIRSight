@@ -95,14 +95,21 @@ def test_features_equal_the_one_chunk_oracle(
     np.testing.assert_array_equal(features, expected)
 
 
-def test_after_seconds_skips_issued_ends(
-    recording: Recording, tap: tuple[TapInfo, np.ndarray], feature_input: FeatureInput
+@pytest.mark.parametrize(("from_seconds", "first"), [(40.0, 40.5), (40.5, 40.5), (40.51, 41.5)])
+def test_from_seconds_skips_the_ends_before_it(
+    from_seconds: float,
+    first: float,
+    recording: Recording,
+    tap: tuple[TapInfo, np.ndarray],
+    feature_input: FeatureInput,
 ) -> None:
-    ends, features = cutter(tap, feature_input, after_seconds=40.0).push(recording.times, tap[1])
+    found = cutter(tap, feature_input, from_seconds=from_seconds)
+    ends, features = found.push(recording.times, tap[1])
     all_ends, all_features = cutter(tap, feature_input).push(recording.times, tap[1])
 
-    assert ends[0] == 40.5
-    np.testing.assert_array_equal(features, all_features[all_ends > 40.0])
+    assert ends[0] == first
+    np.testing.assert_array_equal(features, all_features[all_ends >= from_seconds])
+    assert found.first_end_seconds == 30.5
 
 
 def test_a_tap_without_an_input_channel_is_refused(tap: tuple[TapInfo, np.ndarray]) -> None:

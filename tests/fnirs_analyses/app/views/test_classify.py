@@ -24,6 +24,7 @@ from fnirs_analyses.core.events import MarkerMap
 from fnirs_analyses.core.recording import Recording
 from fnirs_analyses.processing.presets import TS_INSPIRED
 from fnirs_analyses.session.commands import LoadModel, SetMarkers, StopModel
+from fnirs_analyses.session.session import Session
 from fnirs_analyses.session.settings import SessionSettings
 from fnirs_analyses.session.snapshot import Snapshot
 from tests.fnirs_analyses import helpers
@@ -91,6 +92,31 @@ def test_warm_up_under_first_seconds(recording: Recording, first_20_model: Path)
         Definition("First window", "fills from 20.5 to 30.5 s"),
     )
     assert now.note == "No prediction until the baseline and the first 10 s window are full."
+
+
+def test_a_model_trained_on_the_recording_warms_up_until_after_that_time(
+    recording: Recording, tmp_path: Path
+) -> None:
+    ref = RecordingRef("study", (("sub", "01"), ("run", "01")))
+    training = (TrainedRecording(ref, 20.5, 60.0),)
+    path = helpers.fixture_model(tmp_path / "m.json", recording, training=training)
+    feed = helpers.recording_feed(recording, [160, 320])  # 40 s, then the rest
+    session = Session(feed, FIRST_20, recording_ref=ref, background_fits=False)
+
+    session.step([LoadModel(path)])
+    warming = classify_view(session.snapshot()).now
+    session.step()
+    predicting = classify_view(session.snapshot()).now
+
+    assert warming.subline == "first prediction at 70.5 s"
+    assert warming.definitions[1] == Definition("First window", "fills from 60.5 to 70.5 s")
+    assert warming.note == (
+        "The model was trained on this recording: no prediction until a 10 s window after the "
+        "time trained on is full."
+    )
+    assert predicting.definitions[0] == Definition(
+        "Predicting", "every 1 s since 70.5 s", "· after the time trained on and a 10 s window"
+    )
 
 
 def test_warm_up_before_the_baseline_marker(recording: Recording, markers_model: Path) -> None:
@@ -206,7 +232,7 @@ def test_the_training_data_shows_in_the_sidebar_and_the_context(
 def test_running_checks_pass_and_the_flags_are_known(running: Snapshot) -> None:
     lines = classify_view(running).checks.lines
 
-    assert [line.label for line in lines[:7]] == [
+    assert [line.label for line in lines[:8]] == [
         "Channels",
         "Wavelengths",
         "Rate",
@@ -214,9 +240,10 @@ def test_running_checks_pass_and_the_flags_are_known(running: Snapshot) -> None:
         "Preset",
         "Processing rate",
         "Processing",
+        "Training data",
     ]
-    assert all(line.status is Status.GOOD for line in lines[:7])
-    assert lines[7].value == "none in use · flags from the baseline"
+    assert all(line.status is Status.GOOD for line in lines[:8])
+    assert lines[8].value == "none in use · flags from the baseline"
     assert [line.label for line in lines[-2:]] == ["Lag", "Backlog"]
 
 

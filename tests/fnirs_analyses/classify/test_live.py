@@ -169,3 +169,36 @@ def test_a_rebuild_with_the_log_issues_only_later_ends(
         second.log.view().probabilities[: len(issued)], issued_probabilities
     )
     np.testing.assert_array_equal(issued.probabilities, issued_probabilities)
+
+
+def test_from_seconds_holds_out_the_ends_before_it(
+    fitted: Model, tap: tuple[TapInfo, np.ndarray], recording: Recording
+) -> None:
+    model = LiveModel(fitted, tap[0].channels, 20.0, from_seconds=60.5)
+
+    predictions = model.push(recording.times, tap[1])
+
+    ends, probabilities = oracle(fitted, tap, recording)
+    assert predictions.ends[0] == 60.5
+    np.testing.assert_array_equal(predictions.probabilities, probabilities[ends >= 60.5])
+    assert model.first_end_seconds == 30.5
+
+
+@pytest.mark.parametrize(("from_seconds", "first"), [(50.0, 70.5), (80.0, 80.5)])
+def test_a_rebuild_takes_the_later_of_the_held_out_start_and_the_log(
+    from_seconds: float,
+    first: float,
+    fitted: Model,
+    tap: tuple[TapInfo, np.ndarray],
+    recording: Recording,
+) -> None:
+    before = LiveModel(fitted, tap[0].channels, 20.0, from_seconds=from_seconds)
+    half = int(np.searchsorted(recording.times, 70.0))
+    before.push(recording.times[:half], tap[1][:half])
+    later_tap, later_rows = tap_of(fitted, recording, baseline_end=25.0)
+
+    after = LiveModel(fitted, later_tap.channels, 25.0, log=before.log, from_seconds=from_seconds)
+    added = after.push(recording.times, later_rows)
+
+    assert added.ends[0] == first
+    assert np.all(np.diff(after.log.view().ends) > 0)

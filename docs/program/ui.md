@@ -210,11 +210,16 @@ widget module per card).
    - **Expected:** the class, with "marker 7 · little at 209.9 s + 5 s delay", and a status icon
      with "matches" or "differs".
    - **Predicting:** "every 1 s since 30.5 s · after the baseline (0.0–20.0 s) and the first 10 s
-     window".
+     window"; on a recording the model was trained on, "every 1 s since 260.5 s · after the time
+     trained on and a 10 s window".
    - **Warm-up state:** "Warming up", "first prediction at 30.5 s", a progress bar towards it,
      "Baseline 12.0 of 20.0 s · baseline markers, 1 · initial rest", "First window fills from
      20.5 to 30.5 s". Under the baseline-markers rule, before the baseline ends: "first prediction
-     once the baseline ends at the next other marker", without a time estimate.
+     once the baseline ends at the next other marker", without a time estimate. On a recording
+     the model was trained on, the first prediction and the first window come after the time
+     trained on ("first prediction at 260.5 s", "First window fills from 250.5 to 260.5 s"), and
+     the note reads "The model was trained on this recording: no prediction until a 10 s window
+     after the time trained on is full."
    - **Waiting state** (the baseline became unknown after predictions began): "Waiting for the
      baseline", why ("no marker has the baseline role: map one in Session, or use first N s"),
      "Last prediction
@@ -224,8 +229,9 @@ widget module per card).
 3. **Checks** card:
    - One status line per model check, with a check, a warning or a cross: "Channels 48 of 48
      matched", "Rate 3.91 Hz, as trained", "Baseline rule baseline markers, as trained", "Preset
-     Reference, as trained", "Processing rate the source rate, as trained"; a warning such as
-     "Preset Mine is shown; trained with Reference".
+     Reference, as trained", "Processing rate the source rate, as trained", "Training data not
+     trained on this recording" (or "trained on 35.5–250.0 s; predicts after it"); a warning such
+     as "Preset Mine is shown; trained with Reference".
    - Then "Bad channels none in use · flags from the baseline", and a warning line per check
      channel ("To check S3_D3 · SCI 0.80, kept").
    - Lag in ms and backlog in s.

@@ -1,5 +1,6 @@
 """Tests for session/model_slot.py, through a Session: chunk invariance, warm-up, blocking and
-warnings, the model on the view's signal, window changes, bad pairs, scoring and stopping."""
+warnings, the model on the view's signal, held-out training time, window changes, bad pairs,
+scoring and stopping."""
 
 from __future__ import annotations
 
@@ -11,7 +12,7 @@ import numpy as np
 import pytest
 
 from fnirs_analyses.classify.live import LiveModel
-from fnirs_analyses.classify.model import Model, save_model
+from fnirs_analyses.classify.model import Model, RecordingRef, TrainedRecording, save_model
 from fnirs_analyses.classify.predictions import Predictions
 from fnirs_analyses.classify.scoring import score
 from fnirs_analyses.core.baseline import (
@@ -49,6 +50,7 @@ from tests.fnirs_analyses import helpers
 MARKERS = helpers.SYNTHETIC_MARKERS
 TWO_SECONDS = [8] * 60  # 2 s chunks of the 120 s synthetic recording at 4 Hz
 WINDOW = BaselineWindow(0.0, 20.0)
+RUN_1 = RecordingRef("study", (("sub", "01"), ("run", "01")))
 # The Reference stages without the band-pass: the filtered tap is Hb.
 MINE = Preset("Mine", (*REFERENCE.stages[:2], replace(REFERENCE.stages[2], enabled=False)))
 
@@ -93,10 +95,14 @@ def loaded(
     sizes: Sequence[int],
     path: Path,
     settings: SessionSettings | None = None,
+    recording_ref: RecordingRef | None = None,
 ) -> Session:
-    """Return a session that loaded ``path`` in its first step, which drains the first chunk."""
+    """Return a session that loaded ``path`` in its first step, which drains the first chunk;
+    ``recording_ref`` names the replayed recording in its dataset."""
     session = Session(
-        helpers.recording_feed(recording, sizes), settings or settings_with(FirstSeconds(20.0))
+        helpers.recording_feed(recording, sizes),
+        settings or settings_with(FirstSeconds(20.0)),
+        recording_ref=recording_ref,
     )
     session.step([LoadModel(path)])
     return session
@@ -306,6 +312,83 @@ def test_a_view_preset_change_continues_on_the_new_signal(
     assert "Model check Preset: Mine is shown; trained with Reference" in texts(
         session, Level.WARNING
     )
+
+
+def trained_on(fitted: Model, path: Path, until: float, ref: RecordingRef = RUN_1) -> Path:
+    """Save ``fitted`` as trained on ``ref`` from 20.5 s to ``until``; return the path."""
+    info = replace(fitted.info, training=(TrainedRecording(ref, 20.5, until),))
+    save_model(path, Model(info, fitted.estimator))
+    return path
+
+
+def test_a_model_predicts_only_after_the_time_it_was_trained_on(
+    recording: Recording, fitted: Model, tmp_path: Path
+) -> None:
+    path = trained_on(fitted, tmp_path / "held.json", until=60.0)
+    session = loaded(recording, TWO_SECONDS, path, recording_ref=RUN_1)
+    warming = session.snapshot().model
+    model = steps(session, 60)
+
+    everything = live_oracle(fitted, recording)
+    later = everything.ends >= 70.0  # the trained span's end + W
+    assert (warming.first_end_seconds, warming.first_prediction_seconds) == (30.5, 70.5)
+    np.testing.assert_array_equal(model.predictions.ends, everything.ends[later])
+    np.testing.assert_array_equal(model.predictions.probabilities, everything.probabilities[later])
+    assert model.checks[-1].text == "trained on 20.5–60.0 s; predicts after it"
+    assert "First prediction at 70.5 s" in texts(session, Level.INFO)
+    # A block that ended before the first prediction's label time (70.5 − 5 s) isn't scored.
+    blocks = model.scores.blocks.blocks
+    assert blocks[0].marker.time == 55.0
+    assert all(block.next_onset is None or block.next_onset > 65.5 for block in blocks)
+
+
+def test_a_rebuild_after_held_out_predictions_issues_no_end_twice(
+    recording: Recording, fitted: Model, tmp_path: Path
+) -> None:
+    path = trained_on(fitted, tmp_path / "held.json", until=40.0)
+    session = loaded(recording, TWO_SECONDS, path, recording_ref=RUN_1)
+    issued = steps(session, 30).predictions.ends.copy()
+
+    session.step([SetViewPreset(MINE)])
+    ends = steps(session, 30).predictions.ends
+
+    assert issued[0] == 50.5
+    np.testing.assert_array_equal(ends[: len(issued)], issued)
+    assert np.all(np.diff(ends) > 0)
+
+
+def test_a_model_trained_on_the_whole_recording_is_blocked(
+    recording: Recording, fitted: Model, tmp_path: Path
+) -> None:
+    path = trained_on(fitted, tmp_path / "whole.json", until=115.0)
+    session = loaded(recording, TWO_SECONDS, path, recording_ref=RUN_1)
+    model = steps(session, 60)
+
+    assert model.state is ModelState.BLOCKED
+    assert model.blocked_reason == (
+        "Training data: trained on all of study sub-01 run-01, 20.5–115.0 s"
+    )
+    assert len(model.predictions) == 0
+
+
+@pytest.mark.parametrize(
+    "replayed",
+    [
+        RecordingRef("other", RUN_1.entities),
+        RecordingRef("study", (("sub", "01"), ("run", "02"))),
+        None,
+    ],
+)
+def test_another_recording_is_not_held_out(
+    replayed: RecordingRef | None, recording: Recording, fitted: Model, tmp_path: Path
+) -> None:
+    path = trained_on(fitted, tmp_path / "whole.json", until=115.0)
+    session = loaded(recording, TWO_SECONDS, path, recording_ref=replayed)
+    model = steps(session, 60)
+
+    assert_same_predictions(model.predictions, live_oracle(fitted, recording))
+    assert model.checks[-1].text == "not trained on this recording"
+    assert model.first_prediction_seconds == model.first_end_seconds == 30.5
 
 
 def test_issued_predictions_survive_a_window_change(

@@ -84,15 +84,20 @@ def grid_ends(
     return ends[ends <= newest_time]
 
 
-def first_index_after(first_end: float, step_seconds: float, time: float) -> int:
-    """Return the smallest ``k ≥ 0`` with ``first_end + k · step > time``."""
-    k = max(0, math.floor((time - first_end) / step_seconds))
+def first_index_from(first_end: float, step_seconds: float, time: float) -> int:
+    """Return the smallest ``k ≥ 0`` with ``first_end + k · step ≥ time``."""
+    k = max(0, math.ceil((time - first_end) / step_seconds))
     # The division can round either way; step to the exact answer with the grid's own expression.
-    while k > 0 and first_end + (k - 1) * step_seconds > time:
+    while k > 0 and first_end + (k - 1) * step_seconds >= time:
         k -= 1
-    while first_end + k * step_seconds <= time:
+    while first_end + k * step_seconds < time:
         k += 1
     return k
+
+
+def first_end_from(first_end: float, step_seconds: float, time: float) -> float:
+    """Return the first grid end ``≥ time`` (``first_end`` when ``time`` is before it)."""
+    return first_end + first_index_from(first_end, step_seconds, time) * step_seconds
 
 
 def window_bounds(

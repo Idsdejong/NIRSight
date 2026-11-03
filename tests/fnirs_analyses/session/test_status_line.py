@@ -144,9 +144,21 @@ def test_a_warming_up_model_shows_its_first_prediction(with_model: Snapshot) -> 
 
 
 def test_a_warming_up_model_waits_for_the_baseline(with_model: Snapshot) -> None:
-    found = model_parts(with_model, state=ModelState.WARMING_UP, now=None, first_end_seconds=None)
+    found = model_parts(
+        with_model, state=ModelState.WARMING_UP, now=None, first_prediction_seconds=None
+    )
 
     assert found == ["warming up, waiting for the baseline"]
+
+
+def test_a_held_out_model_shows_its_first_prediction_after_the_trained_time(
+    with_model: Snapshot,
+) -> None:
+    found = model_parts(
+        with_model, state=ModelState.WARMING_UP, now=None, first_prediction_seconds=260.5
+    )
+
+    assert found == ["warming up, first prediction at 260.5 s"]
 
 
 def test_a_waiting_model_shows_its_last_prediction(with_model: Snapshot) -> None:

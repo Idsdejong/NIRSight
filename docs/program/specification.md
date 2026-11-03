@@ -240,7 +240,7 @@ clock, which stamps each chunk's arrival; the model's issued times and lag are o
   | Model | Parts |
   |---|---|
   | blocked | `model blocked: ⟨reason⟩` |
-  | warming up | `warming up, first prediction at 30.5 s`, or `warming up, waiting for the baseline` |
+  | warming up | `warming up, first prediction at 30.5 s` (after the time trained on, on a recording the model was trained on), or `warming up, waiting for the baseline` |
   | waiting for the baseline | `waiting for the baseline · last tapping P 0.92 at 214.5 s`, then the scores |
   | running, stopped | `tapping P 0.92 since 213.5 s` (stopped: `stopped` first) |
   | with scores | `bal. acc 0.78 (chance 0.50, 185 s) · 16 of 18 blocks` (`–` for NaN) |
@@ -318,6 +318,7 @@ that shapes it differently from training is the user's choice. The checks come i
 | Baseline rule | Same rule as in training (same N for first N s) | `baseline markers, as trained` | warns: `first 30 s; trained with baseline markers` |
 | Preset | The view preset has the stages of the model's preset (names aren't compared) | `Reference, as trained` | warns: `Mine is shown; trained with Reference` |
 | Processing rate | The same processing sample rate setting as in training | `the source rate, as trained` | warns: `4.5 Hz; trained at the source rate` |
+| Training data | The model wasn't trained on this recording, or a window fits after the span it was trained on | `not trained on this recording`, or `trained on 35.5–250.0 s; predicts after it` | fails: `trained on all of sport2 sub-Sub5 task-Motor run-01, 35.5–541.2 s` |
 | Processing | The view pipeline has the model's tap, with every channel the model reads (Hb needs positions) | `filtered tap available` | fails: the pipeline's reason, or `the filtered tap lacks S1_D1 hbo` |
 
 Not blocking: channels used by the model that were flagged **bad** at baseline are set to NaN and
@@ -331,9 +332,16 @@ issues a prediction per grid end and
 appends it (end time, probabilities, issued time on the session clock, lag) to a prediction log,
 which is never revised (rule 6).
 
+- **Trained time is never tested.** A file replay knows its recording by the dataset's folder
+  name and the file's BIDS entities (`recording_ref`); a stream has none. On a recording the
+  model was trained on, the live model issues only ends `e ≥ until + W` (the trained span's end
+  plus the window length), so no window holds a trained sample; the span is in the model file
+  ([formats](formats.md#model)). Blocks before the first prediction have no predictions and are
+  not scored.
 - The log belongs to the session's model slot and survives rebuilds. A rebuild (the view
   recomputed, the model unblocked) pushes the tap's history again but issues only ends after the
-  log's last end, so after a view-preset change the predictions continue on the new signal.
+  log's last end, and none before the held-out time, so after a view-preset change the
+  predictions continue on the new signal.
 - Lag is the time from the arrival of the sample that completed the window (the first sample with
   `t ≥ e`) to the prediction, on the session clock. Training and batch have no arrival times, so
   their lag is NaN.
@@ -342,7 +350,10 @@ which is never revised (rule 6).
 
 **Warm-up.** No prediction until the baseline is complete and the first window is full: the first
 prediction is at the first grid end (30.5 s for a 20 s baseline, a 10 s window, a 1 s step and a
-5 s delay).
+5 s delay). On a recording the model was trained on, it is the first grid end at or after the
+trained span's end + W (260.5 s for a span ending at 250 s). The snapshot has both: the first grid
+end (`first_end_seconds`, the grid's anchor) and the first prediction
+(`first_prediction_seconds`), which the warm-up texts show.
 
 **Scoring** (pure functions of the predictions, the translated markers and the classes; nothing
 is stored, so a marker-map change rescores without reprocessing). The session translates the

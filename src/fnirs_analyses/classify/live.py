@@ -2,7 +2,9 @@
 
 It has no pipeline of its own: the session's view pipeline computes the signal shown, and the
 model classifies that signal. A ``WindowCutter`` cuts the windows, as in training. Each completed
-window gives one prediction, appended to a ``PredictionLog`` and never revised.
+window gives one prediction, appended to a ``PredictionLog`` and never revised. A model never
+predicts over its training data: on a recording it was trained on, it starts at
+``ModelInfo.held_out_from``.
 """
 
 from __future__ import annotations
@@ -22,10 +24,11 @@ class LiveModel:
     """A model predicting live on a tap's rows: windows on the grid from ``baseline_end``, one
     prediction per completed window, appended to ``log`` and never revised.
 
-    ``tap_channels`` are the channels of the tap the model reads, in column order. A rebuild (a
-    new baseline window, a recomputed signal, unblocked) gets the previous log and the tap's
-    history again; only ends after the log's last end are issued. Raises what ``WindowCutter``
-    raises.
+    ``tap_channels`` are the channels of the tap the model reads, in column order. Only ends
+    ``≥ from_seconds`` are issued (held-out time: the end of the recording's trained span + W).
+    A rebuild (a new baseline window, a recomputed signal, unblocked) gets the previous log and
+    the tap's history again; only ends after the log's last end are issued. Raises what
+    ``WindowCutter`` raises.
     """
 
     def __init__(
@@ -35,16 +38,20 @@ class LiveModel:
         baseline_end: float,
         *,
         log: PredictionLog | None = None,
+        from_seconds: float | None = None,
     ) -> None:
         info = model.info
         self._model = model
         self._log = PredictionLog(len(info.classes)) if log is None else log
+        starts = [] if from_seconds is None else [from_seconds]
+        if self._log.last_end is not None:
+            starts.append(math.nextafter(self._log.last_end, math.inf))  # every end > last_end
         self._cutter = WindowCutter(
             info.feature_input,
             info.window,
             tap_channels,
             baseline_end,
-            after_seconds=self._log.last_end,
+            from_seconds=max(starts, default=None),
         )
         self._mask = np.zeros(len(info.feature_input.names()), dtype=bool)
 

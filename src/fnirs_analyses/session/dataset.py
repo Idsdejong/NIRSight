@@ -24,6 +24,7 @@ from pathlib import Path
 
 from fnirs_analyses.analysis.quality import QualityThresholds
 from fnirs_analyses.analysis.response.settings import DEFAULT_RESPONSE, ResponseSettings
+from fnirs_analyses.classify.model import RecordingRef
 from fnirs_analyses.core.baseline import baseline_rule_from_dict
 from fnirs_analyses.core.channels import ChannelInfo
 from fnirs_analyses.core.events import MarkerMap
@@ -79,6 +80,7 @@ __all__ = [
     "new_dataset",
     "positions_facts",
     "recording_path",
+    "recording_ref",
     "save_config",
     "save_positions",
     "subject_facts",
@@ -338,6 +340,19 @@ def dataset_of(path: str | os.PathLike[str]) -> Path | None:
         return dataset_root(path)
     except ValueError:
         return None
+
+
+def recording_ref(path: str | os.PathLike[str]) -> RecordingRef | None:
+    """Return the dataset recording at ``path``, by the dataset's folder name and the file's BIDS
+    entities; None when it is in no dataset or its name isn't BIDS."""
+    dataset = dataset_of(path)
+    if dataset is None:
+        return None
+    try:
+        entities, _ = parse_name(Path(path).name)
+    except ValueError:
+        return None
+    return RecordingRef(dataset.name, tuple(entities.items())) if entities else None
 
 
 def models(dataset: str | os.PathLike[str]) -> list[str]:

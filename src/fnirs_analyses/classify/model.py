@@ -3,8 +3,10 @@
 The JSON sidecar holds ``ModelInfo``: the classes (the marker names each accepts), the model input,
 the windows, the sample rate and wavelengths it expects, the preset, processing sample rate and
 baseline rule it was trained with, and its training data: per dataset (by folder name), the
-recordings (by BIDS entities) and the span of each that the training windows covered.
-``algorithm`` is informational only. The joblib file holds the fitted estimator (an sklearn
+recordings (by BIDS entities) and the span of each that the training windows covered. A model
+never predicts over its training data: in a replay of a recording it was trained on, it issues
+only the ends whose window starts after that span (``ModelInfo.held_out_from``). ``algorithm``
+is informational only. The joblib file holds the fitted estimator (an sklearn
 pipeline). Snapshots carry the info only.
 
 joblib files can run code when loaded: load only models you made.

@@ -113,12 +113,15 @@ def _predicting(
         )
     else:
         baseline = snapshot.baseline.window
-        after = (
-            ""
-            if baseline is None
-            else f"· after the baseline ({baseline.describe()}) and the first "
-            f"{window.window_seconds:g} s window"
-        )
+        if baseline is None:
+            after = ""
+        elif _held_out(model):
+            after = f"· after the time trained on and a {window.window_seconds:g} s window"
+        else:
+            after = (
+                f"· after the baseline ({baseline.describe()}) and the first "
+                f"{window.window_seconds:g} s window"
+            )
         predicting = Definition(
             "Predicting", f"every {window.step_seconds:g} s since {seconds(float(ends[0]))}", after
         )
@@ -188,8 +191,13 @@ def _warm_up(snapshot: Snapshot, model: ModelStatus, time: str) -> NowView:
         f"No prediction until the baseline and the first {window.window_seconds:g} s window "
         "are full."
     )
+    if _held_out(model):
+        note = (
+            "The model was trained on this recording: no prediction until a "
+            f"{window.window_seconds:g} s window after the time trained on is full."
+        )
     baseline = snapshot.baseline.window
-    first_end = model.first_end_seconds
+    first_end = model.first_prediction_seconds
     if baseline is None or first_end is None:
         subline, progress, definitions = _unresolved(snapshot)
         return NowView(
@@ -212,6 +220,12 @@ def _warm_up(snapshot: Snapshot, model: ModelStatus, time: str) -> NowView:
         definitions=(_baseline(snapshot, baseline), first_window),
         note=note,
     )
+
+
+def _held_out(model: ModelStatus) -> bool:
+    """Return whether the first prediction waits for the end of the time trained on."""
+    first = model.first_prediction_seconds
+    return first is not None and first != model.first_end_seconds
 
 
 def _baseline(snapshot: Snapshot, window: BaselineWindow) -> Definition:

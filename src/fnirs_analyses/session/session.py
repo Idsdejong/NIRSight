@@ -32,7 +32,7 @@ from fnirs_analyses.analysis.quality import QualityMetrics
 from fnirs_analyses.analysis.quality_tracker import QualityTracker
 from fnirs_analyses.analysis.response.settings import ResponseSettings
 from fnirs_analyses.analysis.response.tracker import ResponseTracker
-from fnirs_analyses.classify.model import load_model
+from fnirs_analyses.classify.model import RecordingRef, load_model
 from fnirs_analyses.core.baseline import BaselineWindow, resolve
 from fnirs_analyses.core.channels import pairs
 from fnirs_analyses.core.montage import Montage
@@ -78,10 +78,12 @@ class Session:
     Every processed tap always equals the view preset's pipeline, built with the current baseline
     window, run over the whole raw history. ``transport`` is the file source behind the feed, for
     pause, speed and seeking; without it those commands give a warning. ``capture`` writes the
-    raw samples and markers of a live session as they arrive. ``clock`` is the feed's clock, which
-    stamps chunk arrivals; the model's lag is measured on it. ``background_fits`` fits the
-    Response GLM on a worker thread; without it (tests) each fit runs inside ``step()``. Owns the
-    feed, the capture and the GLM worker and closes them.
+    raw samples and markers of a live session as they arrive. ``recording_ref`` is the dataset
+    recording a file replay plays, so a model never predicts over time it was trained on; None
+    for a stream or a recording in no dataset. ``clock`` is the feed's clock, which stamps chunk
+    arrivals; the model's lag is measured on it. ``background_fits`` fits the Response GLM on a
+    worker thread; without it (tests) each fit runs inside ``step()``. Owns the feed, the capture
+    and the GLM worker and closes them.
 
     A view preset with placeholder methods raises ``NotImplementedError`` here; later, through
     ``SetViewPreset``, it gives a warning instead.
@@ -95,10 +97,12 @@ class Session:
         transport: FileSource | None = None,
         link: LslSource | None = None,
         capture: Capture | None = None,
+        recording_ref: RecordingRef | None = None,
         clock: Callable[[], float] = time.monotonic,
         background_fits: bool = True,
     ) -> None:
         self._feed = feed
+        self._recording_ref = recording_ref
         self._capture = capture
         self._closed = False
         self._settings = settings
@@ -326,7 +330,13 @@ class Session:
         except (OSError, ValueError) as error:
             self._post(Level.ERROR, f"Could not load model {path}: {error}")
             return
-        self._model = ModelSlot(model, path, self._post)
+        self._model = ModelSlot(
+            model,
+            path,
+            self._post,
+            recording=self._recording_ref,
+            length_seconds=self.info.length_seconds,
+        )
         info = model.info
         names = " vs ".join(info.classes.names)
         self._post(Level.INFO, f"Model {info.name} loaded: {names}, {info.algorithm}")

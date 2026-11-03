@@ -4,6 +4,7 @@ one outside a dataset is refused."""
 
 from __future__ import annotations
 
+import dataclasses
 import os
 from collections.abc import Callable
 from pathlib import Path
@@ -11,6 +12,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
+from fnirs_analyses.classify.model import Model, RecordingRef, TrainedRecording, save_model
 from fnirs_analyses.core.baseline import BaselineMarkers, FirstSeconds
 from fnirs_analyses.core.recording import Recording
 from fnirs_analyses.formats.bids.paths import recording_path
@@ -168,6 +170,28 @@ def test_a_recording_opens_with_its_markers_positions_and_age(
     assert snapshot.source.montage == recording.montage
     assert snapshot.markers == recording.markers
     assert "hb" in snapshot.taps
+
+
+def test_a_replay_holds_out_the_time_a_model_was_trained_on(
+    recording: Recording, tmp_path: Path
+) -> None:
+    dataset = create_dataset(tmp_path / "study", "study")
+    target = recording_path(dataset, "01", "motor", 1)
+    import_recording(helpers.write_snirf(recording, tmp_path / "run.snirf"), target)
+    fitted = helpers.synthetic_model(recording)
+    ref = RecordingRef("study", (("sub", "01"), ("task", "motor"), ("run", "01")))
+    info = dataclasses.replace(fitted.info, training=(TrainedRecording(ref, 20.5, 60.0),))
+    save_model(tmp_path / "held.json", Model(info, fitted.estimator))
+    settings = SessionSettings(helpers.SYNTHETIC_MARKERS, FirstSeconds(20.0))
+
+    with open_session(
+        FileSpec(target, MAX_SPEED), settings, model=tmp_path / "held.json"
+    ) as runner:
+        model = finished(runner).model
+
+    assert model.first_prediction_seconds == 70.5
+    assert model.predictions.ends[0] == 70.5
+    assert model.checks[-1].text == "trained on 20.5–60.0 s; predicts after it"
 
 
 @pytest.mark.data
