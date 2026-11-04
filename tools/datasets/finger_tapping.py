@@ -1,9 +1,10 @@
 """The finger tapping dataset of 2025: run discovery, the runs' exceptions, demographics,
 the marker map (``MARKERS``) and the classes rest vs tapping (``REST_VS_TAPPING``).
 
-Files live in ``<root>/Sxx/SxxRy_TRIM.nirs``; some names use ``S`` for ``R`` (``S07S2_TRIM.nirs``).
-S25 uses other trigger labels (0–5) and is never used. The exceptions come from the dataset's
-``Experimental notes.txt``, corrected where the files disagree with it.
+Files live in ``<root>/Sxx/SxxRy_TRIM.nirs`` (or ``.snirf``); some names use ``S`` for ``R``
+(``S07S2_TRIM.nirs``). S25 uses other trigger labels (0–5, ``S25_MARKERS``) and is never used for
+development or replay. The exceptions come from the dataset's ``Experimental notes.txt``, corrected
+where the files disagree with it.
 """
 
 from __future__ import annotations
@@ -35,6 +36,19 @@ MARKERS = MarkerMap(
     )
 )
 
+# S25 marks every rest, the first and last too, with 0. It has its own dataset
+# (finger_tapping_to_bids).
+S25_MARKERS = MarkerMap(
+    (
+        MarkerEntry("0", "rest", Role.REST),
+        MarkerEntry("1", "thumb", Role.TASK),
+        MarkerEntry("2", "index", Role.TASK),
+        MarkerEntry("3", "middle", Role.TASK),
+        MarkerEntry("4", "ring", Role.TASK),
+        MarkerEntry("5", "little", Role.TASK),
+    )
+)
+
 # Rest blocks against any finger; Sport2 was converted with the same marker names.
 REST_VS_TAPPING = Classes(
     (("rest", ("rest",)), ("tapping", ("thumb", "index", "middle", "ring", "little")))
@@ -47,7 +61,7 @@ REST_AT_BOTH_ENDS = (
 )
 
 _FOLDER = re.compile(r"S(\d+)", re.IGNORECASE)
-_FILE = re.compile(r"S(\d+)[RS](\d+)_TRIM\.nirs", re.IGNORECASE)
+_FILE = re.compile(r"S(\d+)[RS](\d+)_TRIM(\.nirs|\.snirf)", re.IGNORECASE)
 
 
 @dataclass(frozen=True, slots=True)
@@ -65,12 +79,18 @@ class Run:
         return f"S{self.subject:02d}R{self.run}"
 
 
-def discover_runs(root: str | os.PathLike[str]) -> tuple[Run, ...]:
+def discover_runs(
+    root: str | os.PathLike[str],
+    *,
+    extension: str = ".nirs",
+    excluded: Collection[int] = EXCLUDED_SUBJECTS,
+) -> tuple[Run, ...]:
     """Return every run under ``root``, sorted by subject and run.
 
-    Reads ``Sxx/`` folders and the files in them named ``SxxRy_TRIM.nirs`` or ``SxxSy_TRIM.nirs``
-    (any case); other files and folders are ignored, and excluded subjects skipped. A file whose
-    subject differs from its folder's, or a run found twice, raises ``ValueError``.
+    Reads ``Sxx/`` folders and the files in them named ``SxxRy_TRIM`` or ``SxxSy_TRIM`` with
+    ``extension`` (any case); other files and folders are ignored, and ``excluded`` subjects
+    skipped. A file whose subject differs from its folder's, or a run found twice, raises
+    ``ValueError``.
     """
     root = Path(root)
     if not root.is_dir():
@@ -81,11 +101,11 @@ def discover_runs(root: str | os.PathLike[str]) -> tuple[Run, ...]:
         if match is None or not folder.is_dir():
             continue
         folder_subject = int(match[1])
-        if folder_subject in EXCLUDED_SUBJECTS:
+        if folder_subject in excluded:
             continue
         for path in sorted(folder.iterdir()):
             file = _FILE.fullmatch(path.name)
-            if file is None or not path.is_file():
+            if file is None or file[3].lower() != extension or not path.is_file():
                 continue
             subject, number = int(file[1]), int(file[2])
             if subject != folder_subject:

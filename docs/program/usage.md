@@ -30,15 +30,17 @@ any other `.nirs` or `.snirf` file first. The import form asks for:
 `trial_type` from the dataset's marker map, and opens the new recording. BIDS files next to the
 file are ignored. An existing recording is never replaced, and an error shows in the message
 bar; a failure partway leaves what was written, and importing again writes only what is still
-missing. Scripts can call `fnirs_analyses.session.dataset.import_file(source, dataset, subject,
-run, age=)`, for example S01R1 and S01R2 into `finger-tapping-2025` (task `tapping`):
+missing. Scripts can call `fnirs_analyses.session.dataset.new_dataset(root, name, task)` and then
+`import_file(source, dataset, subject, run, age=)`, for example S01R1 and S01R2 into a new dataset
+`my-study` (task `tapping`). Its marker map starts empty, so `trial_type` holds the raw values:
 
 ```powershell
-uv run python -c "from fnirs_analyses.session.dataset import import_file as i; [i(f'data/raw/NIRS-FingerTappingDataset_Published2025/S01/S01R{r}_TRIM.nirs', 'data/bids/finger-tapping-2025', '01', r) for r in (1, 2)]"
+uv run python -c "from fnirs_analyses.session.dataset import import_file as i, new_dataset as n; d = n('data/bids', 'my-study', 'tapping'); [i(f'data/raw/NIRS-FingerTappingDataset_Published2025/S01/S01R{r}_TRIM.nirs', d, '01', r) for r in (1, 2)]"
 ```
 
-The Sport2 dataset is
-converted with `tools.datasets.sport2_to_bids` ([development tools](../development/tools.md)).
+The published datasets are converted whole, marker map and all, with
+`tools.datasets.finger_tapping_to_bids` and `tools.datasets.sport2_to_bids`
+([development tools](../development/tools.md)).
 Models are fitted and tested with the training tools ([tools README](../../tools/README.md#training-and-evaluation)).
 
 ## Headless replay

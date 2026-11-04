@@ -77,6 +77,28 @@ results it produced stay in [classifier comparison](experiments/classifier-compa
 `find_run`), the runs' documented exceptions, and the participants' ages from the dataset's
 demographics workbook (`read_ages`, which refuses missing or invalid ages).
 
+`tools/datasets/finger_tapping_to_bids.py` converts the
+[published SNIRF dataset](datasets/finger-tapping-2025.md) (`SOURCE`) with the program's own
+importer into two datasets, because a dataset has one marker map and S25's values mean something
+else: `data/bids/finger-tapping-2025` (`TARGET`, S01–S24 with `MARKERS` and the marker baseline)
+and `data/bids/finger-tapping-2025-s25` (`TARGET_S25`, S25 with `S25_MARKERS` and the first 20 s
+as baseline). It takes under a minute, and needs no steps of its own: unlike Sport2, the datasets
+open with the right names and baseline. A target that exists is refused; delete it to convert
+again, which also deletes the models trained in it.
+
+- A `_TRIM.snirf` becomes a recording, byte for byte; its `_CC_filtered` twin goes to
+  `derivatives/satori/` as `…_desc-ccfiltered_nirs.snirf`.
+- The workbook's columns become `participants.tsv`, and the workbook must agree with the folders on
+  every subject's run count. The notes, the workbook and S02's event averages stay in `sourcedata/`.
+- `dataset_description.json` and the `README.md` take the citation, ethics approvals and exceptions
+  from the paper and notes. The paper states no licence for the data, so there is no `License`.
+- `trial_type` follows the marker map, but rests sharing a value are named by position (the last 1
+  of S02R4–R6 and S20, the first and last 0 of S25). `value` stays raw.
+
+The report lists every original file with its destination. The 2026-11-04 run carried all 142
+files. The official validator reported no errors and 1359 + 49 warnings, all for recommended fields
+the dataset doesn't have. S01R1's `optodes.tsv` equals the preset in `data/montages/`.
+
 `tools/datasets/sport2_to_bids.py` converts the Sport2 dataset (`SOURCE`, the untouched original
 in `data/raw/Sport2FingerTapping`) into `data/bids/sport2` (`TARGET`) with the program's own
 importer: each subject's SNIRF with the finger-tapping marker names, then its optode files

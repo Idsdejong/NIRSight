@@ -189,15 +189,14 @@ def _lost(original: Path, destination: Path, source: Path) -> list[str]:
     return [f"LOST {kind} {item!r} of {name}" for item in sorted(lost)]
 
 
-def main() -> None:
-    report = convert(SOURCE, TARGET)
-    print("\n".join(report.lines(SOURCE, TARGET)))
+def validate(dataset: Path) -> None:
+    """Print the official validator's issue counts for ``dataset`` and its errors."""
     validator = shutil.which("bids-validator-deno")
     if validator is None:
         print("bids-validator-deno is not installed; run `uv sync` to validate.")
         return
     result = subprocess.run(
-        [validator, str(TARGET), "--format", "json"],
+        [validator, str(dataset), "--format", "json"],
         capture_output=True,
         text=True,
         encoding="utf-8",
@@ -208,6 +207,12 @@ def main() -> None:
     for issue in issues:
         if issue["severity"] == "error":
             print(f"  {issue['code']}: {issue.get('location', '')} {issue.get('subCode', '')}")
+
+
+def main() -> None:
+    report = convert(SOURCE, TARGET)
+    print("\n".join(report.lines(SOURCE, TARGET)))
+    validate(TARGET)
 
 
 if __name__ == "__main__":

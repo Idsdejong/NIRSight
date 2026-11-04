@@ -6,7 +6,7 @@ tools without test/lint dependencies, use `uv sync --locked --no-dev --group too
 
 | Directory | Responsibility |
 |---|---|
-| `datasets/` | Dataset discovery, exceptions, demographics, the Sport2 conversion to BIDS and the position presets |
+| `datasets/` | Dataset discovery, exceptions, demographics, the conversions to BIDS and the position presets |
 | `turbosatori/` | Export and acquisition audits, the `.ntc` and GLM export readers and the GLM comparison; numerical compatibility code stays in `src/` |
 | `training/` | Models fitted on dataset recordings and tested in a headless session; see [training and evaluation](../docs/development/tools.md#training-and-evaluation) |
 | `diagnostics/` | UI rendering and measurements |
@@ -46,6 +46,7 @@ on import. Their inputs remain local; generated reports and images remain under 
 | `tools.turbosatori.verify_exports` | Published S01/S03 inputs and the complete `data/raw/ts-exports` collection documented in the TS report | `outputs/turbosatori/export-audit/` |
 | `tools.turbosatori.compare_glm` | The Sport2 `none` and `default` exports in `data/raw/comparison-data` | The Response GLM against TS's GLM results and AR orders, on the console |
 | `tools.datasets.export_montages` | `data/bids/finger-tapping-2025` and `data/bids/sport2` | The position presets `data/montages/<name>_optodes.tsv` and `_coordsystem.json` |
+| `tools.datasets.finger_tapping_to_bids` | The published SNIRF dataset in `data/raw/FingerTappingDataset_Published2025` | `data/bids/finger-tapping-2025/` (S01–S24), `data/bids/finger-tapping-2025-s25/` (S25) and a report on the console; validated when `bids-validator-deno` is installed |
 | `tools.datasets.sport2_to_bids` | The original Sport2 dataset in `data/raw/Sport2FingerTapping` | `data/bids/sport2/` and a loss report on the console; validated when `bids-validator-deno` is installed |
 | `tools.diagnostics.render_review` | S01R2 and the finger-tapping marker map; optional `QT_SCALE_FACTOR` | `outputs/diagnostics/theme-review/scale-<scale>/` |
 | `tools.diagnostics.colour_spacing_review` | Same as theme review; optionally the original theme screenshot for comparison | `outputs/diagnostics/colour-spacing-review/` |
