@@ -16,6 +16,7 @@ Completed milestones are history, not instructions to rerun or reimplement them.
 | Program/development documentation separation | Complete | |
 | Training, batch and development code separation into `tools/` | Complete; training and batch removed in M13.3 | [Tools](../../tools/README.md) |
 | Training again: model format v2 (training data, held-out time), the model on the session's signal, SVM and XGBoost examples | Complete (2026-11-03) | [Training and evaluation](tools.md#training-and-evaluation) |
+| Experiments again: run to run on finger-tapping-2025 | Complete (2026-11-04) | [Results](experiments/run-to-run.md) |
 | M13: dataset-owned BIDS experiments (import, LSL capture, replay = live; removes the global libraries and training tools) | Complete (2026-11-03) | [Design](plans/bids-datasets.md), [tasks](plans/implementation.md#m13-dataset-owned-bids-experiments) |
 
 ## Later

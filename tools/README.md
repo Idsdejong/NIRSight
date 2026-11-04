@@ -9,9 +9,10 @@ tools without test/lint dependencies, use `uv sync --locked --no-dev --group too
 | `datasets/` | Dataset discovery, exceptions, demographics, the conversions to BIDS and the position presets |
 | `turbosatori/` | Export and acquisition audits, the `.ntc` and GLM export readers and the GLM comparison; numerical compatibility code stays in `src/` |
 | `training/` | Models fitted on dataset recordings and tested in a headless session; see [training and evaluation](../docs/development/tools.md#training-and-evaluation) |
+| `experiments/` | Questions answered with `training/`; see [experiments](../docs/development/tools.md#experiments) |
 | `diagnostics/` | UI rendering and measurements |
 
-Batch and experiment tools were removed in M13.3; see
+The batch tools and the earlier experiment tools were removed in M13.3; see
 [development tools](../docs/development/tools.md#batch-and-experiments-removed).
 
 Edit the launchers' `# EDIT THESE CONSTANTS` blocks before a run. Use module invocation (`-m`)
@@ -35,6 +36,16 @@ and print the checks and the scores. The classes are rest vs tapping. S25 is nev
 | `tools.training.evaluate_finger_tapping` | The same dataset, `sub-01` run-02, `s01r1-svm` | The checks and the scores on the console |
 | `tools.training.train_sport2` | `data/bids/sport2`, `sub-Sub5` run-01, window ends up to 250 s, XGBoost, `sub5-250s-xgboost` | The model in the dataset; windows per class and the trained span on the console |
 | `tools.training.evaluate_sport2` | The same dataset and run, `sub5-250s-xgboost`: scored after the trained span only | The checks and the scores on the console |
+
+## Experiments
+
+An experiment prints its results and writes nothing; its models stay in a temporary folder, so
+they don't join the dataset's model list. The results are recorded in
+[`docs/development/experiments/`](../docs/development/experiments/).
+
+| Command (`uv run python -m …`) | Constants | Output |
+|---|---|---|
+| `tools.experiments.run_to_run_finger_tapping` | `data/bids/finger-tapping-2025`, at most 2 bad pairs, LDA, SVM and XGBoost, seed 0 | Each subject's balanced accuracy on run 2 and each group's mean, SD and 95 % CI on the console |
 
 ## Audits and reviews
 

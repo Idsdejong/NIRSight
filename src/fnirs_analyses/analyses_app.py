@@ -1,9 +1,5 @@
-"""Open the app with no session, as a new user sees it.
-
-A recording of a dataset under ``data/bids`` is opened, a file imported or a stream connected in
-the Session tab. The settings (marker map, baseline rule, pipeline, quality thresholds, processing
-rate) and the model come from the dataset's ``nirsight.json``; edits in the app are saved there.
-Exits with the app's exit code.
+"""
+Entry point
 """
 
 from __future__ import annotations

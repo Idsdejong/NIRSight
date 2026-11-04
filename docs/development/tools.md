@@ -65,12 +65,32 @@ The tests check that on a recording not trained on, the session's probabilities 
 
 The launchers and their constants are listed in the [tools README](../../tools/README.md).
 
+## Experiments
+
+`tools/experiments/` answers a question with `tools/training/`: a library without dataset words,
+and a launcher holding the dataset, its classes and the constants.
+
+`run_to_run.py` trains on a subject's first run and tests on their second
+([results](experiments/run-to-run.md)):
+
+- `first_two_runs(dataset)` gives each subject's two lowest-numbered runs; a subject with one run
+  is left out.
+- `score_subject(subject, first, second, setup, algorithms, folder, seed)` fits one model per
+  algorithm on the whole first run, saves it in `folder` and scores it with `evaluate`. It also
+  counts the pairs flagged bad in each run. `run_to_run(dataset, setup, algorithms, seed)` does this
+  for every subject, with a temporary folder.
+- `split_by_quality(results, max_bad_pairs)` groups the subjects: at most that many bad pairs in
+  both runs, the others, and everyone.
+- `summarize(values)` gives the mean, the sample SD and the t-based 95 % confidence interval of the
+  mean. `scores(results)` gives what is summarized: each algorithm's accuracies, then the paired
+  differences of the others from the first. `results_text` writes it all out.
+
 ## Batch and experiments (removed)
 
 Batch evaluation and the preset comparison were deleted in M13.3 (2026-11-02), as part of
 [dataset-owned BIDS experiments](plans/bids-datasets.md), together with the training tools of
-the old bundle format. Training returned with model format v2; batch and the experiments have
-not. The deleted code (`tools/training/`, `tools/batch/`, `tools/experiments/`, their tests and
+the old bundle format. Training returned with model format v2, and experiments with
+[`tools/experiments/`](#experiments); batch has not. The deleted code (`tools/training/`, `tools/batch/`, `tools/experiments/`, their tests and
 the M7/M8 validation drives) and this document's description of it are in commit `0ccb1cf`. The
 results it produced stay in [classifier comparison](experiments/classifier-comparison.md),
 [preset comparison](experiments/preset-comparison.md) and the

@@ -18,6 +18,7 @@ from tests.fnirs_analyses.helpers import REPO_ROOT
         "tools.datasets.finger_tapping_to_bids",
         "tools.diagnostics.render_review",
         "tools.diagnostics.colour_spacing_review",
+        "tools.experiments.run_to_run_finger_tapping",
     ),
 )
 def test_launcher_import_has_no_runtime_side_effects(
