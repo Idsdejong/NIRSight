@@ -171,7 +171,27 @@ is paired within subject:
   configuration and estimates the total, counting what the cache reuses; `.text()` is what a launcher
   prints. It reads one subject and writes nothing.
 
-**Results** (`results.py`): `group_lines` writes each group's summaries as text.
+**Results** (`results.py`, `paper_numbers.py`), so a paper's numbers are never copied by hand:
+
+- `tree_state(repo_root)` gives the commit and whether anything differs from it, untracked files
+  included. Call it before a run, since what the run writes must not count.
+- `write_record(folder, results, state, constants)` writes a record's files to
+  `reports/experiments/data/<record>/` and refuses to overwrite one:
+  - `curves.csv`, every subject under every configuration, and `selected.csv`, nested selection's
+    choice for each subject with `objective_on_others`. Long format: subject, dataset, scheme, model,
+    configuration, round (`all`, or a test round's number), t_seconds, balanced_accuracy, trials.
+    `curves.csv` grows with the grid: subjects × configurations × sets of trials × times.
+  - `settings.json` (format `fnirs-analyses/experiment-settings`): the commit, `dirty`, `exploratory`
+    (a dirty tree makes the record exploratory, whatever its plan said), the dataset, the regime, the
+    seed, the times, the objective, the subjects, the replayed pairs, the launcher's `constants` and
+    each configuration in full.
+- `write_numbers(path, folder, numbers)` writes each `NamedNumber` as a `\newcommand` line of a
+  `.tex` file: its name, the CSV and rows it comes from, the column, the statistic (`STATISTICS`) and
+  the format. It writes nothing when any number can't come from the data: no matching row, a
+  missing column, a value that isn't finite.
+- `group_lines` writes each group's summaries as text.
+
+Figures are experiment-specific, so a launcher's own.
 
 **Run to run** (`run_to_run.py`) trains on a subject's first run and tests on their second
 ([results](experiments/run-to-run.md)), composed from the modules above:

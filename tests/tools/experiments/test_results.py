@@ -1,0 +1,246 @@
+"""Results output: text lines and the record's files, and a whole sweep into a temporary folder."""
+
+from __future__ import annotations
+
+import json
+import subprocess
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+from fnirs_analyses.classify.predictions import Predictions
+from fnirs_analyses.classify.scoring import score_trials
+from fnirs_analyses.core.events import Marker
+from tests.fnirs_analyses.helpers import REPO_ROOT
+from tests.tools.experiments import rounds
+from tools.datasets.finger_tapping import L1, L2
+from tools.datasets.sport2 import CALIBRATION_ROUNDS, TAPS_PER_ROUND
+from tools.experiments.paper_numbers import NamedNumber, read_rows, write_numbers
+from tools.experiments.results import (
+    CURVE_COLUMNS,
+    SELECTED_COLUMNS,
+    TreeState,
+    curve_rows,
+    group_lines,
+    tree_state,
+    write_record,
+)
+from tools.experiments.splits import ALL_TRIALS, within_run_split
+from tools.experiments.subjects import apply_inclusion, first_runs, included_subjects
+from tools.experiments.sweep import Configuration, sweep
+from tools.training.training import TrainingSetup, shrinkage_lda, svm
+
+SPORT2 = REPO_ROOT / "data" / "bids" / "sport2"
+STATE = TreeState("0123abc", False)
+
+
+def test_a_group_says_when_it_has_too_few_subjects() -> None:
+    lines = group_lines(
+        {
+            "Enough": {"lda": [0.9, 0.7], "lda minus x": [0.1, -0.1]},
+            "One": {"lda": [0.9]},
+            "None": {},
+        }
+    )
+
+    assert lines[0].split() == ["Group", "n", "Score", "Mean", "SD", "95", "%", "CI"]
+    assert lines[1].startswith("Enough") and " 0.800" in lines[1]
+    assert lines[2].split()[2:5] == ["lda", "minus", "x"]
+    assert lines[3].startswith("One") and lines[3].endswith("too few subjects for a summary")
+    assert lines[4].startswith("None") and "0  too few" in lines[4]
+
+
+def test_a_curve_gives_a_row_per_set_of_trials_and_time() -> None:
+    markers = (Marker(10.0, "rest"), Marker(20.0, "rest"))
+    ends = np.arange(5.0, 30.0)
+    unknown = np.full(len(ends), np.nan)
+    rest_always = Predictions(ends, np.tile([1.0, 0.0], (len(ends), 1)), unknown, unknown)
+    curve = score_trials(rest_always, L1.classes, markers, np.array([0.0, 1.0]))
+
+    rows = curve_rows("sport2", "Sub1", "L1", "lda", "a", {ALL_TRIALS: curve, "4": curve})
+
+    assert len(rows) == 4
+    assert set(rows[0]) == set(CURVE_COLUMNS)
+    assert rows[1] == {
+        "subject": "Sub1",
+        "dataset": "sport2",
+        "scheme": "L1",
+        "model": "lda",
+        "configuration": "a",
+        "round": ALL_TRIALS,
+        "t_seconds": 1.0,
+        "balanced_accuracy": 1.0,
+        "trials": 2,
+    }
+    assert rows[2]["round"] == "4"
+
+
+def test_the_tree_state_is_the_checkouts_commit_and_status(tmp_path: Path) -> None:
+    def git(*arguments: str) -> None:
+        subprocess.run(["git", "-C", str(tmp_path), *arguments], check=True, capture_output=True)
+
+    git("init", "-q")
+    git("config", "user.email", "test@example.com")
+    git("config", "user.name", "Test")
+    (tmp_path / "a.txt").write_text("one", encoding="utf-8")
+    git("add", "a.txt")
+    git("commit", "-q", "-m", "First")
+
+    clean = tree_state(tmp_path)
+    (tmp_path / "a.txt").write_text("two", encoding="utf-8")
+    changed = tree_state(tmp_path)
+    git("checkout", "-q", "a.txt")
+    (tmp_path / "new.txt").write_text("new", encoding="utf-8")
+    untracked = tree_state(tmp_path)
+
+    assert len(clean.commit) == 40 and not clean.dirty
+    assert changed == TreeState(clean.commit, True)
+    assert untracked == TreeState(clean.commit, True)
+
+
+def test_a_tree_git_cant_read_is_refused(tmp_path: Path) -> None:
+    with pytest.raises(RuntimeError, match="git rev-parse failed"):
+        tree_state(tmp_path / "nowhere")
+
+
+def grid(setup: TrainingSetup) -> tuple[Configuration, ...]:
+    """Return two configurations of each of two models, on one setup's scheme."""
+    mean = TrainingSetup(setup.classes, features=("mean",))
+    return (
+        Configuration("mean-slope", "L1", "lda", setup, shrinkage_lda),
+        Configuration("mean", "L1", "lda", mean, shrinkage_lda),
+        Configuration("mean-slope", "L1", "svm", setup, svm),
+        Configuration("mean", "L1", "svm", mean, svm),
+    )
+
+
+@pytest.fixture
+def results(tmp_path: Path, rng: np.random.Generator):
+    folder = rounds.new_dataset(tmp_path / "data")
+    splits = [
+        within_run_split(
+            subject,
+            rounds.add_run(folder, subject, 1, rounds.tap_recording(rng)),
+            TAPS_PER_ROUND,
+            CALIBRATION_ROUNDS,
+        )
+        for subject in ("01", "02", "03")
+    ]
+    return sweep(splits, grid(TrainingSetup(L1.classes)), seed=5, replays=3)
+
+
+def test_a_record_is_never_overwritten(tmp_path: Path, results) -> None:
+    write_record(tmp_path / "record", results, STATE, {})
+
+    with pytest.raises(FileExistsError, match="a record is never overwritten"):
+        write_record(tmp_path / "record", results, STATE, {})
+
+
+def test_a_dirty_tree_makes_the_record_exploratory(tmp_path: Path, results) -> None:
+    write_record(tmp_path / "clean", results, STATE, {})
+    write_record(tmp_path / "dirty", results, TreeState("0123abc", True), {})
+
+    clean = json.loads((tmp_path / "clean" / "settings.json").read_text(encoding="utf-8"))
+    dirty = json.loads((tmp_path / "dirty" / "settings.json").read_text(encoding="utf-8"))
+    assert (clean["dirty"], clean["exploratory"]) == (False, False)
+    assert (dirty["dirty"], dirty["exploratory"]) == (True, True)
+
+
+def test_a_sweep_runs_from_splits_to_a_record_and_the_papers_numbers(
+    tmp_path: Path, results
+) -> None:
+    folder = tmp_path / "reports" / "experiments" / "data" / "record"
+
+    write_record(folder, results, STATE, {"max_bad_pairs": 2, "kept": ("01", "02", "03")})
+    write_numbers(
+        tmp_path / "numbers.tex",
+        folder,
+        [
+            NamedNumber(
+                "ldaAtTenSeconds",
+                where={"scheme": "L1", "model": "lda", "round": ALL_TRIALS, "t_seconds": "10.0"},
+            ),
+            NamedNumber(
+                "roundFiveTrials",
+                file="curves.csv",
+                where={
+                    "subject": "01",
+                    "configuration": "mean",
+                    "model": "svm",
+                    "round": "5",
+                    "t_seconds": "10.0",
+                },
+                column="trials",
+                number_format=".0f",
+            ),
+        ],
+    )
+
+    # The whole grid: 3 subjects × 4 configurations × 3 sets of trials × 21 times.
+    curves = read_rows(folder / "curves.csv")
+    assert list(curves[0]) == list(CURVE_COLUMNS)
+    assert len(curves) == 3 * 4 * 3 * 21
+    assert {row["dataset"] for row in curves} == {"study"}
+    assert {row["round"] for row in curves} == {ALL_TRIALS, "4", "5"}
+    # The chosen configuration: 3 subjects × 2 models × 3 sets of trials × 21 times.
+    selected = read_rows(folder / "selected.csv")
+    assert list(selected[0]) == list(SELECTED_COLUMNS)
+    assert len(selected) == 3 * 2 * 3 * 21
+    assert {row["configuration"] for row in selected} <= {"mean", "mean-slope"}
+    settings = json.loads((folder / "settings.json").read_text(encoding="utf-8"))
+    assert settings["format"] == "fnirs-analyses/experiment-settings"
+    assert settings["version"] == 1
+    assert settings["commit"] == "0123abc"
+    assert settings["dataset"] == "study"
+    assert settings["seed"] == 5
+    assert settings["objective_seconds"] == [1.0, 10.0]
+    assert settings["subjects"] == ["01", "02", "03"]
+    assert settings["constants"] == {"max_bad_pairs": 2, "kept": ["01", "02", "03"]}
+    assert len(settings["replayed"]) == 3
+    assert len(settings["configurations"]) == 4
+    assert settings["configurations"][0]["factory"] == "shrinkage_lda"
+    assert settings["configurations"][1]["features"] == ["mean"]
+    assert settings["configurations"][0]["classes"] == L1.classes.to_dict()
+    assert settings["configurations"][0]["preset"]["name"] == "Reference"
+    lines = (tmp_path / "numbers.tex").read_text(encoding="utf-8").splitlines()
+    mean = np.mean(
+        [
+            float(row["balanced_accuracy"])
+            for row in selected
+            if row["model"] == "lda" and row["round"] == ALL_TRIALS and row["t_seconds"] == "10.0"
+        ]
+    )
+    assert lines[1] == rf"\newcommand{{\ldaAtTenSeconds}}{{{mean:.3f}}}"
+    assert lines[2] == r"\newcommand{\roundFiveTrials}{10}"
+
+
+@pytest.mark.data
+def test_a_small_grid_on_real_subjects_passes_the_session_check(tmp_path: Path) -> None:
+    if not SPORT2.is_dir():
+        pytest.skip(f"needs the dataset {SPORT2}")
+    included = included_subjects(apply_inclusion(first_runs(SPORT2, 1)))[:2]
+    splits = [
+        within_run_split(item.subject, item.runs[0], TAPS_PER_ROUND, CALIBRATION_ROUNDS)
+        for item in included
+    ]
+    setup = TrainingSetup.from_dataset(SPORT2, L2.classes)
+    configurations = (
+        Configuration("mean-slope", "L2", "lda", setup, shrinkage_lda),
+        Configuration(
+            "mean",
+            "L2",
+            "lda",
+            TrainingSetup.from_dataset(SPORT2, L2.classes, features=("mean",)),
+            shrinkage_lda,
+        ),
+    )
+
+    found = sweep(splits, configurations, seed=0, replays=2)
+    write_record(tmp_path / "record", found, STATE, {})
+
+    assert len(found.replayed) == 2
+    assert {(item.subject, item.scheme) for item in found.selections} == {
+        (split.subject, "L2") for split in splits
+    }
+    assert (tmp_path / "record" / "curves.csv").is_file()

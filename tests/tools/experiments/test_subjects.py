@@ -117,6 +117,7 @@ def test_the_rule_keeps_6_of_22_on_finger_tapping_runs_1_and_2() -> None:
 
     found = apply_inclusion(runs)
 
+    assert "25" not in runs  # S25 is in a dataset of its own
     assert len(found) == 22
     assert {item.subject: item.bad_pairs for item in included_subjects(found)} == {
         "01": (0, 0),
