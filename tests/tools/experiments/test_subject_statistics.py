@@ -103,6 +103,18 @@ def test_holm_multiplies_by_the_rank_and_keeps_the_order() -> None:
     assert found == pytest.approx({"a": 0.06, "b": 0.03, "c": 0.06})
 
 
+def test_holm_corrects_within_the_family_it_is_given_and_not_across_families() -> None:
+    against_chance_family = {"L1 lda": 0.01, "L2 lda": 0.04}
+    model_pairs_family = {"lda vs svm": 0.02}
+
+    apart = {**holm(against_chance_family), **holm(model_pairs_family)}
+    together = holm({**against_chance_family, **model_pairs_family})
+
+    # Each family's size sets its multipliers: the single test of the second isn't adjusted at all.
+    assert apart == pytest.approx({"L1 lda": 0.02, "L2 lda": 0.04, "lda vs svm": 0.02})
+    assert together == pytest.approx({"L1 lda": 0.03, "L2 lda": 0.04, "lda vs svm": 0.04})
+
+
 def test_holm_stops_at_one() -> None:
     assert holm({"a": 0.5, "b": 0.6}) == {"a": 1.0, "b": 1.0}
 

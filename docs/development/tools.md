@@ -145,7 +145,10 @@ is paired within subject:
   gives the differences with both CIs and `wilcoxon_test` (two-sided, signed-rank).
 - `against_chance(scores, chance, seed)`: one-sample t and signed-rank tests, two-sided, since
   pre-onset scores can fall below chance.
-- `holm(p_values)`: Holm-adjusted p across one family; a NaN p is refused.
+- `holm(family)`: Holm-adjusted p, with a NaN p refused. The correction is Holm, not FDR, and it is
+  applied per family: a family is the set of p-values one claim rests on, such as schemes × models
+  against chance, or the model pairs of one scheme, never every test in a run. So each family gets
+  its own call, and the caller names what is in it.
 - `with_differences` gives named scores, then each one's paired difference from the first.
 
 **Nested selection** (`selection.py`), pure functions of the stored curves:

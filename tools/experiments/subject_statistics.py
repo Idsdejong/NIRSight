@@ -173,25 +173,28 @@ def with_differences(scores: Mapping[str, Sequence[float]]) -> dict[str, np.ndar
     return {**arrays, **differences}
 
 
-def holm(p_values: Mapping[str, float]) -> dict[str, float]:
-    """Return the Holm-adjusted p of each test of one family, by the names given, in their order.
+def holm(family: Mapping[str, float]) -> dict[str, float]:
+    """Return the Holm-adjusted p of each test of ``family``, by the names given, in their order.
+
+    A family is the set of p-values one claim rests on, such as schemes × models against chance, or
+    the model pairs of one scheme; never every test in a run. Correct each family with its own call.
 
     The smallest p is multiplied by the family's size, the next by one less and so on, each kept at
     least as large as the one before and at most 1. Raise ``ValueError`` for an empty family or a p
     outside 0 to 1 (NaN too): a test that has no result must not pass silently.
     """
-    if not p_values:
+    if not family:
         raise ValueError("A Holm correction needs one or more tests")
-    for name, p_value in p_values.items():
+    for name, p_value in family.items():
         if not 0 <= p_value <= 1:
             raise ValueError(f"Test {name} has p {p_value}; give a p between 0 and 1")
-    names = sorted(p_values, key=lambda name: p_values[name])
+    names = sorted(family, key=lambda name: family[name])
     adjusted: dict[str, float] = {}
     largest = 0.0
     for position, name in enumerate(names):
-        largest = max(largest, min(1.0, (len(names) - position) * p_values[name]))
+        largest = max(largest, min(1.0, (len(names) - position) * family[name]))
         adjusted[name] = largest
-    return {name: adjusted[name] for name in p_values}
+    return {name: adjusted[name] for name in family}
 
 
 def _values(values: Sequence[float] | np.ndarray) -> np.ndarray:
