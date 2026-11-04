@@ -16,8 +16,8 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 
 # EDIT THESE CONSTANTS
 DATASET = REPO_ROOT / "data" / "bids" / "sport2"
-RECORDING = "sub-Sub5/nirs/sub-Sub5_task-Motor_run-01_nirs.snirf"
-MODEL = "sub5-250s-xgboost"
+RECORDING = "sub-Sub12/nirs/sub-Sub12_task-Motor_run-01_nirs.snirf"
+MODEL = "sub12-250s-xgboost"
 
 
 def main() -> int:

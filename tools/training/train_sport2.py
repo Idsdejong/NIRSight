@@ -25,9 +25,9 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 
 # EDIT THESE CONSTANTS
 DATASET = REPO_ROOT / "data" / "bids" / "sport2"
-RECORDING = "sub-Sub5/nirs/sub-Sub5_task-Motor_run-01_nirs.snirf"
+RECORDING = "sub-Sub12/nirs/sub-Sub12_task-Motor_run-01_nirs.snirf"
 UNTIL_SECONDS: float | None = 250.0  # the last window end used; None: the whole run
-NAME = "sub5-250s-xgboost"
+NAME = "sub12-250s-xgboost"
 SEED = 0
 
 
