@@ -20,13 +20,14 @@ from fnirs_analyses.classify.scoring import (
     BlockScores,
     Switch,
     SwitchKind,
+    TrialScores,
     behaviour,
-    expected_classes,
     held_since,
     score,
     score_blocks,
     score_seconds,
     score_trials,
+    selection_objective,
 )
 from fnirs_analyses.core.events import Marker
 from tests.fnirs_analyses import helpers
@@ -64,24 +65,6 @@ def perfect(last_end: float) -> Predictions:
 
 def block(scores: BlockScores, onset: float):
     return next(b for b in scores.blocks if b.marker.time == onset)
-
-
-def test_expected_classes_use_the_label_at_end_minus_delay() -> None:
-    ends = np.array([10.0, 24.9, 25.0, 34.0, 35.0, 49.0, 50.0])
-
-    classes = expected_classes(CLASSES, MARKERS, ends, 5.0)
-
-    # 10 → 5 s: baseline (no class); 25 → 20 s: the task marker exactly at e − D counts.
-    np.testing.assert_array_equal(classes, [NO_CLASS, NO_CLASS, 1, 1, 0, 0, 1])
-
-
-def test_expected_classes_before_the_first_marker_or_without_markers() -> None:
-    markers = (Marker(20.0, "task"),)
-
-    np.testing.assert_array_equal(
-        expected_classes(CLASSES, markers, np.array([24.0, 26.0]), 5.0), [NO_CLASS, 1]
-    )
-    np.testing.assert_array_equal(expected_classes(CLASSES, (), np.array([24.0]), 5.0), [NO_CLASS])
 
 
 # ---------------------------------------------------------------------------
@@ -402,6 +385,49 @@ def test_the_scores_hold_the_trials_at_the_default_times_read_only() -> None:
     np.testing.assert_array_equal(TRIAL_TIMES_SECONDS, trials.times_seconds)
     for array in (trials.times_seconds, trials.predicted, trials.balanced_accuracy, trials.recall):
         assert not array.flags.writeable
+
+
+# ---------------------------------------------------------------------------
+# the objective
+# ---------------------------------------------------------------------------
+
+CURVE_TIMES = np.arange(-5.0, 16.0)
+
+
+def curve(accuracy: np.ndarray, times: np.ndarray = CURVE_TIMES) -> TrialScores:
+    """Return a curve with these balanced accuracies; the rest doesn't matter here."""
+    n = len(times)
+    return TrialScores(
+        times,
+        np.empty(0),
+        np.empty(0, dtype=np.int64),
+        np.empty((0, n), dtype=np.int64),
+        accuracy,
+        np.full((n, 2), np.nan),
+        np.full(n, 10, dtype=np.int64),
+        0.5,
+    )
+
+
+def test_the_objective_is_the_mean_over_one_to_ten_seconds_both_included() -> None:
+    accuracy = np.zeros(len(CURVE_TIMES))
+    accuracy[(CURVE_TIMES >= 1) & (CURVE_TIMES <= 10)] = np.arange(10.0)  # 0 … 9 at t = 1 … 10
+
+    assert selection_objective(curve(accuracy)) == pytest.approx(4.5)
+
+
+def test_the_objective_is_nan_with_a_time_without_a_trial() -> None:
+    accuracy = np.full(len(CURVE_TIMES), 0.7)
+    accuracy[CURVE_TIMES == 3.0] = np.nan
+
+    assert math.isnan(selection_objective(curve(accuracy)))
+
+
+def test_a_curve_without_the_objectives_times_is_refused() -> None:
+    times = np.array([-5.0, 15.0])
+
+    with pytest.raises(ValueError, match="none within 1–10 s"):
+        selection_objective(curve(np.full(2, 0.7), times))
 
 
 # ---------------------------------------------------------------------------

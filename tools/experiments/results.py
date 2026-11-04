@@ -27,9 +27,8 @@ from pathlib import Path
 
 import numpy as np
 
-from fnirs_analyses.classify.scoring import TrialScores
+from fnirs_analyses.classify.scoring import OBJECTIVE_SECONDS, TrialScores
 from fnirs_analyses.core.json_files import header, write_json
-from tools.experiments.selection import OBJECTIVE_SECONDS
 from tools.experiments.subject_statistics import summarize
 from tools.experiments.sweep import Configuration, SweepResults
 

@@ -10,7 +10,7 @@ import pytest
 
 from fnirs_analyses.classify.model import NO_CLASS
 from fnirs_analyses.classify.predictions import Predictions
-from fnirs_analyses.classify.scoring import score_trials
+from fnirs_analyses.classify.scoring import score_trials, selection_objective
 from fnirs_analyses.classify.windows import WindowSpec
 from tests.fnirs_analyses import helpers
 from tests.tools.experiments import rounds
@@ -18,7 +18,7 @@ from tools.datasets.finger_tapping import L1, L2
 from tools.datasets.sport2 import CALIBRATION_ROUNDS, TAPS_PER_ROUND
 from tools.experiments import signal_cache as signal_cache_module
 from tools.experiments.batch_scoring import SessionMismatch
-from tools.experiments.selection import nested_selection, selection_objective
+from tools.experiments.selection import nested_selection
 from tools.experiments.signal_cache import SignalCache
 from tools.experiments.splits import ALL_TRIALS, Split, between_runs_split, within_run_split
 from tools.experiments.sweep import (

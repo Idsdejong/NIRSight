@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-import math
-
 import numpy as np
 import pytest
 
@@ -13,7 +11,6 @@ from tools.experiments.selection import (
     ConfigurationScore,
     check_same_trials,
     nested_selection,
-    selection_objective,
 )
 from tools.experiments.splits import ALL_TRIALS
 
@@ -38,29 +35,6 @@ def curve(level: float, times: np.ndarray = TIMES) -> TrialScores:
 
 def score(subject: str, configuration: str, level: float, model: str = "lda") -> ConfigurationScore:
     return ConfigurationScore(subject, "L1", model, configuration, {ALL_TRIALS: curve(level)})
-
-
-def test_the_objective_is_the_mean_over_one_to_ten_seconds_both_included() -> None:
-    accuracy = np.zeros(len(TIMES))
-    accuracy[(TIMES >= 1) & (TIMES <= 10)] = np.arange(10.0)  # 0 … 9 at t = 1 … 10
-    found = curve(0.0)
-    object.__setattr__(found, "balanced_accuracy", accuracy)
-
-    assert selection_objective(found) == pytest.approx(4.5)
-
-
-def test_the_objective_is_nan_with_a_time_without_a_trial() -> None:
-    found = curve(0.7)
-    accuracy = found.balanced_accuracy.copy()
-    accuracy[TIMES == 3.0] = np.nan
-    object.__setattr__(found, "balanced_accuracy", accuracy)
-
-    assert math.isnan(selection_objective(found))
-
-
-def test_a_curve_without_the_objectives_times_is_refused() -> None:
-    with pytest.raises(ValueError, match="none within 1–10 s"):
-        selection_objective(curve(0.7, np.array([-5.0, 15.0])))
 
 
 def test_a_subject_gets_the_best_configuration_on_the_others_even_when_another_suits_it() -> None:

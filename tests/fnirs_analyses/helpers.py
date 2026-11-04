@@ -34,8 +34,7 @@ from fnirs_analyses.classify.model import (
     TrainedRecording,
     save_model,
 )
-from fnirs_analyses.classify.scoring import expected_classes
-from fnirs_analyses.classify.windows import WindowSpec
+from fnirs_analyses.classify.windows import WindowSpec, expected_classes
 from fnirs_analyses.core.baseline import BaselineRule, BaselineWindow, FirstSeconds, resolve
 from fnirs_analyses.core.channels import describe_channels
 from fnirs_analyses.core.events import Marker, MarkerEntry, MarkerMap, Role

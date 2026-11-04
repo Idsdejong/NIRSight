@@ -1,12 +1,15 @@
-"""Tests for classify/windows.py: the grid, window bounds and the marker at each end."""
+"""Tests for classify/windows.py: the grid, window bounds, training labels and the marker at each
+end."""
 
 from __future__ import annotations
 
 import numpy as np
 import pytest
 
+from fnirs_analyses.classify.model import NO_CLASS
 from fnirs_analyses.classify.windows import (
     WindowSpec,
+    expected_classes,
     first_end_from,
     first_index_from,
     grid_ends,
@@ -15,6 +18,7 @@ from fnirs_analyses.classify.windows import (
     window_bounds,
 )
 from fnirs_analyses.core.events import Marker
+from tests.fnirs_analyses import helpers
 
 # Translated markers: the values are names.
 MARKERS = (
@@ -141,3 +145,22 @@ def test_marker_in_force() -> None:
     assert marker_in_force(MARKERS, 20.0) == Marker(20.0, "task")
     assert marker_in_force(MARKERS, 44.9) == Marker(30.0, "rest")
     assert marker_in_force((), 10.0) is None
+
+
+def test_expected_classes_use_the_label_at_end_minus_delay() -> None:
+    ends = np.array([10.0, 24.9, 25.0, 34.0, 35.0, 49.0, 50.0])
+
+    classes = expected_classes(helpers.REST_VS_TASK, MARKERS, ends, 5.0)
+
+    # 10 → 5 s: baseline (no class); 25 → 20 s: the task marker exactly at e − D counts.
+    np.testing.assert_array_equal(classes, [NO_CLASS, NO_CLASS, 1, 1, 0, 0, 1])
+
+
+def test_expected_classes_before_the_first_marker_or_without_markers() -> None:
+    classes = helpers.REST_VS_TASK
+    markers = (Marker(20.0, "task"),)
+
+    np.testing.assert_array_equal(
+        expected_classes(classes, markers, np.array([24.0, 26.0]), 5.0), [NO_CLASS, 1]
+    )
+    np.testing.assert_array_equal(expected_classes(classes, (), np.array([24.0]), 5.0), [NO_CLASS])

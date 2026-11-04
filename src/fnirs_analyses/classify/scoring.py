@@ -28,12 +28,14 @@ import numpy as np
 
 from fnirs_analyses.classify.model import NO_CLASS, Classes
 from fnirs_analyses.classify.predictions import Predictions
+from fnirs_analyses.classify.windows import expected_classes
 from fnirs_analyses.core.events import Marker, blocks
 
 UNCERTAIN_PROBABILITY = 0.6  # a prediction with P(predicted) below this is uncertain
 # The times since onset a session scores its trials at: −5 … 15 s in 1 s steps.
 TRIAL_TIMES_SECONDS = np.arange(-5.0, 16.0)
 TRIAL_TIMES_SECONDS.flags.writeable = False
+OBJECTIVE_SECONDS = (1.0, 10.0)  # the mean balanced accuracy over t = 1–10 s favours no single t
 
 
 @dataclass(frozen=True, slots=True, eq=False)
@@ -217,29 +219,6 @@ class Behaviour:
             getattr(self, name).flags.writeable = False
 
 
-def expected_classes(
-    classes: Classes, markers: Sequence[Marker], ends: np.ndarray, delay_seconds: float
-) -> np.ndarray:
-    """Return the class index of the label at ``e − D`` per end, ``(m,)`` int.
-
-    ``markers`` are translated (values are names) and in time order. The label at ``u`` is the
-    name of the latest marker with time ≤ ``u``; ``NO_CLASS`` where there is none yet or its name
-    is in no class.
-    """
-    ends = np.asarray(ends, dtype=np.float64)
-    marker_times = np.array([marker.time for marker in markers], dtype=np.float64)
-    marker_classes = np.array(
-        [classes.index_of(marker.value) for marker in markers], dtype=np.int64
-    )
-    index = np.searchsorted(marker_times, ends - delay_seconds, side="right") - 1
-    result = np.full(len(ends), NO_CLASS, dtype=np.int64)
-    if not len(markers):
-        return result
-    found = index >= 0
-    result[found] = marker_classes[index[found]]
-    return result
-
-
 def score_seconds(expected: np.ndarray, predicted: np.ndarray, n_classes: int) -> SecondScores:
     """Return the per-second scores of predicted against expected class indices, both ``(n,)``.
 
@@ -357,6 +336,30 @@ def score_trials(
     return TrialScores(
         times, onsets, expected, predicted, balanced, recall, counted.sum(axis=1), 1.0 / n_classes
     )
+
+
+def times_within(curve: TrialScores, seconds: tuple[float, float]) -> np.ndarray:
+    """Return which of the curve's times lie within ``seconds``, both inclusive, ``(m,)`` bool."""
+    times = curve.times_seconds
+    return (times >= seconds[0]) & (times <= seconds[1])
+
+
+def selection_objective(
+    curve: TrialScores, seconds: tuple[float, float] = OBJECTIVE_SECONDS
+) -> float:
+    """Return the mean balanced accuracy over the curve's times within ``seconds``, both inclusive.
+
+    NaN when a time in it has no trial: selection then refuses it rather than favour a curve with
+    fewer points. Raise ``ValueError`` when the curve has no time within ``seconds``.
+    """
+    times = curve.times_seconds
+    within = times_within(curve, seconds)
+    if not within.any():
+        raise ValueError(
+            f"The curve's times {times[0]:g} to {times[-1]:g} s have none within "
+            f"{seconds[0]:g}–{seconds[1]:g} s; score the trials at those times"
+        )
+    return float(curve.balanced_accuracy[within].mean())
 
 
 def _predicted_at(predictions: Predictions, moments: np.ndarray) -> np.ndarray:

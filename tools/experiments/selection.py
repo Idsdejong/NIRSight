@@ -18,10 +18,13 @@ from dataclasses import dataclass
 import numpy as np
 
 from fnirs_analyses.classify.model import NO_CLASS
-from fnirs_analyses.classify.scoring import TrialScores
+from fnirs_analyses.classify.scoring import (
+    OBJECTIVE_SECONDS,
+    TrialScores,
+    selection_objective,
+    times_within,
+)
 from tools.experiments.splits import ALL_TRIALS
-
-OBJECTIVE_SECONDS = (1.0, 10.0)  # the mean balanced accuracy over t = 1–10 s favours no single t
 
 
 @dataclass(frozen=True, slots=True, eq=False)
@@ -56,24 +59,6 @@ class Selection:
     curves: Mapping[str, TrialScores]
 
 
-def selection_objective(
-    curve: TrialScores, seconds: tuple[float, float] = OBJECTIVE_SECONDS
-) -> float:
-    """Return the mean balanced accuracy over the curve's times within ``seconds``, both inclusive.
-
-    NaN when a time in it has no trial: selection then refuses it rather than favour a curve with
-    fewer points. Raise ``ValueError`` when the curve has no time within ``seconds``.
-    """
-    times = curve.times_seconds
-    within = _within(curve, seconds)
-    if not within.any():
-        raise ValueError(
-            f"The curve's times {times[0]:g} to {times[-1]:g} s have none within "
-            f"{seconds[0]:g}–{seconds[1]:g} s; score the trials at those times"
-        )
-    return float(curve.balanced_accuracy[within].mean())
-
-
 def check_same_trials(
     scores: Sequence[ConfigurationScore], seconds: tuple[float, float] = OBJECTIVE_SECONDS
 ) -> None:
@@ -82,7 +67,7 @@ def check_same_trials(
     first: dict[tuple[str, str], tuple[str, np.ndarray, np.ndarray]] = {}
     for score in scores:
         curve = score.curves[ALL_TRIALS]
-        counted = curve.predicted[:, _within(curve, seconds)] != NO_CLASS
+        counted = curve.predicted[:, times_within(curve, seconds)] != NO_CLASS
         seen = first.setdefault(
             (score.scheme, score.subject), (score.configuration, curve.onsets, counted)
         )
@@ -131,11 +116,6 @@ def nested_selection(
                 )
             )
     return selected
-
-
-def _within(curve: TrialScores, seconds: tuple[float, float]) -> np.ndarray:
-    times = curve.times_seconds
-    return (times >= seconds[0]) & (times <= seconds[1])
 
 
 def _objectives(

@@ -50,8 +50,7 @@ from fnirs_analyses.classify.model import (
     TrainedRecording,
     save_model,
 )
-from fnirs_analyses.classify.scoring import expected_classes
-from fnirs_analyses.classify.windows import WindowSpec
+from fnirs_analyses.classify.windows import WindowSpec, expected_classes
 from fnirs_analyses.core.baseline import BaselineMarkers, BaselineRule
 from fnirs_analyses.processing.pipeline import Tap
 from fnirs_analyses.processing.presets import REFERENCE, Preset

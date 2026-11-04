@@ -5,7 +5,7 @@ computed as ``first_end + k · step_seconds``, never as a running sum, so every 
 floats. The window for end ``e`` holds the samples with ``e − W ≤ t < e``; it is complete once a
 sample with ``t ≥ e`` exists.
 
-The label of end ``e`` is read at ``e − D`` (``scoring.expected_classes``).
+A training window's label is read at ``e − D`` (``expected_classes``).
 Those label times sit half a step off the baseline end (``b + (k + ½) · S``): experiments put
 their markers on whole steps after the baseline, so a label time never lands on a marker, where
 sample snapping would decide the label by chance.
@@ -16,11 +16,15 @@ from __future__ import annotations
 import math
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from typing import TYPE_CHECKING
 
 import numpy as np
 
 from fnirs_analyses.core.events import Marker
 from fnirs_analyses.core.json_files import check_keys, require_number
+
+if TYPE_CHECKING:
+    from fnirs_analyses.classify.model import Classes  # model.py imports this module
 
 _FIELDS = ("window_seconds", "step_seconds", "delay_seconds")
 
@@ -126,6 +130,29 @@ def label_margins(markers: Sequence[Marker], ends: np.ndarray, delay_seconds: fl
     before = marker_times[np.maximum(after - 1, 0)]
     later = marker_times[np.minimum(after, len(marker_times) - 1)]
     return np.minimum(np.abs(labels - before), np.abs(labels - later))
+
+
+def expected_classes(
+    classes: Classes, markers: Sequence[Marker], ends: np.ndarray, delay_seconds: float
+) -> np.ndarray:
+    """Return the training label of each end, the class index at ``e − D``, ``(m,)`` int.
+
+    ``markers`` are translated (values are names) and in time order. The label at ``u`` is the
+    name of the latest marker with time ≤ ``u``; ``NO_CLASS`` where there is none yet or its name
+    is in no class.
+    """
+    ends = np.asarray(ends, dtype=np.float64)
+    marker_times = np.array([marker.time for marker in markers], dtype=np.float64)
+    marker_classes = np.array(
+        [classes.index_of(marker.value) for marker in markers], dtype=np.int64
+    )
+    index = np.searchsorted(marker_times, ends - delay_seconds, side="right") - 1
+    result = np.full(len(ends), classes.index_of(None), dtype=np.int64)
+    if not len(markers):
+        return result
+    found = index >= 0
+    result[found] = marker_classes[index[found]]
+    return result
 
 
 def marker_in_force(markers: Sequence[Marker], time: float) -> Marker | None:
