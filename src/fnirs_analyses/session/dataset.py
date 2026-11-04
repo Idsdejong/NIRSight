@@ -19,13 +19,13 @@ from __future__ import annotations
 import os
 import re
 from collections.abc import Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 from fnirs_analyses.analysis.quality import QualityThresholds
 from fnirs_analyses.analysis.response.settings import DEFAULT_RESPONSE, ResponseSettings
 from fnirs_analyses.classify.model import RecordingRef
-from fnirs_analyses.core.baseline import baseline_rule_from_dict
+from fnirs_analyses.core.baseline import BaselineRule, baseline_rule_from_dict
 from fnirs_analyses.core.channels import ChannelInfo
 from fnirs_analyses.core.events import MarkerMap
 from fnirs_analyses.core.json_files import (
@@ -49,6 +49,7 @@ from fnirs_analyses.formats.bids.paths import (
 from fnirs_analyses.formats.bids.read import (
     check_optodes,
     read_age,
+    read_bids_recording,
     read_montage,
     read_participant,
 )
@@ -59,6 +60,7 @@ from fnirs_analyses.formats.bids.write import (
     write_positions,
 )
 from fnirs_analyses.processing.presets import Preset
+from fnirs_analyses.session.preparation import PreparedRun, prepare_run
 from fnirs_analyses.session.settings import SessionSettings
 
 __all__ = [
@@ -79,6 +81,7 @@ __all__ = [
     "models",
     "new_dataset",
     "positions_facts",
+    "prepare_recording",
     "recording_path",
     "recording_ref",
     "save_config",
@@ -319,6 +322,27 @@ def save_positions(
 
 def _pairs(channels: tuple[ChannelInfo, ...]) -> tuple[str, ...]:
     return tuple(dict.fromkeys(channel.pair for channel in channels))
+
+
+def prepare_recording(
+    path: str | os.PathLike[str], baseline_rule: BaselineRule | None = None
+) -> PreparedRun:
+    """Return the dataset recording at ``path`` as a session holds it once every sample has
+    arrived, with its dataset's marker map, thresholds and baseline rule (``baseline_rule`` replaces
+    the rule when given).
+
+    Reading can write the BIDS files the recording lacks (``read_bids_recording``). Raise
+    ``ValueError`` for a file in no dataset or with no BIDS name, or when the baseline can't be
+    resolved.
+    """
+    ref = recording_ref(path)
+    dataset = dataset_of(path)
+    if ref is None or dataset is None:
+        raise ValueError(f"{path} is not a BIDS recording in a dataset")
+    settings = load_config(dataset).settings
+    if baseline_rule is not None:
+        settings = replace(settings, baseline_rule=baseline_rule)
+    return prepare_run(read_bids_recording(path), settings, ref)
 
 
 def discard_capture(recording: str | os.PathLike[str]) -> None:

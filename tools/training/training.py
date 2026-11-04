@@ -1,17 +1,20 @@
 """Training: dataset recordings in, a model out, saved in every dataset it was trained on.
 
-A recording is prepared as a session prepares its file replay: read with its BIDS files
-(``read_bids_recording``), put on the session axis (s since its first sample), its baseline
-resolved by the setup's rule from its markers and its dataset's marker map, and its quality flags
-frozen by a ``QualityTracker`` fed the whole run with the dataset's thresholds. The run goes
-through the setup's preset in one push, and the model's tap is cut by the live model's
-``WindowCutter``, so a window's features are the numbers a session computes at the same end
-(the pipeline is causal). Pairs the run's flags call bad are NaN, as live; the estimator's
-imputer fills them.
+A recording's windows come in three steps, so a caller can keep the earlier ones and vary the
+later ones:
 
-The setup (preset, baseline rule, processing rate, windows, model input, classes) is the same for
-every recording; per dataset come only its marker map and its quality thresholds, from its
-``nirsight.json``.
+1. **Prepare** (``prepare_recording``, the program's): read with its BIDS files and held as a
+   session holds it, with the same code: the session axis, the baseline from the setup's rule and
+   the dataset's marker map, and the quality flags frozen with the dataset's thresholds.
+2. **Process** (``process_run``, the program's): the run through the setup's preset in one push.
+3. **Cut and label** (``cut_windows``, then ``label_windows``): the model's tap cut by the live
+   model's ``WindowCutter``, so a window's features are the numbers a session computes at the same
+   end (the pipeline is causal). Pairs the run's flags call bad are NaN, as live; the estimator's
+   imputer fills them.
+
+``recording_windows`` does all three. The setup (preset, baseline rule, processing rate, windows,
+model input, classes) is the same for every recording; per dataset come only its marker map and its
+quality thresholds, from its ``nirsight.json``.
 
 The model records what it was trained on (``ModelInfo.training``), so a session never predicts
 over that time.
@@ -35,8 +38,6 @@ from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import StandardScaler
 from sklearn.svm import SVC
 
-from fnirs_analyses.analysis.quality import QualityThresholds
-from fnirs_analyses.analysis.quality_tracker import BaselineQuality, QualityTracker
 from fnirs_analyses.classify.checks import RATE_TOLERANCE, imputed_pairs
 from fnirs_analyses.classify.feature_stream import WindowCutter
 from fnirs_analyses.classify.features import FeatureInput
@@ -51,14 +52,12 @@ from fnirs_analyses.classify.model import (
 )
 from fnirs_analyses.classify.scoring import expected_classes
 from fnirs_analyses.classify.windows import WindowSpec
-from fnirs_analyses.core.baseline import BaselineMarkers, BaselineRule, BaselineWindow, resolve
-from fnirs_analyses.core.events import Marker
-from fnirs_analyses.core.recording import Recording
-from fnirs_analyses.formats.bids.read import read_bids_recording
-from fnirs_analyses.processing.base import PipelineContext, StageUnavailable
-from fnirs_analyses.processing.pipeline import Pipeline, Tap
+from fnirs_analyses.core.baseline import BaselineMarkers, BaselineRule
+from fnirs_analyses.processing.pipeline import Tap
 from fnirs_analyses.processing.presets import REFERENCE, Preset
-from fnirs_analyses.session.dataset import dataset_of, load_config, model_path, recording_ref
+from fnirs_analyses.session.dataset import dataset_of, load_config, model_path, prepare_recording
+from fnirs_analyses.session.preparation import PreparedRun, process_run
+from fnirs_analyses.session.view_pipeline import ViewPipeline
 
 EstimatorFactory = Callable[[int], Any]
 
@@ -162,51 +161,63 @@ class RecordingWindows:
         return TrainedRecording(self.recording, start, float(self.ends[-1]))
 
 
+@dataclass(frozen=True, slots=True, eq=False)
+class CutWindows:
+    """A processed signal's windows, before any labels.
+
+    - ``ends``: ``(m,)`` s on the session axis.
+    - ``features``: ``(m, n_features)``, NaN in the columns of ``imputed`` pairs.
+    - ``imputed``: the pairs the input reads that the run's baseline flagged bad.
+    - ``feature_input``: what the windows were cut from.
+    """
+
+    ends: np.ndarray
+    features: np.ndarray
+    imputed: tuple[str, ...]
+    feature_input: FeatureInput
+
+
+def cut_windows(prepared: PreparedRun, signal: ViewPipeline, setup: TrainingSetup) -> CutWindows:
+    """Return the windows of the processed ``signal`` of ``prepared``, as a session cuts them, for
+    the setup's tap, measures, features and windows."""
+    tap = signal.pipeline.tap(setup.tap)
+    feature_input = FeatureInput.from_tap(setup.tap, tap, setup.measures, setup.features)
+    cutter = WindowCutter(feature_input, setup.window, tap.channels, prepared.baseline.end)
+    history = signal.history(setup.tap)
+    ends, features = cutter.push(history.times, history.values)
+    imputed = imputed_pairs(feature_input, prepared.flags)
+    features = features.copy()
+    features[:, feature_input.pair_mask(imputed)] = np.nan
+    return CutWindows(ends, features, imputed, feature_input)
+
+
+def label_windows(
+    prepared: PreparedRun, cut: CutWindows, classes: Classes, delay_seconds: float
+) -> RecordingWindows:
+    """Return ``cut`` with the class of each end at ``e − delay_seconds``."""
+    labels = expected_classes(classes, prepared.translated_markers, cut.ends, delay_seconds)
+    return RecordingWindows(
+        prepared.ref,
+        cut.ends,
+        cut.features,
+        labels,
+        cut.imputed,
+        cut.feature_input,
+        prepared.recording.sfreq,
+        prepared.recording.wavelengths,
+    )
+
+
 def recording_windows(path: str | os.PathLike[str], setup: TrainingSetup) -> RecordingWindows:
     """Return every window of the dataset recording at ``path``, as a session cuts them.
 
     Raise ``ValueError`` for a file in no dataset or with no BIDS name, or when the baseline
     can't be resolved.
     """
-    ref = recording_ref(path)
-    dataset = dataset_of(path)
-    if ref is None or dataset is None:
-        raise ValueError(f"{path} is not a BIDS recording in a dataset")
-    settings = load_config(dataset).settings
-    recording = read_bids_recording(path)
-    origin = float(recording.times[0])
-    times = recording.times - origin
-    markers = tuple(Marker(marker.time - origin, marker.value) for marker in recording.markers)
-    baseline = resolve(setup.baseline_rule, 0.0, markers, settings.markers)
-    if baseline is None:
-        raise ValueError(
-            f"{ref.describe()}: the baseline ({setup.baseline_rule.describe()}) can't be "
-            "resolved from its markers; check them or use another rule"
-        )
-    flags = _baseline_flags(recording, times, baseline, settings.thresholds)
-    context = PipelineContext.of(recording, baseline, setup.processing_sample_rate_hz)
-    pipeline = Pipeline.build(setup.preset, context)
-    rows = pipeline.push(times, recording.intensities)
-    tap = pipeline.tap(setup.tap)
-    feature_input = FeatureInput.from_tap(setup.tap, tap, setup.measures, setup.features)
-    cutter = WindowCutter(feature_input, setup.window, tap.channels, baseline.end)
-    ends, features = cutter.push(times, rows[setup.tap])
-    imputed = imputed_pairs(feature_input, flags)
-    features = features.copy()
-    features[:, feature_input.pair_mask(imputed)] = np.nan
-    classes = expected_classes(
-        setup.classes, settings.markers.translate(markers), ends, setup.window.delay_seconds
-    )
-    return RecordingWindows(
-        ref,
-        ends,
-        features,
-        classes,
-        imputed,
-        feature_input,
-        recording.sfreq,
-        recording.wavelengths,
-    )
+    prepared = prepare_recording(path, setup.baseline_rule)
+    signal = process_run(prepared, setup.preset, setup.processing_sample_rate_hz)
+    cut = cut_windows(prepared, signal, setup)
+    return label_windows(prepared, cut, setup.classes, setup.window.delay_seconds)
 
 
 def training_windows(
@@ -362,22 +373,6 @@ def save_in_datasets(model: Model, items: Sequence[TrainingItem]) -> list[Path]:
 def _with_imputer(model: object) -> Estimator:
     # A NaN feature (a bad pair, a short window) is filled with its training mean.
     return make_pipeline(SimpleImputer(keep_empty_features=True), StandardScaler(), model)
-
-
-def _baseline_flags(
-    recording: Recording,
-    times: np.ndarray,
-    baseline: BaselineWindow,
-    thresholds: QualityThresholds,
-) -> BaselineQuality | None:
-    """Return the run's frozen baseline flags, as a session's tracker freezes them; None when
-    quality is unavailable for this data."""
-    try:
-        tracker = QualityTracker(recording.channels, recording.sfreq, baseline, thresholds)
-    except StageUnavailable:
-        return None
-    tracker.push(times, recording.intensities)
-    return tracker.baseline
 
 
 def _check_alike(first: RecordingWindows, other: RecordingWindows) -> None:

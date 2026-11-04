@@ -17,7 +17,7 @@ from fnirs_analyses.analysis.response.settings import (
     ResponseSettings,
 )
 from fnirs_analyses.classify.model import RecordingRef
-from fnirs_analyses.core.baseline import BaselineMarkers
+from fnirs_analyses.core.baseline import BaselineMarkers, BaselineWindow, FirstSeconds
 from fnirs_analyses.core.montage import Montage
 from fnirs_analyses.core.recording import Recording
 from fnirs_analyses.formats.bids.paths import capture_path, recording_path
@@ -39,6 +39,7 @@ from fnirs_analyses.session.dataset import (
     models,
     new_dataset,
     positions_facts,
+    prepare_recording,
     recording_ref,
     save_config,
     save_positions,
@@ -188,6 +189,34 @@ def test_import_file_adds_the_run_with_the_marker_maps_names(tmp_path: Path) -> 
     assert subject_facts(dataset, "07").age == 41
     with pytest.raises(FileExistsError, match="choose another run"):
         import_file(nirs, dataset, "07", 3)
+
+
+def test_a_recording_is_prepared_with_its_datasets_settings(tmp_path: Path) -> None:
+    dataset = new_dataset(tmp_path, "study", "motor")
+    thresholds = QualityThresholds(sci_bad=0.5)
+    settings = SessionSettings(helpers.SYNTHETIC_MARKERS, BaselineMarkers(), thresholds=thresholds)
+    save_config(dataset, DatasetConfig("motor", settings))
+    nirs = tmp_path / "outside.nirs"
+    helpers.write_nirs(nirs, helpers.synthetic_recording())
+    target = import_file(nirs, dataset, "07", 3)
+
+    prepared = prepare_recording(target)
+    other_rule = prepare_recording(target, FirstSeconds(5.0))
+
+    assert prepared.ref == recording_ref(target)
+    assert prepared.settings.thresholds == thresholds
+    assert prepared.baseline == BaselineWindow(0.0, 20.0)
+    assert prepared.settings.markers == helpers.SYNTHETIC_MARKERS
+    assert other_rule.baseline == BaselineWindow(0.0, 5.0)
+    assert other_rule.settings.markers == helpers.SYNTHETIC_MARKERS
+
+
+def test_a_recording_outside_a_dataset_cant_be_prepared(tmp_path: Path) -> None:
+    recording = helpers.as_recording(helpers.synthetic_recording())
+    path = helpers.write_snirf(recording, tmp_path / "run.snirf")
+
+    with pytest.raises(ValueError, match="not a BIDS recording in a dataset"):
+        prepare_recording(path)
 
 
 def test_has_positions_reads_the_file(tmp_path: Path) -> None:

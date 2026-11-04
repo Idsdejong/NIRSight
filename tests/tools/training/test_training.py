@@ -9,14 +9,21 @@ import numpy as np
 import pytest
 
 from fnirs_analyses.classify.checks import Check, CheckLevel
-from fnirs_analyses.classify.model import NO_CLASS, RecordingRef, load_model
+from fnirs_analyses.classify.model import NO_CLASS, Classes, RecordingRef, load_model
 from fnirs_analyses.classify.windows import WindowSpec
 from fnirs_analyses.core.baseline import FirstSeconds
 from fnirs_analyses.core.recording import Recording
 from fnirs_analyses.formats.bids.paths import recording_path
 from fnirs_analyses.formats.bids.write import create_dataset, import_recording
 from fnirs_analyses.processing.presets import Preset, StageSettings
-from fnirs_analyses.session.dataset import DatasetConfig, load_config, model_path, save_config
+from fnirs_analyses.session.dataset import (
+    DatasetConfig,
+    load_config,
+    model_path,
+    prepare_recording,
+    save_config,
+)
+from fnirs_analyses.session.preparation import process_run
 from fnirs_analyses.session.settings import SessionSettings
 from fnirs_analyses.session.snapshot import ModelState, ModelStatus
 from tests.fnirs_analyses import helpers
@@ -26,7 +33,9 @@ from tools.training.training import (
     TrainingItem,
     TrainingSetup,
     class_counts,
+    cut_windows,
     fit,
+    label_windows,
     recording_windows,
     save_in_datasets,
     select_best,
@@ -112,6 +121,33 @@ def test_pairs_flagged_bad_are_nan(tmp_path: Path, rng: np.random.Generator) -> 
     mask = windows.feature_input.pair_mask(("S2_D2",))
     assert np.all(np.isnan(windows.features[:, mask]))
     assert not np.any(np.isnan(windows.features[:, ~mask]))
+
+
+def test_one_processed_signal_gives_every_feature_set_and_labelling(
+    study: tuple[Path, Path, Path],
+) -> None:
+    _, first, _ = study
+    prepared = prepare_recording(first, RULE)
+    signal = process_run(prepared, SETUP.preset, SETUP.processing_sample_rate_hz)
+    other_classes = Classes((("task", ("task",)), ("rest", ("rest",))))
+    setups = (
+        SETUP,
+        replace(SETUP, measures=("hbo",), features=("mean", "mean_last_third")),
+        replace(SETUP, window=WindowSpec(8, 1, 4)),
+        replace(SETUP, classes=other_classes),
+    )
+
+    for setup in setups:
+        cut = cut_windows(prepared, signal, setup)
+        found = label_windows(prepared, cut, setup.classes, setup.window.delay_seconds)
+
+        whole = recording_windows(first, setup)
+        np.testing.assert_array_equal(found.ends, whole.ends)
+        np.testing.assert_array_equal(found.features, whole.features)
+        np.testing.assert_array_equal(found.classes, whole.classes)
+        assert found.recording == whole.recording
+        assert found.feature_input == whole.feature_input
+        assert (found.sfreq, found.wavelengths_nm) == (whole.sfreq, whole.wavelengths_nm)
 
 
 def test_a_recording_in_no_dataset_is_refused(tmp_path: Path, rng: np.random.Generator) -> None:

@@ -12,16 +12,20 @@ The commands, inputs and outputs are listed in the [tools README](../../tools/RE
 
 `tools/training/` fits models on dataset recordings and tests them through the program itself.
 
-`training.py` prepares a recording as a session prepares its file replay, so a window's features
-are the numbers the session computes at the same end:
+A recording's windows come in three steps, so a window's features are the numbers the session
+computes at the same end, and a caller can keep an earlier step while it varies a later one:
 
-1. `read_bids_recording`, then the session axis (s since the first sample).
-2. The baseline from the setup's rule, the recording's markers and its dataset's marker map.
-3. The quality flags of a `QualityTracker` fed the whole run with the dataset's thresholds.
-4. One push through `Pipeline.build(preset, PipelineContext.of(…))`; the model's tap is cut by the
-   live model's `WindowCutter`.
-5. The pairs flagged bad set to NaN (the estimator's imputer fills them), and the class of each
-   end at `e − D` (`expected_classes`).
+1. **Prepare** (`session.dataset.prepare_recording`, a `PreparedRun`): `read_bids_recording`, the
+   session axis (s since the first sample), the baseline from the setup's rule, the recording's
+   markers and its dataset's marker map, and the quality flags frozen with the dataset's
+   thresholds. `session/preparation.py` holds these steps; the session calls the same functions,
+   and a test checks that a prepared run equals a session that received every sample.
+2. **Process** (`session.preparation.process_run`, a `ViewPipeline`): one push through the preset.
+   It is the expensive step, and depends only on the prepared run, the preset and the processing
+   rate.
+3. **Cut and label** (`cut_windows`, then `label_windows`): the model's tap cut by the live model's
+   `WindowCutter`, the pairs flagged bad set to NaN (the estimator's imputer fills them), and the
+   class of each end at `e − D` (`expected_classes`).
 
 A `TrainingSetup` is the same for every recording: the classes, the preset, the baseline rule,
 the processing sample rate, the windows and the model input (tap, measures, features), for
@@ -29,7 +33,8 @@ example `measures=("hbo",), features=("mean", "minimum", "mean_last_third")`.
 `TrainingSetup.from_dataset` reads the first three of the signal settings from a dataset's
 `nirsight.json`. Per dataset come only its marker map and its quality thresholds.
 
-- `recording_windows(path, setup)` gives every window; `training_windows(path, setup, until)`
+- `recording_windows(path, setup)` gives every window, doing the three steps;
+  `training_windows(path, setup, until)`
   keeps the windows with a class whose end is at most `until` (None: the whole run).
 - `fit(windows, setup, name, algorithm, factory, seed)` (or `train` from `TrainingItem`s) fits
   `factory(seed)` and records, per recording, the span its windows cover: from the first

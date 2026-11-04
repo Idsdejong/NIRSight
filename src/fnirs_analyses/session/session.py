@@ -33,7 +33,7 @@ from fnirs_analyses.analysis.quality_tracker import QualityTracker
 from fnirs_analyses.analysis.response.settings import ResponseSettings
 from fnirs_analyses.analysis.response.tracker import ResponseTracker
 from fnirs_analyses.classify.model import RecordingRef, load_model
-from fnirs_analyses.core.baseline import BaselineWindow, resolve
+from fnirs_analyses.core.baseline import BaselineWindow
 from fnirs_analyses.core.channels import pairs
 from fnirs_analyses.core.montage import Montage
 from fnirs_analyses.processing.base import PipelineContext, StageUnavailable
@@ -60,6 +60,7 @@ from fnirs_analyses.session.messages import MessageLog
 from fnirs_analyses.session.model_slot import ModelSlot
 from fnirs_analyses.session.notes import EventNotes
 from fnirs_analyses.session.pending import PendingChunks
+from fnirs_analyses.session.preparation import build_tracker, pipeline_context, resolve_window
 from fnirs_analyses.session.settings import DEFAULT_SETTINGS, SessionSettings
 from fnirs_analyses.session.snapshot import BaselineStatus, Level, QualityStatus, Snapshot, TapView
 from fnirs_analyses.session.stream_status import stream_status
@@ -166,7 +167,7 @@ class Session:
                 np.concatenate([values for _, values in markers]),
             )
         self._feed_status = self._pending.status(self._feed.status())
-        window = self._resolve_window()
+        window = resolve_window(self._settings, self._intake)
         if window != self._window:
             self._change_window(window)
         else:
@@ -344,17 +345,7 @@ class Session:
     # processing
 
     def _context(self) -> PipelineContext:
-        return PipelineContext.of(self.info, self._window, self._settings.processing_sample_rate_hz)
-
-    def _resolve_window(self) -> BaselineWindow | None:
-        raw = self._intake.raw
-        first_time = float(raw.times[0]) if len(raw) else None
-        return resolve(
-            self._settings.baseline_rule,
-            first_time,
-            self._intake.markers.markers,
-            self._settings.markers,
-        )
+        return pipeline_context(self.info, self._window, self._settings)
 
     def _change_window(self, window: BaselineWindow | None) -> None:
         """Rebuild the view pipeline and the quality tracker for ``window`` from the raw history."""
@@ -382,17 +373,12 @@ class Session:
         """Return a tracker for the current window, pushed the raw history; None if unavailable."""
         if self._quality_unavailable is not None:
             return None
-        info = self.info
         try:
-            tracker = QualityTracker(
-                info.channels, info.sfreq, self._window, self._settings.thresholds
-            )
+            return build_tracker(self.info, self._window, self._settings, self._intake.raw)
         except StageUnavailable as error:
             self._quality_unavailable = str(error)
             self._post(Level.WARNING, f"Quality unavailable: {error}")
             return None
-        tracker.push(self._intake.raw.times, self._intake.raw.values)
-        return tracker
 
     def _process(self, start: int) -> None:
         """Push the raw rows from index ``start`` on to the view pipeline and the tracker."""
