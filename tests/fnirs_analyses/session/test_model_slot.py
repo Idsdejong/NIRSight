@@ -34,6 +34,7 @@ from fnirs_analyses.session.commands import (
     SetViewPreset,
     StopModel,
 )
+from fnirs_analyses.session.model_slot import ModelSlot
 from fnirs_analyses.session.session import Session
 from fnirs_analyses.session.settings import SessionSettings
 from fnirs_analyses.session.snapshot import (
@@ -43,6 +44,8 @@ from fnirs_analyses.session.snapshot import (
     Level,
     ModelState,
     ModelStatus,
+    Switch,
+    SwitchKind,
 )
 from fnirs_analyses.sources.file import FileSource
 from tests.fnirs_analyses import helpers
@@ -203,7 +206,7 @@ def test_packet_size_never_changes_taps_quality_predictions_or_scores(
             )
         assert_same_predictions(snapshot.model.predictions, whole.model.predictions)
         np.testing.assert_array_equal(
-            snapshot.model.scores.seconds.confusion, whole.model.scores.seconds.confusion
+            snapshot.model.scores.trials.predicted, whole.model.scores.trials.predicted
         )
         assert snapshot.model.scores.blocks == whole.model.scores.blocks, name
 
@@ -336,10 +339,10 @@ def test_a_model_predicts_only_after_the_time_it_was_trained_on(
     np.testing.assert_array_equal(model.predictions.probabilities, everything.probabilities[later])
     assert model.checks[-1].text == "trained on 20.5–60.0 s; predicts after it"
     assert "First prediction at 70.5 s" in texts(session, Level.INFO)
-    # A block that ended before the first prediction's label time (70.5 − 5 s) isn't scored.
+    # A block that ended before the first prediction isn't scored.
     blocks = model.scores.blocks.blocks
-    assert blocks[0].marker.time == 55.0
-    assert all(block.next_onset is None or block.next_onset > 65.5 for block in blocks)
+    assert blocks[0].marker.time == 70.0
+    assert all(block.next_onset is None or block.next_onset > 70.5 for block in blocks)
 
 
 def test_a_rebuild_after_held_out_predictions_issues_no_end_twice(
@@ -485,13 +488,35 @@ def test_scores_come_from_the_predictions_and_markers(
     snapshot = session.snapshot()
 
     classes = helpers.REST_VS_TASK
-    expected = score(model.predictions, classes, MARKERS.translate(snapshot.markers), 5.0)
+    expected = score(model.predictions, classes, MARKERS.translate(snapshot.markers))
     assert model.scoring_off is None
-    np.testing.assert_array_equal(model.scores.seconds.confusion, expected.seconds.confusion)
-    assert model.scores.seconds.balanced_accuracy == expected.seconds.balanced_accuracy
+    np.testing.assert_array_equal(model.scores.trials.predicted, expected.trials.predicted)
+    np.testing.assert_array_equal(
+        model.scores.trials.balanced_accuracy, expected.trials.balanced_accuracy
+    )
     assert model.scores.blocks == expected.blocks
     assert model.expected == ExpectedNow(119.5, classes.index_of("rest"), Marker(105.0, "2"))
     assert model.behaviour is not None
+
+
+@pytest.mark.parametrize("delay_seconds", [0.0, 2.0, 5.0, 10.0])
+def test_a_switch_before_onset_plus_delay_is_found(fitted: Model, delay_seconds: float) -> None:
+    # Task from 20 s, rest from 30 s; the prediction turns to task 2 s after the onset, whatever
+    # delay the model was trained with.
+    window = replace(fitted.info.window, delay_seconds=delay_seconds)
+    model = Model(replace(fitted.info, window=window), fitted.estimator)
+    ends = np.arange(15.0, 40.0)
+    predicted = np.where((ends >= 22) & (ends < 32), 1, 0)
+    n = len(ends)
+    predictions = Predictions(ends, np.eye(2)[predicted], np.full(n, np.nan), np.full(n, np.nan))
+    slot = ModelSlot(model, "m.json", lambda level, text: None)
+    slot._log.append(predictions)
+
+    status = slot.status(MARKERS, (Marker(20.0, "3"), Marker(30.0, "2")))
+
+    first, second = status.scores.blocks.blocks
+    assert first.switch == Switch(SwitchKind.SECONDS, 2.0)
+    assert second.switch == Switch(SwitchKind.SECONDS, 2.0)
 
 
 def test_scores_are_cached_until_something_changes(recording: Recording, model_path: Path) -> None:

@@ -9,11 +9,18 @@ scores are of held-out time only. ``report`` writes the status out as text.
 
 from __future__ import annotations
 
+import math
 import os
 import time
 
 from fnirs_analyses.classify.model import Classes
-from fnirs_analyses.classify.scoring import BlockScore, SwitchKind
+from fnirs_analyses.classify.scoring import (
+    BlockScore,
+    SwitchKind,
+    objective_trials,
+    selection_objective,
+    trial_confusion,
+)
 from fnirs_analyses.session.dataset import dataset_of, load_config
 from fnirs_analyses.session.factory import FileSpec, open_session
 from fnirs_analyses.session.settings import SessionSettings
@@ -79,17 +86,18 @@ def report(status: ModelStatus) -> str:
     )
     if status.scores is None:
         return "\n".join([*lines, status.scoring_off or "Not scored"])
-    seconds = status.scores.seconds
-    if seconds.n_scored == 0:
-        return "\n".join([*lines, "No scored ends: no prediction falls in a class's block"])
-    recalls = zip(classes.names, seconds.recall, strict=True)
+    trials = status.scores.trials
+    accuracy = selection_objective(trials)
+    if math.isnan(accuracy):
+        return "\n".join([*lines, "No trial-locked score: a time within t = 1–10 s has no trial"])
+    confusion = trial_confusion(trials)
+    recalls = zip(classes.names, confusion.recall, strict=True)
     lines += [
-        f"Per second, graded at e − {info.window.delay_seconds:g} s: balanced accuracy "
-        f"{seconds.balanced_accuracy:.3f} (chance "
-        f"{seconds.chance:.3f}) over {seconds.n_scored} scored ends",
+        f"Trial-locked balanced accuracy, mean over t = 1–10 s: {accuracy:.3f} (chance "
+        f"{trials.chance:.3f}), up to {objective_trials(trials)} trials",
         "  recall: " + ", ".join(f"{name} {recall:.3f}" for name, recall in recalls),
-        "  confusion (rows expected, columns predicted):",
-        *_confusion(classes, seconds.confusion),
+        "  confusion pooled over t = 1–10 s (rows expected, columns predicted):",
+        *_confusion(classes, confusion.counts),
     ]
     blocks = status.scores.blocks
     completed = blocks.completed

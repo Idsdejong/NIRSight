@@ -3,14 +3,10 @@
 Pure: no Qt imports, so view models can pick colors here and be tested without Qt. Widgets never
 hard-code a color, size or font; another ``Tokens`` instance is another theme. Fonts are set in
 code (``QFont``), not in the stylesheet, so a widget can mix sizes without fighting the QSS.
-
-``time_color`` gives each second a hue on a cycle, for marking moments rather than amounts; it is
-muted (fixed OKLCH lightness and chroma) and never used for classes.
 """
 
 from __future__ import annotations
 
-import math
 from dataclasses import dataclass
 
 # Class identities keep their established slots; never used for status.
@@ -39,9 +35,6 @@ CHANNEL_COLORS = (
 NEUTRAL_CLASS = "#6b6a64"  # a class whose labels are all rest
 CONTEXT_SERIES = "#8d8996"  # cool neutral context, never a series identity
 
-TIME_PERIOD_SECONDS = 120.0
-TIME_LIGHTNESS = 0.72  # OKLCH
-TIME_CHROMA = 0.09
 
 type GradientStops = tuple[tuple[float, str], ...]
 
@@ -149,14 +142,6 @@ def qss_gradient(stops: GradientStops) -> str:
     return f"qlineargradient(x1:0, y1:0, x2:1, y2:0, {colors})"
 
 
-def time_color(seconds: float, period_seconds: float = TIME_PERIOD_SECONDS) -> str:
-    """Return the hue of ``seconds`` on a cycle of ``period_seconds``, as hex: OKLCH at fixed
-    lightness and chroma, so ``t`` and ``t + period`` give the same color."""
-    hue = 2 * math.pi * ((seconds / period_seconds) % 1.0)
-    a, b = TIME_CHROMA * math.cos(hue), TIME_CHROMA * math.sin(hue)
-    return _hex(_oklab_to_linear_srgb(TIME_LIGHTNESS, a, b))
-
-
 def mix(color_a: str, color_b: str, fraction: float) -> str:
     """Return the color ``fraction`` of the way from ``color_a`` to ``color_b`` in sRGB, as hex;
     ``fraction`` is clipped to 0–1."""
@@ -168,29 +153,6 @@ def mix(color_a: str, color_b: str, fraction: float) -> str:
 def _rgb(color: str) -> tuple[int, int, int]:
     value = int(color.removeprefix("#"), 16)
     return (value >> 16) & 0xFF, (value >> 8) & 0xFF, value & 0xFF
-
-
-def _oklab_to_linear_srgb(lightness: float, a: float, b: float) -> tuple[float, float, float]:
-    """Björn Ottosson's OKLab to linear sRGB."""
-    l_ = (lightness + 0.3963377774 * a + 0.2158037573 * b) ** 3
-    m_ = (lightness - 0.1055613458 * a - 0.0638541728 * b) ** 3
-    s_ = (lightness - 0.0894841775 * a - 1.2914855480 * b) ** 3
-    return (
-        4.0767416621 * l_ - 3.3077115913 * m_ + 0.2309699292 * s_,
-        -1.2684380046 * l_ + 2.6097574011 * m_ - 0.3413193965 * s_,
-        -0.0041960863 * l_ - 0.7034186147 * m_ + 1.7076147010 * s_,
-    )
-
-
-def _hex(linear: tuple[float, float, float]) -> str:
-    """Return linear sRGB as hex, gamma-encoded and clipped to the gamut."""
-
-    def encode(x: float) -> int:
-        x = min(max(x, 0.0), 1.0)
-        x = 12.92 * x if x <= 0.0031308 else 1.055 * x ** (1 / 2.4) - 0.055
-        return round(x * 255)
-
-    return "#" + "".join(f"{encode(x):02x}" for x in linear)
 
 
 def stylesheet(tokens: Tokens = TOKENS) -> str:

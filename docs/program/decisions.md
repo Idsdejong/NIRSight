@@ -26,6 +26,27 @@ development documentation.
 | Speed | A test tool, not hard real time. Input is buffered; when processing lags, the app shows by how much. |
 | UI | PySide6 and pyqtgraph. Tabs: Session, Signals, Pipeline, Quality, Response, Classify. It replaces the Textual monitor. |
 
+## Grading (2026-11-04)
+
+Grading is trial-locked from the onset everywhere: the app, the headless status line and the
+experiment tools score with one set of functions, and no score reads the label delay D. D is a
+training setting only. It decides which class a training window is labelled with (`e − D`) and where
+the window grid lies, it is swept like any other setting, and a model records it.
+
+- **One kind of number.** D is swept as a training setting and every number in the paper is
+  trial-locked. A score graded at `e − D` gave the same model a second kind of number, which can't be
+  compared across delays.
+- **The own recording's online runs are scored by the app,** so they must be graded exactly as the
+  replays are.
+- **A delayed search hid what it measured.** Searching for a switch from `onset + D` meant that at
+  D = 5 s the switch delay could never be below 5 s.
+- **It forgave lag.** Grading at `e − D` forgives D seconds of lag, the latency a real-time paper is
+  about. Now a model that lags looks late: a model perfect at `e − 5 s` on alternating blocks is
+  wrong until about 5 s after each onset, and its mean over t = 1–10 s is near chance.
+
+The app's balanced accuracy is the objective experiments select by, so the app and a paper show the
+same number. See [scoring](specification.md#classification).
+
 ## Repository separation (2026-10-30)
 
 Accepted scope: program code belongs in `src/`; development and experiment tools belong in

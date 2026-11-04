@@ -338,7 +338,7 @@ def test_the_report_and_the_summary_name_the_scores_and_the_spans(
     assert lines[2] == f"trained on {model.info.training[0].describe()}"
     assert lines[3] == f"saved to {paths[0]}"
     assert "  passed  Training data: not trained on this recording" in text
-    assert "Per second, graded at e − 5 s: balanced accuracy" in text
+    assert "Trial-locked balanced accuracy, mean over t = 1–10 s: " in text
     assert "completed blocks right" in text
 
 
@@ -358,8 +358,8 @@ def test_a_whole_run_model_predicts_an_unlabelled_tail_and_scores_none(
     status = evaluate(first, model_path(folder, "late"))
 
     assert len(status.predictions) > 0
-    assert status.scores.seconds.n_scored == 0
-    assert report(status).endswith("No scored ends: no prediction falls in a class's block")
+    assert status.scores.trials.n_trials.max() == 0
+    assert report(status).endswith("No trial-locked score: a time within t = 1–10 s has no trial")
 
 
 def test_the_evaluation_takes_settings_in_place_of_the_datasets(

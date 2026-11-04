@@ -8,7 +8,7 @@ import dataclasses
 import numpy as np
 import pytest
 
-from fnirs_analyses.app.theme import DATA_COLORS, NEUTRAL_CLASS, TOKENS, mix, time_color
+from fnirs_analyses.app.theme import DATA_COLORS, NEUTRAL_CLASS, TOKENS, mix
 from fnirs_analyses.app.views.classify.strip import (
     Rect,
     StripCell,
@@ -20,11 +20,17 @@ from fnirs_analyses.app.views.classify.strip import (
     strip_height,
     strip_view,
 )
-from fnirs_analyses.classify.model import NO_CLASS
 from fnirs_analyses.classify.predictions import Predictions
-from fnirs_analyses.classify.scoring import BlockScores, Scores, score_seconds, score_trials
+from fnirs_analyses.classify.scoring import (
+    BlockScore,
+    BlockScores,
+    Scores,
+    Switch,
+    SwitchKind,
+    score_trials,
+)
 from fnirs_analyses.core.baseline import FirstSeconds
-from fnirs_analyses.core.events import MarkerMap
+from fnirs_analyses.core.events import Marker, MarkerMap
 from fnirs_analyses.session.commands import LoadModel
 from fnirs_analyses.session.settings import SessionSettings
 from fnirs_analyses.session.snapshot import Snapshot
@@ -45,26 +51,41 @@ def snapshot(tmp_path_factory: pytest.TempPathFactory) -> Snapshot:
     return helpers.session_at(recording, 60.0, settings, [LoadModel(folder)])
 
 
+def blocks_of(*spans: tuple[float, float | None, int]) -> BlockScores:
+    """Return blocks from ``(onset, next onset, expected class)``."""
+    return BlockScores(
+        tuple(
+            BlockScore(
+                Marker(onset, "m"),
+                next_onset,
+                expected,
+                None,
+                np.nan,
+                False,
+                Switch(SwitchKind.PENDING),
+            )
+            for onset, next_onset, expected in spans
+        )
+    )
+
+
 def with_predictions(
     snapshot: Snapshot,
     ends: np.ndarray,
     predicted: np.ndarray,
-    expected: np.ndarray | None,
+    blocks: BlockScores,
     newest: float,
 ) -> Snapshot:
-    """Return ``snapshot`` with hand-made predictions, scored against ``expected`` (None: scoring
-    off), its newest sample at ``newest`` and all the recording's markers."""
+    """Return ``snapshot`` with hand-made predictions, scored against ``blocks``, its newest sample
+    at ``newest`` and all the recording's markers."""
     n = len(ends)
     predictions = Predictions(ends, np.eye(2)[predicted], np.full(n, np.nan), np.full(n, np.nan))
-    scores = None
-    if expected is not None:
-        trials = score_trials(predictions, helpers.REST_VS_TASK, ())
-        scores = Scores(score_seconds(expected, predicted, 2), BlockScores(()), trials)
+    trials = score_trials(predictions, helpers.REST_VS_TASK, ())
     model = dataclasses.replace(
         snapshot.model,
         predictions=predictions,
-        scores=scores,
-        scoring_off=None if expected is not None else "Map markers in Session to score",
+        scores=Scores(trials, blocks),
+        scoring_off=None,
     )
     stream = dataclasses.replace(snapshot.stream, newest_time=newest)
     return dataclasses.replace(snapshot, model=model, stream=stream, markers=MARKERS)
@@ -72,13 +93,11 @@ def with_predictions(
 
 @pytest.fixture
 def scored(snapshot: Snapshot) -> Snapshot:
-    """Ends 50–200: task until 99, rest after; expected task until 104, rest after; ends 50–59
-    not scored."""
+    """Ends 50–200: task until 99, rest after; a task block from 60 s, a rest block from 105 s."""
     ends = np.arange(50.0, 201.0)
     predicted = np.where(ends < 100, TASK, REST)
-    expected = np.where(ends < 105, TASK, REST)
-    expected[ends < 60] = NO_CLASS
-    return with_predictions(snapshot, ends, predicted, expected, 200.0)
+    blocks = blocks_of((60.0, 105.0, TASK), (105.0, None, REST))
+    return with_predictions(snapshot, ends, predicted, blocks, 200.0)
 
 
 def row(view: StripView, label: str) -> StripRow:
@@ -108,12 +127,30 @@ def test_the_rows_with_scores(scored: Snapshot) -> None:
     assert row(view, "Expected").cells[-1] == StripCell(200.0, NEUTRAL_CLASS)
 
 
+def test_a_cell_is_colored_by_the_class_at_its_own_end(scored: Snapshot) -> None:
+    expected = row(strip_view(scored, scored.model, COLORS), "Expected").cells
+
+    colors = {cell.end_seconds: cell.color for cell in expected}
+    assert (colors[104.0], colors[105.0]) == (DATA_COLORS[0], NEUTRAL_CLASS)
+
+
+def test_a_model_that_lags_looks_late(snapshot: Snapshot) -> None:
+    ends = np.arange(50.0, 201.0)
+    predicted = np.where(ends < 110, TASK, REST)  # goes on saying task 5 s past the 105 s marker
+    blocks = blocks_of((60.0, 105.0, TASK), (105.0, None, REST))
+    lagging = with_predictions(snapshot, ends, predicted, blocks, 200.0)
+
+    differs = row(strip_view(lagging, lagging.model, COLORS), "Differs").cells
+
+    assert [cell.end_seconds for cell in differs] == [105.0, 106.0, 107.0, 108.0, 109.0]
+
+
 def test_unscored_ends_have_no_expected_cell(snapshot: Snapshot) -> None:
     ends = np.arange(50.0, 101.0)
     predicted = np.full(len(ends), TASK)
-    expected = np.where(ends < 70, NO_CLASS, TASK)
+    blocks = blocks_of((70.0, None, TASK))
 
-    sparse = with_predictions(snapshot, ends, predicted, expected, 100.0)
+    sparse = with_predictions(snapshot, ends, predicted, blocks, 100.0)
 
     view = strip_view(sparse, sparse.model, COLORS)
 
@@ -126,7 +163,6 @@ def test_the_summary_counts_changes_and_differing_seconds(scored: Snapshot) -> N
     view = strip_view(scored, scored.model, COLORS)
 
     assert view.summary == "Prediction changed 1 time · differs from expected in 5 of 120 s"
-    assert view.note == "Expected switches 5 s after each marker (the label delay)"
 
 
 def test_the_legend_has_the_classes_and_differs(scored: Snapshot) -> None:
@@ -152,7 +188,7 @@ def test_the_axis_and_ticks_lie_inside_the_window(scored: Snapshot) -> None:
     assert view.subtitle == "· one cell per second"
 
 
-# without scores (delay 5 s, first end 30 s)
+# without scores
 
 
 def unscored(snapshot: Snapshot, probabilities: np.ndarray, newest: float) -> Snapshot:
@@ -166,7 +202,6 @@ def unscored(snapshot: Snapshot, probabilities: np.ndarray, newest: float) -> Sn
         predictions=predictions,
         scores=None,
         scoring_off="No marker stream",
-        first_end_seconds=30.0,
     )
     stream = dataclasses.replace(snapshot.stream, newest_time=newest)
     return dataclasses.replace(snapshot, model=model, stream=stream)
@@ -178,47 +213,16 @@ def plain(snapshot: Snapshot) -> Snapshot:
     return unscored(snapshot, np.tile([1.0, 0.0], (51, 1)), 100.0)
 
 
-def test_without_scores_the_rows_show_what_each_prediction_refers_to(plain: Snapshot) -> None:
+def test_without_scores_the_rows_show_the_predictions_and_how_sure_they_are(
+    plain: Snapshot,
+) -> None:
     view = strip_view(plain, plain.model, COLORS)
 
     assert [(row.label, row.height_px) for row in view.rows] == [
-        ("Time", 10),
         ("Predicted", 26),
         ("Confidence", 6),
-        ("Refers to", 26),
     ]
     assert view.summary == "Prediction changed 0 times · mean P 1.00 · uncertain 0 of 51 s"
-    assert view.note == (
-        "Refers to: each prediction describes the moment 5 s before it (the label delay)"
-    )
-
-
-def test_the_time_row_fills_the_window_from_the_session_start(plain: Snapshot) -> None:
-    time = row(strip_view(plain, plain.model, COLORS), "Time")
-
-    assert [cell.end_seconds for cell in time.cells] == list(np.arange(1.0, 101.0))
-    assert all(cell.color == time_color(cell.end_seconds) for cell in time.cells)
-
-
-def test_the_time_row_follows_the_model_grid(plain: Snapshot) -> None:
-    on_grid = dataclasses.replace(plain.model, first_end_seconds=30.5)
-    unknown = dataclasses.replace(plain.model, first_end_seconds=None)
-
-    grid = row(strip_view(plain, on_grid, COLORS), "Time").cells
-    whole = row(strip_view(plain, unknown, COLORS), "Time").cells
-
-    assert [cell.end_seconds for cell in grid] == list(np.arange(1.5, 100.0))
-    assert [cell.end_seconds for cell in whole] == list(np.arange(1.0, 101.0))
-
-
-def test_a_prediction_refers_to_the_moment_one_delay_before_it(plain: Snapshot) -> None:
-    view = strip_view(plain, plain.model, COLORS)
-    time_colors = {cell.end_seconds: cell.color for cell in row(view, "Time").cells}
-
-    refers_to = row(view, "Refers to").cells
-
-    assert [cell.end_seconds for cell in refers_to] == list(np.arange(50.0, 101.0))
-    assert all(cell.color == time_colors[cell.end_seconds - 5.0] for cell in refers_to)
 
 
 def test_confidence_is_shaded_from_chance_to_one(snapshot: Snapshot) -> None:
@@ -237,17 +241,15 @@ def test_confidence_is_shaded_from_chance_to_one(snapshot: Snapshot) -> None:
     assert view.summary == "Prediction changed 3 times · mean P 0.70 · uncertain 2 of 4 s"
 
 
-def test_the_legend_has_the_classes_confidence_and_time(plain: Snapshot) -> None:
+def test_the_legend_has_the_classes_and_confidence(plain: Snapshot) -> None:
     legend = strip_view(plain, plain.model, COLORS).legend
 
     assert [(item.kind, item.text) for item in legend] == [
         ("swatch", "rest"),
         ("swatch", "task"),
         ("gradient", "confidence, chance → P 1.00"),
-        ("gradient", "time"),
     ]
     assert legend[2].colors == (TOKENS.bg_track, TOKENS.text_secondary)
-    assert legend[3].colors[0] == legend[3].colors[-1]  # one whole cycle
 
 
 def test_without_a_marker_map_the_ticks_are_raw_values(scored: Snapshot) -> None:
@@ -295,7 +297,6 @@ def hand_made(
         axis=axis,
         now_label="now 100 s",
         summary="",
-        note="",
     )
 
 

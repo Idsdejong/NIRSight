@@ -4,15 +4,18 @@ Nothing here is stored. The session scores again whenever the predictions, the m
 marker map change, so a map change rescores without reprocessing. Markers come translated by the
 marker map: their values are names, compared with the classes' labels.
 
-- **Per second:** the expected class at end ``e`` is the class of the label at ``e − D``; ends
-  without one are not scored.
-- **Blocks:** every marker whose name is in a class starts a block, which lasts until the next
-  strictly later marker (``core.events.blocks``). Its ends are ``onset + D ≤ e < next onset + D``.
-  A completed block without a prediction (before the first, or while the model didn't predict) is
-  not scored.
+Grading is trial-locked from the onset. No score depends on how a model's windows were labelled in
+training, so scores compare across models and a model that lags looks late.
+
 - **Trials:** every marker whose name is in a class is a trial. At ``t`` s since its onset it takes
   the latest prediction whose end is ≤ ``onset + t``: what a live user had at that moment, so the
   curve is causal. The block rule plays no part, so a trial is scored past its next marker too.
+- **The objective:** the mean of that curve over t = 1–10 s (``selection_objective``), the number
+  the app shows and experiments select by. ``trial_confusion`` pools the same predictions.
+- **Blocks:** every marker whose name is in a class starts a block, which lasts until the next
+  strictly later marker (``core.events.blocks``). Its ends are ``onset ≤ e < next onset``. A
+  completed block without a prediction (before the first, or while the model didn't predict) is
+  not scored.
 - **Behaviour:** for runs without ground truth, the share of predictions per class, how often
   the prediction switches, how long it holds a class and how sure it is.
 """
@@ -28,7 +31,6 @@ import numpy as np
 
 from fnirs_analyses.classify.model import NO_CLASS, Classes
 from fnirs_analyses.classify.predictions import Predictions
-from fnirs_analyses.classify.windows import expected_classes
 from fnirs_analyses.core.events import Marker, blocks
 
 UNCERTAIN_PROBABILITY = 0.6  # a prediction with P(predicted) below this is uncertain
@@ -36,30 +38,6 @@ UNCERTAIN_PROBABILITY = 0.6  # a prediction with P(predicted) below this is unce
 TRIAL_TIMES_SECONDS = np.arange(-5.0, 16.0)
 TRIAL_TIMES_SECONDS.flags.writeable = False
 OBJECTIVE_SECONDS = (1.0, 10.0)  # the mean balanced accuracy over t = 1–10 s favours no single t
-
-
-@dataclass(frozen=True, slots=True, eq=False)
-class SecondScores:
-    """Scores over the scored seconds (prediction ends).
-
-    - ``expected``: ``(n,)`` int, the expected class per prediction; ``NO_CLASS`` where the end
-      is not scored.
-    - ``confusion``: ``(k, k)`` int, rows expected, columns predicted.
-    - ``recall``: ``(k,)``; NaN for a class never expected.
-    - ``balanced_accuracy``: mean recall over the classes present; NaN with nothing scored.
-    - ``chance``: ``1 / k``.
-    """
-
-    expected: np.ndarray
-    confusion: np.ndarray
-    recall: np.ndarray
-    balanced_accuracy: float
-    chance: float
-    n_scored: int
-
-    def __post_init__(self) -> None:
-        for name in ("expected", "confusion", "recall"):
-            getattr(self, name).flags.writeable = False
 
 
 class SwitchKind(StrEnum):
@@ -135,6 +113,20 @@ class BlockScores:
         values = self.switch_seconds
         return statistics.median(values) if values else None
 
+    def expected_at(self, ends: np.ndarray) -> np.ndarray:
+        """Return the expected class at each of ``ends`` (in order), ``(m,)`` int: the class of the
+        block it falls in, and ``NO_CLASS`` outside every block."""
+        result = np.full(len(ends), NO_CLASS, dtype=np.int64)
+        for block in self.blocks:
+            first = np.searchsorted(ends, block.marker.time, side="left")
+            stop = (
+                len(ends)
+                if block.next_onset is None
+                else np.searchsorted(ends, block.next_onset, side="left")
+            )
+            result[first:stop] = block.expected
+        return result
+
 
 @dataclass(frozen=True, slots=True, eq=False)
 class TrialScores:
@@ -177,13 +169,29 @@ class TrialScores:
             getattr(self, name).flags.writeable = False
 
 
+@dataclass(frozen=True, slots=True, eq=False)
+class TrialConfusion:
+    """Trial-locked predictions pooled over some times since onset.
+
+    - ``counts``: ``(k, k)`` int, rows expected, columns predicted; a trial adds one count per time
+      it counts at.
+    - ``recall``: ``(k,)``; NaN for a class without a count.
+    """
+
+    counts: np.ndarray
+    recall: np.ndarray
+
+    def __post_init__(self) -> None:
+        for name in ("counts", "recall"):
+            getattr(self, name).flags.writeable = False
+
+
 @dataclass(frozen=True, slots=True)
 class Scores:
-    """Per-second, per-block and per-trial scores."""
+    """Trial-locked and per-block scores."""
 
-    seconds: SecondScores
-    blocks: BlockScores
     trials: TrialScores
+    blocks: BlockScores
 
 
 @dataclass(frozen=True, slots=True, eq=False)
@@ -219,46 +227,25 @@ class Behaviour:
             getattr(self, name).flags.writeable = False
 
 
-def score_seconds(expected: np.ndarray, predicted: np.ndarray, n_classes: int) -> SecondScores:
-    """Return the per-second scores of predicted against expected class indices, both ``(n,)``.
-
-    Ends whose expected class is ``NO_CLASS`` are not scored. The scores keep a copy of
-    ``expected``.
-    """
-    expected = np.array(expected, dtype=np.int64)
-    predicted = np.asarray(predicted)
-    scored = expected != NO_CLASS
-    confusion = np.zeros((n_classes, n_classes), dtype=np.int64)
-    np.add.at(confusion, (expected[scored], predicted[scored]), 1)
-    totals = confusion.sum(axis=1)
-    recall = np.full(n_classes, np.nan)
-    present = totals > 0
-    recall[present] = np.diag(confusion)[present] / totals[present]
-    balanced = float(recall[present].mean()) if present.any() else float("nan")
-    return SecondScores(expected, confusion, recall, balanced, 1.0 / n_classes, int(scored.sum()))
-
-
 def score_blocks(
     predictions: Predictions,
     classes: Classes,
     markers: Sequence[Marker],
-    delay_seconds: float,
 ) -> BlockScores:
     """Return a score per block; ``markers`` are translated and in time order.
 
-    A block's ends are ``onset + D ≤ e < next onset + D``; it is complete once the newest end is
-    ``≥ next onset + D``. A completed block without a prediction is left out: there is nothing to
-    score. The switch is the first block end ``i`` where the prediction at ``i`` and
-    at ``i + 1`` (which may lie past the block) are the expected class. It is "already" when that
-    is the block's first end and the last prediction at or before the onset was the expected class
-    too.
+    A block's ends are ``onset ≤ e < next onset``; it is complete once the newest end is
+    ``≥ next onset``. A completed block without a prediction is left out: there is nothing to
+    score. The switch is the first block end ``i`` where the prediction at ``i`` and at ``i + 1``
+    (which may lie past the block) are the expected class. It is "already" when that is the block's
+    first end and the prediction at the last end before the onset was the expected class too.
     """
     scored = []
     for marker, block in zip(markers, blocks(markers, None), strict=True):
         expected = classes.index_of(marker.value)
         if expected == NO_CLASS:
             continue
-        found = _score_block(predictions, marker, block.end, expected, delay_seconds)
+        found = _score_block(predictions, marker, block.end, expected)
         if not (found.complete and found.predicted is None):
             scored.append(found)
     return BlockScores(tuple(scored))
@@ -269,16 +256,11 @@ def _score_block(
     marker: Marker,
     next_onset: float | None,
     expected: int,
-    delay_seconds: float,
 ) -> BlockScore:
     ends = predictions.ends
-    first = int(np.searchsorted(ends, marker.time + delay_seconds, side="left"))
-    stop = (
-        len(ends)
-        if next_onset is None
-        else int(np.searchsorted(ends, next_onset + delay_seconds, side="left"))
-    )
-    complete = next_onset is not None and len(ends) > 0 and ends[-1] >= next_onset + delay_seconds
+    first = int(np.searchsorted(ends, marker.time, side="left"))
+    stop = len(ends) if next_onset is None else int(np.searchsorted(ends, next_onset, side="left"))
+    complete = next_onset is not None and len(ends) > 0 and ends[-1] >= next_onset
     if stop > first:
         means = predictions.probabilities[first:stop].mean(axis=0)
         predicted, mean_probability = int(np.argmax(means)), float(means[expected])
@@ -297,8 +279,7 @@ def _switch(
     if found.size == 0:
         return Switch(SwitchKind.NEVER if complete else SwitchKind.PENDING)
     end = first + int(found[0])
-    before = int(np.searchsorted(predictions.ends, onset, side="right")) - 1
-    if end == first and before >= 0 and predicted[before] == expected:
+    if end == first and first > 0 and predicted[first - 1] == expected:
         return Switch(SwitchKind.ALREADY)
     return Switch(SwitchKind.SECONDS, float(predictions.ends[end] - onset))
 
@@ -347,7 +328,8 @@ def times_within(curve: TrialScores, seconds: tuple[float, float]) -> np.ndarray
 def selection_objective(
     curve: TrialScores, seconds: tuple[float, float] = OBJECTIVE_SECONDS
 ) -> float:
-    """Return the mean balanced accuracy over the curve's times within ``seconds``, both inclusive.
+    """Return the mean balanced accuracy over the curve's times within ``seconds``, both inclusive:
+    what experiments select by and what the app shows, so the two are one number.
 
     NaN when a time in it has no trial: selection then refuses it rather than favour a curve with
     fewer points. Raise ``ValueError`` when the curve has no time within ``seconds``.
@@ -360,6 +342,28 @@ def selection_objective(
             f"{seconds[0]:g}–{seconds[1]:g} s; score the trials at those times"
         )
     return float(curve.balanced_accuracy[within].mean())
+
+
+def objective_trials(curve: TrialScores, seconds: tuple[float, float] = OBJECTIVE_SECONDS) -> int:
+    """Return the most trials any time within ``seconds`` has, 0 without a time or a trial."""
+    return int(curve.n_trials[times_within(curve, seconds)].max(initial=0))
+
+
+def trial_confusion(
+    curve: TrialScores, seconds: tuple[float, float] = OBJECTIVE_SECONDS
+) -> TrialConfusion:
+    """Return the predictions of ``curve`` pooled over its times within ``seconds``."""
+    n_classes = curve.recall.shape[1]
+    predicted = curve.predicted[:, times_within(curve, seconds)]
+    expected = np.broadcast_to(curve.expected[:, None], predicted.shape)
+    counted = predicted != NO_CLASS
+    counts = np.zeros((n_classes, n_classes), dtype=np.int64)
+    np.add.at(counts, (expected[counted], predicted[counted]), 1)
+    totals = counts.sum(axis=1)
+    recall = np.full(n_classes, np.nan)
+    present = totals > 0
+    recall[present] = np.diag(counts)[present] / totals[present]
+    return TrialConfusion(counts, recall)
 
 
 def _predicted_at(predictions: Predictions, moments: np.ndarray) -> np.ndarray:
@@ -379,15 +383,12 @@ def score(
     predictions: Predictions,
     classes: Classes,
     markers: Sequence[Marker],
-    delay_seconds: float,
 ) -> Scores:
-    """Return the per-second, per-block and per-trial scores of the predictions; ``markers`` are
-    translated and in time order."""
-    expected = expected_classes(classes, markers, predictions.ends, delay_seconds)
+    """Return the trial-locked and per-block scores of the predictions; ``markers`` are translated
+    and in time order."""
     return Scores(
-        score_seconds(expected, predictions.predicted, len(classes)),
-        score_blocks(predictions, classes, markers, delay_seconds),
         score_trials(predictions, classes, markers),
+        score_blocks(predictions, classes, markers),
     )
 
 

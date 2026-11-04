@@ -3,7 +3,7 @@
 A headless replay (``evaluate``) is the reference, since it is what the app computes, but it is
 too slow for a sweep. So a sweep predicts on the windows directly: the windows a session would
 predict on, through ``Model.predict_proba``, the call the live model makes, one window at a time.
-Scoring is the program's own (``score_trials``, ``score_seconds``). ``check_against_session``
+Scoring is the program's own (``score_trials``). ``check_against_session``
 compares the two exactly, on a sample of what a sweep scores, so the paper's claim that its numbers
 are what the app computes stays checked in every run.
 """
@@ -19,14 +19,7 @@ import numpy as np
 
 from fnirs_analyses.classify.model import Classes, Model, save_model
 from fnirs_analyses.classify.predictions import Predictions
-from fnirs_analyses.classify.scoring import (
-    TRIAL_TIMES_SECONDS,
-    SecondScores,
-    TrialScores,
-    expected_classes,
-    score_seconds,
-    score_trials,
-)
+from fnirs_analyses.classify.scoring import TRIAL_TIMES_SECONDS, TrialScores, score_trials
 from fnirs_analyses.core.events import Marker
 from fnirs_analyses.session.dataset import dataset_of, load_config
 from fnirs_analyses.session.settings import SessionSettings
@@ -60,15 +53,6 @@ def score_groups(
         name: score_trials(predictions, classes, markers, times_seconds)
         for name, markers in trials.items()
     }
-
-
-def second_scores(
-    predictions: Predictions, classes: Classes, markers: Sequence[Marker], delay_seconds: float
-) -> SecondScores:
-    """Return the per-second scores of ``predictions`` against translated ``markers``, each end
-    graded at ``e − delay_seconds``: unlike the trial-locked scores, they depend on the delay."""
-    expected = expected_classes(classes, markers, predictions.ends, delay_seconds)
-    return score_seconds(expected, predictions.predicted, len(classes))
 
 
 def replay_settings(path: str | os.PathLike[str], setup: TrainingSetup) -> SessionSettings:

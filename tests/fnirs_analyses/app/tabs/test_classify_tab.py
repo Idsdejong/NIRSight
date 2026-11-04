@@ -119,7 +119,7 @@ def test_without_markers_the_tab_shows_the_behaviour(
 ) -> None:
     tab.update_snapshot(snapshots(recording, model_file)["no marker stream"])
 
-    assert tab.strip.strip.view.rows[0].label == "Time"
+    assert tab.strip.strip.view.rows[0].label == "Predicted"
     assert tab.scores.behaviour.isVisibleTo(tab.scores)
     assert tab.scores.behaviour.tiles[0].view.caption == "switches per minute"
     assert not tab.scores.tiles[0].isVisibleTo(tab.scores)

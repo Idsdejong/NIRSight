@@ -58,9 +58,7 @@ def sidebar_view(snapshot: Snapshot) -> SidebarView:
     """Return the sidebar for ``snapshot``."""
     model = snapshot.model
     if model is None:
-        scoring = (
-            "Scores need markers whose names are class labels; the model gives the label delay."
-        )
+        scoring = "Scores need markers whose names are class labels."
         return SidebarView(NO_MODEL, (), False, "", NOTE, scoring, SCORING_NOTE)
     return SidebarView(
         model_name=model.info.name,
@@ -82,7 +80,7 @@ def _definitions(model: ModelStatus) -> tuple[Definition, ...]:
         Definition("Classes", classes),
         Definition("Trained on", trained_on),
         Definition("Window", f"{window.window_seconds:g} s, step {window.step_seconds:g} s"),
-        Definition("Label delay", f"{window.delay_seconds:g} s"),
+        Definition("Label delay", f"{window.delay_seconds:g} s", "· used in training only"),
         Definition("Algorithm", info.algorithm),
         Definition("Preset", info.preset.name),
     )
@@ -97,8 +95,7 @@ def _state(model: ModelStatus) -> str:
 def _scoring(model: ModelStatus) -> str:
     if model.scoring_off is not None:
         return model.scoring_off
-    delay = model.info.window.delay_seconds
     return (
         "Uses the markers, named by the marker map. The expected class is the class whose labels "
-        f"include the marker name {delay:g} s earlier (the label delay)."
+        "include the name of the marker in force, and every score is timed from its onset."
     )

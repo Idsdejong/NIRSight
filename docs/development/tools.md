@@ -57,10 +57,9 @@ recording with `open_session` and its dataset's settings, replays it at max spee
 loaded, and returns the model's status once every sample is processed. `settings=` replaces the
 dataset's: the model classifies the session's signal, so a model trained on another preset is
 tested on that preset only when the settings say so (else the Preset check warns). `report` prints the
-checks, the pairs filled from training, the first prediction, the per-second balanced accuracy,
-labelled with the delay it is graded at (`e − D`),
-against chance with the recall and confusion matrix, and the blocks with the median switch
-delay. On a recording the model was trained on, the session predicts and scores only after the
+checks, the pairs filled from training, the first prediction, the trial-locked balanced accuracy
+(its mean over t = 1–10 s) against chance with the recall and the confusion matrix pooled over those
+times, and the blocks with the median switch delay. On a recording the model was trained on, the session predicts and scores only after the
 trained span ([model files](../program/formats.md#model)), so the scores are of held-out time.
 The span ends at the last window with a class, so a model trained on a whole run may still
 predict an unlabelled tail of it (a final rest), unscored; it is blocked only when no window
@@ -129,9 +128,7 @@ for a sweep.
 - `held_out_predictions(model, windows)` predicts what a session issues over a recording's windows:
   all of them, or after the trained span on a recording the model was trained on. It goes through
   `Model.predict_proba`, the live model's call, one window at a time.
-- `score_groups` scores named sets of trial markers with the program's `score_trials`;
-  `second_scores` gives the program's per-second scores, graded at `e − D`. They depend on D, so
-  they are only comparable at one D, and whatever reports them labels them with it.
+- `score_groups` scores named sets of trial markers with the program's `score_trials`.
 - `replay(model, path, setup, folder)` saves the model and replays the recording in a session
   computing the setup's signal. `check_against_session` raises `SessionMismatch` unless the session
   issued exactly the same predictions and its trial curve is exactly the same; any difference at
@@ -155,7 +152,8 @@ is paired within subject:
 
 **Nested selection** (`selection.py`), pure functions of the stored curves:
 
-- `selection_objective(curve)` is the mean balanced accuracy over t = 1–10 s, both included. A time
+- `selection_objective(curve)`, the program's own (`classify/scoring.py`), is the mean balanced
+  accuracy over t = 1–10 s, both included, which is also the balanced accuracy the app shows. A time
   in it without a trial gives NaN, and selection refuses that rather than favour a curve with fewer
   points.
 - `nested_selection(scores)` gives, per label scheme, model and target subject, the configuration
@@ -233,15 +231,14 @@ gives the trials with a value per class and time.
 **Run to run** (`run_to_run.py`) trains on a subject's first run and tests on their second
 ([results](experiments/run-to-run.md)), composed from the modules above:
 
-- `score_subject(subject, first, second, setup, algorithms, folder, seed)` fits one model per
-  algorithm on the whole first run and scores it with `evaluate`, checking the session against the
-  scoring path. It also counts the pairs flagged bad in each run.
-  `run_to_run(dataset, setup, algorithms, seed)` does this for every subject, with a temporary
-  folder.
+- `score_subject(subject, first, second, setup, algorithms, folder, seed, times_seconds)` fits one
+  model per algorithm on the whole first run and scores it with `evaluate`, checking the session
+  against the scoring path: the mean over t = 1–10 s, and the values at `times_seconds`. It also
+  counts the pairs flagged bad in each run. `run_to_run(dataset, setup, algorithms, seed,
+  times_seconds)` does this for every subject, with a temporary folder.
 - `split_by_quality(results, max_bad_pairs)` groups the subjects: at most that many bad pairs in
-  both runs, the others, and everyone. `scores(results)` gives what is summarized, and
-  `results_text(results, max_bad_pairs, delay_seconds)` writes it all out, labelled with the delay
-  the per-second scores are graded at.
+  both runs, the others, and everyone. `scores(results, at_seconds)` gives what is summarized, and
+  `results_text(results, max_bad_pairs)` writes it all out: the mean, then each time.
 - A `data` test reproduces S01's and S05's documented numbers exactly, through these modules.
 
 ## Batch and experiments (removed)

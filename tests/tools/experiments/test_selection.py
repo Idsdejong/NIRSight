@@ -2,11 +2,20 @@
 
 from __future__ import annotations
 
+import math
+from pathlib import Path
+
 import numpy as np
 import pytest
 
+from fnirs_analyses.app.views.classify.scores import scores_view
 from fnirs_analyses.classify.model import NO_CLASS
-from fnirs_analyses.classify.scoring import TrialScores
+from fnirs_analyses.classify.scoring import TrialScores, selection_objective
+from fnirs_analyses.core.baseline import FirstSeconds
+from fnirs_analyses.session.commands import LoadModel
+from fnirs_analyses.session.settings import SessionSettings
+from tests.fnirs_analyses import helpers
+from tools.experiments.batch_scoring import score_groups
 from tools.experiments.selection import (
     ConfigurationScore,
     check_same_trials,
@@ -158,3 +167,21 @@ def test_an_objective_without_a_value_is_refused() -> None:
 
     with pytest.raises(ValueError, match="L1 lda a: 02 has a time within 1–10 s without a trial"):
         nested_selection(scores)
+
+
+def test_the_apps_accuracy_is_the_objective_of_the_same_predictions(tmp_path: Path) -> None:
+    recording = helpers.classify_recording(np.random.default_rng(0))
+    path = helpers.fixture_model(tmp_path / "model.json", recording)
+    settings = SessionSettings(helpers.SYNTHETIC_MARKERS, FirstSeconds(20.0))
+    snapshot = helpers.session_at(recording, 120.0, settings, [LoadModel(path)])
+    markers = helpers.SYNTHETIC_MARKERS.translate(snapshot.markers)
+
+    curves = score_groups(snapshot.model.predictions, helpers.REST_VS_TASK, {ALL_TRIALS: markers})
+    score = ConfigurationScore("01", "L1", "lda", "a", curves)
+    other = ConfigurationScore("02", "L1", "lda", "a", curves)
+
+    objective = nested_selection([score, other])[0].objective_on_others
+    tile = scores_view(snapshot, snapshot.model, ("#000000", "#ffffff")).tiles[0]
+    assert selection_objective(curves[ALL_TRIALS]) == objective
+    assert not math.isnan(objective)
+    assert tile.number == f"{objective:.2f}"

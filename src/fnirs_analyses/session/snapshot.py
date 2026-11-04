@@ -26,15 +26,19 @@ from fnirs_analyses.classify.features import FeatureInput
 from fnirs_analyses.classify.model import NO_CLASS, Classes, ModelInfo
 from fnirs_analyses.classify.predictions import Predictions
 from fnirs_analyses.classify.scoring import (
+    OBJECTIVE_SECONDS,
     UNCERTAIN_PROBABILITY,
     Behaviour,
     BlockScore,
     BlockScores,
     Scores,
-    SecondScores,
     Switch,
     SwitchKind,
+    TrialConfusion,
     TrialScores,
+    objective_trials,
+    selection_objective,
+    trial_confusion,
 )
 from fnirs_analyses.classify.windows import WindowSpec
 from fnirs_analyses.core.baseline import BaselineWindow
@@ -49,6 +53,7 @@ from fnirs_analyses.sources.file import Progress
 
 __all__ = [
     "NO_CLASS",
+    "OBJECTIVE_SECONDS",
     "TAPS",
     "UNCERTAIN_PROBABILITY",
     "BaselineQuality",
@@ -82,7 +87,6 @@ __all__ = [
     "ResponseStatus",
     "RunState",
     "Scores",
-    "SecondScores",
     "SessionSettings",
     "Snapshot",
     "SourceInfo",
@@ -91,8 +95,12 @@ __all__ = [
     "SwitchKind",
     "Tap",
     "TapView",
+    "TrialConfusion",
     "TrialScores",
     "WindowSpec",
+    "objective_trials",
+    "selection_objective",
+    "trial_confusion",
 ]
 
 
@@ -222,10 +230,10 @@ class ModelNow:
 
 @dataclass(frozen=True, slots=True)
 class ExpectedNow:
-    """The class the markers expect at the newest end: the label at ``end − D``.
+    """The class the markers expect at the newest end: that of the marker in force there.
 
-    ``expected`` is ``NO_CLASS`` when that label is in no class or there is none; ``marker`` is
-    the raw marker in force at ``end − D``.
+    ``expected`` is ``NO_CLASS`` when that marker is in no class or there is none; ``marker`` is
+    the raw marker in force.
     """
 
     end_seconds: float

@@ -261,8 +261,7 @@ class ModelSlot:
         self, predictions: Predictions, marker_map: MarkerMap, markers: tuple[Marker, ...]
     ) -> _Scoring:
         """Return why scoring is off, or the scores and the expected class at the newest end."""
-        info = self._model.info
-        classes = info.classes
+        classes = self._model.info.classes
         if not markers:
             return "No markers: scoring off", None, None
         translated = marker_map.translate(markers)
@@ -274,9 +273,8 @@ class ModelSlot:
                 None,
                 None,
             )
-        delay = info.window.delay_seconds
-        scores = score(predictions, classes, translated, delay)
-        return None, scores, _expected(predictions, classes, markers, translated, delay)
+        scores = score(predictions, classes, translated)
+        return None, scores, _expected(predictions, classes, markers, translated)
 
 
 def _same_key(cached: _CacheKey | None, key: _CacheKey) -> bool:
@@ -305,11 +303,10 @@ def _expected(
     classes: Classes,
     markers: tuple[Marker, ...],
     translated: tuple[Marker, ...],
-    delay: float,
 ) -> ExpectedNow | None:
     if len(predictions) == 0:
         return None
     end = float(predictions.ends[-1])
-    named = marker_in_force(translated, end - delay)
+    named = marker_in_force(translated, end)
     expected = classes.index_of(None if named is None else named.value)
-    return ExpectedNow(end, expected, marker_in_force(markers, end - delay))
+    return ExpectedNow(end, expected, marker_in_force(markers, end))

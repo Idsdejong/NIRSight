@@ -186,7 +186,7 @@ clock, which stamps each chunk's arrival; the model's issued times and lag are o
     blocked (`Processing: No optode positions, so no Hb: …`), the checks, the channel
     use, the first end (`WindowSpec.first_end(b)`, None until the window is known), read-only views of every
     prediction, the newest prediction (class, probability, held since, lag), the expected class
-    at the newest end (with the raw marker in force at `e − D`), why scoring is off (`No markers:
+    at the newest end (with the raw marker in force there), why scoring is off (`No markers:
     scoring off`; `No marker name matches the model's labels (rest, tapping): scoring off; map the
     marker values in Session`), the scores and the behaviour. Scores are cached until the log, the
     markers or the marker map change, so a snapshot every 50 ms doesn't recompute them.
@@ -243,7 +243,7 @@ clock, which stamps each chunk's arrival; the model's issued times and lag are o
   | warming up | `warming up, first prediction at 30.5 s` (after the time trained on, on a recording the model was trained on), or `warming up, waiting for the baseline` |
   | waiting for the baseline | `waiting for the baseline · last tapping P 0.92 at 214.5 s`, then the scores |
   | running, stopped | `tapping P 0.92 since 213.5 s` (stopped: `stopped` first) |
-  | with scores | `bal. acc 0.78 (chance 0.50, 185 s) · 16 of 18 blocks` (`–` for NaN) |
+  | with scores | `bal. acc 0.78 (chance 0.50, 18 trials) · 16 of 18 blocks` (`–` for NaN) |
   | scoring off | `rest 52 %, tapping 48 % · 3.1 switches/min` |
 
 ## Classification
@@ -276,9 +276,10 @@ read.
   sample with `t ≥ e` exists; the prediction is issued then.
 - `WindowSpec(window_seconds=10, step_seconds=1, delay_seconds=5)` holds W, S and D.
 - The label at time `u` is the name of the latest marker with time ≤ `u` (none before the first
-  marker). A window's label is the label at `e − D`, `D` being the label delay.
-- Windows whose label is in none of the classes are not used for training and not scored.
-  For a finger model that means rest windows.
+  marker). A training window's label is the label at `e − D`, `D` being the label delay. `D` decides
+  what a model learns and where the grid lies, and nothing that is graded (see Scoring).
+- Windows whose label is in none of the classes are not used for training. For a finger model that
+  means rest windows.
 
 **Features.** Registry of per-window functions, one value per channel: mean, slope (µM/s, least
 squares over the window), peak (the largest value), minimum (the smallest), variance (ddof 0), and
@@ -363,37 +364,41 @@ is stored, so a marker-map change rescores without reprocessing). The session tr
 markers with its marker map and scores whenever some name is a class label, whatever the source;
 without markers, or when no name matches, scoring is off and says why.
 
-- **Expected class** at end `e`: the class whose labels contain the label at `e − D`. If none, the
-  second is not scored.
-- **Per second:** confusion matrix (rows expected), recall per class (NaN for a class never
-  expected), balanced accuracy (mean recall over classes present; NaN with nothing scored), chance
-  level (1 / number of classes), number of scored seconds. The scores keep the expected class per
-  prediction (`SecondScores.expected`, `NO_CLASS` where not scored), so the app's strip doesn't
-  recompute it.
-- **Blocks:** every marker whose name is in a class starts a block (the block rule above). Its
-  ends are `onset + D ≤ e < next onset + D`, the same
-  ends the per-second rule gives the block's class. It is complete once the newest end is
-  `≥ next onset + D`; a running block isn't counted. A completed block without a prediction
-  (it ended before the first prediction, or while the model didn't predict) is left out: there
-  is nothing to score. Its predicted class is the class with the
-  highest mean probability over those ends (lowest index on ties); it is right when that is the
-  expected class (for two classes: mean P(expected) > 0.5).
-- **Switched after:** the first block end `e_i` where the predicted class is the expected class at
-  `e_i` and at the next end `e_{i+1}` (which may lie past the block); the value is `e_i − onset`.
-  The search starts at the block's first end, `onset + D`.
-  - "already ⟨class⟩" when the switch is found at the block's first end and the prediction at the
-    last end ≤ onset was already the expected class.
-  - "never" when the block is complete and no such end exists; "pending" while it may still come.
-  - The median switch delay uses the numeric values of completed blocks only.
+Grading is trial-locked from the onset, in the app and in the experiment tools alike: no score reads
+a model's `D`, so scores compare across delays, and a model that lags looks late
+([decision](decisions.md#grading-2026-11-04)).
+
 - **Trials** (`score_trials`): every marker whose name is in a class is a trial. At `t` s since its
   onset (−5 … 15 s in 1 s steps) it takes the latest prediction with end `≤ onset + t`, which is
   what a live user had at that moment. A trial counts at `t` once such a prediction exists and the
   log has reached `onset + t`, so the number of trials per `t` can differ: a trial near the first
   prediction or at the end of the log counts at some times only. Per `t`: the balanced accuracy
   (mean recall over the classes with a trial at that `t`; NaN without one), the recall per class
-  and the number of trials. It doesn't read the block rule or the label delay, so a trial is
-  scored past its next marker too. This is one definition for the app and the experiment tools
+  and the number of trials. It doesn't read the block rule, so a trial is scored past its next
+  marker too. This is one definition for the app and the experiment tools
   ([development tools](../development/tools.md#experiments)).
+- **The objective** (`selection_objective`): the mean of that balanced accuracy over t = 1–10 s, both
+  included; NaN while a time in it has no trial. It is the app's balanced accuracy, and what
+  experiments select by. Chance is 1 / number of classes.
+- **Confusion** (`trial_confusion`): the same trial-locked predictions pooled over t = 1–10 s, with
+  rows expected, and the recall per class (NaN for a class without a count). A trial adds one count
+  per time it counts at.
+- **Expected class** at end `e`: the class whose labels contain the name of the marker in force at
+  `e`, for the strip and the Now card (`BlockScores.expected_at`). If none, there is no expected
+  class there.
+- **Blocks:** every marker whose name is in a class starts a block (the block rule above). Its
+  ends are `onset ≤ e < next onset`. It is complete once the newest end is `≥ next onset`; a running
+  block isn't counted. A completed block without a prediction (it ended before the first
+  prediction, or while the model didn't predict) is left out: there is nothing to score. Its
+  predicted class is the class with the highest mean probability over those ends (lowest index on
+  ties); it is right when that is the expected class (for two classes: mean P(expected) > 0.5).
+- **Switched after:** the first block end `e_i` where the predicted class is the expected class at
+  `e_i` and at the next end `e_{i+1}` (which may lie past the block); the value is `e_i − onset`.
+  The search starts at the onset itself.
+  - "already ⟨class⟩" when the switch is found at the block's first end and the prediction at the
+    last end before the onset was already the expected class.
+  - "never" when the block is complete and no such end exists; "pending" while it may still come.
+  - The median switch delay uses the numeric values of completed blocks only.
 
 **Without markers** there is no ground truth, so Classify shows how the prediction behaves
 (`Behaviour`, computed whenever there are predictions, with or without scores; numbers only, no

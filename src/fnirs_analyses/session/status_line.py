@@ -2,7 +2,7 @@
 
 ``141.0 / 349.7 s · running · backlog 0.0 s · baseline 0.0–20.0 s · 47 good, 1 check, 0 bad ·
 marker 3 · task at 140.0 s``, followed by the model's parts when a model is loaded:
-``task P 1.00 since 134.0 s · bal. acc 0.75 (chance 0.50, 111 s) · 8 of 9 blocks``. To show more,
+``task P 1.00 since 134.0 s · bal. acc 0.75 (chance 0.50, 9 trials) · 8 of 9 blocks``. To show more,
 add a part to ``status_line``.
 """
 
@@ -10,7 +10,14 @@ from __future__ import annotations
 
 import math
 
-from fnirs_analyses.session.snapshot import ModelState, ModelStatus, RunState, Snapshot
+from fnirs_analyses.session.snapshot import (
+    ModelState,
+    ModelStatus,
+    RunState,
+    Snapshot,
+    objective_trials,
+    selection_objective,
+)
 
 SEPARATOR = " · "
 
@@ -100,9 +107,10 @@ def _model(model: ModelStatus) -> list[str]:
             f"{names[now.predicted]} P {now.probability:.2f} since {now.since_seconds:.1f} s"
         )
     if model.scores is not None:
-        seconds, blocks = model.scores.seconds, model.scores.blocks
-        accuracy = _number(seconds.balanced_accuracy)
-        parts.append(f"bal. acc {accuracy} (chance {seconds.chance:.2f}, {seconds.n_scored} s)")
+        trials, blocks = model.scores.trials, model.scores.blocks
+        accuracy = _number(selection_objective(trials))
+        count = objective_trials(trials)
+        parts.append(f"bal. acc {accuracy} (chance {trials.chance:.2f}, {count} trials)")
         parts.append(f"{blocks.n_right} of {len(blocks.completed)} blocks")
     elif model.behaviour is not None:
         behaviour = model.behaviour

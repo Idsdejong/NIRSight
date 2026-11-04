@@ -15,18 +15,21 @@ import pytest
 from fnirs_analyses.app.theme import DATA_COLORS, NEUTRAL_CLASS
 from fnirs_analyses.app.views.classify import classify_view
 from fnirs_analyses.app.views.classify.now import ExpectedLine, NowKind
+from fnirs_analyses.app.views.classify.scores import scores_view
+from fnirs_analyses.app.views.classify.strip import strip_view
 from fnirs_analyses.app.views.common import Definition, Status
-from fnirs_analyses.classify.model import RecordingRef, TrainedRecording
+from fnirs_analyses.classify.model import Model, RecordingRef, TrainedRecording
 from fnirs_analyses.classify.predictions import Predictions
-from fnirs_analyses.classify.scoring import behaviour
+from fnirs_analyses.classify.scoring import behaviour, objective_trials
 from fnirs_analyses.core.baseline import BaselineMarkers, BaselineRule, FirstSeconds
 from fnirs_analyses.core.events import MarkerMap
 from fnirs_analyses.core.recording import Recording
 from fnirs_analyses.processing.presets import TS_INSPIRED
 from fnirs_analyses.session.commands import LoadModel, SetMarkers, StopModel
+from fnirs_analyses.session.model_slot import ModelSlot
 from fnirs_analyses.session.session import Session
 from fnirs_analyses.session.settings import SessionSettings
-from fnirs_analyses.session.snapshot import Snapshot
+from fnirs_analyses.session.snapshot import ModelStatus, Snapshot
 from tests.fnirs_analyses import helpers
 
 MARKERS = helpers.SYNTHETIC_MARKERS
@@ -178,10 +181,10 @@ def test_running_shows_the_prediction_and_the_expected_class(running: Snapshot) 
     assert now.headline == model.info.classes.names[model.now.predicted]
     assert now.probability == f"P {model.now.probability:.2f}"
     assert now.since == f"since {model.now.since_seconds:.1f} s"
-    # The newest end is 59.5 s, so its label is read at 54.5 s, before the 55.0 s rest marker.
-    assert now.expected.class_name == "task"
-    assert now.expected.detail == "marker 3 · task at 45.0 s + 5 s delay"
-    matches = now.headline == "task"
+    # The newest end is 59.5 s, and the marker in force there is the 55.0 s rest marker.
+    assert now.expected.class_name == "rest"
+    assert now.expected.detail == "marker 2 · rest at 55.0 s"
+    matches = now.headline == "rest"
     assert (now.expected.status, now.expected.verdict) == (
         (Status.GOOD, "matches") if matches else (Status.BAD, "differs")
     )
@@ -200,7 +203,7 @@ def test_running_lists_the_model_in_the_sidebar(running: Snapshot) -> None:
     assert sidebar.model_name == "synthetic lda"
     assert sidebar.definitions[0] == Definition("Classes", "rest ← rest\ntask ← task")
     assert Definition("Window", "10 s, step 1 s") in sidebar.definitions
-    assert Definition("Label delay", "5 s") in sidebar.definitions
+    assert Definition("Label delay", "5 s", "· used in training only") in sidebar.definitions
     assert Definition("Trained on", "–") in sidebar.definitions
     assert (sidebar.state, sidebar.can_stop) == ("Running", True)
     assert sidebar.scoring.startswith("Uses the markers, named by the marker map.")
@@ -249,12 +252,15 @@ def test_running_checks_pass_and_the_flags_are_known(running: Snapshot) -> None:
 
 def test_running_scores(running: Snapshot) -> None:
     scores = classify_view(running).scores
-    seconds = running.model.scores.seconds
+    trials = running.model.scores.trials
 
     assert scores.off is None
     assert scores.up_to == "up to 60.0 s"
     assert scores.tiles[0].suffix == "chance 0.50"
-    assert scores.tiles[0].sub_caption == f"over {seconds.n_scored} scored seconds"
+    assert scores.tiles[0].sub_caption == (
+        f"mean over t = 1–10 s since onset, up to {objective_trials(trials)} trials"
+    )
+    assert scores.confusion_note == "rows = expected class · pooled over t = 1–10 s since onset"
     assert [cell.text for cell in scores.confusion.columns] == [
         "Expected",
         "Predicted rest",
@@ -279,6 +285,52 @@ def test_running_scores_show_the_accuracy_since_onset(running: Snapshot) -> None
     assert chance.dashed
     np.testing.assert_array_equal(chance.y, np.full(len(trials.times_seconds), 0.5))
     assert scores.trials_note.endswith(f"up to {trials.n_trials.max()} trials")
+
+
+# the label delay decides what a model learns, and nothing that is graded
+
+
+def model_with_delay(fitted: Model, delay_seconds: float) -> Model:
+    window = dataclasses.replace(fitted.info.window, delay_seconds=delay_seconds)
+    return Model(dataclasses.replace(fitted.info, window=window), fitted.estimator)
+
+
+def graded_by_a_slot(model: Model, predictions: Predictions, snapshot: Snapshot) -> ModelStatus:
+    """Return ``model``'s status once it has issued exactly ``predictions``, scored against the
+    markers of ``snapshot``."""
+    slot = ModelSlot(model, "m.json", lambda level, text: None)
+    slot._log.append(predictions)
+    return slot.status(snapshot.settings.markers, snapshot.markers)
+
+
+def test_the_label_delay_does_not_change_what_the_app_grades(
+    running: Snapshot, recording: Recording
+) -> None:
+    fitted = helpers.synthetic_model(recording)
+    n = len(running.model.predictions)
+    # Predictions of its own, so a class changes at another time than the markers do.
+    ends = running.model.predictions.ends
+    chosen = np.where((ends % 20) < 12, 1, 0)
+    predictions = Predictions(ends, np.eye(2)[chosen], np.full(n, np.nan), np.full(n, np.nan))
+    colors = (NEUTRAL_CLASS, DATA_COLORS[0])
+
+    graded = [
+        graded_by_a_slot(model_with_delay(fitted, delay), predictions, running)
+        for delay in (0.0, 2.0, 5.0, 12.0)
+    ]
+
+    first = scores_view(running, graded[0], colors)
+    first_strip = strip_view(running, graded[0], colors)
+    assert first.tiles[0].number != "–"
+    for status in graded[1:]:
+        view = scores_view(running, status, colors)
+        assert view.tiles == first.tiles
+        assert view.confusion == first.confusion
+        assert view.blocks == first.blocks
+        assert status.scores.blocks == graded[0].scores.blocks
+        assert status.scores.blocks.switch_seconds == graded[0].scores.blocks.switch_seconds
+        assert status.expected == graded[0].expected
+        assert strip_view(running, status, colors).rows == first_strip.rows
 
 
 # blocked and stopped
@@ -366,16 +418,9 @@ def test_without_mapped_markers_scoring_is_off(recording: Recording, first_20_mo
     )
     assert view.scores.off == off
     assert view.scores.tiles == ()
-    assert view.now.expected == ExpectedLine(
-        "54.5 s", f"5 s label delay · {off}", None, "", "Refers to"
-    )
+    assert view.now.expected == ExpectedLine("–", off, None, "")
     assert view.sidebar.scoring == off
-    assert [row.label for row in view.strip.rows] == [
-        "Time",
-        "Predicted",
-        "Confidence",
-        "Refers to",
-    ]
+    assert [row.label for row in view.strip.rows] == ["Predicted", "Confidence"]
 
 
 def test_without_markers_scoring_is_off(recording: Recording, first_20_model: Path) -> None:
@@ -384,8 +429,7 @@ def test_without_markers_scoring_is_off(recording: Recording, first_20_model: Pa
     view = classify_view(with_model(silent, 60.0, FIRST_20, first_20_model))
 
     assert view.scores.off == "No markers: scoring off"
-    assert view.now.expected.term == "Refers to"
-    assert view.now.expected.detail == "5 s label delay · No markers: scoring off"
+    assert view.now.expected == ExpectedLine("–", "No markers: scoring off", None, "")
     assert view.strip.ticks_note == "no marker stream"
     assert view.strip.ticks == ()
     assert view.scores.behaviour is not None

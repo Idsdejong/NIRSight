@@ -4,12 +4,13 @@ Training code, when it returns, reuses this code, so its numbers match live pred
 
 - ``model.py``: ``Classes``, ``ModelInfo`` with its training data (``RecordingRef``,
   ``TrainedRecording``), ``Model``, ``save_model`` and ``load_model``.
-- ``windows.py``: ``WindowSpec``, the grid of window ends, window bounds, the marker at ``e − D``.
+- ``windows.py``: ``WindowSpec``, the grid of window ends, window bounds, the training label at
+  ``e − D`` and the marker in force at a time.
 - ``features.py``: ``FEATURES``, ``FeatureInput`` and ``extract``.
 - ``feature_stream.py``: ``WindowCutter``, a tap's rows in, the features of completed windows out.
 - ``predictions.py``: ``Predictions`` (read-only arrays) and ``PredictionLog`` (append-only).
-- ``scoring.py``: the expected class per end, per-second and per-block scores, switch delay and
-  behaviour (pure).
+- ``scoring.py``: trial-locked scores from the onset, the objective, per-block scores, switch
+  delay and behaviour (pure).
 - ``checks.py``: the seven model checks and the channels a model fills in (pure).
 - ``live.py``: ``LiveModel``, a model predicting on the rows of the session's tap it reads.
 

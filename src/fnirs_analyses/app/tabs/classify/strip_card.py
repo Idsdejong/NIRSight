@@ -27,9 +27,7 @@ class StripCard(Card):
         footer = QHBoxLayout()
         footer.setSpacing(16)
         self._summary = label(tone="secondary", px=TOKENS.small_px, wrap=True)
-        self._note = label(tone="muted", px=TOKENS.small_px)
         footer.addWidget(self._summary, 1)
-        footer.addWidget(self._note)
         self.body.addLayout(footer)
         self._view: StripView | None = None
 
@@ -48,5 +46,3 @@ class StripCard(Card):
         self._legend.update_view(view.legend)
         self._strip.update_view(view)
         self._summary.setText(view.summary)
-        self._note.setText(view.note)
-        self._note.setVisible(bool(view.note))

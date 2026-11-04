@@ -19,7 +19,6 @@ from fnirs_analyses.app.theme import (
     mix,
     qss_gradient,
     stylesheet,
-    time_color,
 )
 
 if TYPE_CHECKING:
@@ -68,20 +67,6 @@ def test_the_stylesheet_uses_the_control_height() -> None:
     tokens = dataclasses.replace(TOKENS, control_height=40)
 
     assert "min-height: 38px" in stylesheet(tokens)
-
-
-def test_the_time_color_is_cyclic() -> None:
-    assert time_color(0.0) == time_color(120.0) == time_color(-120.0)
-    assert time_color(37.5) == time_color(157.5)
-    assert time_color(10.0, period_seconds=60.0) == time_color(70.0, period_seconds=60.0)
-
-
-def test_each_second_of_a_cycle_has_its_own_color() -> None:
-    colors = [time_color(float(second)) for second in range(120)]
-
-    assert len(set(colors)) == 120
-    assert all(HEX.fullmatch(color) for color in colors)
-    assert not set(colors) & {*DATA_COLORS, NEUTRAL_CLASS}
 
 
 def test_mix_goes_from_one_color_to_the_other() -> None:

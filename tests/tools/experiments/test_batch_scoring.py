@@ -20,7 +20,6 @@ from tools.experiments.batch_scoring import (
     replay,
     replay_settings,
     score_groups,
-    second_scores,
 )
 from tools.training.training import (
     TrainingItem,
@@ -132,21 +131,6 @@ def test_each_named_set_of_trials_is_scored_alone(runs: tuple[Path, Path]) -> No
     np.testing.assert_array_equal(found["some"].onsets, expected.onsets)
     np.testing.assert_array_equal(found["some"].predicted, expected.predicted)
     assert len(found["all"].onsets) == 50
-
-
-def test_per_second_scores_equal_the_sessions(runs: tuple[Path, Path], tmp_path: Path) -> None:
-    first, second = runs
-    model = train([TrainingItem(first)], SETUP, "m", "lda", shrinkage_lda)
-    prepared = prepare_recording(second)
-    predictions = held_out_predictions(model, prepared_windows(prepared, SETUP))
-
-    found = second_scores(
-        predictions, SETUP.classes, prepared.translated_markers, SETUP.window.delay_seconds
-    )
-
-    session = replay(model, second, SETUP, tmp_path).scores.seconds
-    assert found.balanced_accuracy == session.balanced_accuracy
-    np.testing.assert_array_equal(found.confusion, session.confusion)
 
 
 def test_a_session_that_blocks_the_model_fails_the_check(

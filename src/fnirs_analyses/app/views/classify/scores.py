@@ -1,6 +1,9 @@
-"""The Scores card: balanced accuracy, blocks right and the switch delay as tiles, the per-second
-confusion table, the newest completed blocks and the balanced accuracy against the time since a
-trial's onset. Without scores it holds one line saying why.
+"""The Scores card: balanced accuracy, blocks right and the switch delay as tiles, the confusion
+table, the newest completed blocks and the balanced accuracy against the time since a trial's
+onset. Without scores it holds one line saying why.
+
+The accuracy is the objective experiments select by (``selection_objective``), and the confusion
+table pools the same trial-locked predictions, so the app and a paper show the same number.
 
 Then, with or without scores, the Behaviour section: what the predictions alone say (switches per
 minute, the median hold, the uncertain share, and per class). Numbers only: no warnings.
@@ -18,18 +21,23 @@ from fnirs_analyses.app.views.common import Align, TableCell, TableRow, TableVie
 from fnirs_analyses.app.views.formatting import count, number, percent, seconds
 from fnirs_analyses.app.views.plot import Curve, PlotView
 from fnirs_analyses.session.snapshot import (
+    OBJECTIVE_SECONDS,
     UNCERTAIN_PROBABILITY,
     Behaviour,
     BlockScore,
     BlockScores,
     ModelStatus,
-    SecondScores,
     Snapshot,
     SwitchKind,
+    TrialConfusion,
     TrialScores,
+    objective_trials,
+    selection_objective,
+    trial_confusion,
 )
 
 BLOCK_ROWS = 6
+_OBJECTIVE_SPAN = f"t = {OBJECTIVE_SECONDS[0]:g}–{OBJECTIVE_SECONDS[1]:g} s since onset"
 
 
 @dataclass(frozen=True, slots=True)
@@ -73,21 +81,21 @@ def scores_view(snapshot: Snapshot, model: ModelStatus, colors: tuple[str, ...])
     )
     if model.scores is None:
         return ScoresView(up_to, model.scoring_off or "Scoring is off", behaviour=behaviour)
-    seconds_scores, blocks = model.scores.seconds, model.scores.blocks
+    trials, blocks = model.scores.trials, model.scores.blocks
     return ScoresView(
         up_to=up_to,
         off=None,
         tiles=(
-            _accuracy_tile(seconds_scores, model.info.window.step_seconds),
+            _accuracy_tile(trials),
             _blocks_tile(blocks, len(names)),
             _switch_tile(blocks),
         ),
-        confusion=_confusion(seconds_scores, names),
-        confusion_note="rows = expected class",
+        confusion=_confusion(trial_confusion(trials), names),
+        confusion_note=f"rows = expected class · pooled over {_OBJECTIVE_SPAN}",
         blocks=_blocks(blocks, names),
         blocks_note="newest first · marker names from the marker map",
-        trials=_trials(model.scores.trials),
-        trials_note=_trials_note(model.scores.trials),
+        trials=_trials(trials),
+        trials_note=_trials_note(trials),
         behaviour=behaviour,
     )
 
@@ -122,12 +130,13 @@ def _trials_note(trials: TrialScores) -> str:
     return f"the latest prediction at each time · up to {most} trial{'' if most == 1 else 's'}"
 
 
-def _accuracy_tile(scores: SecondScores, step_seconds: float) -> TileView:
+def _accuracy_tile(trials: TrialScores) -> TileView:
+    most = objective_trials(trials)
     return TileView(
-        number(scores.balanced_accuracy),
-        f"chance {scores.chance:.2f}",
+        number(selection_objective(trials)),
+        f"chance {trials.chance:.2f}",
         "balanced accuracy",
-        f"over {scores.n_scored * step_seconds:g} scored seconds",
+        f"mean over {_OBJECTIVE_SPAN}, up to {most} trial{'' if most == 1 else 's'}",
     )
 
 
@@ -151,7 +160,7 @@ def _switch_tile(blocks: BlockScores) -> TileView:
     )
 
 
-def _confusion(scores: SecondScores, names: tuple[str, ...]) -> TableView:
+def _confusion(confusion: TrialConfusion, names: tuple[str, ...]) -> TableView:
     columns = (
         TableCell("Expected"),
         *(TableCell(f"Predicted {name}", Align.RIGHT) for name in names),
@@ -163,9 +172,9 @@ def _confusion(scores: SecondScores, names: tuple[str, ...]) -> TableView:
                 TableCell(name),
                 *(
                     TableCell(str(int(n)), Align.RIGHT, bold=column == row)
-                    for column, n in enumerate(scores.confusion[row])
+                    for column, n in enumerate(confusion.counts[row])
                 ),
-                TableCell(number(float(scores.recall[row])), Align.RIGHT),
+                TableCell(number(float(confusion.recall[row])), Align.RIGHT),
             )
         )
         for row, name in enumerate(names)

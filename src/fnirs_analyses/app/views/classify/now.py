@@ -34,18 +34,13 @@ class NowKind(StrEnum):
 
 @dataclass(frozen=True, slots=True)
 class ExpectedLine:
-    """The expected class now: its name (``–`` when none), how it was found, and whether the
-    prediction matches it (``status`` None when not scored).
-
-    While scoring is off, ``term`` is ``"Refers to"`` and ``class_name`` the moment the newest
-    prediction describes, ``end − D``.
-    """
+    """The expected class now: its name (``–`` when none), how it was found or why scoring is off,
+    and whether the prediction matches it (``status`` None when not scored)."""
 
     class_name: str
     detail: str
     status: Status | None
     verdict: str
-    term: str = "Expected"
 
 
 @dataclass(frozen=True, slots=True)
@@ -138,11 +133,8 @@ def _predicting(
 
 
 def _expected(snapshot: Snapshot, model: ModelStatus) -> ExpectedLine:
-    delay = model.info.window.delay_seconds
     if model.scoring_off is not None:
-        moment = seconds(model.now.end_seconds - delay)
-        detail = f"{delay:g} s label delay · {model.scoring_off}"
-        return ExpectedLine(moment, detail, None, "", term="Refers to")
+        return ExpectedLine("–", model.scoring_off, None, "")
     if model.expected is None:
         return ExpectedLine("–", "", None, "")
     expected = model.expected
@@ -151,7 +143,7 @@ def _expected(snapshot: Snapshot, model: ModelStatus) -> ExpectedLine:
         detail = "no marker yet"
     else:
         value = marker_text(marker.value, snapshot.settings.markers)
-        detail = f"marker {value} at {seconds(marker.time)} + {delay:g} s delay"
+        detail = f"marker {value} at {seconds(marker.time)}"
     if expected.expected == NO_CLASS:
         return ExpectedLine("–", f"{detail} · not scored", None, "")
     name = model.info.classes.names[expected.expected]

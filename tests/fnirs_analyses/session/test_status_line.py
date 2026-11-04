@@ -122,10 +122,12 @@ def model_parts(snapshot: Snapshot, **changes: object) -> list[str]:
 
 
 def test_a_running_model_shows_its_prediction_and_scores(with_model: Snapshot) -> None:
+    # Perfect at e − 5 s, so wrong at t = 1–5 s and right at t = 6–10 s: grading shows the lag. The
+    # block before the first prediction isn't scored, and the mean probability still gets the rest.
     assert model_parts(with_model) == [
         "rest P 1.00 since 110.5 s",
-        "bal. acc 1.00 (chance 0.50, 90 s)",
-        "7 of 7 blocks",
+        "bal. acc 0.50 (chance 0.50, 7 trials)",
+        "6 of 6 blocks",
     ]
 
 
@@ -202,11 +204,14 @@ def test_without_scores_the_shares_and_switches_show(with_model: Snapshot) -> No
 
 def test_unknown_numbers_show_a_dash(with_model: Snapshot) -> None:
     scores = with_model.model.scores
-    seconds = replace(scores.seconds, balanced_accuracy=math.nan, n_scored=0)
+    empty = np.full(len(scores.trials.times_seconds), math.nan)
+    trials = replace(
+        scores.trials, balanced_accuracy=empty, n_trials=np.zeros(len(empty), dtype=np.int64)
+    )
     behaviour = shares(np.array([1.0, 0.0]), switches=0, switches_per_minute=math.nan)
 
-    with_nan = model_parts(with_model, scores=replace(scores, seconds=seconds))
+    with_nan = model_parts(with_model, scores=replace(scores, trials=trials))
     off = model_parts(with_model, scores=None, behaviour=behaviour)
 
-    assert with_nan[1] == "bal. acc – (chance 0.50, 0 s)"
+    assert with_nan[1] == "bal. acc – (chance 0.50, 0 trials)"
     assert off[2] == "– switches/min"

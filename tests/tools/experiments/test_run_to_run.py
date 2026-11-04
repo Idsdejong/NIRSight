@@ -9,6 +9,7 @@ import pytest
 
 from fnirs_analyses.classify.checks import CheckLevel
 from fnirs_analyses.classify.model import save_model
+from fnirs_analyses.classify.scoring import selection_objective
 from fnirs_analyses.core.baseline import FirstSeconds
 from fnirs_analyses.core.recording import Recording
 from fnirs_analyses.formats.bids.paths import recording_path
@@ -71,15 +72,18 @@ def test_a_subject_is_scored_by_the_session_on_the_second_run(
     saved = tmp_path / "models"
     saved.mkdir()
 
-    found = score_subject("01", first, second, SETUP, LDA, saved)
+    found = score_subject("01", first, second, SETUP, LDA, saved, times_seconds=(3.0,))
 
     alone = tmp_path / "alone.json"
     save_model(alone, train([TrainingItem(first)], SETUP, "alone", "lda", shrinkage_lda))
     status = evaluate(second, alone)
     assert all(check.level is CheckLevel.PASSED for check in status.checks)
-    assert status.scores.seconds.n_scored > 0
+    curve = status.scores.trials
     assert found == SubjectResult(
-        "01", (1, 0), {"lda": float(status.scores.seconds.balanced_accuracy)}
+        "01",
+        (1, 0),
+        {"lda": selection_objective(curve)},
+        {3.0: {"lda": float(curve.balanced_accuracy[curve.times_seconds == 3.0][0])}},
     )
 
 
@@ -145,6 +149,31 @@ def test_the_scores_are_the_accuracies_then_paired_differences_from_the_first() 
     np.testing.assert_allclose(found["svm minus lda"], [-0.1, 0.1])
 
 
+def test_the_scores_at_a_time_are_that_times_values() -> None:
+    found = scores(
+        [
+            SubjectResult("01", (0, 0), {"lda": 0.9, "svm": 0.8}, {3.0: {"lda": 0.5, "svm": 0.6}}),
+            SubjectResult("02", (0, 0), {"lda": 0.7, "svm": 0.8}, {3.0: {"lda": 0.7, "svm": 0.4}}),
+        ],
+        3.0,
+    )
+
+    np.testing.assert_array_equal(found["lda"], [0.5, 0.7])
+    np.testing.assert_allclose(found["svm minus lda"], [0.1, -0.3])
+
+
+def test_the_text_gives_the_mean_and_then_each_time() -> None:
+    results = [
+        SubjectResult("01", (0, 0), {"lda": 0.9}, {3.0: {"lda": 0.55}}),
+        SubjectResult("02", (0, 0), {"lda": 0.7}, {3.0: {"lda": 0.65}}),
+    ]
+
+    text = results_text(results, 2)
+
+    assert text.index("mean over t = 1–10 s") < text.index("at t = 3 s")
+    assert "0.550" in text and "0.650" in text
+
+
 def test_the_text_lists_each_subject_and_says_when_a_group_is_too_small() -> None:
     results = [
         result("01", (0, 1), 0.9, 0.8),
@@ -152,9 +181,9 @@ def test_the_text_lists_each_subject_and_says_when_a_group_is_too_small() -> Non
         result("03", (9, 4), 0.6, 0.6),
     ]
 
-    lines = results_text(results, 2, 5.0).splitlines()
+    lines = results_text(results, 2).splitlines()
 
-    assert lines[0] == "Per-second balanced accuracy, graded at e − 5 s"
+    assert lines[0] == "Trial-locked balanced accuracy, mean over t = 1–10 s"
     assert lines[2].split() == ["01", "0,", "1", "0.900", "0.800"]
     assert lines[4].split() == ["03", "9,", "4", "0.600", "0.600"]
     mean_of_two = summarize([0.9, 0.7])
@@ -171,10 +200,10 @@ def test_the_text_lists_each_subject_and_says_when_a_group_is_too_small() -> Non
 
 
 # docs/development/experiments/run-to-run.md: bad pairs in runs 1 and 2, then the LDA, SVM and
-# XGBoost balanced accuracies at three decimals.
+# XGBoost trial-locked means over t = 1–10 s at three decimals.
 DOCUMENTED = {
-    "01": ((0, 0), {"lda": 0.842, "svm": 0.749, "xgboost": 0.878}),
-    "05": ((0, 0), {"lda": 0.783, "svm": 0.790, "xgboost": 0.739}),
+    "01": ((0, 0), {"lda": 0.440, "svm": 0.450, "xgboost": 0.477}),
+    "05": ((0, 0), {"lda": 0.713, "svm": 0.707, "xgboost": 0.680}),
 }
 
 

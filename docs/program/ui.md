@@ -193,12 +193,12 @@ widget module per card).
   a source in no dataset. Then the model name, or "No model loaded".
 - A definition list: classes with their labels (`rest ← rest`, `tapping ← thumb, index, …`),
   trained on (a line per recording: "sport2 sub-Sub5 task-Motor run-01, 35.5–250.0 s", or "–"),
-  window and step, label delay, algorithm, preset.
+  window and step, label delay ("used in training only"), algorithm, preset.
 - Stop, and the state ("Running", "Blocked: …").
 - Muted text: "One model at a time, from the dataset's derivatives/nirsight/models. Models are
   fitted outside the program for now."
-- A Scoring note: the markers, named by the marker map, and the expected-class rule. "Markers are
-  never model input."
+- A Scoring note: the markers, named by the marker map, and the expected-class rule: the class of
+  the marker in force, every score timed from its onset. "Markers are never model input."
 
 **Main**, top to bottom:
 
@@ -207,7 +207,7 @@ widget module per card).
    training data, no "model trained on").
 2. **Now** card:
    - The predicted class in 30 px with its color swatch, `P 1.00` and `since 214.0 s`.
-   - **Expected:** the class, with "marker 7 · little at 209.9 s + 5 s delay", and a status icon
+   - **Expected:** the class, with "marker 7 · little at 209.9 s", and a status icon
      with "matches" or "differs".
    - **Predicting:** "every 1 s since 30.5 s · after the baseline (0.0–20.0 s) and the first 10 s
      window"; on a recording the model was trained on, "every 1 s since 260.5 s · after the time
@@ -244,19 +244,20 @@ widget module per card).
    - Title: "Last 2 minutes · one cell per second". A legend gives the
      class swatches and "differs from expected".
    - Rows: **Markers** (a tick and `value · name` at each onset), **Predicted** (26 px), **Differs**
-     (6 px), **Expected** (26 px; empty `bg_track` where the second is not scored).
+     (6 px), **Expected** (26 px; the class of the marker in force at the cell's end, so a model
+     that lags looks late; empty `bg_track` where no marker's name is in a class).
    - Each cell is 1 s, separated by a 1 px `bg_card` gap. The label column is 90 px and the cells
      fill the remaining width. Axis labels every 20 s; a "now" line and "now 215 s" at the right.
-   - Under it: "Prediction changed 6 times · differs from expected in 35 of 120 s" and "Expected
-     switches 5 s after each marker (the label delay)".
+   - Under it: "Prediction changed 6 times · differs from expected in 35 of 120 s".
    - Geometry is a pure function in the view model (cells → rectangles), tested without Qt.
 5. **Scores so far** card ("up to 215.0 s"):
    - Three tiles:
-     - "0.75 chance 0.50 / balanced accuracy / over 186 scored seconds" (per second, graded at
-       `e − D` with the model's label delay);
+     - "0.75 chance 0.50 / balanced accuracy / mean over t = 1–10 s since onset, up to 19 trials",
+       the objective experiments select by, so the app and a paper show one number;
      - "16 of 19 / blocks right / mean P(expected) over the block > 0.5";
      - "5.0 s / median switch delay / from marker, over the 13 blocks that switched".
-   - **Per second** confusion table: rows are the expected class, then a recall column.
+   - **Confusion** table, pooled from the trial-locked predictions over t = 1–10 s: rows are the
+     expected class, then a recall column.
    - **Completed blocks**, newest first: onset, marker name, expected, predicted, mean P(expected),
      switched after. Wrong blocks are highlighted; six rows, then "13 earlier blocks".
    - **Since onset:** the balanced accuracy against the time since a trial's onset (−5 … 15 s), on
@@ -272,22 +273,12 @@ the model's labels) the layout stays the same; what changes:
 - **Strip rows:**
   - **Markers:** ticks if there are markers (raw values when unmapped), else "no marker
     stream".
-  - **Time** (10 px): each cell has the hue of its own second on a 2-minute cycle, so a second
-    keeps its hue while the strip scrolls. The cells follow the model's grid across the whole
-    window, also before the first prediction.
   - **Predicted** (26 px).
   - **Confidence** (6 px): P(predicted) shaded from `bg_track` at chance (1/k) to `text_secondary`
     at 1.00, linear and clipped.
-  - **Refers to** (26 px): each prediction in the hue of `e − D`, the moment it was trained to
-    describe: the Time row shifted right by the label delay.
-- **Hue cycle** (`theme.time_color`): OKLCH at L 0.72 and C 0.09, muted so it never competes with
-  the class colors, and never used for classes. A cyclic rainbow fits here because it encodes a
-  cyclic identity (the second), not an amount.
-- **Legend:** the class swatches, a "confidence, chance → P 1.00" gradient and a "time" rainbow.
-- **Under the strip:** "Prediction changed 6 times · mean P 0.93 · uncertain 4 of 120 s" and
-  "Refers to: each prediction describes the moment 5 s before it (the label delay)".
-- **Now card:** the Expected line becomes "Refers to 210.0 s · 5 s label delay · ⟨why scoring is
-  off⟩".
+- **Legend:** the class swatches and a "confidence, chance → P 1.00" gradient.
+- **Under the strip:** "Prediction changed 6 times · mean P 0.93 · uncertain 4 of 120 s".
+- **Now card:** the Expected line becomes "– ⟨why scoring is off⟩".
 - **Scores so far:** the line saying why scoring is off, then **Behaviour** (which also follows the
   blocks table when scoring is on): three tiles (switches per minute over N predictions, median
   hold over N completed holds, uncertain share "P(predicted) < 0.60") and a table with a row per
