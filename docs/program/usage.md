@@ -57,8 +57,8 @@ uv run python src/fnirs_analyses/replay_headless.py
 It prints the session's messages and one status line a second (time, state, backlog, baseline,
 quality flags, latest marker), and exits when the replay ends. With a model the line also shows
 the model: `warming up, first prediction at 30.5 s` at first, then the prediction
-(`tapping P 0.92 since 213.5 s`), the balanced accuracy against chance with the scored seconds,
-and the blocks right.
+(`tapping P 0.92 since 213.5 s`), the per-second balanced accuracy against chance with the scored
+seconds, graded at `e − D` with the model's label delay, and the blocks right.
 
 ## Desktop application
 

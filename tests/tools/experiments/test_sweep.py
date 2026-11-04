@@ -10,6 +10,7 @@ import pytest
 
 from fnirs_analyses.classify.model import NO_CLASS
 from fnirs_analyses.classify.predictions import Predictions
+from fnirs_analyses.classify.scoring import score_trials
 from fnirs_analyses.classify.windows import WindowSpec
 from tests.fnirs_analyses import helpers
 from tests.tools.experiments import rounds
@@ -17,7 +18,7 @@ from tools.datasets.finger_tapping import L1, L2
 from tools.datasets.sport2 import CALIBRATION_ROUNDS, TAPS_PER_ROUND
 from tools.experiments import signal_cache as signal_cache_module
 from tools.experiments.batch_scoring import SessionMismatch
-from tools.experiments.selection import nested_selection
+from tools.experiments.selection import nested_selection, selection_objective
 from tools.experiments.signal_cache import SignalCache
 from tools.experiments.splits import ALL_TRIALS, Split, between_runs_split, within_run_split
 from tools.experiments.sweep import (
@@ -27,6 +28,7 @@ from tools.experiments.sweep import (
     RegimeOutput,
     check_budget,
     check_calibration,
+    check_window_grids,
     longest_window_seconds,
     predict_causal,
     sweep,
@@ -308,6 +310,138 @@ def test_the_cache_gives_what_a_recording_cut_alone_gives(splits: list[Split]) -
     np.testing.assert_array_equal(found.ends, whole.ends)
     np.testing.assert_array_equal(found.features, whole.features)
     np.testing.assert_array_equal(found.classes, whole.classes)
+
+
+def with_delay(delay_seconds: float, window_seconds: float = 10.0) -> Configuration:
+    """Return a configuration that differs from the others only in its label delay."""
+    window = WindowSpec(window_seconds, 1, delay_seconds)
+    return Configuration(
+        f"delay-{delay_seconds:g}",
+        "L1",
+        "lda",
+        TrainingSetup(L1.classes, window=window),
+        shrinkage_lda,
+    )
+
+
+def test_the_label_delay_changes_the_training_labels_of_the_same_windows(
+    splits: list[Split],
+) -> None:
+    signals = SignalCache()
+    path = splits[0].test
+
+    early = signals.windows(path, with_delay(2.0).setup)
+    late = signals.windows(path, with_delay(5.0).setup)
+
+    np.testing.assert_array_equal(early.ends, late.ends)
+    np.testing.assert_array_equal(early.features, late.features)
+    assert not np.array_equal(early.classes, late.classes)
+
+
+def test_the_label_delay_doesnt_change_what_is_graded(splits: list[Split]) -> None:
+    grid = (with_delay(2.0), with_delay(5.0))
+
+    found = sweep(splits, grid, replays=2)
+
+    by_subject = {}
+    for score in found.scores:
+        by_subject.setdefault(score.subject, []).append(score)
+    for early, late in by_subject.values():
+        for group in (ALL_TRIALS, "4", "5"):
+            first, second = early.curves[group], late.curves[group]
+            np.testing.assert_array_equal(first.times_seconds, second.times_seconds)
+            np.testing.assert_array_equal(first.onsets, second.onsets)
+            np.testing.assert_array_equal(first.expected, second.expected)
+            at_objective = np.isin(first.times_seconds, OBJECTIVE_TIMES)
+            np.testing.assert_array_equal(
+                first.predicted[:, at_objective] != NO_CLASS,
+                second.predicted[:, at_objective] != NO_CLASS,
+            )
+            np.testing.assert_array_equal(
+                first.n_trials[at_objective], second.n_trials[at_objective]
+            )
+
+
+def test_the_objective_is_the_trial_locked_score_whatever_the_delay(splits: list[Split]) -> None:
+    split = splits[0]
+    signals = SignalCache()
+
+    for delay in (0.0, 2.0, 5.0):
+        configuration = with_delay(delay)
+        output = predict_causal(split, configuration, signals, 0)
+        direct = score_trials(
+            output.predictions, configuration.setup.classes, split.test_trials[ALL_TRIALS]
+        )
+        score = sweep(splits[:2], (configuration,), replays=1).scores[0]
+
+        np.testing.assert_array_equal(
+            score.curves[ALL_TRIALS].balanced_accuracy, direct.balanced_accuracy
+        )
+        at_objective = np.isin(direct.times_seconds, OBJECTIVE_TIMES)
+        assert selection_objective(score.curves[ALL_TRIALS]) == pytest.approx(
+            direct.balanced_accuracy[at_objective].mean()
+        )
+
+
+def test_the_label_delay_is_part_of_a_configurations_identity() -> None:
+    first, second = with_delay(2.0), with_delay(5.0)
+
+    assert first.identity != second.identity
+    assert replace(first, id="other").identity == first.identity
+    check_budget((first, second))
+
+
+def test_one_configuration_under_two_ids_is_refused() -> None:
+    first = with_delay(2.0)
+
+    with pytest.raises(ValueError, match="L1-lda-delay-2 and L1-lda-other are the same"):
+        check_budget((first, replace(first, id="other")))
+
+
+def test_delays_a_whole_number_of_steps_apart_share_one_grid_of_windows() -> None:
+    check_window_grids((with_delay(0.0), with_delay(2.0), with_delay(5.0, 6.0)))
+
+
+def test_a_delay_that_would_move_the_windows_is_refused(splits: list[Split]) -> None:
+    grid = (with_delay(5.0), with_delay(2.5))
+
+    with pytest.raises(ValueError, match="different grids; give label delays a whole number"):
+        check_window_grids(grid)
+    with pytest.raises(ValueError, match="different grids"):
+        sweep(splits, grid)
+    with pytest.raises(ValueError, match="different grids"):
+        dry_run(splits, grid)
+
+
+def test_another_step_has_a_grid_of_its_own() -> None:
+    half_step = Configuration(
+        "half-step",
+        "L1",
+        "lda",
+        TrainingSetup(L1.classes, window=WindowSpec(10, 0.5, 5)),
+        shrinkage_lda,
+    )
+
+    check_window_grids((with_delay(5.0), half_step))
+
+
+def test_label_delays_on_one_grid_share_one_cut(
+    splits: list[Split], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    cut = []
+    real_cut = signal_cache_module.cut_windows
+
+    def counting_cut(*args, **kwargs):
+        cut.append(args[2].window)
+        return real_cut(*args, **kwargs)
+
+    monkeypatch.setattr(signal_cache_module, "cut_windows", counting_cut)
+    signals = SignalCache()
+
+    for delay in (0.0, 2.0, 5.0):
+        signals.windows(splits[0].test, with_delay(delay).setup)
+
+    assert len(cut) == 1
 
 
 def test_a_grid_with_unequal_budgets_is_refused() -> None:

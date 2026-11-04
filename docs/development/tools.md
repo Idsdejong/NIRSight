@@ -57,7 +57,8 @@ recording with `open_session` and its dataset's settings, replays it at max spee
 loaded, and returns the model's status once every sample is processed. `settings=` replaces the
 dataset's: the model classifies the session's signal, so a model trained on another preset is
 tested on that preset only when the settings say so (else the Preset check warns). `report` prints the
-checks, the pairs filled from training, the first prediction, the per-second balanced accuracy
+checks, the pairs filled from training, the first prediction, the per-second balanced accuracy,
+labelled with the delay it is graded at (`e − D`),
 against chance with the recall and confusion matrix, and the blocks with the median switch
 delay. On a recording the model was trained on, the session predicts and scores only after the
 trained span ([model files](../program/formats.md#model)), so the scores are of held-out time.
@@ -129,7 +130,8 @@ for a sweep.
   all of them, or after the trained span on a recording the model was trained on. It goes through
   `Model.predict_proba`, the live model's call, one window at a time.
 - `score_groups` scores named sets of trial markers with the program's `score_trials`;
-  `second_scores` gives the program's per-second scores.
+  `second_scores` gives the program's per-second scores, graded at `e − D`. They depend on D, so
+  they are only comparable at one D, and whatever reports them labels them with it.
 - `replay(model, path, setup, folder)` saves the model and replays the recording in a session
   computing the setup's signal. `check_against_session` raises `SessionMismatch` unless the session
   issued exactly the same predictions and its trial curve is exactly the same; any difference at
@@ -164,6 +166,15 @@ is paired within subject:
 
 **The sweep** (`sweep.py`):
 
+- The label delay D is part of a configuration, in the setup's `WindowSpec`. Training labels a
+  window by the class at `e − D`. Grading never uses D: every score selection and the paper use is
+  trial-locked from onset (`score_trials`), so D is swept like any other setting, and `selected.csv`
+  gives each selected configuration's `delay_seconds`. `Configuration.identity` includes it, and
+  `check_budget` refuses one configuration listed under two ids. The program's window grid depends
+  on D (`WindowSpec.first_end` keeps label times half a step off the baseline's end), so a D that
+  isn't a whole number of steps from another would move the windows by part of a step, changing the
+  features and how much data a prediction has at a given t. `check_window_grids` refuses such a grid,
+  so that D changes the training labels only. The cache cuts once for all the delays on one grid.
 - A `Configuration` is a `TrainingSetup` plus an estimator factory and its `parameters`
   (`set_params`), for a label scheme and a model. `inner_grid` holds hyperparameters the model tunes
   itself inside the calibration data (`GridSearchCV`, by `leave_one_group_out`, scored by balanced
@@ -193,7 +204,7 @@ is paired within subject:
 - `write_record(folder, results, state, constants)` writes a record's files to
   `reports/experiments/data/<record>/` and refuses to overwrite one:
   - `curves.csv`, every subject under every configuration, and `selected.csv`, nested selection's
-    choice for each subject with `objective_on_others`. Long format: subject, dataset, scheme, model,
+    choice for each subject with `objective_on_others` and `delay_seconds`. Long format: subject, dataset, scheme, model,
     configuration, round (`all`, or a test round's number), t_seconds, balanced_accuracy, trials.
   - `settings.json` (format `fnirs-analyses/experiment-settings`): the commit, `dirty`, `exploratory`
     (a dirty tree makes the record exploratory, whatever its plan said), the dataset, the regime, the
@@ -229,7 +240,8 @@ gives the trials with a value per class and time.
   folder.
 - `split_by_quality(results, max_bad_pairs)` groups the subjects: at most that many bad pairs in
   both runs, the others, and everyone. `scores(results)` gives what is summarized, and
-  `results_text` writes it all out.
+  `results_text(results, max_bad_pairs, delay_seconds)` writes it all out, labelled with the delay
+  the per-second scores are graded at.
 - A `data` test reproduces S01's and S05's documented numbers exactly, through these modules.
 
 ## Batch and experiments (removed)

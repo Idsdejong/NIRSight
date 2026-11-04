@@ -152,10 +152,11 @@ def test_the_text_lists_each_subject_and_says_when_a_group_is_too_small() -> Non
         result("03", (9, 4), 0.6, 0.6),
     ]
 
-    lines = results_text(results, 2).splitlines()
+    lines = results_text(results, 2, 5.0).splitlines()
 
-    assert lines[1].split() == ["01", "0,", "1", "0.900", "0.800"]
-    assert lines[3].split() == ["03", "9,", "4", "0.600", "0.600"]
+    assert lines[0] == "Per-second balanced accuracy, graded at e − 5 s"
+    assert lines[2].split() == ["01", "0,", "1", "0.900", "0.800"]
+    assert lines[4].split() == ["03", "9,", "4", "0.600", "0.600"]
     mean_of_two = summarize([0.9, 0.7])
     assert any(
         line.startswith("At most 2 bad pairs")

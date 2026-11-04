@@ -7,6 +7,8 @@ needs no retraining.
 
 - **Same budget:** every model of a label scheme needs the same number of configurations, or the
   sweep fails: otherwise the model with the biggest grid wins by searching more.
+- **The label delay D** is part of a configuration, in its ``WindowSpec``. Training labels a window
+  by the class at ``e − D``; grading never uses it, since the curves are trial-locked from onset.
 - **Tuning inside calibration:** ``inner_grid`` is searched by the model's own fitting, leaving out
   one group of trials at a time from the calibration data.
 - **Caching:** a subject's signals are processed once per preset and cut once per feature set
@@ -49,6 +51,7 @@ from tools.training.training import (
 )
 
 DEFAULT_REPLAYS = 5
+GRID_TOLERANCE_SECONDS = 1e-9
 _ID = re.compile(r"[A-Za-z0-9_.-]+")
 
 
@@ -58,7 +61,7 @@ class Configuration:
 
     - ``id``: unique within its label scheme and model; letters, digits, ``_``, ``.`` and ``-``.
     - ``scheme``, ``model``: what selection chooses a configuration for.
-    - ``setup``: the preset, windows, measures, features and classes.
+    - ``setup``: the preset, windows with their label delay, measures, features and classes.
     - ``factory``, ``parameters``: the estimator, with ``set_params(**parameters)``.
     - ``inner_grid``: hyperparameters the model tunes itself inside the calibration data
       (``GridSearchCV``'s ``param_grid``), by leaving out one group of trials at a time. They are
@@ -85,6 +88,19 @@ class Configuration:
     def name(self) -> str:
         """Return ``"<scheme>-<model>-<id>"``, unique in a valid grid."""
         return f"{self.scheme}-{self.model}-{self.id}"
+
+    @property
+    def identity(self) -> tuple[object, ...]:
+        """Return what makes it this configuration: everything but its id. The setup's
+        ``WindowSpec`` is in it, so two configurations differing only in the label delay differ."""
+        return (
+            self.scheme,
+            self.model,
+            self.setup,
+            self.factory,
+            repr(sorted(self.parameters.items())),
+            repr(sorted(self.inner_grid.items())),
+        )
 
 
 @dataclass(frozen=True, slots=True)
@@ -184,14 +200,20 @@ def check_calibration(splits: Sequence[Split], configurations: Sequence[Configur
 
 
 def check_budget(configurations: Sequence[Configuration]) -> None:
-    """Raise ``ValueError`` for an empty grid, a name used twice, or when the models of a label
-    scheme have different numbers of configurations."""
+    """Raise ``ValueError`` for an empty grid, a name used twice, one configuration listed under
+    two ids, which would count towards the budget and search nothing new, or when the models of a
+    label scheme have different numbers of configurations."""
     if not configurations:
         raise ValueError("A sweep needs one or more configurations")
     names = [configuration.name for configuration in configurations]
     twice = sorted({name for name in names if names.count(name) > 1})
     if twice:
         raise ValueError(f"Configurations {twice} are named twice; give each its own id")
+    seen: dict[tuple[object, ...], str] = {}
+    for configuration in configurations:
+        other = seen.setdefault(configuration.identity, configuration.name)
+        if other != configuration.name:
+            raise ValueError(f"{other} and {configuration.name} are the same configuration")
     budgets: dict[str, dict[str, int]] = {}
     for configuration in configurations:
         models = budgets.setdefault(configuration.scheme, {})
@@ -201,6 +223,27 @@ def check_budget(configurations: Sequence[Configuration]) -> None:
             raise ValueError(
                 f"{scheme}: models have different search budgets, {models}: give each the same "
                 "number of configurations"
+            )
+
+
+def check_window_grids(configurations: Sequence[Configuration]) -> None:
+    """Raise ``ValueError`` when configurations with one step cut their windows on different grids.
+
+    The program's grid depends on the label delay (``WindowSpec.first_end`` keeps label times half a
+    step off the baseline's end), so a delay that isn't a whole number of steps from another moves
+    the windows by part of a step. It would then change more than the training labels: the features,
+    and how much data a prediction has at a given time since onset.
+    """
+    grids: dict[float, tuple[str, float]] = {}
+    for configuration in configurations:
+        window = configuration.setup.window
+        phase = window.first_end(0.0) % window.step_seconds
+        name, known = grids.setdefault(window.step_seconds, (configuration.name, phase))
+        apart = abs(phase - known)
+        if min(apart, window.step_seconds - apart) > GRID_TOLERANCE_SECONDS:
+            raise ValueError(
+                f"{name} and {configuration.name} cut their windows on different grids; give "
+                f"label delays a whole number of steps ({window.step_seconds:g} s) apart"
             )
 
 
@@ -219,10 +262,12 @@ def sweep(
     ``splits`` are the included subjects of one dataset. ``replays`` pairs, chosen from ``seed``,
     are replayed in a session (at most all of them); a replayable regime needs at least one, so no
     run goes unchecked. Subjects run in parallel on ``n_jobs`` processes, with ``seed`` passed to
-    every estimator. Raise ``ValueError`` for a grid that breaks the budget, splits not cut for this
-    grid or splits of several datasets, and ``SessionMismatch`` when a session differs.
+    every estimator. Raise ``ValueError`` for a grid that breaks the budget or cuts windows on
+    different grids, splits not cut for this grid or splits of several datasets, and
+    ``SessionMismatch`` when a session differs.
     """
     check_budget(configurations)
+    check_window_grids(configurations)
     check_calibration(splits, configurations)
     datasets = {split.dataset for split in splits}
     if len(datasets) != 1:

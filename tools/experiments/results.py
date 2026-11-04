@@ -6,7 +6,7 @@ A record's folder (``reports/experiments/data/<record>/``) holds:
   trials and time since onset. It grows with the grid, so git ignores it; ``settings.json`` and its
   commit are enough to regenerate it by rerunning.
 - ``selected.csv``: the same for the configuration nested selection chose for each subject, with
-  its objective on the other subjects. These are the numbers to report.
+  its objective on the other subjects and its label delay. These are the numbers to report.
 - ``settings.json``: every constant, the dataset, the commit, whether the tree was dirty and how
   calibration ended. A dirty tree makes the record exploratory, whatever its plan said; the commit
   proves the plan came first.
@@ -49,7 +49,7 @@ CURVE_COLUMNS = (
     "balanced_accuracy",
     "trials",
 )
-SELECTED_COLUMNS = (*CURVE_COLUMNS, "objective_on_others")
+SELECTED_COLUMNS = (*CURVE_COLUMNS, "objective_on_others", "delay_seconds")
 
 
 @dataclass(frozen=True, slots=True)
@@ -169,6 +169,10 @@ def write_record(
         if (folder / name).exists():
             raise FileExistsError(f"{folder / name} exists; a record is never overwritten")
     folder.mkdir(parents=True, exist_ok=True)
+    delays = {
+        (item.scheme, item.model, item.id): item.setup.window.delay_seconds
+        for item in results.configurations
+    }
     write_json(folder / SETTINGS_FILE, settings_record(results, state, constants))
     _write_csv(
         folder / CURVES_FILE,
@@ -190,7 +194,11 @@ def write_record(
         folder / SELECTED_FILE,
         SELECTED_COLUMNS,
         (
-            {**row, "objective_on_others": selection.objective_on_others}
+            {
+                **row,
+                "objective_on_others": selection.objective_on_others,
+                "delay_seconds": delays[selection.scheme, selection.model, selection.configuration],
+            }
             for selection in results.selections
             for row in curve_rows(
                 results.dataset,

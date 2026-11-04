@@ -1,6 +1,7 @@
 # Interpretation and limitations
 
-These observations qualify the classifier comparisons, not the runtime guarantees.
+These observations qualify the classifier comparisons, not the runtime guarantees. M9's balanced
+accuracies here are the per-second score, graded at `e − D` with D = 5 s.
 See the [reference run](reference-run.md), [M9 comparison](classifier-comparison.md), and
 [M10.4 preset comparison](preset-comparison.md).
 

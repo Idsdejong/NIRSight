@@ -65,7 +65,8 @@ def score_groups(
 def second_scores(
     predictions: Predictions, classes: Classes, markers: Sequence[Marker], delay_seconds: float
 ) -> SecondScores:
-    """Return the per-second scores of ``predictions`` against translated ``markers``."""
+    """Return the per-second scores of ``predictions`` against translated ``markers``, each end
+    graded at ``e − delay_seconds``: unlike the trial-locked scores, they depend on the delay."""
     expected = expected_classes(classes, markers, predictions.ends, delay_seconds)
     return score_seconds(expected, predictions.predicted, len(classes))
 

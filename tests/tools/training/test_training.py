@@ -338,7 +338,7 @@ def test_the_report_and_the_summary_name_the_scores_and_the_spans(
     assert lines[2] == f"trained on {model.info.training[0].describe()}"
     assert lines[3] == f"saved to {paths[0]}"
     assert "  passed  Training data: not trained on this recording" in text
-    assert "Per second: balanced accuracy" in text
+    assert "Per second, graded at e − 5 s: balanced accuracy" in text
     assert "completed blocks right" in text
 
 

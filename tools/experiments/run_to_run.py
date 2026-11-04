@@ -2,8 +2,9 @@
 
 Per subject with two or more runs and per algorithm, a model is fitted on the whole first run and
 tested in a headless session on the second, so a score is the per-second balanced accuracy the app
-shows. The scoring path gives the same predictions on every run (``check_against_session``). Models
-go to a temporary folder, so the dataset and its model list stay as they are.
+shows, graded at ``e − D``. The scoring path gives the same predictions on every run
+(``check_against_session``). Models go to a temporary folder, so the dataset and its model list stay
+as they are.
 
 The subjects are grouped by signal quality: the program's baseline flags, with the worse of the two
 runs counting. Subject enumeration, scoring, statistics and text come from the shared modules; this
@@ -36,7 +37,7 @@ class SubjectResult:
 
     - ``subject``: the BIDS subject label.
     - ``bad_pairs``: the pairs flagged bad in the first and in the second run.
-    - ``balanced_accuracy``: per algorithm, per second on the second run.
+    - ``balanced_accuracy``: per algorithm, per second on the second run, graded at ``e − D``.
     """
 
     subject: str
@@ -119,11 +120,13 @@ def scores(results: Sequence[SubjectResult]) -> dict[str, np.ndarray]:
     )
 
 
-def results_text(results: Sequence[SubjectResult], max_bad_pairs: int) -> str:
-    """Return each subject's scores and each group's summaries as text lines."""
+def results_text(results: Sequence[SubjectResult], max_bad_pairs: int, delay_seconds: float) -> str:
+    """Return each subject's scores and each group's summaries as text lines, labelled with the
+    label delay ``delay_seconds`` they are graded at."""
     groups = split_by_quality(results, max_bad_pairs)
     summaries = group_lines({name: scores(members) for name, members in groups.items()})
-    return "\n".join([*_subject_lines(results), "", *summaries])
+    label = f"Per-second balanced accuracy, graded at e − {delay_seconds:g} s"
+    return "\n".join([label, *_subject_lines(results), "", *summaries])
 
 
 def _balanced_accuracy(status: ModelStatus) -> float:

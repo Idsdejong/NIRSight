@@ -252,7 +252,8 @@ widget module per card).
    - Geometry is a pure function in the view model (cells → rectangles), tested without Qt.
 5. **Scores so far** card ("up to 215.0 s"):
    - Three tiles:
-     - "0.75 chance 0.50 / balanced accuracy / over 186 scored seconds";
+     - "0.75 chance 0.50 / balanced accuracy / over 186 scored seconds" (per second, graded at
+       `e − D` with the model's label delay);
      - "16 of 19 / blocks right / mean P(expected) over the block > 0.5";
      - "5.0 s / median switch delay / from marker, over the 13 blocks that switched".
    - **Per second** confusion table: rows are the expected class, then a recall column.

@@ -84,7 +84,8 @@ def report(status: ModelStatus) -> str:
         return "\n".join([*lines, "No scored ends: no prediction falls in a class's block"])
     recalls = zip(classes.names, seconds.recall, strict=True)
     lines += [
-        f"Per second: balanced accuracy {seconds.balanced_accuracy:.3f} (chance "
+        f"Per second, graded at e − {info.window.delay_seconds:g} s: balanced accuracy "
+        f"{seconds.balanced_accuracy:.3f} (chance "
         f"{seconds.chance:.3f}) over {seconds.n_scored} scored ends",
         "  recall: " + ", ".join(f"{name} {recall:.3f}" for name, recall in recalls),
         "  confusion (rows expected, columns predicted):",

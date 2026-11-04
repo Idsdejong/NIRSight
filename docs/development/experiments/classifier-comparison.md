@@ -3,7 +3,7 @@
 The training and batch tools that produced these results were removed in M13.3; their contract
 and code are in commit `0ccb1cf` ([development tools](../tools.md#batch-and-experiments-removed)).
 These are the measured results recorded with M9.2/M9.3. The
-[limitations](limitations.md) explain subject variation and rest-decay effects.
+[limitations](limitations.md) explain subject variation and rest-decay effects. Every balanced accuracy here is the per-second score, graded at `e − D` with D = 5 s.
 
 ## S01–S03 batch
 

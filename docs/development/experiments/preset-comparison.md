@@ -1,6 +1,6 @@
 # M10.4: REFERENCE and TS_INSPIRED comparison
 
-Task and results preserved from the implementation plan. Algorithms are defined in
+Task and results preserved from the implementation plan. Every balanced accuracy here is the per-second score, graded at `e − D` with D = 5 s. Algorithms are defined in
 [program methods](../../program/methods.md); export provenance is in the
 [TS replication report](../turbosatori/replication.md).
 

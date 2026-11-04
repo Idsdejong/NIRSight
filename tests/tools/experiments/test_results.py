@@ -175,6 +175,44 @@ def test_a_record_is_never_overwritten(tmp_path: Path, results) -> None:
         write_record(tmp_path / "record", results, STATE, {})
 
 
+def test_each_selected_configurations_label_delay_is_written(
+    tmp_path: Path, rng: np.random.Generator
+) -> None:
+    folder = rounds.new_dataset(tmp_path / "data")
+    delays = {"early": 2.0, "late": 5.0}
+    configurations = tuple(
+        Configuration(
+            name,
+            "L1",
+            "lda",
+            TrainingSetup(L1.classes, window=WindowSpec(10, 1, delay)),
+            shrinkage_lda,
+        )
+        for name, delay in delays.items()
+    )
+    splits = [
+        within_run_split(
+            subject,
+            rounds.add_run(folder, subject, 1, rounds.tap_recording(rng)),
+            TAPS_PER_ROUND,
+            CALIBRATION_ROUNDS,
+            longest_window_seconds(configurations),
+        )
+        for subject in ("01", "02", "03")
+    ]
+
+    write_record(tmp_path / "record", sweep(splits, configurations, replays=1), STATE, {})
+
+    rows = read_rows(tmp_path / "record" / "selected.csv")
+    assert rows
+    for row in rows:
+        assert float(row["delay_seconds"]) == delays[row["configuration"]]
+    settings = json.loads((tmp_path / "record" / "settings.json").read_text(encoding="utf-8"))
+    assert {item["id"]: item["window"]["delay_seconds"] for item in settings["configurations"]} == (
+        delays
+    )
+
+
 def test_a_dirty_tree_makes_the_record_exploratory(tmp_path: Path, results) -> None:
     write_record(tmp_path / "clean", results, STATE, {})
     write_record(tmp_path / "dirty", results, TreeState("0123abc", True), {})

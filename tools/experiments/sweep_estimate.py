@@ -11,7 +11,7 @@ import time
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 
-from tools.experiments.signal_cache import SignalCache
+from tools.experiments.signal_cache import SignalCache, cut_key, signal_key
 from tools.experiments.splits import Split
 from tools.experiments.sweep import (
     CAUSAL,
@@ -20,9 +20,9 @@ from tools.experiments.sweep import (
     Regime,
     check_budget,
     check_calibration,
+    check_window_grids,
     replay_pair,
 )
-from tools.training.training import TrainingSetup
 
 
 @dataclass(frozen=True, slots=True)
@@ -94,6 +94,7 @@ def dry_run(
     without a subject.
     """
     check_budget(configurations)
+    check_window_grids(configurations)
     check_calibration(splits, configurations)
     if not splits:
         raise ValueError("A dry run needs one or more subjects")
@@ -132,16 +133,8 @@ def dry_run(
         len(splits),
         len(configurations),
         len({item.baseline_rule for item in setups}),
-        len({_signal_key(item) for item in setups}),
-        len({_cut_key(item) for item in setups}),
+        len({signal_key(item) for item in setups}),
+        len({cut_key(item) for item in setups}),
         min(replays, total_pairs) if regime.replayable else 0,
         n_jobs,
     )
-
-
-def _signal_key(setup: TrainingSetup) -> tuple[object, ...]:
-    return (setup.baseline_rule, setup.preset, setup.processing_sample_rate_hz)
-
-
-def _cut_key(setup: TrainingSetup) -> tuple[object, ...]:
-    return (*_signal_key(setup), setup.tap, setup.measures, setup.features, setup.window)

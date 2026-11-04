@@ -1,8 +1,9 @@
 # Run to run: trained on run 1, tested on run 2
 
 How well does a model trained on a subject's first run classify their second, when the signal is
-good? On the six subjects with at most 2 bad pairs, shrinkage LDA reaches a balanced accuracy of
-**0.810 (SD 0.058, 95 % CI 0.750–0.871)** against a chance level of 0.50. The three models can't be
+good? On the six subjects with at most 2 bad pairs, shrinkage LDA reaches a per-second balanced
+accuracy, graded at `e − D` with D = 5 s, of **0.810 (SD 0.058, 95 % CI 0.750–0.871)** against a
+chance level of 0.50. The three models can't be
 told apart with this many subjects. Read the [limits](#limits) before citing these numbers.
 
 - **Run:** 2026-11-04, at `aa4d267` plus the experiment's tool; no program code changed.
@@ -20,7 +21,7 @@ told apart with this many subjects. Read the [limits](#limits) before citing the
 | Signal | The dataset's settings: the Reference preset, read at its filtered tap (Butterworth 0.01–0.2 Hz, order 2), baseline from the markers. |
 | Input | Mean and slope of HbO and HbR per pair, 192 features; 10 s windows every 1 s, 5 s label delay. |
 | Models | `shrinkage_lda`, `svm` and `xgboost` as in [the tools](../tools.md#training-and-evaluation), seed 0, fitted on the whole of run 1. |
-| Test | A headless replay of run 2 through the session (`evaluate`). The score is the per-second balanced accuracy the app shows; the six have 305 scored ends each, except S20 with 295. |
+| Test | A headless replay of run 2 through the session (`evaluate`). The score is the per-second balanced accuracy the app shows, graded at `e − D` with D = 5 s; the six have 305 scored ends each, except S20 with 295. |
 | Statistics | Mean, sample SD and the t-based 95 % CI of the mean, with subjects as `n`. Differences are paired per subject. |
 
 Counting single channels instead of pairs, or looking at run 1 only or at every run, selects the

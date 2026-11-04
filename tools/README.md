@@ -64,7 +64,7 @@ The shared modules have no commands of their own; launchers call them. See
 
 | Command (`uv run python -m …`) | Constants | Output |
 |---|---|---|
-| `tools.experiments.run_to_run_finger_tapping` | `data/bids/finger-tapping-2025`, at most 2 bad pairs, LDA, SVM and XGBoost, seed 0 | Each subject's balanced accuracy on run 2 and each group's mean, SD and 95 % CI on the console |
+| `tools.experiments.run_to_run_finger_tapping` | `data/bids/finger-tapping-2025`, at most 2 bad pairs, LDA, SVM and XGBoost, seed 0 | Each subject's per-second balanced accuracy on run 2, labelled with its delay (5 s) and each group's mean, SD and 95 % CI on the console |
 
 ## Audits and reviews
 

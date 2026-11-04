@@ -1,5 +1,7 @@
 # Reference-run results and regressions
 
+Every balanced accuracy here is the per-second score, graded at `e − D` with D = 5 s.
+
 **Model regressions suspended (2026-11-02, M13.3).** Training was removed, so nothing produced the
 S01R1 bundle these numbers need. Training returned with model format v2, but these deleted tests
 have not:
