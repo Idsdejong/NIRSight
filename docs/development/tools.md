@@ -24,7 +24,8 @@ are the numbers the session computes at the same end:
    end at `e − D` (`expected_classes`).
 
 A `TrainingSetup` is the same for every recording: the classes, the preset, the baseline rule,
-the processing sample rate, the windows and the model input (tap, measures, features).
+the processing sample rate, the windows and the model input (tap, measures, features), for
+example `measures=("hbo",), features=("mean", "minimum", "mean_last_third")`.
 `TrainingSetup.from_dataset` reads the first three of the signal settings from a dataset's
 `nirsight.json`. Per dataset come only its marker map and its quality thresholds.
 
@@ -34,9 +35,14 @@ the processing sample rate, the windows and the model input (tap, measures, feat
   `factory(seed)` and records, per recording, the span its windows cover: from the first
   window's start (first end − W) to the last end. The recordings need the same model input and
   wavelengths, and rates within 1 %; every class needs a window.
-- `svm` (a linear SVC with Platt scaling over 5 folds) and `xgboost` (200 trees of depth 3, one
-  thread) are `SimpleImputer → StandardScaler → model`. An XGBoost model loads only with the
-  xgboost version it was saved with.
+- `shrinkage_lda` (LDA with Ledoit–Wolf shrinkage), `svm` (a linear SVC with Platt scaling over
+  5 folds) and `xgboost` (200 trees of depth 3, one thread) are
+  `SimpleImputer → StandardScaler → model`. An XGBoost model loads only with the xgboost version
+  it was saved with.
+- `select_best(factory, count)` gives a factory whose estimator reads only the `count` features
+  with the highest ANOVA F (`SimpleImputer → SelectKBest → the estimator of factory`). The
+  selection is fitted with the model, so it sees the training windows alone. The model's input
+  still names every channel, so a session needs them all.
 - `save_in_datasets` saves the model in `derivatives/nirsight/models/` of every dataset it was
   trained on, so each dataset's app finds it. It checks that the name is free in all of them
   before writing any.

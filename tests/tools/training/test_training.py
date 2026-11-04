@@ -22,12 +22,15 @@ from fnirs_analyses.session.snapshot import ModelState, ModelStatus
 from tests.fnirs_analyses import helpers
 from tools.training.evaluation import evaluate, report
 from tools.training.training import (
+    EstimatorFactory,
     TrainingItem,
     TrainingSetup,
     class_counts,
     fit,
     recording_windows,
     save_in_datasets,
+    select_best,
+    shrinkage_lda,
     summary,
     svm,
     train,
@@ -198,6 +201,52 @@ def test_the_session_predicts_what_the_training_features_give(
     assert status.checks[-1].text == "not trained on this recording"
     np.testing.assert_array_equal(predictions.ends, windows.ends)
     np.testing.assert_array_equal(predictions.probabilities, model.predict_proba(windows.features))
+
+
+@pytest.mark.parametrize(
+    "factory", [shrinkage_lda, select_best(shrinkage_lda, 4)], ids=["shrinkage-lda", "best-4"]
+)
+def test_the_session_predicts_what_a_chosen_input_and_estimator_give(
+    study: tuple[Path, Path, Path], factory: EstimatorFactory
+) -> None:
+    _, first, second = study
+    setup = TrainingSetup(
+        helpers.REST_VS_TASK,
+        baseline_rule=RULE,
+        measures=("hbo",),
+        features=("mean", "minimum", "mean_first_third", "mean_last_third"),
+    )
+    items = [TrainingItem(first)]
+    model = train(items, setup, "chosen", "lda", factory)
+    path = save_in_datasets(model, items)[0]
+
+    status = evaluate(second, path)
+
+    assert all(channel.endswith(" hbo") for channel in model.info.feature_input.channels)
+    assert b"tools.training" not in path.with_suffix(".joblib").read_bytes()  # the app has no tools
+    windows = recording_windows(second, setup)
+    assert len(status.predictions) == len(windows.ends) > 0
+    np.testing.assert_array_equal(
+        status.predictions.probabilities, model.predict_proba(windows.features)
+    )
+
+
+# Filled, a pair bad in every window is constant, and f_classif says so.
+@pytest.mark.filterwarnings("ignore:Features .* are constant")
+@pytest.mark.filterwarnings("ignore:invalid value encountered in divide")
+def test_the_selection_keeps_the_features_that_separate_the_classes(
+    rng: np.random.Generator,
+) -> None:
+    classes = np.repeat([0, 1], 50)
+    features = rng.standard_normal((100, 6))
+    features[:, 4] += 5.0 * classes
+    features[:, 0] = np.nan
+
+    estimator = select_best(shrinkage_lda, 1)(0).fit(features, classes)
+
+    selector = estimator.named_steps["selectkbest"]
+    np.testing.assert_array_equal(selector.get_support(), [False] * 4 + [True, False])
+    assert estimator.predict_proba(features).shape == (100, 2)
 
 
 def test_the_session_holds_out_the_trained_start(study: tuple[Path, Path, Path]) -> None:

@@ -27,6 +27,8 @@ from typing import Any
 
 import numpy as np
 from sklearn.calibration import CalibratedClassifierCV
+from sklearn.discriminant_analysis import LinearDiscriminantAnalysis
+from sklearn.feature_selection import SelectKBest, f_classif
 from sklearn.impute import SimpleImputer
 from sklearn.pipeline import Pipeline as Estimator
 from sklearn.pipeline import make_pipeline
@@ -215,6 +217,12 @@ def training_windows(
     return recording_windows(path, setup).used(until_seconds)
 
 
+def shrinkage_lda(seed: int) -> Estimator:
+    """Return an unfitted LDA with Ledoit–Wolf shrinkage of its covariance; it uses no seed."""
+    # Shrinkage keeps the covariance usable with more features than independent windows.
+    return _with_imputer(LinearDiscriminantAnalysis(solver="lsqr", shrinkage="auto"))
+
+
 def svm(seed: int) -> Estimator:
     """Return an unfitted linear SVM with Platt-scaled probabilities."""
     # SVC(probability=True) is deprecated in sklearn 1.9; this is its replacement: Platt scaling
@@ -239,6 +247,22 @@ def xgboost(seed: int) -> Estimator:
             random_state=seed,
         )
     )
+
+
+def select_best(factory: EstimatorFactory, count: int) -> EstimatorFactory:
+    """Return a factory for the estimator of ``factory`` reading only the ``count`` features with
+    the highest ANOVA F, chosen when it is fitted, so from the training windows alone."""
+
+    def selecting(seed: int) -> Estimator:
+        # SelectKBest refuses NaN, so a bad pair's features are filled first; a pair bad in every
+        # training window is constant then, has no F, and is not chosen.
+        return make_pipeline(
+            SimpleImputer(keep_empty_features=True),
+            SelectKBest(f_classif, k=count),
+            factory(seed),
+        )
+
+    return selecting
 
 
 def train(
