@@ -34,6 +34,7 @@ from fnirs_analyses.classify.scoring import (
     SecondScores,
     Switch,
     SwitchKind,
+    TrialScores,
 )
 from fnirs_analyses.classify.windows import WindowSpec
 from fnirs_analyses.core.baseline import BaselineWindow
@@ -90,6 +91,7 @@ __all__ = [
     "SwitchKind",
     "Tap",
     "TapView",
+    "TrialScores",
     "WindowSpec",
 ]
 

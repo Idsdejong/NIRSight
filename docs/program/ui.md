@@ -258,6 +258,8 @@ widget module per card).
    - **Per second** confusion table: rows are the expected class, then a recall column.
    - **Completed blocks**, newest first: onset, marker name, expected, predicted, mean P(expected),
      switched after. Wrong blocks are highlighted; six rows, then "13 earlier blocks".
+   - **Since onset:** the balanced accuracy against the time since a trial's onset (−5 … 15 s), on
+     a fixed 0–1 axis with chance dashed. A muted note gives the most trials any time has.
    - When scoring is off the card holds one muted line saying why.
    - **Behaviour** follows, with or without scores (see below).
 

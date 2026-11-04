@@ -109,6 +109,7 @@ def test_the_running_tab_shows_the_scores(
     tab.update_snapshot(snapshots(recording, model_file)["running"])
 
     assert tab.scores.tiles[0].view.suffix == "chance 0.50"
+    assert tab.scores.trials.isVisibleTo(tab.scores)
     assert tab.strip.strip.view.rows[0].label == "Predicted"
     assert tab.checks.lines.view[0].label == "Channels"
 
@@ -122,6 +123,7 @@ def test_without_markers_the_tab_shows_the_behaviour(
     assert tab.scores.behaviour.isVisibleTo(tab.scores)
     assert tab.scores.behaviour.tiles[0].view.caption == "switches per minute"
     assert not tab.scores.tiles[0].isVisibleTo(tab.scores)
+    assert not tab.scores.trials.isVisibleTo(tab.scores)
 
 
 @pytest.fixture

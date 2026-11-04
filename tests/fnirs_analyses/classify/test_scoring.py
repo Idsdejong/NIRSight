@@ -15,6 +15,7 @@ import pytest
 from fnirs_analyses.classify.model import NO_CLASS, Classes
 from fnirs_analyses.classify.predictions import Predictions
 from fnirs_analyses.classify.scoring import (
+    TRIAL_TIMES_SECONDS,
     UNCERTAIN_PROBABILITY,
     BlockScores,
     Switch,
@@ -25,6 +26,7 @@ from fnirs_analyses.classify.scoring import (
     score,
     score_blocks,
     score_seconds,
+    score_trials,
 )
 from fnirs_analyses.core.events import Marker
 from tests.fnirs_analyses import helpers
@@ -297,6 +299,109 @@ def test_the_block_class_is_the_highest_mean_probability_not_the_majority_vote()
     assert np.bincount(predictions.predicted).argmax() == 0  # the majority says a
     assert first.predicted == 1
     assert first.mean_probability == pytest.approx(1.9 / 3)
+
+
+# ---------------------------------------------------------------------------
+# trials
+# ---------------------------------------------------------------------------
+
+TIMES = np.array([-1.0, 0.0, 1.5, 2.0])
+
+
+def test_a_trial_takes_the_latest_prediction_at_or_before_onset_plus_t() -> None:
+    # A task trial at 20 s; ends 18–23 predict rest at 18 and 19, task at 20, 21, then rest.
+    predictions = predictions_from(18.0, [REST, REST, TASK, TASK, REST, REST])
+
+    trials = score_trials(predictions, CLASSES, (Marker(20.0, "task"),), TIMES)
+
+    # t −1 → the end at 19; t 0 → exactly at 20; t 1.5 → still 21; t 2 → exactly at 22.
+    np.testing.assert_array_equal(trials.predicted, [[REST, TASK, TASK, REST]])
+    np.testing.assert_array_equal(trials.balanced_accuracy, [0.0, 1.0, 1.0, 0.0])
+    np.testing.assert_array_equal(trials.onsets, [20.0])
+    np.testing.assert_array_equal(trials.expected, [TASK])
+    np.testing.assert_array_equal(trials.n_trials, [1, 1, 1, 1])
+    assert trials.chance == 0.5
+
+
+def test_a_trial_does_not_count_before_the_first_prediction() -> None:
+    predictions = predictions_from(20.5, [TASK, TASK, TASK])
+
+    trials = score_trials(predictions, CLASSES, (Marker(20.0, "task"),), TIMES)
+
+    np.testing.assert_array_equal(trials.predicted, [[NO_CLASS, NO_CLASS, TASK, TASK]])
+    np.testing.assert_array_equal(trials.n_trials, [0, 0, 1, 1])
+    assert np.isnan(trials.balanced_accuracy[:2]).all()
+    assert np.isnan(trials.recall[:2]).all()
+
+
+def test_a_trial_does_not_count_past_the_newest_end() -> None:
+    predictions = predictions_from(18.0, [TASK, TASK, TASK])  # ends 18, 19, 20
+
+    trials = score_trials(predictions, CLASSES, (Marker(20.0, "task"),), TIMES)
+
+    np.testing.assert_array_equal(trials.n_trials, [1, 1, 0, 0])
+
+
+def test_later_predictions_never_change_what_a_moment_already_had() -> None:
+    predictions = predictions_from(15.0, [REST, TASK] * 20)
+    markers = (Marker(20.0, "task"), Marker(30.0, "rest"))
+    whole = score_trials(predictions, CLASSES, markers)
+
+    early = score_trials(predictions.up_to(33.0), CLASSES, markers)
+
+    counted = early.predicted != NO_CLASS
+    assert counted.any()
+    assert (~counted).any()
+    np.testing.assert_array_equal(early.predicted[counted], whole.predicted[counted])
+
+
+def test_markers_in_no_class_are_not_trials() -> None:
+    trials = score_trials(perfect(70.0), CLASSES, MARKERS, TIMES)
+
+    np.testing.assert_array_equal(trials.onsets, [20.0, 30.0, 45.0, 55.0])
+    np.testing.assert_array_equal(trials.expected, [TASK, REST, TASK, REST])
+
+
+def test_the_accuracy_is_the_mean_recall_over_the_classes_with_a_trial() -> None:
+    classes = Classes((("a", ("a",)), ("b", ("b",)), ("c", ("c",))))
+    markers = (Marker(10.0, "a"), Marker(11.0, "a"), Marker(12.0, "a"), Marker(13.0, "b"))
+    ends = np.array([9.0, 10.0, 11.0, 12.0, 13.0, 14.0])
+    # At t 0 the trials of a get a, a, b (recall 2/3), the trial of b gets b (recall 1), c has none.
+    predictions = one_hot(ends, np.array([0, 0, 0, 1, 1, 1]), 3)
+
+    trials = score_trials(predictions, classes, markers, np.array([0.0]))
+
+    np.testing.assert_allclose(trials.recall[0, :2], [2 / 3, 1.0])
+    assert math.isnan(trials.recall[0, 2])
+    assert trials.balanced_accuracy[0] == pytest.approx((2 / 3 + 1) / 2)
+    assert trials.n_trials[0] == 4
+    assert trials.chance == pytest.approx(1 / 3)
+
+
+def test_some_of_the_markers_score_those_trials_alone() -> None:
+    predictions = perfect(70.0)
+
+    trials = score_trials(predictions, CLASSES, MARKERS[3:], TIMES)
+
+    np.testing.assert_array_equal(trials.onsets, [45.0, 55.0])
+
+
+def test_no_trial_or_no_prediction_scores_nothing() -> None:
+    without_trials = score_trials(perfect(40.0), CLASSES, (Marker(0.0, "baseline"),), TIMES)
+    without_predictions = score_trials(Predictions.empty(2), CLASSES, MARKERS, TIMES)
+
+    for trials in (without_trials, without_predictions):
+        np.testing.assert_array_equal(trials.n_trials, [0, 0, 0, 0])
+        assert np.isnan(trials.balanced_accuracy).all()
+
+
+def test_the_scores_hold_the_trials_at_the_default_times_read_only() -> None:
+    trials = score(perfect(70.0), CLASSES, MARKERS, DELAY).trials
+
+    np.testing.assert_array_equal(trials.times_seconds, np.arange(-5.0, 16.0))
+    np.testing.assert_array_equal(TRIAL_TIMES_SECONDS, trials.times_seconds)
+    for array in (trials.times_seconds, trials.predicted, trials.balanced_accuracy, trials.recall):
+        assert not array.flags.writeable
 
 
 # ---------------------------------------------------------------------------

@@ -385,6 +385,15 @@ without markers, or when no name matches, scoring is off and says why.
     last end ≤ onset was already the expected class.
   - "never" when the block is complete and no such end exists; "pending" while it may still come.
   - The median switch delay uses the numeric values of completed blocks only.
+- **Trials** (`score_trials`): every marker whose name is in a class is a trial. At `t` s since its
+  onset (−5 … 15 s in 1 s steps) it takes the latest prediction with end `≤ onset + t`, which is
+  what a live user had at that moment. A trial counts at `t` once such a prediction exists and the
+  log has reached `onset + t`, so the number of trials per `t` can differ: a trial near the first
+  prediction or at the end of the log counts at some times only. Per `t`: the balanced accuracy
+  (mean recall over the classes with a trial at that `t`; NaN without one), the recall per class
+  and the number of trials. It doesn't read the block rule or the label delay, so a trial is
+  scored past its next marker too. This is one definition for the app and the experiment tools
+  ([development tools](../development/tools.md#experiments)).
 
 **Without markers** there is no ground truth, so Classify shows how the prediction behaves
 (`Behaviour`, computed whenever there are predictions, with or without scores; numbers only, no

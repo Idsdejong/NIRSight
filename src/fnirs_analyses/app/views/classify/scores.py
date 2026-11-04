@@ -1,5 +1,6 @@
 """The Scores card: balanced accuracy, blocks right and the switch delay as tiles, the per-second
-confusion table and the newest completed blocks. Without scores it holds one line saying why.
+confusion table, the newest completed blocks and the balanced accuracy against the time since a
+trial's onset. Without scores it holds one line saying why.
 
 Then, with or without scores, the Behaviour section: what the predictions alone say (switches per
 minute, the median hold, the uncertain share, and per class). Numbers only: no warnings.
@@ -8,9 +9,14 @@ minute, the median hold, the uncertain share, and per class). Numbers only: no w
 from __future__ import annotations
 
 from dataclasses import dataclass
+from functools import lru_cache
 
+import numpy as np
+
+from fnirs_analyses.app.theme import TOKENS
 from fnirs_analyses.app.views.common import Align, TableCell, TableRow, TableView, TileView
 from fnirs_analyses.app.views.formatting import count, number, percent, seconds
+from fnirs_analyses.app.views.plot import Curve, PlotView
 from fnirs_analyses.session.snapshot import (
     UNCERTAIN_PROBABILITY,
     Behaviour,
@@ -20,6 +26,7 @@ from fnirs_analyses.session.snapshot import (
     SecondScores,
     Snapshot,
     SwitchKind,
+    TrialScores,
 )
 
 BLOCK_ROWS = 6
@@ -50,6 +57,8 @@ class ScoresView:
     confusion_note: str = ""
     blocks: TableView | None = None
     blocks_note: str = ""
+    trials: PlotView | None = None
+    trials_note: str = ""
     behaviour: BehaviourView | None = None
 
 
@@ -77,8 +86,40 @@ def scores_view(snapshot: Snapshot, model: ModelStatus, colors: tuple[str, ...])
         confusion_note="rows = expected class",
         blocks=_blocks(blocks, names),
         blocks_note="newest first · marker names from the marker map",
+        trials=_trials(model.scores.trials),
+        trials_note=_trials_note(model.scores.trials),
         behaviour=behaviour,
     )
+
+
+# One entry is enough: the session keeps its scores until the log changes, so the card sees the
+# same object, and an unchanged view isn't drawn again.
+@lru_cache(maxsize=1)
+def _trials(trials: TrialScores) -> PlotView:
+    """Return the balanced accuracy against the time since onset, with chance dashed."""
+    times = trials.times_seconds
+    chance = np.full(len(times), trials.chance)
+    chance.flags.writeable = False
+    curves = (
+        Curve("Balanced accuracy", TOKENS.text, times, trials.balanced_accuracy),
+        Curve("Chance", TOKENS.text_muted, times, chance, dashed=True),
+    )
+    return PlotView(
+        title="Balanced accuracy",
+        unit="against the time since onset (s)",
+        curves=curves,
+        bands=(),
+        marks=(),
+        x_range=(float(times[0]), float(times[-1])),
+        zero_line=False,
+        show_x_axis=True,
+        y_range=(0.0, 1.0),
+    )
+
+
+def _trials_note(trials: TrialScores) -> str:
+    most = int(trials.n_trials.max(initial=0))
+    return f"the latest prediction at each time · up to {most} trial{'' if most == 1 else 's'}"
 
 
 def _accuracy_tile(scores: SecondScores, step_seconds: float) -> TileView:

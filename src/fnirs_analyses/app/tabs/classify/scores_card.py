@@ -1,5 +1,6 @@
-"""The Scores card: three tiles, the per-second confusion table and the completed blocks, or one
-line saying why scoring is off; then the Behaviour section, with or without scores."""
+"""The Scores card: three tiles, the per-second confusion table, the completed blocks and the
+accuracy since onset, or one line saying why scoring is off; then the Behaviour section, with or
+without scores."""
 
 from __future__ import annotations
 
@@ -9,6 +10,7 @@ from fnirs_analyses.app.theme import TOKENS
 from fnirs_analyses.app.views.classify.scores import BehaviourView, ScoresView
 from fnirs_analyses.app.widgets.card import Card
 from fnirs_analyses.app.widgets.labels import MEDIUM, label
+from fnirs_analyses.app.widgets.plot import Plot
 from fnirs_analyses.app.widgets.responsive import ResponsiveRow
 from fnirs_analyses.app.widgets.table import Table
 from fnirs_analyses.app.widgets.tile import Tile
@@ -34,6 +36,8 @@ class ScoresCard(Card):
         self._table_row.add(confusion, 1)
         self._table_row.add(blocks, 2)
         self.body.addWidget(self._table_row)
+        self._trials_section, self._trials_note, self._trials = _plot_section("Since onset")
+        self.body.addWidget(self._trials_section)
         self._behaviour = BehaviourSection()
         self.body.addWidget(self._behaviour)
         self._view: ScoresView | None = None
@@ -47,6 +51,11 @@ class ScoresCard(Card):
     def behaviour(self) -> BehaviourSection:
         """Return the Behaviour section, for tests."""
         return self._behaviour
+
+    @property
+    def trials(self) -> Plot:
+        """Return the plot of the accuracy since onset, for tests."""
+        return self._trials
 
     def update_view(self, view: ScoresView) -> None:
         """Show ``view``."""
@@ -66,6 +75,10 @@ class ScoresCard(Card):
             self._blocks.update_view(view.blocks)
             self._confusion_note.setText(view.confusion_note)
             self._blocks_note.setText(view.blocks_note)
+        self._trials_section.setVisible(view.trials is not None)
+        if view.trials is not None:
+            self._trials.update_view(view.trials)
+            self._trials_note.setText(view.trials_note)
         self._behaviour.setVisible(view.behaviour is not None)
         if view.behaviour is not None:
             self._behaviour.update_view(view.behaviour)
@@ -124,6 +137,20 @@ def _header(title: str) -> tuple[QHBoxLayout, QLabel]:
     note = label(tone="muted", px=TOKENS.small_px)
     header.addWidget(note)
     return header, note
+
+
+def _plot_section(title: str) -> tuple[QWidget, QLabel, Plot]:
+    """Return a plot section (a header, the plot), its note label and its plot."""
+    section = QWidget()
+    layout = QVBoxLayout(section)
+    layout.setContentsMargins(0, 0, 0, 0)
+    layout.setSpacing(6)
+    header, note = _header(title)
+    layout.addLayout(header)
+    plot = Plot()
+    plot.setObjectName("")  # inside this card, not a card of its own
+    layout.addWidget(plot)
+    return section, note, plot
 
 
 def _section(title: str) -> tuple[QWidget, QLabel, Table]:

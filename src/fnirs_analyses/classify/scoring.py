@@ -10,6 +10,9 @@ marker map: their values are names, compared with the classes' labels.
   strictly later marker (``core.events.blocks``). Its ends are ``onset + D ≤ e < next onset + D``.
   A completed block without a prediction (before the first, or while the model didn't predict) is
   not scored.
+- **Trials:** every marker whose name is in a class is a trial. At ``t`` s since its onset it takes
+  the latest prediction whose end is ≤ ``onset + t``: what a live user had at that moment, so the
+  curve is causal. The block rule plays no part, so a trial is scored past its next marker too.
 - **Behaviour:** for runs without ground truth, the share of predictions per class, how often
   the prediction switches, how long it holds a class and how sure it is.
 """
@@ -28,6 +31,9 @@ from fnirs_analyses.classify.predictions import Predictions
 from fnirs_analyses.core.events import Marker, blocks
 
 UNCERTAIN_PROBABILITY = 0.6  # a prediction with P(predicted) below this is uncertain
+# The times since onset a session scores its trials at: −5 … 15 s in 1 s steps.
+TRIAL_TIMES_SECONDS = np.arange(-5.0, 16.0)
+TRIAL_TIMES_SECONDS.flags.writeable = False
 
 
 @dataclass(frozen=True, slots=True, eq=False)
@@ -128,12 +134,54 @@ class BlockScores:
         return statistics.median(values) if values else None
 
 
+@dataclass(frozen=True, slots=True, eq=False)
+class TrialScores:
+    """Scores against the time since a trial's onset, ``m`` times and ``n`` trials.
+
+    A trial counts at ``t`` once there is a prediction with end ≤ ``onset + t`` and the log has
+    reached that moment (its newest end is ≥ ``onset + t``). So ``n_trials`` can differ per ``t``:
+    a trial near the first prediction or the end of the log counts at some times only.
+
+    - ``times_seconds``: ``(m,)``, the times since onset.
+    - ``onsets``: ``(n,)`` s; ``expected``: ``(n,)`` int, each trial's class.
+    - ``predicted``: ``(n, m)`` int, the class predicted at each time; ``NO_CLASS`` where the
+      trial doesn't count.
+    - ``balanced_accuracy``: ``(m,)``, mean recall over the classes with a trial at that time; NaN
+      without one.
+    - ``recall``: ``(m, k)``; NaN for a class without a trial at that time.
+    - ``n_trials``: ``(m,)`` int, the trials that count at each time.
+    - ``chance``: ``1 / k``.
+    """
+
+    times_seconds: np.ndarray
+    onsets: np.ndarray
+    expected: np.ndarray
+    predicted: np.ndarray
+    balanced_accuracy: np.ndarray
+    recall: np.ndarray
+    n_trials: np.ndarray
+    chance: float
+
+    def __post_init__(self) -> None:
+        for name in (
+            "times_seconds",
+            "onsets",
+            "expected",
+            "predicted",
+            "balanced_accuracy",
+            "recall",
+            "n_trials",
+        ):
+            getattr(self, name).flags.writeable = False
+
+
 @dataclass(frozen=True, slots=True)
 class Scores:
-    """Per-second and per-block scores."""
+    """Per-second, per-block and per-trial scores."""
 
     seconds: SecondScores
     blocks: BlockScores
+    trials: TrialScores
 
 
 @dataclass(frozen=True, slots=True, eq=False)
@@ -276,18 +324,67 @@ def _switch(
     return Switch(SwitchKind.SECONDS, float(predictions.ends[end] - onset))
 
 
+def score_trials(
+    predictions: Predictions,
+    classes: Classes,
+    markers: Sequence[Marker],
+    times_seconds: np.ndarray = TRIAL_TIMES_SECONDS,
+) -> TrialScores:
+    """Return the scores of ``markers``' trials at ``times_seconds (m,)`` since each onset.
+
+    ``markers`` are translated; those whose name is in no class are left out. Pass some of the
+    markers to score those trials alone. See ``TrialScores`` for when a trial counts.
+    """
+    times = np.array(times_seconds, dtype=np.float64)
+    trials = [marker for marker in markers if classes.index_of(marker.value) != NO_CLASS]
+    onsets = np.array([marker.time for marker in trials], dtype=np.float64)
+    expected = np.array([classes.index_of(marker.value) for marker in trials], dtype=np.int64)
+    predicted = _predicted_at(predictions, onsets[:, None] + times)
+    n_classes = len(classes)
+    counted = np.zeros((len(times), n_classes), dtype=np.int64)
+    right = np.zeros((len(times), n_classes), dtype=np.int64)
+    for index in range(n_classes):
+        of_class = predicted[expected == index]
+        counted[:, index] = np.sum(of_class != NO_CLASS, axis=0)
+        right[:, index] = np.sum(of_class == index, axis=0)
+    recall = np.full(counted.shape, np.nan)
+    present = counted > 0
+    recall[present] = right[present] / counted[present]
+    n_present = present.sum(axis=1)
+    balanced = np.full(len(times), np.nan)
+    some = n_present > 0
+    balanced[some] = np.nansum(recall[some], axis=1) / n_present[some]
+    return TrialScores(
+        times, onsets, expected, predicted, balanced, recall, counted.sum(axis=1), 1.0 / n_classes
+    )
+
+
+def _predicted_at(predictions: Predictions, moments: np.ndarray) -> np.ndarray:
+    """Return the class of the latest prediction with end ≤ each of ``moments``, an int array of
+    their shape; ``NO_CLASS`` before the first prediction and after the log's newest end."""
+    if len(predictions) == 0:
+        return np.full(moments.shape, NO_CLASS, dtype=np.int64)
+    ends = predictions.ends
+    latest = np.searchsorted(ends, moments, side="right") - 1
+    known = (latest >= 0) & (moments <= ends[-1])
+    result = np.full(moments.shape, NO_CLASS, dtype=np.int64)
+    result[known] = predictions.predicted[latest[known]]
+    return result
+
+
 def score(
     predictions: Predictions,
     classes: Classes,
     markers: Sequence[Marker],
     delay_seconds: float,
 ) -> Scores:
-    """Return the per-second and per-block scores of the predictions; ``markers`` are
+    """Return the per-second, per-block and per-trial scores of the predictions; ``markers`` are
     translated and in time order."""
     expected = expected_classes(classes, markers, predictions.ends, delay_seconds)
     return Scores(
         score_seconds(expected, predictions.predicted, len(classes)),
         score_blocks(predictions, classes, markers, delay_seconds),
+        score_trials(predictions, classes, markers),
     )
 
 

@@ -22,7 +22,7 @@ from fnirs_analyses.app.views.classify.strip import (
 )
 from fnirs_analyses.classify.model import NO_CLASS
 from fnirs_analyses.classify.predictions import Predictions
-from fnirs_analyses.classify.scoring import BlockScores, Scores, score_seconds
+from fnirs_analyses.classify.scoring import BlockScores, Scores, score_seconds, score_trials
 from fnirs_analyses.core.baseline import FirstSeconds
 from fnirs_analyses.core.events import MarkerMap
 from fnirs_analyses.session.commands import LoadModel
@@ -58,7 +58,8 @@ def with_predictions(
     predictions = Predictions(ends, np.eye(2)[predicted], np.full(n, np.nan), np.full(n, np.nan))
     scores = None
     if expected is not None:
-        scores = Scores(score_seconds(expected, predicted, 2), BlockScores(()))
+        trials = score_trials(predictions, helpers.REST_VS_TASK, ())
+        scores = Scores(score_seconds(expected, predicted, 2), BlockScores(()), trials)
     model = dataclasses.replace(
         snapshot.model,
         predictions=predictions,

@@ -265,6 +265,22 @@ def test_running_scores(running: Snapshot) -> None:
     assert scores.blocks.rows[0].cells[1].text in ("rest", "task")
 
 
+def test_running_scores_show_the_accuracy_since_onset(running: Snapshot) -> None:
+    trials = running.model.scores.trials
+
+    scores = classify_view(running).scores
+
+    accuracy, chance = scores.trials.curves
+    assert scores.trials is classify_view(running).scores.trials  # the card sees no change
+    assert scores.trials.x_range == (-5.0, 15.0)
+    assert scores.trials.y_range == (0.0, 1.0)
+    np.testing.assert_array_equal(accuracy.x, trials.times_seconds)
+    np.testing.assert_array_equal(accuracy.y, trials.balanced_accuracy)
+    assert chance.dashed
+    np.testing.assert_array_equal(chance.y, np.full(len(trials.times_seconds), 0.5))
+    assert scores.trials_note.endswith(f"up to {trials.n_trials.max()} trials")
+
+
 # blocked and stopped
 
 
