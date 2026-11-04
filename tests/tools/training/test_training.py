@@ -51,6 +51,10 @@ RULE = FirstSeconds(20.0)
 SETUP = TrainingSetup(helpers.REST_VS_TASK, baseline_rule=RULE)
 
 
+def test_by_default_a_window_is_labelled_by_the_class_at_its_end() -> None:
+    assert SETUP.window.delay_seconds == 0.0
+
+
 def dataset(root: Path, name: str) -> Path:
     """Return a new dataset whose config maps the synthetic markers, with a 20 s baseline."""
     folder = create_dataset(root / name, name)
@@ -217,9 +221,9 @@ def test_a_taken_name_in_any_dataset_writes_nothing(
 
 def test_a_class_without_windows_is_refused(study: tuple[Path, Path, Path]) -> None:
     _, first, _ = study
-    windows = [training_windows(first, SETUP, 33.0)]  # task windows only
+    windows = [training_windows(first, SETUP, 33.0)]  # rest windows only
 
-    with pytest.raises(ValueError, match="rest have no training windows"):
+    with pytest.raises(ValueError, match="task have no training windows"):
         fit(windows, SETUP, "short", "svm", svm)
 
 

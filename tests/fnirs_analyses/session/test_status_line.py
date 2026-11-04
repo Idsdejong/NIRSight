@@ -9,6 +9,7 @@ from dataclasses import replace
 import numpy as np
 import pytest
 
+from fnirs_analyses.classify.windows import WindowSpec
 from fnirs_analyses.core.baseline import BaselineMarkers, BaselineWindow, FirstSeconds
 from fnirs_analyses.core.events import MarkerMap
 from fnirs_analyses.session.commands import LoadModel
@@ -105,7 +106,7 @@ def test_an_unmapped_marker_shows_its_value(finished: Snapshot) -> None:
 def with_model(tmp_path_factory: pytest.TempPathFactory) -> Snapshot:
     recording = helpers.classify_recording(np.random.default_rng(6))
     path = tmp_path_factory.mktemp("models") / "lda"
-    helpers.fixture_model(path, recording)
+    helpers.fixture_model(path, recording, window=WindowSpec(delay_seconds=5.0))
     settings = SessionSettings(helpers.SYNTHETIC_MARKERS, FirstSeconds(20.0))
     session = Session(helpers.recording_feed(recording, [480]), settings)
     session.step([LoadModel(path)])

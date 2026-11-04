@@ -264,7 +264,7 @@ read.
 - Window ends lie on a grid `e_k = first_end + k·S`, where `b` is the baseline end, `W` the
   window length, `S` the step and `D` the label delay. The label times `e − D` sit half a step off
   the baseline end: `first_end = b + D + (k₀ + ½)·S`, the first such end with `e ≥ b + W`
-  (`k₀ = ⌈(W − D)/S − ½⌉`). For W 10 s, S 1 s, D 5 s that is `b + 10.5 s`.
+  (`k₀ = ⌈(W − D)/S − ½⌉`). For W 10 s, S 1 s, D 0 s that is `b + 10.5 s`.
 - Why: for experiments with markers on whole steps after the baseline, the half-step offset
   separates label times from marker boundaries and avoids labels depending on sample snapping.
   The [label-spacing investigation](../development/experiments/reference-run.md#label-spacing)
@@ -274,7 +274,7 @@ read.
   sum, so the floats are identical.
 - The window for end `e` holds the samples with `e − W ≤ t < e`. It is complete once a processed
   sample with `t ≥ e` exists; the prediction is issued then.
-- `WindowSpec(window_seconds=10, step_seconds=1, delay_seconds=5)` holds W, S and D.
+- `WindowSpec(window_seconds=10, step_seconds=1, delay_seconds=0)` holds W, S and D.
 - The label at time `u` is the name of the latest marker with time ≤ `u` (none before the first
   marker). A training window's label is the label at `e − D`, `D` being the label delay. `D` decides
   what a model learns and where the grid lies, and nothing that is graded (see Scoring).

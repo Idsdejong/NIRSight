@@ -202,8 +202,8 @@ def test_the_text_lists_each_subject_and_says_when_a_group_is_too_small() -> Non
 # docs/development/experiments/run-to-run.md: bad pairs in runs 1 and 2, then the LDA, SVM and
 # XGBoost trial-locked means over t = 1–10 s at three decimals.
 DOCUMENTED = {
-    "01": ((0, 0), {"lda": 0.440, "svm": 0.450, "xgboost": 0.477}),
-    "05": ((0, 0), {"lda": 0.713, "svm": 0.707, "xgboost": 0.680}),
+    "01": ((0, 0), {"lda": 0.717, "svm": 0.713, "xgboost": 0.657}),
+    "05": ((0, 0), {"lda": 0.707, "svm": 0.713, "xgboost": 0.630}),
 }
 
 

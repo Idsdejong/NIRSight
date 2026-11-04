@@ -183,7 +183,8 @@ def test_every_configuration_trains_up_to_one_calibration_end(
 def test_the_margin_costs_the_rest_before_round_4_and_the_end_of_the_tap_before_it(
     splits: list[Split],
 ) -> None:
-    windows = SignalCache().windows(splits[0].test, MEAN_SLOPE)
+    setup = TrainingSetup(L1.classes, window=WindowSpec(10, 1, 5))
+    windows = SignalCache().windows(splits[0].test, setup)
 
     without_margin = windows.used(330.0)
     with_margin = windows.used(splits[0].train.until_seconds)

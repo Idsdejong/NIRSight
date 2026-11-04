@@ -35,7 +35,7 @@ class WindowSpec:
 
     window_seconds: float = 10.0
     step_seconds: float = 1.0
-    delay_seconds: float = 5.0
+    delay_seconds: float = 0.0
 
     def __post_init__(self) -> None:
         for name in _FIELDS:

@@ -147,7 +147,7 @@ def test_the_json_has_the_header_and_documented_keys(
         "training",
     ]
     assert data["classes"][1] == {"name": "task", "labels": ["task"]}
-    assert data["window"] == {"window_seconds": 10.0, "step_seconds": 1.0, "delay_seconds": 5.0}
+    assert data["window"] == {"window_seconds": 10.0, "step_seconds": 1.0, "delay_seconds": 0.0}
     assert data["baseline_rule"] == {"kind": "baseline_markers"}
     assert data["processing_sample_rate_hz"] == 4.5
     assert data["training"] == [
