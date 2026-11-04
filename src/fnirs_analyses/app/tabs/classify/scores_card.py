@@ -1,4 +1,4 @@
-"""The Scores card: three tiles, the per-second confusion table, the completed blocks and the
+"""The Scores card: three tiles, the confusion table, the completed blocks and the
 accuracy since onset, or one line saying why scoring is off; then the Behaviour section, with or
 without scores."""
 
@@ -31,7 +31,7 @@ class ScoresCard(Card):
         self._tile_row, self._tiles = _tile_row()
         self.body.addWidget(self._tile_row)
         self._table_row = ResponsiveRow(TABLE_ROW_BREAKPOINT_PX, 20)
-        confusion, self._confusion_note, self._confusion = _section("Per second")
+        confusion, self._confusion_note, self._confusion = _section("Confusion")
         blocks, self._blocks_note, self._blocks = _section("Completed blocks")
         self._table_row.add(confusion, 1)
         self._table_row.add(blocks, 2)
