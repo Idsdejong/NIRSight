@@ -3,12 +3,12 @@
 Each subject's last run held out: a model trained on every run before it and tested on it, for four
 models and two label schemes. Every balanced accuracy here is trial-locked: at `t` s since each
 marker's onset, a trial takes the latest prediction with end ≤ onset + t. "Mean" is its mean over
-t = 1–10 s, the number the app shows. The models are trained with a 5 s label delay, so they lag
-their blocks by about 5 s, and the mean of a rest-vs-tapping model sits near chance
-([limitations](limitations.md)). The [limitations](limitations.md) also explain subject variation
-and rest-decay effects.
+t = 1–10 s, the number the app shows. The models are trained with no label delay, so a window takes
+the class at its end and a model switches near each onset. Every block lasts 10 s, so t = 10 s is the
+next onset, and the scores may partly reflect the blocks' timing. The [limitations](limitations.md)
+explain this, subject variation and rest-decay effects.
 
-- **Run:** 2026-11-04, at `6911882`.
+- **Run:** 2026-11-04, at `0887a0c`.
 - **Command:** `uv run python -m tools.experiments.last_run_held_out_finger_tapping` (about 2 minutes).
 - **Output:** the console only. The models stay in a temporary folder.
 
@@ -21,7 +21,7 @@ and rest-decay effects.
 | Classes | Rest vs tapping (chance 0.50) and which finger (chance 0.20). |
 | Signal | The Reference preset of the dataset's settings, baseline from the markers. |
 | Input | Mean and slope of filtered HbO and HbR per pair; 10 s windows every 1 s. |
-| Training | Labels at `e − D` with D = 5 s, seed 0. D plays no part in the scores. |
+| Training | Labels at `e − D` with D = 0 s, seed 0. |
 | Models | `shrinkage_lda`, `svm`, `logistic_regression` and `xgboost` as in [the tools](../tools.md#training-and-evaluation). |
 | Statistics | Mean and sample SD over subjects; paired differences per subject with a two-sided Wilcoxon signed-rank p, exploratory and uncorrected. |
 
@@ -29,11 +29,11 @@ and rest-decay effects.
 
 Rest vs tapping, the mean over t = 1–10 s:
 
-- S01: LDA 0.440, SVM 0.450, logistic regression 0.427, XGBoost 0.477.
-- S02: LDA 0.511, SVM 0.531, logistic regression 0.514, XGBoost 0.460.
-- S03: LDA 0.457, SVM 0.447, logistic regression 0.477, XGBoost 0.603.
+- S01: LDA 0.717, SVM 0.713, logistic regression 0.693, XGBoost 0.657.
+- S02: LDA 0.803, SVM 0.775, logistic regression 0.795, XGBoost 0.764.
+- S03: LDA 0.627, SVM 0.647, logistic regression 0.630, XGBoost 0.533.
 
-Which finger (chance 0.20): 0.207–0.440.
+Which finger (chance 0.20): 0.167–0.480.
 
 ## Full dataset comparison
 
@@ -41,34 +41,36 @@ Rest vs tapping, over 22 subjects:
 
 | Model | Mean ± SD | Range | t = 3 s | t = 6 s | t = 10 s | Blocks right |
 |---|---:|---:|---:|---:|---:|---:|
-| LDA | 0.518 ± 0.078 | 0.383–0.653 | 0.255 | 0.581 | 0.839 | 0.523 |
-| SVM | 0.510 ± 0.070 | 0.373–0.650 | 0.258 | 0.569 | 0.807 | 0.513 |
-| Logistic regression | 0.514 ± 0.071 | 0.370–0.643 | 0.260 | 0.584 | 0.830 | 0.525 |
-| XGBoost | 0.537 ± 0.069 | 0.407–0.697 | 0.281 | 0.609 | 0.819 | 0.572 |
+| LDA | 0.715 ± 0.105 | 0.467–0.867 | 0.755 | 0.806 | 0.575 | 0.784 |
+| SVM | 0.701 ± 0.093 | 0.497–0.857 | 0.714 | 0.795 | 0.558 | 0.753 |
+| Logistic regression | 0.706 ± 0.097 | 0.507–0.847 | 0.731 | 0.798 | 0.569 | 0.766 |
+| XGBoost | 0.659 ± 0.099 | 0.480–0.803 | 0.688 | 0.729 | 0.527 | 0.718 |
 
 | Model minus SVM | Mean ± SD | Better | Worse | Wilcoxon p |
 |---|---:|---:|---:|---:|
-| LDA | +0.008 ± 0.033 | 14 | 8 | 0.256 |
-| Logistic regression | +0.004 ± 0.016 | 14 | 7 | 0.230 |
-| XGBoost | +0.027 ± 0.071 | 16 | 6 | 0.080 |
+| LDA | +0.015 ± 0.043 | 14 | 8 | 0.223 |
+| Logistic regression | +0.006 ± 0.025 | 11 | 10 | 0.578 |
+| XGBoost | −0.042 ± 0.065 | 5 | 17 | 0.009 |
 
 Which finger (chance 0.20), over 22 subjects:
 
 | Model | Mean ± SD | Range | t = 3 s | t = 6 s | t = 10 s | Blocks right |
 |---|---:|---:|---:|---:|---:|---:|
-| LDA | 0.292 ± 0.080 | 0.147–0.447 | 0.276 | 0.315 | 0.288 | 0.306 |
-| SVM | 0.288 ± 0.115 | 0.033–0.533 | 0.300 | 0.282 | 0.309 | 0.297 |
-| Logistic regression | 0.296 ± 0.103 | 0.107–0.480 | 0.288 | 0.324 | 0.297 | 0.300 |
-| XGBoost | 0.253 ± 0.123 | 0.007–0.600 | 0.252 | 0.252 | 0.270 | 0.255 |
+| LDA | 0.305 ± 0.139 | 0.087–0.533 | 0.309 | 0.309 | 0.279 | 0.303 |
+| SVM | 0.305 ± 0.130 | 0.073–0.653 | 0.321 | 0.309 | 0.279 | 0.327 |
+| Logistic regression | 0.307 ± 0.128 | 0.113–0.593 | 0.318 | 0.309 | 0.279 | 0.318 |
+| XGBoost | 0.275 ± 0.128 | 0.080–0.547 | 0.282 | 0.255 | 0.288 | 0.282 |
 
 | Model minus SVM | Mean ± SD | Better | Worse | Wilcoxon p |
 |---|---:|---:|---:|---:|
-| LDA | +0.004 ± 0.080 | 12 | 10 | 0.897 |
-| Logistic regression | +0.008 ± 0.053 | 14 | 8 | 0.291 |
-| XGBoost | −0.035 ± 0.102 | 8 | 13 | 0.164 |
+| LDA | −0.000 ± 0.086 | 11 | 11 | 0.702 |
+| Logistic regression | +0.002 ± 0.039 | 11 | 11 | 0.661 |
+| XGBoost | −0.029 ± 0.087 | 8 | 14 | 0.131 |
 
-No model differs clearly from the SVM on the mean, in either scheme. The curves rise with the time
-since onset for rest vs tapping, from 0.255–0.281 at 3 s to 0.807–0.839 at 10 s; for which finger they stay flat.
+For rest vs tapping, XGBoost is lower than the SVM on the mean (−0.042, 17 of 22 subjects, p
+0.009, uncorrected), and LDA and logistic regression can't be told from it. For which finger, no
+model differs clearly from the SVM. The rest-vs-tapping curves go from 0.688–0.755 at 3 s to
+0.729–0.806 at 6 s and back to 0.527–0.575 at 10 s, the next onset; for which finger they stay flat.
 
 ## Validation
 

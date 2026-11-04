@@ -5,7 +5,7 @@ over t = 1–10 s since each marker's onset, the number the app shows. Algorithm
 [program methods](../../program/methods.md); export provenance is in the
 [TS replication report](../turbosatori/replication.md).
 
-- **Run:** 2026-11-04, at `6911882`.
+- **Run:** 2026-11-04, at `0887a0c`.
 - **Command:** `uv run python -m tools.experiments.last_run_held_out_finger_tapping` (about 2 minutes).
 - **Output:** the console only. The models stay in a temporary folder.
 
@@ -24,30 +24,33 @@ over t = 1–10 s since each marker's onset, the number the app shows. Algorithm
     and window ends in batch and headless session for whole input, single samples, chunks of 7,
     random/empty chunks and a prefix plus the rest; every intermediate prediction prefix was
     checked.
-  - S01R1 → S01R2 with LDA at age 32: mean 0.480, and 0.167, 0.500 and 0.933 at t = 3, 6
-    and 10 s, over 30 trials, with 11 of 30 blocks right. A session replay of it equals
+  - S01R1 → S01R2 with LDA at age 32: mean 0.690, and 0.700, 0.767 and 0.600 at t = 3, 6
+    and 10 s, over 30 trials, with 22 of 30 blocks right. A session replay of it equals
     the scoring path exactly.
   - 67 runs, none rejected; 22 subjects with a held-out run; S15/S23 lack a second run and S25 is in
     a dataset of its own. 352 model evaluations, all with a score. Seed 0, both label schemes, the
-    baseline from the markers, 10 s windows / 1 s steps, a 5 s label delay in training, mean and slope
+    baseline from the markers, 10 s windows / 1 s steps, no label delay in training, mean and slope
     of filtered HbO/HbR. Each subject trains on every run before the last and is tested on the last.
   - Mean ± sample SD of balanced accuracy over 22 subjects, in percent. Differences are paired
     TS_INSPIRED minus REFERENCE in percentage points, with the subjects better / worse and an
     uncorrected two-sided Wilcoxon p; chance is 50% / 20%. These compare the complete presets, not age
-    alone. One seed, no tuning or claim of universal superiority. The models lag their blocks by about
-    5 s, so the rest-vs-tapping means sit near chance ([limitations](limitations.md)).
+    alone. One seed, no tuning or claim of universal superiority. Every block lasts 10 s, so the scores
+    may partly reflect the blocks' timing ([limitations](limitations.md)).
 
     | Task | Model | REFERENCE | TS_INSPIRED | Paired difference | Better / worse | p |
     | --- | --- | ---: | ---: | ---: | ---: | ---: |
-    | rest vs tapping | LDA | 51.8 ± 7.8 | 51.7 ± 6.9 | −0.1 ± 3.4 | 12 / 10 | 0.974 |
-    | rest vs tapping | SVM | 51.0 ± 7.0 | 50.2 ± 6.4 | −0.8 ± 2.7 | 8 / 13 | 0.164 |
-    | rest vs tapping | Logistic regression | 51.4 ± 7.1 | 51.4 ± 6.7 | +0.1 ± 2.4 | 12 / 9 | 0.917 |
-    | rest vs tapping | XGBoost | 53.7 ± 6.9 | 52.3 ± 7.0 | −1.4 ± 3.4 | 6 / 14 | 0.035 |
-    | which finger | LDA | 29.2 ± 8.0 | 29.0 ± 10.9 | −0.2 ± 7.8 | 11 / 11 | 0.745 |
-    | which finger | SVM | 28.8 ± 11.5 | 25.9 ± 9.4 | −2.9 ± 7.4 | 7 / 15 | 0.121 |
-    | which finger | Logistic regression | 29.6 ± 10.3 | 26.6 ± 10.4 | −3.0 ± 6.4 | 7 / 15 | 0.025 |
-    | which finger | XGBoost | 25.3 ± 12.3 | 23.2 ± 9.3 | −2.1 ± 10.5 | 10 / 9 | 0.494 |
+    | rest vs tapping | LDA | 71.5 ± 10.5 | 68.2 ± 9.9 | −3.3 ± 4.5 | 4 / 17 | 0.002 |
+    | rest vs tapping | SVM | 70.1 ± 9.3 | 66.4 ± 9.4 | −3.6 ± 4.2 | 5 / 17 | 0.001 |
+    | rest vs tapping | Logistic regression | 70.6 ± 9.7 | 67.8 ± 9.2 | −2.9 ± 4.1 | 5 / 17 | 0.003 |
+    | rest vs tapping | XGBoost | 65.9 ± 9.9 | 63.4 ± 9.3 | −2.5 ± 4.1 | 5 / 17 | 0.009 |
+    | which finger | LDA | 30.5 ± 13.9 | 27.5 ± 12.1 | −3.0 ± 8.9 | 9 / 13 | 0.072 |
+    | which finger | SVM | 30.5 ± 13.0 | 26.9 ± 13.0 | −3.6 ± 8.5 | 6 / 16 | 0.057 |
+    | which finger | Logistic regression | 30.7 ± 12.8 | 26.4 ± 13.2 | −4.3 ± 6.2 | 3 / 17 | 0.003 |
+    | which finger | XGBoost | 27.5 ± 12.8 | 24.0 ± 11.5 | −3.5 ± 9.2 | 8 / 13 | 0.095 |
 
+  - For rest vs tapping, TS_INSPIRED is lower with all four models, by 2.5–3.6 points
+    (paired SD 4.1–4.5; lower in 17 of 22 subjects each). For which finger the differences
+    point the same way, and only logistic regression's has a small p.
   - Validation: six of the 352 combinations were replayed in a headless session, with predictions
     and trial curves equal to the scoring path's exactly. A second run printed the same output. Ruff
     is clean and the whole suite passes, `data` tests included.

@@ -161,8 +161,8 @@ new onset. Each finger mostly follows the same predecessor:
 | B4 | MiniRocket + ridge | Non-pretrained control for any deep model. |
 
 For reference, the project's M9 comparison on Scout used different folds and windows. With LDA, its
-trial-locked balanced accuracy over t = 1–10 s reached a mean of 0.52 for rest vs tap (0.84 at 10 s),
-and 0.29 for which finger against 0.20 chance ([results](../experiments/classifier-comparison.md)).
+trial-locked balanced accuracy over t = 1–10 s reached a mean of 0.715 for rest vs tap (0.806 at 6 s),
+and 0.305 for which finger against 0.20 chance ([results](../experiments/classifier-comparison.md)).
 
 ## The MtReNIRS model
 
