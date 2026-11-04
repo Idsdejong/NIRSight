@@ -14,6 +14,8 @@ from tests.tools.experiments import rounds
 from tools.datasets.sport2 import CALIBRATION_ROUNDS, ROUNDS, TAPS_PER_ROUND
 from tools.experiments.splits import (
     ALL_TRIALS,
+    BETWEEN_RUNS_END_RULE,
+    WITHIN_RUN_END_RULE,
     between_runs_split,
     group_onsets,
     leave_one_group_out,
@@ -25,6 +27,7 @@ from tools.experiments.subjects import first_runs
 FINGER_TAPPING = REPO_ROOT / "data" / "bids" / "finger-tapping-2025"
 SPORT2 = REPO_ROOT / "data" / "bids" / "sport2"
 FINGERS = {"thumb", "index", "middle", "ring", "little"}
+LONGEST_WINDOW = 10.0
 
 
 @pytest.fixture
@@ -76,17 +79,35 @@ def test_a_marker_file_that_isnt_the_protocol_is_refused(
 def test_a_split_within_a_run_calibrates_on_the_first_rounds_and_tests_the_others(
     run: Path,
 ) -> None:
-    split = within_run_split("01", run, TAPS_PER_ROUND, CALIBRATION_ROUNDS)
+    split = within_run_split("01", run, TAPS_PER_ROUND, CALIBRATION_ROUNDS, LONGEST_WINDOW)
 
     assert (split.subject, split.dataset) == ("01", "study")
     assert split.train.path == split.test == run
-    assert split.train.until_seconds == 330.0  # the onset of round 4's first tap
+    assert split.test_start_seconds == 330.0  # the onset of round 4's first tap
+    assert split.train.until_seconds == 320.0  # W_max before it
+    assert split.calibration_end_rule == WITHIN_RUN_END_RULE
     assert split.train_group_starts == (30.0, 130.0, 230.0)
     assert list(split.test_trials) == [ALL_TRIALS, "4", "5"]
 
 
+def test_the_calibration_end_follows_the_longest_window_and_the_test_doesnt(run: Path) -> None:
+    short = within_run_split("01", run, TAPS_PER_ROUND, CALIBRATION_ROUNDS, 5.0)
+    long = within_run_split("01", run, TAPS_PER_ROUND, CALIBRATION_ROUNDS, 25.0)
+
+    assert (short.train.until_seconds, long.train.until_seconds) == (325.0, 305.0)
+    assert short.test_trials == long.test_trials
+    assert short.test_start_seconds == long.test_start_seconds == 330.0
+
+
+def test_a_longest_window_must_be_positive(run: Path) -> None:
+    with pytest.raises(ValueError, match="longest window must be > 0 s; got 0"):
+        within_run_split("01", run, TAPS_PER_ROUND, CALIBRATION_ROUNDS, 0.0)
+
+
 def test_the_test_rounds_hold_their_taps_and_rests(run: Path) -> None:
-    trials = within_run_split("01", run, TAPS_PER_ROUND, CALIBRATION_ROUNDS).test_trials
+    trials = within_run_split(
+        "01", run, TAPS_PER_ROUND, CALIBRATION_ROUNDS, LONGEST_WINDOW
+    ).test_trials
 
     assert [marker.value for marker in trials["4"]] == [
         name for tap in ROUNDS[3] for name in (tap, "rest")
@@ -102,7 +123,7 @@ def test_the_test_rounds_hold_their_taps_and_rests(run: Path) -> None:
 
 def test_a_split_needs_a_group_left_to_test(run: Path) -> None:
     with pytest.raises(ValueError, match="has 5 groups; 5 can't calibrate"):
-        within_run_split("01", run, TAPS_PER_ROUND, 5)
+        within_run_split("01", run, TAPS_PER_ROUND, 5, LONGEST_WINDOW)
 
 
 def test_a_split_between_runs_tests_every_trial_of_the_second(
@@ -116,6 +137,8 @@ def test_a_split_between_runs_tests_every_trial_of_the_second(
 
     assert split.train.path == first and split.train.until_seconds is None
     assert split.test == second
+    assert split.test_start_seconds is None
+    assert split.calibration_end_rule == BETWEEN_RUNS_END_RULE
     assert list(split.test_trials) == [ALL_TRIALS]
     assert split.test_trials[ALL_TRIALS] == prepare_recording(second).translated_markers
     assert split.train_group_starts == (30.0, 130.0, 230.0, 330.0, 430.0)
@@ -152,9 +175,11 @@ def test_sport2s_order_and_split_come_from_its_markers() -> None:
             list(names) for names in ROUNDS
         ], subject
 
-        split = within_run_split(subject, path, TAPS_PER_ROUND, CALIBRATION_ROUNDS)
+        split = within_run_split(subject, path, TAPS_PER_ROUND, CALIBRATION_ROUNDS, LONGEST_WINDOW)
 
-        assert split.train.until_seconds == group_onsets(prepared, TAPS_PER_ROUND)[3]
+        round_4 = group_onsets(prepared, TAPS_PER_ROUND)[3]
+        assert split.test_start_seconds == round_4
+        assert split.train.until_seconds == round_4 - LONGEST_WINDOW
         assert [marker.value for marker in split.test_trials["4"][:2]] == ["ring", "rest"]
         assert [marker.value for marker in split.test_trials["5"][:2]] == ["little", "rest"]
 

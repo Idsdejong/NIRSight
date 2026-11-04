@@ -11,6 +11,7 @@ import pytest
 
 from fnirs_analyses.classify.predictions import Predictions
 from fnirs_analyses.classify.scoring import score_trials
+from fnirs_analyses.classify.windows import WindowSpec
 from fnirs_analyses.core.events import Marker
 from tests.fnirs_analyses.helpers import REPO_ROOT
 from tests.tools.experiments import rounds
@@ -26,9 +27,9 @@ from tools.experiments.results import (
     tree_state,
     write_record,
 )
-from tools.experiments.splits import ALL_TRIALS, within_run_split
+from tools.experiments.splits import ALL_TRIALS, WITHIN_RUN_END_RULE, within_run_split
 from tools.experiments.subjects import apply_inclusion, first_runs, included_subjects
-from tools.experiments.sweep import Configuration, sweep
+from tools.experiments.sweep import Configuration, longest_window_seconds, sweep
 from tools.training.training import TrainingSetup, shrinkage_lda, svm
 
 SPORT2 = REPO_ROOT / "data" / "bids" / "sport2"
@@ -118,16 +119,18 @@ def grid(setup: TrainingSetup) -> tuple[Configuration, ...]:
 @pytest.fixture
 def results(tmp_path: Path, rng: np.random.Generator):
     folder = rounds.new_dataset(tmp_path / "data")
+    configurations = grid(TrainingSetup(L1.classes))
     splits = [
         within_run_split(
             subject,
             rounds.add_run(folder, subject, 1, rounds.tap_recording(rng)),
             TAPS_PER_ROUND,
             CALIBRATION_ROUNDS,
+            longest_window_seconds(configurations),
         )
         for subject in ("01", "02", "03")
     ]
-    return sweep(splits, grid(TrainingSetup(L1.classes)), seed=5, replays=3)
+    return sweep(splits, configurations, seed=5, replays=3)
 
 
 def test_a_record_is_never_overwritten(tmp_path: Path, results) -> None:
@@ -195,6 +198,11 @@ def test_a_sweep_runs_from_splits_to_a_record_and_the_papers_numbers(
     assert settings["dataset"] == "study"
     assert settings["seed"] == 5
     assert settings["objective_seconds"] == [1.0, 10.0]
+    assert settings["calibration"] == {
+        "longest_window_seconds": 10.0,
+        "end_rule": WITHIN_RUN_END_RULE,
+        "ends_seconds": {"01": 320.0, "02": 320.0, "03": 320.0},
+    }
     assert settings["subjects"] == ["01", "02", "03"]
     assert settings["constants"] == {"max_bad_pairs": 2, "kept": ["01", "02", "03"]}
     assert len(settings["replayed"]) == 3
@@ -220,21 +228,29 @@ def test_a_small_grid_on_real_subjects_passes_the_session_check(tmp_path: Path) 
     if not SPORT2.is_dir():
         pytest.skip(f"needs the dataset {SPORT2}")
     included = included_subjects(apply_inclusion(first_runs(SPORT2, 1)))[:2]
-    splits = [
-        within_run_split(item.subject, item.runs[0], TAPS_PER_ROUND, CALIBRATION_ROUNDS)
-        for item in included
-    ]
     setup = TrainingSetup.from_dataset(SPORT2, L2.classes)
     configurations = (
         Configuration("mean-slope", "L2", "lda", setup, shrinkage_lda),
         Configuration(
-            "mean",
+            "mean-short",
             "L2",
             "lda",
-            TrainingSetup.from_dataset(SPORT2, L2.classes, features=("mean",)),
+            TrainingSetup.from_dataset(
+                SPORT2, L2.classes, features=("mean",), window=WindowSpec(8, 1, 5)
+            ),
             shrinkage_lda,
         ),
     )
+    splits = [
+        within_run_split(
+            item.subject,
+            item.runs[0],
+            TAPS_PER_ROUND,
+            CALIBRATION_ROUNDS,
+            longest_window_seconds(configurations),
+        )
+        for item in included
+    ]
 
     found = sweep(splits, configurations, seed=0, replays=2)
     write_record(tmp_path / "record", found, STATE, {})
@@ -244,3 +260,6 @@ def test_a_small_grid_on_real_subjects_passes_the_session_check(tmp_path: Path) 
         (split.subject, "L2") for split in splits
     }
     assert (tmp_path / "record" / "curves.csv").is_file()
+    for score in found.scores:
+        round_4 = score.curves["4"]
+        assert round_4.n_trials[round_4.times_seconds == 1.0] == 10, score.configuration

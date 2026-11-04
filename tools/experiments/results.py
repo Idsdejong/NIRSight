@@ -6,8 +6,9 @@ A record's folder (``reports/experiments/data/<record>/``) holds:
   trials and time since onset.
 - ``selected.csv``: the same for the configuration nested selection chose for each subject, with
   its objective on the other subjects. These are the numbers to report.
-- ``settings.json``: every constant, the dataset, the commit and whether the tree was dirty. A dirty
-  tree makes the record exploratory, whatever its plan said; the commit proves the plan came first.
+- ``settings.json``: every constant, the dataset, the commit, whether the tree was dirty and how
+  calibration ended. A dirty tree makes the record exploratory, whatever its plan said; the commit
+  proves the plan came first.
 
 ``paper_numbers.py`` turns numbers from those CSVs into the paper's ``.tex``.
 
@@ -140,6 +141,11 @@ def settings_record(
         "seed": results.seed,
         "times_seconds": [float(t) for t in results.times_seconds],
         "objective_seconds": list(OBJECTIVE_SECONDS),
+        "calibration": {
+            "longest_window_seconds": results.longest_window_seconds,
+            "end_rule": results.calibration_end_rule,
+            "ends_seconds": dict(results.calibration_ends_seconds),
+        },
         "subjects": list(dict.fromkeys(score.subject for score in results.scores)),
         "replayed": [list(pair) for pair in results.replayed],
         "constants": _jsonable(constants),

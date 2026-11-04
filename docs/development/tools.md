@@ -91,12 +91,13 @@ program's baseline flags.
 **Splits** (`splits.py`): what a subject's model trains on and is tested on, from the recordings'
 own markers, never from hard-coded times.
 
-- `within_run_split(subject, path, group_size, calibration_groups)`: a run with no other run has
-  held-out time. Its task markers fall into groups (Sport2: every 5th tap onset starts a round). The
-  first groups calibrate, and training stops at the onset of the first test group's first task
-  (`TrainingItem.until_seconds`: 330 s on Sport2, round 4's first tap). `Split.test_trials` holds
-  the test trials together (`ALL_TRIALS`) and per group (`"4"`, `"5"`), so round 5, which breaks the
-  predecessor pattern, is scored apart from round 4.
+- `within_run_split(subject, path, group_size, calibration_groups, longest_window_seconds)`: a run
+  with no other run has held-out time. Its task markers fall into groups (Sport2: every 5th tap
+  onset starts a round). The first groups calibrate, and training stops W_max, the grid's longest
+  window (`sweep.longest_window_seconds(configurations)`), before the onset of the first test group's
+  first task (`TrainingItem.until_seconds`: 320 s on Sport2 with W_max = 10 s, round 4's first tap
+  being at 330 s). `Split.test_trials` holds the test trials together (`ALL_TRIALS`) and per group
+  (`"4"`, `"5"`), so round 5, which breaks the predecessor pattern, is scored apart from round 4.
 - `between_runs_split(subject, train, test, group_size)`: train on one whole run, test on all of
   another (finger-tapping-2025: run 1, then run 2, rest vs tapping only, since its fixed finger order
   makes finger labels untestable).
@@ -107,9 +108,18 @@ own markers, never from hard-coded times.
   window overlapping the left-out group's span is dropped from that fold, since neighbouring windows
   share samples.
 
-On a split within a run the session predicts only after the trained span, so a window overlapping
-it is not tested. With a 10 s window, round 4's first tap therefore counts only from about t = 10 s,
-and the number of trials per t says so.
+Why calibration ends W_max early: a session predicts only from the end of what a model trained on +
+its W, so no test window overlaps trained samples. With the margin and a step of at most 1 s, every
+window length has a prediction by 1 s after the first test trial's onset, so every configuration of
+a sweep trains up to one calibration end and is graded on the same trials at every t of the objective
+(1–10 s), and a window-length sweep stays a fair comparison. Before onset a longer window can still
+have one trial fewer, since its first prediction comes later, so pre-onset times aren't comparable
+across window lengths for that one trial. The cost is what the margin
+takes from calibration: with W_max = 10 s and D = 5 s, 10 windows, the 5 of the rest before round 4
+that ended by its onset and the 5 labelled in the last 5 s of the tap before it. A longer W_max takes
+more. `sweep` and `dry_run` refuse splits cut for
+another grid (`check_calibration`), and nested selection refuses configurations graded on different
+trials (`check_same_trials`). W_max, the rule and each subject's end go to `settings.json`.
 
 **The scoring path** (`batch_scoring.py`): a headless replay is the reference, but it is too slow
 for a sweep.
@@ -145,7 +155,8 @@ is paired within subject:
 - `nested_selection(scores)` gives, per label scheme, model and target subject, the configuration
   with the best mean objective on the *other* subjects, and the target's curves under it. A tie goes
   to the first configuration of the grid. It needs no retraining: the cost is configurations ×
-  subjects, not × subjects².
+  subjects, not × subjects². It refuses configurations that a subject has graded on different trials
+  at a time of the objective (`check_same_trials`).
 
 **The sweep** (`sweep.py`):
 
@@ -183,8 +194,8 @@ is paired within subject:
     `curves.csv` grows with the grid: subjects × configurations × sets of trials × times.
   - `settings.json` (format `fnirs-analyses/experiment-settings`): the commit, `dirty`, `exploratory`
     (a dirty tree makes the record exploratory, whatever its plan said), the dataset, the regime, the
-    seed, the times, the objective, the subjects, the replayed pairs, the launcher's `constants` and
-    each configuration in full.
+    seed, the times, the objective, `calibration` (W_max, the end rule and each subject's end), the
+    subjects, the replayed pairs, the launcher's `constants` and each configuration in full.
 - `write_numbers(path, folder, numbers)` writes each `NamedNumber` as a `\newcommand` line of a
   `.tex` file: its name, the CSV and rows it comes from, the column, the statistic (`STATISTICS`) and
   the format. It writes nothing when any number can't come from the data: no matching row, a

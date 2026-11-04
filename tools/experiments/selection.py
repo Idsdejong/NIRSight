@@ -5,6 +5,9 @@ included subjects, and the target's score is its score under that configuration,
 test data plays no part in choosing what it is scored with. There is one configuration per label
 scheme and model. Each subject's curve is stored once, so this needs no retraining: its cost is
 configurations × subjects, not × subjects². Pure functions of the stored curves.
+
+Configurations are only compared on the same trials: ``check_same_trials`` refuses a set of scores
+in which one subject's configurations are graded on different trials at a time of the objective.
 """
 
 from __future__ import annotations
@@ -14,6 +17,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
+from fnirs_analyses.classify.model import NO_CLASS
 from fnirs_analyses.classify.scoring import TrialScores
 from tools.experiments.splits import ALL_TRIALS
 
@@ -61,13 +65,33 @@ def selection_objective(
     fewer points. Raise ``ValueError`` when the curve has no time within ``seconds``.
     """
     times = curve.times_seconds
-    within = (times >= seconds[0]) & (times <= seconds[1])
+    within = _within(curve, seconds)
     if not within.any():
         raise ValueError(
             f"The curve's times {times[0]:g} to {times[-1]:g} s have none within "
             f"{seconds[0]:g}–{seconds[1]:g} s; score the trials at those times"
         )
     return float(curve.balanced_accuracy[within].mean())
+
+
+def check_same_trials(
+    scores: Sequence[ConfigurationScore], seconds: tuple[float, float] = OBJECTIVE_SECONDS
+) -> None:
+    """Raise ``ValueError`` unless, per label scheme and subject, every configuration is graded on
+    the same trials at every time within ``seconds``, over all the test trials."""
+    first: dict[tuple[str, str], tuple[str, np.ndarray, np.ndarray]] = {}
+    for score in scores:
+        curve = score.curves[ALL_TRIALS]
+        counted = curve.predicted[:, _within(curve, seconds)] != NO_CLASS
+        seen = first.setdefault(
+            (score.scheme, score.subject), (score.configuration, curve.onsets, counted)
+        )
+        if not (np.array_equal(seen[1], curve.onsets) and np.array_equal(seen[2], counted)):
+            raise ValueError(
+                f"{score.scheme} {score.subject}: {seen[0]} and {score.configuration} are graded "
+                f"on different trials within {seconds[0]:g}–{seconds[1]:g} s, so comparing them "
+                "isn't fair; check where calibration ends"
+            )
 
 
 def nested_selection(
@@ -77,8 +101,10 @@ def nested_selection(
 
     A tie goes to the configuration scored first, so the grid's order decides and the result is
     the same every time. Raise ``ValueError`` with fewer than two subjects, when a configuration
-    lacks a subject (each would be compared on different subjects), or when an objective is NaN.
+    lacks a subject (each would be compared on different subjects), when configurations are graded
+    on different trials (``check_same_trials``), or when an objective is NaN.
     """
+    check_same_trials(scores, seconds)
     groups: dict[tuple[str, str], list[ConfigurationScore]] = {}
     for score in scores:
         groups.setdefault((score.scheme, score.model), []).append(score)
@@ -105,6 +131,11 @@ def nested_selection(
                 )
             )
     return selected
+
+
+def _within(curve: TrialScores, seconds: tuple[float, float]) -> np.ndarray:
+    times = curve.times_seconds
+    return (times >= seconds[0]) & (times <= seconds[1])
 
 
 def _objectives(

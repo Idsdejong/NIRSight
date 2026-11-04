@@ -138,6 +138,9 @@ class SweepResults:
     - ``scores``: each subject under each configuration, by subject in the order of the splits.
     - ``selections``: nested selection's choice per target subject, scheme and model.
     - ``replayed``: the ``(subject, configuration name)`` pairs a session reproduced exactly.
+    - ``longest_window_seconds``: W_max, the grid's longest window.
+    - ``calibration_end_rule``: how calibration ends were set, in words.
+    - ``calibration_ends_seconds``: where each subject's ended; None for a whole run.
     """
 
     dataset: str
@@ -148,6 +151,36 @@ class SweepResults:
     scores: tuple[ConfigurationScore, ...]
     selections: tuple[Selection, ...]
     replayed: tuple[tuple[str, str], ...]
+    longest_window_seconds: float
+    calibration_end_rule: str
+    calibration_ends_seconds: Mapping[str, float | None]
+
+
+def longest_window_seconds(configurations: Sequence[Configuration]) -> float:
+    """Return W_max, the grid's longest window in s: what a split within a run ends its calibration
+    before the test by (``within_run_split``). Raise ``ValueError`` for an empty grid."""
+    if not configurations:
+        raise ValueError("A sweep needs one or more configurations")
+    return max(configuration.setup.window.window_seconds for configuration in configurations)
+
+
+def check_calibration(splits: Sequence[Split], configurations: Sequence[Configuration]) -> None:
+    """Raise ``ValueError`` unless every split within a run ends its calibration W_max of this
+    grid before its test, so that every configuration trains on the same data and is graded on the
+    same trials, or when splits of different kinds are mixed."""
+    if len({split.calibration_end_rule for split in splits}) > 1:
+        raise ValueError("A sweep's splits need one calibration end rule; don't mix their kinds")
+    longest = longest_window_seconds(configurations)
+    for split in splits:
+        if split.test_start_seconds is None:
+            continue
+        expected = split.test_start_seconds - longest
+        if split.train.until_seconds != expected:
+            raise ValueError(
+                f"{split.subject}: calibration ends at {split.train.until_seconds:g} s, but this "
+                f"grid's longest window of {longest:g} s needs {expected:g} s; cut the split with "
+                "longest_window_seconds(configurations)"
+            )
 
 
 def check_budget(configurations: Sequence[Configuration]) -> None:
@@ -186,10 +219,11 @@ def sweep(
     ``splits`` are the included subjects of one dataset. ``replays`` pairs, chosen from ``seed``,
     are replayed in a session (at most all of them); a replayable regime needs at least one, so no
     run goes unchecked. Subjects run in parallel on ``n_jobs`` processes, with ``seed`` passed to
-    every estimator. Raise ``ValueError`` for a grid that breaks the budget or splits of several
-    datasets, and ``SessionMismatch`` when a session differs.
+    every estimator. Raise ``ValueError`` for a grid that breaks the budget, splits not cut for this
+    grid or splits of several datasets, and ``SessionMismatch`` when a session differs.
     """
     check_budget(configurations)
+    check_calibration(splits, configurations)
     datasets = {split.dataset for split in splits}
     if len(datasets) != 1:
         raise ValueError(f"A sweep runs on the subjects of one dataset; got {sorted(datasets)}")
@@ -222,6 +256,9 @@ def sweep(
         scores,
         tuple(nested_selection(scores)),
         tuple(replayed) if regime.replayable else (),
+        longest_window_seconds(configurations),
+        splits[0].calibration_end_rule,
+        {split.subject: split.train.until_seconds for split in splits},
     )
 
 

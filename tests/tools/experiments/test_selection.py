@@ -7,9 +7,11 @@ import math
 import numpy as np
 import pytest
 
+from fnirs_analyses.classify.model import NO_CLASS
 from fnirs_analyses.classify.scoring import TrialScores
 from tools.experiments.selection import (
     ConfigurationScore,
+    check_same_trials,
     nested_selection,
     selection_objective,
 )
@@ -111,6 +113,51 @@ def test_a_tie_goes_to_the_first_configuration_of_the_grid() -> None:
     ]
 
     assert {item.configuration for item in nested_selection(scores)} == {"first"}
+
+
+def counted_curve(counted_at_three: bool) -> TrialScores:
+    """Return a curve of two trials; the second counts at t = 3 s only when ``counted_at_three``."""
+    base = curve(0.7)
+    predicted = np.zeros((2, len(TIMES)), dtype=np.int64)
+    predicted[1, TIMES == 3.0] = 0 if counted_at_three else NO_CLASS
+    object.__setattr__(base, "predicted", predicted)
+    object.__setattr__(base, "onsets", np.array([10.0, 20.0]))
+    return base
+
+
+def trials_score(configuration: str, counted_at_three: bool, subject: str = "01", scheme="L1"):
+    return ConfigurationScore(
+        subject, scheme, "lda", configuration, {ALL_TRIALS: counted_curve(counted_at_three)}
+    )
+
+
+def test_configurations_graded_on_the_same_trials_pass() -> None:
+    check_same_trials([trials_score("a", True), trials_score("b", True)])
+
+
+def test_configurations_graded_on_different_trials_are_refused() -> None:
+    scores = [trials_score("a", True), trials_score("b", False)]
+
+    with pytest.raises(ValueError, match="L1 01: a and b are graded on different trials"):
+        check_same_trials(scores)
+    with pytest.raises(ValueError, match="graded on different trials"):
+        nested_selection(scores)
+
+
+def test_only_the_objectives_times_have_to_match() -> None:
+    scores = [trials_score("a", True), trials_score("b", False)]
+
+    check_same_trials(scores, seconds=(4.0, 10.0))  # t = 3 s is outside it
+
+
+def test_each_subject_and_scheme_has_its_own_trials() -> None:
+    check_same_trials(
+        [
+            trials_score("a", True, subject="01"),
+            trials_score("a", False, subject="02"),
+            trials_score("b", False, subject="01", scheme="L2"),
+        ]
+    )
 
 
 def test_selecting_on_others_needs_another_subject() -> None:

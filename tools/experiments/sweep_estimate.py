@@ -19,6 +19,7 @@ from tools.experiments.sweep import (
     Configuration,
     Regime,
     check_budget,
+    check_calibration,
     replay_pair,
 )
 from tools.training.training import TrainingSetup
@@ -89,9 +90,11 @@ def dry_run(
 ) -> DryRun:
     """Return the timing of the first subject under the first configuration, with the sweep's size.
 
-    Raise ``ValueError`` for a grid that breaks the budget, or without a subject.
+    Raise ``ValueError`` for a grid that breaks the budget, splits not cut for this grid, or
+    without a subject.
     """
     check_budget(configurations)
+    check_calibration(splits, configurations)
     if not splits:
         raise ValueError("A dry run needs one or more subjects")
     split, configuration = splits[0], configurations[0]

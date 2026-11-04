@@ -5,10 +5,12 @@ Two kinds, both from the recordings' own markers, never from hard-coded times:
 - **Between runs** (``between_runs_split``): train on one whole run, test on another.
 - **Within a run** (``within_run_split``): the run's task markers fall into groups of a set size;
   the first groups calibrate and the rest are the test. A run with no other run has held-out time
-  instead of a held-out run. Training stops at the onset of the first test group's first task
-  (``TrainingItem.until_seconds``), so a session predicts only after the trained span. A window
-  overlapping that span is not tested: the first test trial counts only from the first end at or
-  after the span's end + W, and the number of trials per time since onset says so.
+  instead of a held-out run. Training stops the grid's longest window W_max before the onset of the
+  first test group's first task (``TrainingItem.until_seconds``). A session predicts only from the
+  end of what a model trained on + its W, so a window never overlaps trained samples, and with this
+  margin and a step of at most 1 s every window length has a prediction by 1 s after the first test
+  trial's onset. So every configuration of a sweep trains up to one calibration end and is graded on
+  the same trials from then on.
 
 A task marker's group holds it and every marker up to the next group's first task marker, so the
 rest after a task belongs to that task's group. Windows before the first group's first task join
@@ -29,6 +31,10 @@ from fnirs_analyses.session.preparation import PreparedRun
 from tools.training.training import TrainingItem
 
 ALL_TRIALS = "all"  # the key of every test trial together in ``Split.test_trials``
+WITHIN_RUN_END_RULE = (
+    "the onset of the first test group's first task minus the grid's longest window"
+)
+BETWEEN_RUNS_END_RULE = "the whole training run"
 
 
 @dataclass(frozen=True, slots=True)
@@ -42,6 +48,8 @@ class Split:
       ``ALL_TRIALS`` for every test trial, and each test group's number for a split within a run.
     - ``train_group_starts``: s on the train recording's session axis, where each of its groups of
       trials starts: what a model tuning itself leaves out in turn.
+    - ``test_start_seconds``: on a split within a run, the first test trial's onset; None between
+      runs, where training and test share no samples.
     """
 
     subject: str
@@ -50,6 +58,12 @@ class Split:
     test: Path
     test_trials: Mapping[str, tuple[Marker, ...]]
     train_group_starts: tuple[float, ...]
+    test_start_seconds: float | None = None
+
+    @property
+    def calibration_end_rule(self) -> str:
+        """Return how the calibration end was set, in words for a record."""
+        return BETWEEN_RUNS_END_RULE if self.test_start_seconds is None else WITHIN_RUN_END_RULE
 
 
 def group_onsets(prepared: PreparedRun, group_size: int) -> np.ndarray:
@@ -85,13 +99,23 @@ def between_runs_split(subject: str, train: Path, test: Path, group_size: int) -
     )
 
 
-def within_run_split(subject: str, path: Path, group_size: int, calibration_groups: int) -> Split:
+def within_run_split(
+    subject: str,
+    path: Path,
+    group_size: int,
+    calibration_groups: int,
+    longest_window_seconds: float,
+) -> Split:
     """Return a split of the run at ``path``: its first ``calibration_groups`` groups calibrate,
     and the later ones are the test.
 
-    The test trials are every marker from the first test group's onset on, together and per group,
-    by the group's number from 1. Raise ``ValueError`` when no group is left to test.
+    Calibration ends ``longest_window_seconds``, W_max of the grid
+    (``sweep.longest_window_seconds``), before the first test group's onset. The test trials are
+    every marker from that onset on, together and per group, by the group's number from 1. Raise
+    ``ValueError`` when no group is left to test or W_max isn't > 0.
     """
+    if not longest_window_seconds > 0:
+        raise ValueError(f"The grid's longest window must be > 0 s; got {longest_window_seconds}")
     prepared = prepare_recording(path)
     onsets = group_onsets(prepared, group_size)
     if calibration_groups < 1 or calibration_groups >= len(onsets):
@@ -99,10 +123,10 @@ def within_run_split(subject: str, path: Path, group_size: int, calibration_grou
             f"{path.name} has {len(onsets)} groups; {calibration_groups} can't calibrate and "
             "leave some to test"
         )
-    calibration_end = float(onsets[calibration_groups])
+    test_start = float(onsets[calibration_groups])
     markers = prepared.translated_markers
     test_trials = {
-        ALL_TRIALS: tuple(marker for marker in markers if marker.time >= calibration_end),
+        ALL_TRIALS: tuple(marker for marker in markers if marker.time >= test_start),
     }
     for number in range(calibration_groups, len(onsets)):
         stop = float(onsets[number + 1]) if number + 1 < len(onsets) else np.inf
@@ -112,10 +136,11 @@ def within_run_split(subject: str, path: Path, group_size: int, calibration_grou
     return Split(
         subject,
         prepared.ref.dataset,
-        TrainingItem(path, calibration_end),
+        TrainingItem(path, test_start - longest_window_seconds),
         Path(path),
         test_trials,
         tuple(float(onset) for onset in onsets[:calibration_groups]),
+        test_start,
     )
 
 

@@ -8,7 +8,9 @@ from pathlib import Path
 import numpy as np
 import pytest
 
+from fnirs_analyses.classify.model import NO_CLASS
 from fnirs_analyses.classify.predictions import Predictions
+from fnirs_analyses.classify.windows import WindowSpec
 from tests.fnirs_analyses import helpers
 from tests.tools.experiments import rounds
 from tools.datasets.finger_tapping import L1, L2
@@ -24,6 +26,8 @@ from tools.experiments.sweep import (
     Regime,
     RegimeOutput,
     check_budget,
+    check_calibration,
+    longest_window_seconds,
     predict_causal,
     sweep,
 )
@@ -36,22 +40,45 @@ GRID = (
     Configuration("mean-slope", "L1", "lda", MEAN_SLOPE, shrinkage_lda),
     Configuration("mean", "L1", "lda", MEAN_ONLY, shrinkage_lda),
 )
+TWO_WINDOW_LENGTHS = (
+    Configuration(
+        "ten", "L1", "lda", TrainingSetup(L1.classes, window=WindowSpec(10, 1, 5)), shrinkage_lda
+    ),
+    Configuration(
+        "six", "L1", "lda", TrainingSetup(L1.classes, window=WindowSpec(6, 1, 5)), shrinkage_lda
+    ),
+)
 ONE_PAIR = 1
+OBJECTIVE_TIMES = np.arange(1.0, 11.0)
 
 
-@pytest.fixture
-def splits(tmp_path: Path, rng: np.random.Generator) -> list[Split]:
-    """Return three subjects' splits within one run, in a new dataset."""
-    folder = rounds.new_dataset(tmp_path)
+def within_run_splits(
+    root: Path, rng: np.random.Generator, grid: tuple[Configuration, ...]
+) -> list[Split]:
+    """Return three subjects' splits within one run, cut for ``grid``, in a new dataset."""
+    folder = rounds.new_dataset(root)
     return [
         within_run_split(
             subject,
             rounds.add_run(folder, subject, 1, rounds.tap_recording(rng)),
             TAPS_PER_ROUND,
             CALIBRATION_ROUNDS,
+            longest_window_seconds(grid),
         )
         for subject in ("01", "02", "03")
     ]
+
+
+@pytest.fixture
+def splits(tmp_path: Path, rng: np.random.Generator) -> list[Split]:
+    """Return three subjects' splits for ``GRID``, whose windows are all 10 s."""
+    return within_run_splits(tmp_path, rng, GRID)
+
+
+@pytest.fixture
+def two_window_splits(tmp_path: Path, rng: np.random.Generator) -> list[Split]:
+    """Return three subjects' splits for ``TWO_WINDOW_LENGTHS``."""
+    return within_run_splits(tmp_path, rng, TWO_WINDOW_LENGTHS)
 
 
 def perturbed_regime(replayable: bool) -> Regime:
@@ -91,18 +118,128 @@ def test_the_rounds_are_scored_apart_and_together(splits: list[Split]) -> None:
     assert score.curves["4"].n_trials[t_ten] == score.curves["5"].n_trials[t_ten] == 10
 
 
-def test_the_first_test_trial_counts_only_after_a_window_clear_of_the_training_span(
+def test_the_grids_longest_window_comes_from_its_configurations() -> None:
+    assert longest_window_seconds(TWO_WINDOW_LENGTHS) == 10.0
+    with pytest.raises(ValueError, match="one or more configurations"):
+        longest_window_seconds(())
+
+
+def test_every_window_length_is_graded_on_the_same_trials_from_one_to_ten_seconds(
+    two_window_splits: list[Split],
+) -> None:
+    found = sweep(two_window_splits, TWO_WINDOW_LENGTHS, replays=2)
+
+    by_subject = {}
+    for score in found.scores:
+        by_subject.setdefault(score.subject, []).append(score)
+    for ten, six in by_subject.values():
+        assert (ten.configuration, six.configuration) == ("ten", "six")
+        for group in (ALL_TRIALS, "4", "5"):
+            times = ten.curves[group].times_seconds
+            in_objective = np.isin(times, OBJECTIVE_TIMES)
+            assert in_objective.sum() == 10
+            np.testing.assert_array_equal(
+                ten.curves[group].n_trials[in_objective],
+                six.curves[group].n_trials[in_objective],
+            )
+            np.testing.assert_array_equal(
+                ten.curves[group].predicted[:, in_objective] != NO_CLASS,
+                six.curves[group].predicted[:, in_objective] != NO_CLASS,
+            )
+
+
+def test_round_4s_first_tap_is_scored_at_one_second_under_every_window_length(
+    two_window_splits: list[Split],
+) -> None:
+    found = sweep(two_window_splits, TWO_WINDOW_LENGTHS, replays=ONE_PAIR)
+
+    for score in found.scores:
+        round_4 = score.curves["4"]
+        assert round_4.onsets[0] == 330.0
+        at_one = round_4.times_seconds == 1.0
+        assert round_4.predicted[0, at_one] != NO_CLASS, score.configuration
+        assert round_4.n_trials[at_one] == 10  # all of round 4's taps and rests
+        assert score.curves["5"].n_trials[at_one] == 10
+        assert score.curves[ALL_TRIALS].n_trials[at_one] == 20
+
+
+def test_every_configuration_trains_up_to_one_calibration_end(
+    two_window_splits: list[Split],
+) -> None:
+    split = two_window_splits[0]
+    signals = SignalCache()
+
+    spans = [
+        predict_causal(split, item, signals, 0).model.info.training[0]
+        for item in TWO_WINDOW_LENGTHS
+    ]
+
+    assert split.train.until_seconds == 320.0
+    assert {span.until_seconds for span in spans} == {319.5}  # the last end of the shared grid
+
+
+def test_the_margin_costs_the_rest_before_round_4_and_the_end_of_the_tap_before_it(
     splits: list[Split],
 ) -> None:
-    round_4 = sweep(splits, GRID, replays=ONE_PAIR).scores[0].curves["4"]
-    times = round_4.times_seconds
+    windows = SignalCache().windows(splits[0].test, MEAN_SLOPE)
 
-    # Trained up to the last end ≤ 330 s, so the first prediction ends 10 s after that.
-    first_trial = round_4.predicted[0]
-    assert (first_trial[times < 10.0] == -1).all()
-    assert (first_trial[times >= 10.0] != -1).all()
-    assert round_4.n_trials[times == 9.0] == 9
-    assert round_4.n_trials[times == 10.0] == 10
+    without_margin = windows.used(330.0)
+    with_margin = windows.used(splits[0].train.until_seconds)
+
+    # W = 10 s, D = 5 s: ends 320.5–329.5 read their labels at 315.5–324.5.
+    dropped = without_margin.classes[len(with_margin.classes) :]
+    rest, tapping = L1.classes.index_of("rest"), L1.classes.index_of("index")
+    np.testing.assert_array_equal(dropped, [tapping] * 5 + [rest] * 5)
+    np.testing.assert_array_equal(
+        with_margin.classes, without_margin.classes[: len(with_margin.classes)]
+    )
+
+
+def test_no_test_window_overlaps_what_the_model_trained_on(
+    two_window_splits: list[Split],
+) -> None:
+    signals = SignalCache()
+
+    for configuration in TWO_WINDOW_LENGTHS:
+        output = predict_causal(two_window_splits[0], configuration, signals, 0)
+        trained = output.model.info.training[0]
+        first_window_start = output.predictions.ends[0] - configuration.setup.window.window_seconds
+        assert first_window_start >= trained.until_seconds, configuration.name
+
+
+def test_a_split_cut_for_another_grid_is_refused(two_window_splits: list[Split]) -> None:
+    longer = Configuration(
+        "twenty", "L1", "lda", TrainingSetup(L1.classes, window=WindowSpec(20, 1, 5)), shrinkage_lda
+    )
+
+    with pytest.raises(ValueError, match="01: calibration ends at 320 s, but this grid's longest"):
+        sweep(two_window_splits, (*TWO_WINDOW_LENGTHS, longer))
+    with pytest.raises(ValueError, match="grid's longest window of 20 s needs 310 s"):
+        dry_run(two_window_splits, (*TWO_WINDOW_LENGTHS, longer))
+
+
+def test_a_split_between_runs_doesnt_depend_on_the_grid(
+    tmp_path: Path, rng: np.random.Generator
+) -> None:
+    folder = rounds.new_dataset(tmp_path)
+    first = rounds.add_run(folder, "01", 1, rounds.tap_recording(rng))
+    second = rounds.add_run(folder, "01", 2, rounds.tap_recording(rng))
+    split = between_runs_split("01", first, second, TAPS_PER_ROUND)
+
+    check_calibration([split], TWO_WINDOW_LENGTHS)
+
+    assert split.train.until_seconds is None
+
+
+def test_splits_of_different_kinds_arent_mixed(tmp_path: Path, rng: np.random.Generator) -> None:
+    folder = rounds.new_dataset(tmp_path)
+    first = rounds.add_run(folder, "01", 1, rounds.tap_recording(rng))
+    second = rounds.add_run(folder, "01", 2, rounds.tap_recording(rng))
+    between = between_runs_split("01", first, second, TAPS_PER_ROUND)
+    within = within_run_split("02", first, TAPS_PER_ROUND, CALIBRATION_ROUNDS, 10.0)
+
+    with pytest.raises(ValueError, match="one calibration end rule"):
+        check_calibration([between, within], GRID)
 
 
 def test_a_sweep_selects_for_each_subject_from_the_stored_curves(splits: list[Split]) -> None:
@@ -206,6 +343,7 @@ def test_a_sweep_runs_on_one_dataset(tmp_path: Path, rng: np.random.Generator) -
             rounds.add_run(folder, f"0{index}", 1, rounds.tap_recording(rng)),
             TAPS_PER_ROUND,
             CALIBRATION_ROUNDS,
+            longest_window_seconds(GRID),
         )
         for index, folder in enumerate(folders)
     ]
@@ -302,10 +440,10 @@ def test_hyperparameters_are_tuned_inside_the_calibration_data_and_survive_a_ses
     found = sweep(splits[:2], (tuned,), replays=100)
 
     search = output.model.estimator
-    # Rounds 1–3 are left out in turn; each is one fold, and the trained span ends at round 4.
+    # Rounds 1–3 are left out in turn; each is one fold, and the trained span ends before round 4.
     assert search.n_splits_ == 3
     assert search.best_params_["calibratedclassifiercv__estimator__C"] in (0.01, 1.0)
-    assert output.model.info.training[0].until_seconds <= 330.0
+    assert output.model.info.training[0].until_seconds <= 320.0
     assert search.best_estimator_.get_params()["calibratedclassifiercv__method"] == "sigmoid"
     assert len(found.replayed) == 2  # the saved search loads and predicts as the batch did
 
