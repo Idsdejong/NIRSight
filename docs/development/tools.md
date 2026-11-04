@@ -105,8 +105,9 @@ own markers, never from hard-coded times.
   groups, or a group that repeats one.
 - `window_groups` and `leave_one_group_out` give a model tuning itself its folds inside the
   calibration data: leave-one-round-out on Sport2, leave-one-trial-group-out on run 1. A training
-  window overlapping the left-out group's span is dropped from that fold, since neighbouring windows
-  share samples.
+  window overlapping the left-out group's span is dropped from that fold. This is deliberate:
+  neighbouring windows share 9 of 10 s, so without the drop the inner folds leak and tuning favours
+  overfitted hyperparameters.
 
 Why calibration ends W_max early: a session predicts only from the end of what a model trained on +
 its W, so no test window overlaps trained samples. With the margin and a step of at most 1 s, every

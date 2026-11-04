@@ -160,8 +160,9 @@ def leave_one_group_out(
     """Return ``(train, test)`` window indices per group, for a model tuning itself.
 
     ``ends (m,)`` and ``groups (m,)`` are one recording's training windows, in time order. A
-    training window overlapping the left-out group's span is dropped from that fold's training,
-    since neighbouring windows share samples and would carry the test data into it.
+    training window overlapping the left-out group's span is dropped from that fold's training, on
+    purpose: neighbouring windows share most of their samples, so without the drop the folds leak
+    and tuning favours overfitted hyperparameters.
     """
     folds = []
     for group in np.unique(groups):
