@@ -8,6 +8,7 @@ from pathlib import Path
 import pytest
 from openpyxl import Workbook
 
+from fnirs_analyses.classify.model import NO_CLASS
 from fnirs_analyses.classify.windows import WindowSpec, grid_ends, label_margins
 from fnirs_analyses.core.baseline import BaselineMarkers, BaselineWindow, resolve
 from fnirs_analyses.core.events import Marker
@@ -15,6 +16,12 @@ from fnirs_analyses.core.recording import Recording
 from fnirs_analyses.formats import read_recording
 from tests.fnirs_analyses.helpers import DATASET_DIR
 from tools.datasets.finger_tapping import (
+    L1,
+    L2,
+    L2B,
+    L3,
+    L4,
+    LABEL_SCHEMES,
     LONG_INITIAL_REST,
     MARKERS,
     REST_AT_BOTH_ENDS,
@@ -34,6 +41,45 @@ def make_tree(root: Path, files: list[str]) -> Path:
 
 def names(root: Path) -> list[str]:
     return [run.name for run in discover_runs(root)]
+
+
+@pytest.mark.parametrize(
+    ("scheme", "names", "chance"),
+    [
+        (L1, ("rest", "tapping"), 1 / 2),
+        (L2, ("rest", "thumb", "other"), 1 / 3),
+        (L2B, ("thumb", "other"), 1 / 2),
+        (L3, ("rest", "thumb", "index_middle", "ring_little"), 1 / 4),
+        (L4, ("index_middle", "ring_little"), 1 / 2),
+    ],
+    ids=["L1", "L2", "L2b", "L3", "L4"],
+)
+def test_the_label_schemes_have_their_classes_and_chance(scheme, names, chance) -> None:
+    assert scheme.classes.names == names
+    assert scheme.chance == chance
+    assert LABEL_SCHEMES[scheme.name] is scheme
+
+
+def test_every_finger_has_its_class_and_rest_is_only_the_between_trial_rest() -> None:
+    expected = {
+        "L1": {"thumb": 1, "index": 1, "middle": 1, "ring": 1, "little": 1, "rest": 0},
+        "L2": {"thumb": 1, "index": 2, "middle": 2, "ring": 2, "little": 2, "rest": 0},
+        "L2b": {"thumb": 0, "index": 1, "middle": 1, "ring": 1, "little": 1, "rest": NO_CLASS},
+        "L3": {"thumb": 1, "index": 2, "middle": 2, "ring": 3, "little": 3, "rest": 0},
+        "L4": {
+            "thumb": NO_CLASS,
+            "index": 0,
+            "middle": 0,
+            "ring": 1,
+            "little": 1,
+            "rest": NO_CLASS,
+        },
+    }
+    for name, classes_of in expected.items():
+        classes = LABEL_SCHEMES[name].classes
+        assert {label: classes.index_of(label) for label in classes_of} == classes_of
+        assert classes.index_of("initial rest") == NO_CLASS
+        assert classes.index_of("final rest") == NO_CLASS
 
 
 def test_runs_are_found_sorted(tmp_path: Path) -> None:

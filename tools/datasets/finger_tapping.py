@@ -1,5 +1,6 @@
 """The finger tapping dataset of 2025: run discovery, the runs' exceptions, demographics,
-the marker map (``MARKERS``) and the classes rest vs tapping (``REST_VS_TAPPING``).
+the marker map (``MARKERS``), the classes rest vs tapping (``REST_VS_TAPPING``) and the label
+schemes from coarse to fine (``LABEL_SCHEMES``, L1–L4); Sport2 uses the same marker names.
 
 Files live in ``<root>/Sxx/SxxRy_TRIM.nirs`` (or ``.snirf``); some names use ``S`` for ``R``
 (``S07S2_TRIM.nirs``). S25 uses other trigger labels (0–5, ``S25_MARKERS``) and is never used for
@@ -53,6 +54,40 @@ S25_MARKERS = MarkerMap(
 REST_VS_TAPPING = Classes(
     (("rest", ("rest",)), ("tapping", ("thumb", "index", "middle", "ring", "little")))
 )
+
+
+@dataclass(frozen=True, slots=True)
+class LabelScheme:
+    """A grouping of the marker names into classes.
+
+    "rest" is the between-trial rest (the marker name ``rest``), never the initial or final rest,
+    which have names of their own.
+    """
+
+    name: str
+    classes: Classes
+
+    @property
+    def chance(self) -> float:
+        """Return the chance level: 1 / the classes, since the metric is balanced accuracy,
+        whatever the class sizes."""
+        return 1.0 / len(self.classes)
+
+
+_REST = ("rest", ("rest",))
+_THUMB = ("thumb", ("thumb",))
+_OTHER_FINGER = ("other", ("index", "middle", "ring", "little"))
+_INDEX_MIDDLE = ("index_middle", ("index", "middle"))
+_RING_LITTLE = ("ring_little", ("ring", "little"))
+
+L1 = LabelScheme("L1", REST_VS_TAPPING)
+L2 = LabelScheme("L2", Classes((_REST, _THUMB, _OTHER_FINGER)))
+L2B = LabelScheme("L2b", Classes((_THUMB, _OTHER_FINGER)))
+L3 = LabelScheme("L3", Classes((_REST, _THUMB, _INDEX_MIDDLE, _RING_LITTLE)))
+L4 = LabelScheme("L4", Classes((_INDEX_MIDDLE, _RING_LITTLE)))
+LABEL_SCHEMES = {scheme.name: scheme for scheme in (L1, L2, L2B, L3, L4)}
+
+TAPS_PER_GROUP = 5  # T I M R L: a run's fixed finger order repeats, so its trial groups do too
 
 LONG_INITIAL_REST = "initial rest 120 s, final rest 5 s"
 REST_AT_BOTH_ENDS = (
