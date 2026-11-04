@@ -160,9 +160,9 @@ new onset. Each finger mostly follows the same predecessor:
 | B3 | Cross-subject pooled linear model | Trained on the other 19 Sport 2 subjects plus Scout (rest vs tap), after Euclidean alignment. A per-subject shrinkage head is pulled toward the population. |
 | B4 | MiniRocket + ridge | Non-pretrained control for any deep model. |
 
-For reference, the project's M9 comparison on Scout used different folds and windows. It reached
-rest-vs-tap balanced accuracy of 0.73 (LDA) and which-finger accuracy of 0.31 against 0.20 chance
-([results](../experiments/classifier-comparison.md)).
+For reference, the project's M9 comparison on Scout used different folds and windows. With LDA, its
+trial-locked balanced accuracy over t = 1–10 s reached a mean of 0.52 for rest vs tap (0.84 at 10 s),
+and 0.29 for which finger against 0.20 chance ([results](../experiments/classifier-comparison.md)).
 
 ## The MtReNIRS model
 
