@@ -1107,3 +1107,11 @@ milestone removes; re-plan them after M13.
     `fnirs_streaming`'s replay of S01R1 captured into run 2, stopped and replayed gives identical
     taps, markers and baseline flags, and the validator still finds 0 errors; a discarded capture
     leaves no file and run 3 stays free. The app starts offscreen on the launcher's recording.
+
+### Found along the way
+
+- [ ] **A flaky seek test.** `test_factory.py::test_a_session_can_start_paused_at_a_position` fails
+  now and then when all of `tests/fnirs_analyses/session` runs: in 3 of 17 runs at `36f6179`, and 2
+  of 16 after the experiment tools (2026-11-04), so they didn't cause it.
+  `newest_time` is 39.75 s where 59.75 s is expected. It looks as if `caught_up` returns while the
+  session hasn't drained what the reader already took from the source; that isn't confirmed.

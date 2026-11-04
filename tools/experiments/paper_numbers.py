@@ -24,7 +24,7 @@ _COMMAND_NAME = re.compile(r"[A-Za-z]+")
 
 STATISTICS: dict[str, Callable[[np.ndarray], float]] = {
     "mean": lambda values: float(values.mean()),
-    "sd": lambda values: float(values.std(ddof=1)),
+    "sd": lambda values: summarize(values).sd,
     "median": lambda values: float(np.median(values)),
     "min": lambda values: float(values.min()),
     "max": lambda values: float(values.max()),
@@ -63,8 +63,9 @@ def read_rows(path: str | os.PathLike[str]) -> list[dict[str, str]]:
 def compute_number(folder: str | os.PathLike[str], number: NamedNumber) -> float:
     """Return ``number`` from its CSV in the record's ``folder``.
 
-    Raise ``ValueError`` when no row matches, a column is missing, a value isn't finite or the
-    statistic is unknown: a paper's number must come from data, or not be written at all.
+    Raise ``ValueError`` when no row matches, a column is missing, a value isn't finite, the
+    statistic is unknown or needs more rows: a paper's number must come from data, or not be written
+    at all.
     """
     if number.statistic not in STATISTICS:
         raise ValueError(

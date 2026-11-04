@@ -49,8 +49,9 @@ def test_a_number_is_a_statistic_of_the_rows_it_names(record: Path) -> None:
         (NamedNumber("a", column="nope"), "has no column 'nope'"),
         (NamedNumber("a", where={"scheme": "L2"}), "has a value that isn't finite"),
         (NamedNumber("a", statistic="mode"), "unknown statistic 'mode'"),
+        (NamedNumber("a", where={"subject": "03"}, statistic="sd"), "two or more values; got 1"),
     ],
-    ids=["no-row", "no-where-column", "no-value-column", "nan", "statistic"],
+    ids=["no-row", "no-where-column", "no-value-column", "nan", "statistic", "sd-of-one-row"],
 )
 def test_a_number_that_cant_come_from_the_data_is_refused(
     record: Path, number: NamedNumber, message: str
