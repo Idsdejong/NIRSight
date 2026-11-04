@@ -193,6 +193,13 @@ is paired within subject:
 
 Figures are experiment-specific, so a launcher's own.
 
+**The trial-averaged signal** (`trial_average.py`):
+`trial_average(prepared, signal, classes, tap)` averages a processed signal per class and channel
+around onset (−5 … 20 s, at the sample period), for the check of onset alignment and the response
+figures. Each trial is interpolated onto one grid of times since onset. NaN means no value: before
+the baseline's end, beyond the recording, and for the pairs the run's flags call bad. `n_trials`
+gives the trials with a value per class and time.
+
 **Run to run** (`run_to_run.py`) trains on a subject's first run and tests on their second
 ([results](experiments/run-to-run.md)), composed from the modules above:
 

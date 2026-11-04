@@ -56,6 +56,7 @@ The shared modules have no commands of their own; launchers call them. See
 | `sweep.py`, `signal_cache.py`, `sweep_estimate.py` | Every configuration scored once per subject, with processed signals cached, a seeded sample replayed in a session, and a dry run that estimates the time |
 | `selection.py` | Nested leave-one-subject-out selection from the stored curves |
 | `subject_statistics.py` | Statistics over subjects: CIs, paired differences, Wilcoxon, Holm, tests against chance |
+| `trial_average.py` | The processed signal averaged per class and channel around onset |
 | `results.py` | A record's files: long-format CSVs, and `settings.json` with the commit and whether the tree was dirty; an experiment's numbers as text |
 | `paper_numbers.py` | Named numbers from a record's CSVs as `\newcommand` lines of a `.tex` file |
 
