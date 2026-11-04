@@ -49,6 +49,7 @@ The shared modules have no commands of their own; launchers call them. See
 | Module | Responsibility |
 |---|---|
 | `subjects.py` | Each dataset's subjects and runs, and the inclusion rule from the baseline flags |
+| `splits.py` | What each subject trains and is tested on, from the markers: between runs, or within a run by groups of trials |
 | `batch_scoring.py` | Predictions on cut windows, the program's scoring of them, and the exact check against a session |
 | `subject_statistics.py` | Statistics over subjects: CIs, paired differences, Wilcoxon, Holm, tests against chance |
 | `results.py` | An experiment's numbers as text |
