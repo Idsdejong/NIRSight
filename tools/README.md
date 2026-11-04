@@ -6,7 +6,7 @@ tools without test/lint dependencies, use `uv sync --locked --no-dev --group too
 
 | Directory | Responsibility |
 |---|---|
-| `datasets/` | Dataset discovery, exceptions, demographics, the conversions to BIDS and the position presets |
+| `datasets/` | Dataset discovery, exceptions, demographics, the label schemes, each dataset's fixed protocol, the conversions to BIDS and the position presets |
 | `turbosatori/` | Export and acquisition audits, the `.ntc` and GLM export readers and the GLM comparison; numerical compatibility code stays in `src/` |
 | `training/` | Models fitted on dataset recordings and tested in a headless session; see [training and evaluation](../docs/development/tools.md#training-and-evaluation) |
 | `experiments/` | Questions answered with `training/`; see [experiments](../docs/development/tools.md#experiments) |
@@ -42,6 +42,16 @@ and print the checks and the scores. The classes are rest vs tapping. S25 is nev
 An experiment prints its results and writes nothing; its models stay in a temporary folder, so
 they don't join the dataset's model list. The results are recorded in
 [`docs/development/experiments/`](../docs/development/experiments/).
+
+The shared modules have no commands of their own; launchers call them. See
+[experiments](../docs/development/tools.md#experiments).
+
+| Module | Responsibility |
+|---|---|
+| `subjects.py` | Each dataset's subjects and runs, and the inclusion rule from the baseline flags |
+| `batch_scoring.py` | Predictions on cut windows, the program's scoring of them, and the exact check against a session |
+| `subject_statistics.py` | Statistics over subjects: CIs, paired differences, Wilcoxon, Holm, tests against chance |
+| `results.py` | An experiment's numbers as text |
 
 | Command (`uv run python -m …`) | Constants | Output |
 |---|---|---|

@@ -72,23 +72,62 @@ The launchers and their constants are listed in the [tools README](../../tools/R
 
 ## Experiments
 
-`tools/experiments/` answers a question with `tools/training/`: a library without dataset words,
-and a launcher holding the dataset, its classes and the constants.
+`tools/experiments/` answers a question with `tools/training/`: shared modules without dataset
+words, and launchers holding the dataset, its classes and the constants. Every number comes from the
+program's own causal pipeline and scoring, so the results are what the app computes live.
 
-`run_to_run.py` trains on a subject's first run and tests on their second
-([results](experiments/run-to-run.md)):
+**Subjects and inclusion** (`subjects.py`): the rule fixed in advance, replicable from code. A
+subject is included when every run used has at most `MAX_BAD_PAIRS` (2) pairs flagged bad by the
+program's baseline flags.
 
-- `first_two_runs(dataset)` gives each subject's two lowest-numbered runs; a subject with one run
-  is left out.
+- `subject_runs(dataset)` gives each subject's recordings in run order; `first_runs(dataset, count)`
+  each subject's `count` lowest-numbered runs, leaving out a subject with fewer.
+- `bad_pair_count(prepared)` is `BaselineQuality.counts()[Flag.BAD]`, which counts all the pairs,
+  not only those a model reads, and refuses a run without flags.
+- `apply_inclusion(runs)` gives each subject's counts and whether it is included;
+  `included_subjects` the ones that are. Sport2 keeps 13 of 20 and finger-tapping-2025 runs 1–2 keep
+  6 of 22; `data` tests check both. S25 is in a dataset of its own, so it is never listed.
+
+**The scoring path** (`batch_scoring.py`): a headless replay is the reference, but it is too slow
+for a sweep.
+
+- `held_out_predictions(model, windows)` predicts what a session issues over a recording's windows:
+  all of them, or after the trained span on a recording the model was trained on. It goes through
+  `Model.predict_proba`, the live model's call, one window at a time.
+- `score_groups` scores named sets of trial markers with the program's `score_trials`;
+  `second_scores` gives the program's per-second scores.
+- `replay(model, path, setup, folder)` saves the model and replays the recording in a session
+  computing the setup's signal. `check_against_session` raises `SessionMismatch` unless the session
+  issued exactly the same predictions and its trial curve is exactly the same; any difference at
+  all fails.
+
+**Statistics over subjects** (`subject_statistics.py`), with subjects as `n`, since every comparison
+is paired within subject:
+
+- `summarize`: the mean, sample SD and t-based 95 % CI. `bootstrap_interval`: the percentile
+  bootstrap 95 % CI of the mean, from a seed. It is too narrow with few subjects, so report it next
+  to the t-based CI.
+- `paired_comparison(first, second, seed)` takes `{subject: score}`, refuses different subjects, and
+  gives the differences with both CIs and `wilcoxon_test` (two-sided, signed-rank).
+- `against_chance(scores, chance, seed)`: one-sample t and signed-rank tests, two-sided, since
+  pre-onset scores can fall below chance.
+- `holm(p_values)`: Holm-adjusted p across one family; a NaN p is refused.
+- `with_differences` gives named scores, then each one's paired difference from the first.
+
+**Results** (`results.py`): `group_lines` writes each group's summaries as text.
+
+**Run to run** (`run_to_run.py`) trains on a subject's first run and tests on their second
+([results](experiments/run-to-run.md)), composed from the modules above:
+
 - `score_subject(subject, first, second, setup, algorithms, folder, seed)` fits one model per
-  algorithm on the whole first run, saves it in `folder` and scores it with `evaluate`. It also
-  counts the pairs flagged bad in each run. `run_to_run(dataset, setup, algorithms, seed)` does this
-  for every subject, with a temporary folder.
+  algorithm on the whole first run and scores it with `evaluate`, checking the session against the
+  scoring path. It also counts the pairs flagged bad in each run.
+  `run_to_run(dataset, setup, algorithms, seed)` does this for every subject, with a temporary
+  folder.
 - `split_by_quality(results, max_bad_pairs)` groups the subjects: at most that many bad pairs in
-  both runs, the others, and everyone.
-- `summarize(values)` gives the mean, the sample SD and the t-based 95 % confidence interval of the
-  mean. `scores(results)` gives what is summarized: each algorithm's accuracies, then the paired
-  differences of the others from the first. `results_text` writes it all out.
+  both runs, the others, and everyone. `scores(results)` gives what is summarized, and
+  `results_text` writes it all out.
+- A `data` test reproduces S01's and S05's documented numbers exactly, through these modules.
 
 ## Batch and experiments (removed)
 
@@ -107,6 +146,25 @@ results it produced stay in [classifier comparison](experiments/classifier-compa
 [finger-tapping dataset](datasets/finger-tapping-2025.md): run discovery (`discover_runs`,
 `find_run`), the runs' documented exceptions, and the participants' ages from the dataset's
 demographics workbook (`read_ages`, which refuses missing or invalid ages).
+
+`LABEL_SCHEMES` (L1–L4, `LabelScheme`, next to `REST_VS_TAPPING`) group the marker names into
+classes from coarse to fine, with their chance levels (1 / the classes, since the metric is balanced
+accuracy). Sport2 was converted with the same names, so the schemes serve both datasets. "rest" is
+the between-trial rest only: the initial and final rests have names of their own.
+
+| Scheme | Classes | Chance |
+|---|---|---|
+| L1 | rest, tapping | 1/2 |
+| L2 | rest, thumb, other | 1/3 |
+| L2b | thumb, other | 1/2 |
+| L3 | rest, thumb, index_middle, ring_little | 1/4 |
+| L4 | index_middle, ring_little | 1/2 |
+
+`tools/datasets/sport2.py` holds Sport2's fixed protocol: five rounds of one tap per finger
+(`ROUNDS`, `TAPS_PER_ROUND`), of which three calibrate (`CALIBRATION_ROUNDS`). A *round* is a group of
+five taps with the rests after them; the program's scoring keeps its own word, a *block*, for the
+stretch one marker starts. finger-tapping-2025's fixed T I M R L order repeats three times per run
+(`TAPS_PER_GROUP`).
 
 `tools/datasets/finger_tapping_to_bids.py` converts the
 [published SNIRF dataset](datasets/finger-tapping-2025.md) (`SOURCE`) with the program's own

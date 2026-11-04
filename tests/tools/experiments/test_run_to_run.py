@@ -1,4 +1,4 @@
-"""The run-to-run experiment: which runs it uses, what it scores, and its summaries."""
+"""The run-to-run experiment: what it scores, its groups and text, and the documented numbers."""
 
 from __future__ import annotations
 
@@ -16,18 +16,27 @@ from fnirs_analyses.formats.bids.write import create_dataset, import_recording
 from fnirs_analyses.session.dataset import DatasetConfig, models, save_config
 from fnirs_analyses.session.settings import SessionSettings
 from tests.fnirs_analyses import helpers
+from tests.fnirs_analyses.helpers import REPO_ROOT
+from tools.datasets.finger_tapping import REST_VS_TAPPING
 from tools.experiments.run_to_run import (
     SubjectResult,
-    first_two_runs,
     results_text,
     run_to_run,
     score_subject,
     scores,
     split_by_quality,
-    summarize,
 )
+from tools.experiments.subject_statistics import summarize
+from tools.experiments.subjects import first_runs
 from tools.training.evaluation import evaluate
-from tools.training.training import TrainingItem, TrainingSetup, shrinkage_lda, train
+from tools.training.training import (
+    TrainingItem,
+    TrainingSetup,
+    shrinkage_lda,
+    svm,
+    train,
+    xgboost,
+)
 
 RULE = FirstSeconds(20.0)
 SETUP = TrainingSetup(helpers.REST_VS_TASK, baseline_rule=RULE)
@@ -49,24 +58,8 @@ def add_run(folder: Path, subject: str, run: int, recording: Recording) -> Path:
     return target
 
 
-def touch_run(folder: Path, subject: str, run: str) -> Path:
-    """Return an empty recording file named for ``run`` of ``subject``, enough to be listed."""
-    path = folder / f"sub-{subject}" / "nirs" / f"sub-{subject}_task-motor_run-{run}_nirs.snirf"
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.touch()
-    return path
-
-
 def result(subject: str, bad_pairs: tuple[int, int], lda: float, svm: float) -> SubjectResult:
     return SubjectResult(subject, bad_pairs, {"lda": lda, "svm": svm})
-
-
-def test_a_subject_needs_two_runs_and_gets_its_two_lowest_numbers(tmp_path: Path) -> None:
-    two = touch_run(tmp_path, "01", "1"), touch_run(tmp_path, "01", "2")
-    touch_run(tmp_path, "01", "10")
-    touch_run(tmp_path, "02", "1")
-
-    assert first_two_runs(tmp_path) == {"01": two}
 
 
 def test_a_subject_is_scored_by_the_session_on_the_second_run(
@@ -129,23 +122,6 @@ def test_an_experiment_without_a_subject_with_two_runs_is_refused(
         run_to_run(folder, SETUP, LDA)
 
 
-def test_the_summary_is_the_mean_sample_sd_and_t_interval() -> None:
-    found = summarize([1.0, 2.0, 3.0, 4.0, 5.0, 6.0])
-
-    # SD √3.5; t(5) at 97.5 % is 2.570582 (a t table).
-    margin = 2.570582 * np.sqrt(3.5) / np.sqrt(6)
-    assert found.n == 6
-    assert found.mean == 3.5
-    assert found.sd == pytest.approx(np.sqrt(3.5))
-    assert found.ci_low == pytest.approx(3.5 - margin, abs=1e-5)
-    assert found.ci_high == pytest.approx(3.5 + margin, abs=1e-5)
-
-
-def test_a_summary_needs_two_values() -> None:
-    with pytest.raises(ValueError, match="two or more values; got 1"):
-        summarize([0.5])
-
-
 def test_the_worse_run_decides_the_group() -> None:
     clean = result("01", (0, 2), 0.9, 0.8)
     bad_in_first = result("02", (3, 0), 0.7, 0.8)
@@ -191,3 +167,35 @@ def test_the_text_lists_each_subject_and_says_when_a_group_is_too_small() -> Non
         line.startswith("More than 2 bad pairs") and "too few subjects" in line for line in lines
     )
     assert sum(line.startswith("All subjects") for line in lines) == 3
+
+
+# docs/development/experiments/run-to-run.md: bad pairs in runs 1 and 2, then the LDA, SVM and
+# XGBoost balanced accuracies at three decimals.
+DOCUMENTED = {
+    "01": ((0, 0), {"lda": 0.842, "svm": 0.749, "xgboost": 0.878}),
+    "05": ((0, 0), {"lda": 0.783, "svm": 0.790, "xgboost": 0.739}),
+}
+
+
+@pytest.mark.data
+@pytest.mark.parametrize("subject", DOCUMENTED)
+def test_the_documented_numbers_come_out_of_the_new_modules(subject: str, tmp_path: Path) -> None:
+    dataset = REPO_ROOT / "data" / "bids" / "finger-tapping-2025"
+    if not dataset.is_dir():
+        pytest.skip(f"needs the dataset {dataset}")
+    setup = TrainingSetup.from_dataset(dataset, REST_VS_TAPPING)
+    first, second = first_runs(dataset, 2)[subject]
+
+    found = score_subject(
+        subject,
+        first,
+        second,
+        setup,
+        {"lda": shrinkage_lda, "svm": svm, "xgboost": xgboost},
+        tmp_path,
+        seed=0,
+    )
+
+    bad_pairs, accuracy = DOCUMENTED[subject]
+    assert found.bad_pairs == bad_pairs
+    assert {name: round(value, 3) for name, value in found.balanced_accuracy.items()} == accuracy

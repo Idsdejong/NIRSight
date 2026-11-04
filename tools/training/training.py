@@ -208,16 +208,20 @@ def label_windows(
     )
 
 
+def prepared_windows(prepared: PreparedRun, setup: TrainingSetup) -> RecordingWindows:
+    """Return every window of ``prepared``, processing and cutting it for ``setup``."""
+    signal = process_run(prepared, setup.preset, setup.processing_sample_rate_hz)
+    cut = cut_windows(prepared, signal, setup)
+    return label_windows(prepared, cut, setup.classes, setup.window.delay_seconds)
+
+
 def recording_windows(path: str | os.PathLike[str], setup: TrainingSetup) -> RecordingWindows:
     """Return every window of the dataset recording at ``path``, as a session cuts them.
 
     Raise ``ValueError`` for a file in no dataset or with no BIDS name, or when the baseline
     can't be resolved.
     """
-    prepared = prepare_recording(path, setup.baseline_rule)
-    signal = process_run(prepared, setup.preset, setup.processing_sample_rate_hz)
-    cut = cut_windows(prepared, signal, setup)
-    return label_windows(prepared, cut, setup.classes, setup.window.delay_seconds)
+    return prepared_windows(prepare_recording(path, setup.baseline_rule), setup)
 
 
 def training_windows(
