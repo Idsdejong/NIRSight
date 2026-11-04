@@ -483,7 +483,10 @@ Built from `app/views/pipeline/` (`draft`, `sidebar`, `stages`, `frequency_respo
   - **Frequency response:** the gain against frequency on a log axis from 0.001 Hz to Nyquist:
     one coloured curve per filter stage, the chain in white, and the view preset's chain dashed
     when it differs. Two legend rows (the stages, the chains), the input and processing rates as
-    context, and a muted line per stage without a response.
+    context, and a muted line per stage without a response. Under the plot, a table gives the group
+    delay of each stage and of the preset, at 0.1 Hz and over 0.01–0.2 Hz: what the preset costs in
+    time. A stage without a response shows `–`, and so does the preset, with a muted line saying
+    so and what the other stages add up to.
   - **Preset:** the state ("Draft · the view preset" or "not applied"; "1 field not used" with a
     warning), the last refused edit ("Not changed"), Revert (while the draft differs from the view
     preset or has fields typed wrong) and the primary "Apply and recompute" (disabled, with the

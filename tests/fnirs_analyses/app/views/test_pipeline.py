@@ -184,6 +184,37 @@ def test_the_response_is_cached_and_names_the_processing_rate(snapshot: Snapshot
     )
 
 
+def test_the_group_delays_are_listed_per_stage_and_for_the_chain(snapshot: Snapshot) -> None:
+    delays = pipeline_view(snapshot, PresetDraft(REFERENCE)).frequency_response.delays
+
+    assert [cell.text for cell in delays.columns] == ["Group delay", "At 0.1 Hz", "0.01–0.2 Hz"]
+    stage, chain = delays.rows
+    assert stage.cells[0].text == "3. Butterworth"
+    assert chain.cells[0].text == "This preset"
+    assert chain.cells[1].text == stage.cells[1].text
+    assert chain.cells[1].text.endswith(" s")
+    assert " s to " in chain.cells[2].text
+    assert delays.footer == ""
+
+
+def test_an_unknown_delay_is_said_and_not_counted_as_zero(snapshot: Snapshot) -> None:
+    preset = insert_stage(REFERENCE, 3, "linear_detrend")
+
+    delays = pipeline_view(snapshot, PresetDraft(preset)).frequency_response.delays
+
+    butterworth, detrend, chain = delays.rows
+    assert (detrend.cells[0].text, detrend.cells[1].text, detrend.cells[2].text) == (
+        "4. Linear detrend",
+        "–",
+        "–",
+    )
+    assert (chain.cells[1].text, chain.cells[2].text) == ("–", "–")
+    assert delays.footer == (
+        "4. Linear detrend: no response, so its delay is unknown, and with it the preset's; the "
+        f"other stages add up to {butterworth.cells[1].text} at 0.1 Hz"
+    )
+
+
 # actions
 
 

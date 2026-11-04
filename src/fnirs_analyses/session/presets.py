@@ -1,5 +1,5 @@
 """Presets for ``app/``: the preset types, the built-in presets, the stage registry, preset
-editing and the frequency responses.
+editing, the frequency responses and the group delays.
 
 ``app/`` may import only ``core`` and ``session``, so this module re-exports (``__all__``) what
 the Pipeline tab needs from ``processing``. A preset reaches the session through
@@ -9,7 +9,16 @@ the Pipeline tab needs from ``processing``. A preset reaches the session through
 from __future__ import annotations
 
 from fnirs_analyses.processing.base import Method, PipelineContext, Status
-from fnirs_analyses.processing.frequency_response import StageGain, chain_gain, stage_gains
+from fnirs_analyses.processing.frequency_response import (
+    DELAY_REFERENCE_HZ,
+    HAEMODYNAMIC_BAND_HZ,
+    DelaySummary,
+    PresetDelays,
+    StageGain,
+    chain_gain,
+    preset_delays,
+    stage_gains,
+)
 from fnirs_analyses.processing.params import ParamSpec, param_specs
 from fnirs_analyses.processing.preset_editing import (
     can_move,
@@ -32,12 +41,16 @@ from fnirs_analyses.processing.registry import STAGES, StageKind
 
 __all__ = [
     "BUILT_IN_PRESETS",
+    "DELAY_REFERENCE_HZ",
+    "HAEMODYNAMIC_BAND_HZ",
     "REFERENCE",
     "STAGES",
+    "DelaySummary",
     "Method",
     "ParamSpec",
     "PipelineContext",
     "Preset",
+    "PresetDelays",
     "StageGain",
     "StageKind",
     "StageSettings",
@@ -49,6 +62,7 @@ __all__ = [
     "insertable_kinds",
     "move_stage",
     "param_specs",
+    "preset_delays",
     "remove_stage",
     "set_enabled",
     "set_method",

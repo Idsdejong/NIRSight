@@ -112,7 +112,7 @@ TS-inspired) chosen under "Start from". Each stage card picks a method (Standard
 DSPFilters) and shows its parameters, its status (standard, verified, unverified) and its
 assumed parts. Add, move, turn off or remove filter stages; optical density and Beer–Lambert
 always stay. The frequency response shows each filter's gain and the whole chain's, against the
-view preset's. "Apply and recompute" makes the draft the view preset and recomputes the history;
+view preset's, and the group delay each costs at the haemodynamic frequencies. "Apply and recompute" makes the draft the view preset and recomputes the history;
 Revert goes back to the view preset. Presets aren't saved as files.
 
 ## Positions

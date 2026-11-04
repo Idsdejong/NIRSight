@@ -27,14 +27,15 @@ from fnirs_analyses.app.widgets.outlined import PushButton as QPushButton
 from fnirs_analyses.app.widgets.plot import Plot
 from fnirs_analyses.app.widgets.responsive import ResponsiveRow
 from fnirs_analyses.app.widgets.status import StatusList
+from fnirs_analyses.app.widgets.table import Table
 from fnirs_analyses.session.snapshot import Snapshot
 
 COLUMNS_BREAKPOINT_PX = 980  # the stage cards beside the response and actions from this width
 
 
 class FrequencyResponseCard(Card):
-    """The frequency response: a legend of the stages and one of the chains, the plot and a
-    muted line per stage without a response."""
+    """The frequency response: a legend of the stages and one of the chains, the plot, a muted
+    line per stage without a response, and the group delays."""
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__("Frequency response", parent=parent)
@@ -51,6 +52,8 @@ class FrequencyResponseCard(Card):
             self.body.addLayout(row)
         self.body.addWidget(self.plot)
         self.body.addWidget(self._notes)
+        self.delays = Table()
+        self.body.addWidget(self.delays)
         self._view: FrequencyResponseView | None = None
 
     @property
@@ -69,6 +72,7 @@ class FrequencyResponseCard(Card):
         self.plot.update_view(view.plot)
         self._notes.setText("\n".join(view.notes))
         self._notes.setVisible(bool(view.notes))
+        self.delays.update_view(view.delays)
 
 
 class ActionsCard(Card):

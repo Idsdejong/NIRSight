@@ -98,6 +98,13 @@ stage sits where its kind allows. The pipeline exposes four taps, each with its 
   Beer–Lambert act on each sample alone and aren't listed. A stage without a response (the linear
   detrend changes with every sample; a placeholder; a band above Nyquist) says why, and the chain
   leaves it out.
+- **Group delays** (same module): `stage_delays(preset, context, freqs)` gives each filter stage's
+  `−dφ/dω` in s of the input, from the phase difference of its gain at `f · (1 ± 10⁻⁴)`, so no
+  unwrapping is needed. At a zero of the gain the phase jumps, so the delay is undefined (NaN).
+  `preset_delays(preset, context)` summarises each stage and the chain (the sum, since phases add)
+  at 0.1 Hz, and as the lowest and highest over 100 log-spaced frequencies in the haemodynamic band,
+  0.01–0.2 Hz. A stage without a response has an unknown delay, not a delay of 0, so the chain's is
+  unknown too; `known_stages` gives the sum of the others.
 - Adding a method is its `Method` and an entry in its kind's methods; adding a kind is an entry in
   `STAGES`. Presets, the pipeline and the Pipeline tab need no change.
 
