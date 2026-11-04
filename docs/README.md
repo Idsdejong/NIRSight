@@ -21,7 +21,7 @@
 | [Roadmap](development/roadmap.md) | Completed and planned work, with links to detailed plans |
 | [Tools](development/tools.md) | Development tools, training and evaluation, and where the removed batch code went |
 | [Dataset](development/datasets/finger-tapping-2025.md) | Input layout, exceptions, labels and demographics |
-| [Reference results](development/experiments/reference-run.md) | Frozen regressions and why earlier results differ |
+| [Reference results](development/experiments/reference-run.md) | Regressions that run, those suspended, and why label times sit off the triggers |
 | [Classifier comparison](development/experiments/classifier-comparison.md) | M9 results and validation |
 | [Preset comparison](development/experiments/preset-comparison.md) | M10.4 results, settings and reproduction |
 | [Run to run](development/experiments/run-to-run.md) | Trained on run 1, tested on run 2: results, settings and reproduction |
