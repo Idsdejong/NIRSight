@@ -281,9 +281,12 @@ read.
   For a finger model that means rest windows.
 
 **Features.** Registry of per-window functions, one value per channel: mean, slope (µM/s, least
-squares over the window), peak (the largest value), variance (ddof 0). NaN in a channel's window
-gives NaN for that channel; a window with fewer than 2 samples gives a NaN row. Planned feature
-extensions are tracked in the [roadmap](../development/roadmap.md).
+squares over the window), peak (the largest value), minimum (the smallest), variance (ddof 0), and
+the mean over each third of the window's samples (`mean_first_third`, `mean_middle_third`,
+`mean_last_third`; the thirds share the samples at their boundaries when the count doesn't divide
+by 3). NaN in the samples a feature reads gives NaN for that channel; a window with fewer than 2
+samples gives a NaN row. Planned feature extensions are tracked in the
+[roadmap](../development/roadmap.md).
 
 - **Model input** (`FeatureInput`): a tap (`filtered` by default), its channels by name
   (`S1_D1 hbo`) and the features per channel. Feature names are channel-major:

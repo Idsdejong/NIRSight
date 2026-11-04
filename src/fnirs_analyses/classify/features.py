@@ -1,9 +1,9 @@
 """Features: per-window functions of a tap's channels, and what a model reads.
 
 A feature is a function ``(times (n,), values (n, c)) -> (c,)`` over one window, one value per
-channel; NaN in a channel gives NaN for that channel. ``FeatureInput`` names the tap, its channels
-and the features a model reads; ``extract()`` computes them for many windows, channel-major, in
-the order of ``FeatureInput.names()``.
+channel; NaN in the samples it reads gives NaN for that channel. ``FeatureInput`` names the tap,
+its channels and the features a model reads; ``extract()`` computes them for many windows,
+channel-major, in the order of ``FeatureInput.names()``.
 
 To add a feature: a function here and an entry in ``FEATURES``.
 """
@@ -42,16 +42,40 @@ def window_peak(times: np.ndarray, values: np.ndarray) -> np.ndarray:
     return np.max(values, axis=0)
 
 
+def window_minimum(times: np.ndarray, values: np.ndarray) -> np.ndarray:
+    """Return the smallest value per channel, ``(c,)``: where a falling response like HbR's
+    has its extreme."""
+    return np.min(values, axis=0)
+
+
 def window_variance(times: np.ndarray, values: np.ndarray) -> np.ndarray:
     """Return the variance per channel (ddof 0), in the values' unit squared, ``(c,)``."""
     return np.var(values, axis=0)
+
+
+def _third_mean(third: int) -> FeatureFunction:
+    """Return the feature that is the mean per channel over third ``third`` (0, 1 or 2) of the
+    window's samples, ``(c,)``: together the thirds give a model the response's shape in time."""
+
+    def feature(times: np.ndarray, values: np.ndarray) -> np.ndarray:
+        # Rounding the start down and the stop up leaves no third empty; when the samples don't
+        # divide by 3, the thirds share the samples at their boundaries.
+        start = third * len(values) // 3
+        stop = ((third + 1) * len(values) + 2) // 3
+        return np.mean(values[start:stop], axis=0)
+
+    return feature
 
 
 FEATURES: dict[str, FeatureFunction] = {
     "mean": window_mean,
     "slope": window_slope,
     "peak": window_peak,
+    "minimum": window_minimum,
     "variance": window_variance,
+    "mean_first_third": _third_mean(0),
+    "mean_middle_third": _third_mean(1),
+    "mean_last_third": _third_mean(2),
 }
 
 

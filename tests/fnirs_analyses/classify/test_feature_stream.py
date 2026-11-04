@@ -6,7 +6,7 @@ import numpy as np
 import pytest
 
 from fnirs_analyses.classify.feature_stream import WindowCutter
-from fnirs_analyses.classify.features import FeatureInput, extract
+from fnirs_analyses.classify.features import FEATURES, FeatureInput, extract
 from fnirs_analyses.classify.windows import WindowSpec, grid_ends, window_bounds
 from fnirs_analyses.core.baseline import BaselineWindow
 from fnirs_analyses.core.recording import Recording
@@ -36,7 +36,7 @@ def tap(recording: Recording) -> tuple[TapInfo, np.ndarray]:
 
 @pytest.fixture(scope="module")
 def feature_input(tap: tuple[TapInfo, np.ndarray]) -> FeatureInput:
-    return FeatureInput.from_tap("filtered", tap[0], ("hbo", "hbr"), ("mean", "slope", "peak"))
+    return FeatureInput.from_tap("filtered", tap[0], ("hbo", "hbr"), tuple(FEATURES))
 
 
 def cutter(
