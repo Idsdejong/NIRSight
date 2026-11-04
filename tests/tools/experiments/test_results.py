@@ -133,6 +133,41 @@ def results(tmp_path: Path, rng: np.random.Generator):
     return sweep(splits, configurations, seed=5, replays=3)
 
 
+def test_git_ignores_only_the_full_grid_of_a_record() -> None:
+    def ignored(path: str) -> bool:
+        done = subprocess.run(
+            ["git", "-C", str(REPO_ROOT), "check-ignore", "-q", path], check=False
+        )
+        return done.returncode == 0
+
+    record = "reports/experiments/data/some-record"
+    assert ignored(f"{record}/curves.csv")
+    assert not ignored(f"{record}/selected.csv")
+    assert not ignored(f"{record}/settings.json")
+    assert not ignored("reports/numbers.tex")
+
+
+def test_a_rerun_regenerates_a_records_files(tmp_path: Path, rng: np.random.Generator) -> None:
+    folder = rounds.new_dataset(tmp_path / "data")
+    configurations = grid(TrainingSetup(L1.classes))
+    splits = [
+        within_run_split(
+            subject,
+            rounds.add_run(folder, subject, 1, rounds.tap_recording(rng)),
+            TAPS_PER_ROUND,
+            CALIBRATION_ROUNDS,
+            longest_window_seconds(configurations),
+        )
+        for subject in ("01", "02")
+    ]
+
+    write_record(tmp_path / "one", sweep(splits, configurations, replays=1), STATE, {})
+    write_record(tmp_path / "two", sweep(splits, configurations, replays=1), STATE, {})
+
+    for name in ("curves.csv", "selected.csv", "settings.json"):
+        assert (tmp_path / "one" / name).read_bytes() == (tmp_path / "two" / name).read_bytes()
+
+
 def test_a_record_is_never_overwritten(tmp_path: Path, results) -> None:
     write_record(tmp_path / "record", results, STATE, {})
 

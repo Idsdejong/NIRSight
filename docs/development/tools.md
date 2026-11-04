@@ -192,15 +192,19 @@ is paired within subject:
   - `curves.csv`, every subject under every configuration, and `selected.csv`, nested selection's
     choice for each subject with `objective_on_others`. Long format: subject, dataset, scheme, model,
     configuration, round (`all`, or a test round's number), t_seconds, balanced_accuracy, trials.
-    `curves.csv` grows with the grid: subjects × configurations × sets of trials × times.
   - `settings.json` (format `fnirs-analyses/experiment-settings`): the commit, `dirty`, `exploratory`
     (a dirty tree makes the record exploratory, whatever its plan said), the dataset, the regime, the
     seed, the times, the objective, `calibration` (W_max, the end rule and each subject's end), the
     subjects, the replayed pairs, the launcher's `constants` and each configuration in full.
+- `selected.csv`, `settings.json` and the numbers `.tex` are committed. Git ignores `curves.csv`,
+  which grows with the grid (subjects × configurations × sets of trials × times). A record's
+  `settings.json` and its commit are enough to regenerate it: check out that commit and rerun the
+  record's command into a new folder, since a record is never overwritten; its `selected.csv` should
+  match the committed one. A number or figure that reads `curves.csv` needs that file or that rerun.
 - `write_numbers(path, folder, numbers)` writes each `NamedNumber` as a `\newcommand` line of a
   `.tex` file: its name, the CSV and rows it comes from, the column, the statistic (`STATISTICS`) and
-  the format. It writes nothing when any number can't come from the data: no matching row, a
-  missing column, a value that isn't finite.
+  the format. It writes nothing when any number can't come from the data: a missing CSV, no matching
+  row, a missing column, a value that isn't finite.
 - `group_lines` writes each group's summaries as text.
 
 Figures are experiment-specific, so a launcher's own.

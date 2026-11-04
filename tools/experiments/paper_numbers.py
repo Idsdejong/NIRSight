@@ -63,16 +63,22 @@ def read_rows(path: str | os.PathLike[str]) -> list[dict[str, str]]:
 def compute_number(folder: str | os.PathLike[str], number: NamedNumber) -> float:
     """Return ``number`` from its CSV in the record's ``folder``.
 
-    Raise ``ValueError`` when no row matches, a column is missing, a value isn't finite, the
-    statistic is unknown or needs more rows: a paper's number must come from data, or not be written
-    at all.
+    Raise ``ValueError`` when the CSV is missing, no row matches, a column is missing, a value
+    isn't finite, the statistic is unknown or needs more rows: a paper's number must come from data,
+    or not be written at all.
     """
     if number.statistic not in STATISTICS:
         raise ValueError(
             f"{number.name}: unknown statistic {number.statistic!r}; use one of "
             f"{', '.join(STATISTICS)}"
         )
-    rows = read_rows(Path(folder) / number.file)
+    path = Path(folder) / number.file
+    if not path.is_file():
+        raise ValueError(
+            f"{number.name}: {path} is missing. Git doesn't keep curves.csv; rerun the record's "
+            "command at its commit to regenerate it"
+        )
+    rows = read_rows(path)
     for column in (number.column, *number.where):
         if rows and column not in rows[0]:
             raise ValueError(f"{number.name}: {number.file} has no column {column!r}")

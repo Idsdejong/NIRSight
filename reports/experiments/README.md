@@ -27,8 +27,11 @@ there and check that the paper's contribution bullets still hold.
 1. Write the record from the template below, up to and including **Plan**.
 2. **Commit it before running** a confirmatory experiment. The git history then shows that the
    inclusion rule, the selection rule and the metrics came first.
-3. Run it. Commit the per-subject results to `data/<record name>/`: small CSV files plus the
-   settings. Figures and the paper's numbers are generated from these files, never copied by
+3. Run it. Commit `selected.csv` and `settings.json` from `data/<record name>/`, and the numbers
+   `.tex`. `curves.csv`, every subject under every configuration, grows with the grid, so git
+   ignores it. `settings.json` and its commit are enough to regenerate it: check out that commit
+   and rerun the record's command into a new folder, and its `selected.csv` should match the
+   committed one. Figures and the paper's numbers are generated from these files, never copied by
    hand.
 4. Fill in **Results** and **Limits**. Record any deviation from the plan under **Deviations**.
    A deviation makes the record exploratory.

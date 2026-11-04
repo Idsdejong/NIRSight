@@ -20,6 +20,9 @@ lsl_api.cfg
 
 # Datasets, participant data, diagnostics, and generated output
 data/
+# A paper experiment's record is committed, but for its full grid, which a rerun regenerates
+!reports/experiments/data/
+reports/experiments/data/*/curves.csv
 # Pre-M13.8 model bundles; models now live in each dataset under data/
 bundles/
 /diagnostics/

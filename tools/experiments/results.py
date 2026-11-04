@@ -3,7 +3,8 @@
 A record's folder (``reports/experiments/data/<record>/``) holds:
 
 - ``curves.csv``: every subject under every configuration, long format, one row per set of test
-  trials and time since onset.
+  trials and time since onset. It grows with the grid, so git ignores it; ``settings.json`` and its
+  commit are enough to regenerate it by rerunning.
 - ``selected.csv``: the same for the configuration nested selection chose for each subject, with
   its objective on the other subjects. These are the numbers to report.
 - ``settings.json``: every constant, the dataset, the commit, whether the tree was dirty and how

@@ -43,7 +43,9 @@ and print the checks and the scores. The classes are rest vs tapping. S25 is nev
 `run_to_run_finger_tapping` prints its results and writes nothing; its models stay in a temporary
 folder, so they don't join the dataset's model list. Its results are recorded in
 [`docs/development/experiments/`](../docs/development/experiments/). A paper experiment writes its
-record to `reports/experiments/data/<record>/` ([how a record works](../reports/experiments/README.md)).
+record to `reports/experiments/data/<record>/` ([how a record works](../reports/experiments/README.md)):
+`selected.csv` and `settings.json` are committed, and git ignores `curves.csv`, which rerunning the
+record's command at its commit regenerates.
 
 The shared modules have no commands of their own; launchers call them. See
 [experiments](../docs/development/tools.md#experiments).
