@@ -12,7 +12,8 @@ tools without test/lint dependencies, use `uv sync --locked --no-dev --group too
 | `experiments/` | Questions answered with `training/`; see [experiments](../docs/development/tools.md#experiments) |
 | `diagnostics/` | UI rendering and measurements |
 
-The batch tools and the earlier experiment tools were removed in M13.3; see
+The batch tools and the earlier experiment tools were removed in M13.3, and `experiments/` now
+holds what replaces them; see
 [development tools](../docs/development/tools.md#batch-and-experiments-removed).
 
 Edit the launchers' `# EDIT THESE CONSTANTS` blocks before a run. Use module invocation (`-m`)
@@ -51,6 +52,8 @@ The shared modules have no commands of their own; launchers call them. See
 | `subjects.py` | Each dataset's subjects and runs, and the inclusion rule from the baseline flags |
 | `splits.py` | What each subject trains and is tested on, from the markers: between runs, or within a run by groups of trials |
 | `batch_scoring.py` | Predictions on cut windows, the program's scoring of them, and the exact check against a session |
+| `sweep.py`, `signal_cache.py`, `sweep_estimate.py` | Every configuration scored once per subject, with processed signals cached, a seeded sample replayed in a session, and a dry run that estimates the time |
+| `selection.py` | Nested leave-one-subject-out selection from the stored curves |
 | `subject_statistics.py` | Statistics over subjects: CIs, paired differences, Wilcoxon, Holm, tests against chance |
 | `results.py` | An experiment's numbers as text |
 

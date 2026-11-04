@@ -1,0 +1,376 @@
+"""The sweep harness: its budget, cache, regimes, replays, parallel subjects and dry run."""
+
+from __future__ import annotations
+
+from dataclasses import replace
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+from fnirs_analyses.classify.predictions import Predictions
+from tests.fnirs_analyses import helpers
+from tests.tools.experiments import rounds
+from tools.datasets.finger_tapping import L1, L2
+from tools.datasets.sport2 import CALIBRATION_ROUNDS, TAPS_PER_ROUND
+from tools.experiments import signal_cache as signal_cache_module
+from tools.experiments.batch_scoring import SessionMismatch
+from tools.experiments.selection import nested_selection
+from tools.experiments.signal_cache import SignalCache
+from tools.experiments.splits import ALL_TRIALS, Split, between_runs_split, within_run_split
+from tools.experiments.sweep import (
+    CAUSAL,
+    Configuration,
+    Regime,
+    RegimeOutput,
+    check_budget,
+    predict_causal,
+    sweep,
+)
+from tools.experiments.sweep_estimate import dry_run
+from tools.training.training import TrainingSetup, recording_windows, shrinkage_lda, svm
+
+MEAN_SLOPE = TrainingSetup(L1.classes)
+MEAN_ONLY = TrainingSetup(L1.classes, features=("mean",))
+GRID = (
+    Configuration("mean-slope", "L1", "lda", MEAN_SLOPE, shrinkage_lda),
+    Configuration("mean", "L1", "lda", MEAN_ONLY, shrinkage_lda),
+)
+ONE_PAIR = 1
+
+
+@pytest.fixture
+def splits(tmp_path: Path, rng: np.random.Generator) -> list[Split]:
+    """Return three subjects' splits within one run, in a new dataset."""
+    folder = rounds.new_dataset(tmp_path)
+    return [
+        within_run_split(
+            subject,
+            rounds.add_run(folder, subject, 1, rounds.tap_recording(rng)),
+            TAPS_PER_ROUND,
+            CALIBRATION_ROUNDS,
+        )
+        for subject in ("01", "02", "03")
+    ]
+
+
+def perturbed_regime(replayable: bool) -> Regime:
+    """Return a regime that nudges one probability of the causal predictions by the least it can."""
+
+    def predict(split, configuration, signals, seed):
+        output = predict_causal(split, configuration, signals, seed)
+        probabilities = output.predictions.probabilities.copy()
+        probabilities[0, 0] = np.nextafter(probabilities[0, 0], 2.0)
+        return RegimeOutput(replace(output.predictions, probabilities=probabilities), output.model)
+
+    return Regime("perturbed", predict, replayable=replayable)
+
+
+def test_every_subject_is_scored_under_every_configuration_at_every_time(
+    splits: list[Split],
+) -> None:
+    found = sweep(splits, GRID, replays=ONE_PAIR)
+
+    assert found.dataset == "study"
+    assert found.regime == "causal"
+    assert [(item.subject, item.configuration) for item in found.scores] == [
+        (subject, configuration)
+        for subject in ("01", "02", "03")
+        for configuration in ("mean-slope", "mean")
+    ]
+    for score in found.scores:
+        assert list(score.curves) == [ALL_TRIALS, "4", "5"]
+        np.testing.assert_array_equal(score.curves["4"].times_seconds, np.arange(-5.0, 16.0))
+
+
+def test_the_rounds_are_scored_apart_and_together(splits: list[Split]) -> None:
+    score = sweep(splits, GRID, replays=ONE_PAIR).scores[0]
+    t_ten = np.flatnonzero(score.curves[ALL_TRIALS].times_seconds == 10.0)[0]
+
+    assert score.curves[ALL_TRIALS].n_trials[t_ten] == 20  # 5 taps and 5 rests per round
+    assert score.curves["4"].n_trials[t_ten] == score.curves["5"].n_trials[t_ten] == 10
+
+
+def test_the_first_test_trial_counts_only_after_a_window_clear_of_the_training_span(
+    splits: list[Split],
+) -> None:
+    round_4 = sweep(splits, GRID, replays=ONE_PAIR).scores[0].curves["4"]
+    times = round_4.times_seconds
+
+    # Trained up to the last end ≤ 330 s, so the first prediction ends 10 s after that.
+    first_trial = round_4.predicted[0]
+    assert (first_trial[times < 10.0] == -1).all()
+    assert (first_trial[times >= 10.0] != -1).all()
+    assert round_4.n_trials[times == 9.0] == 9
+    assert round_4.n_trials[times == 10.0] == 10
+
+
+def test_a_sweep_selects_for_each_subject_from_the_stored_curves(splits: list[Split]) -> None:
+    found = sweep(splits, GRID, replays=ONE_PAIR)
+
+    assert [(item.subject, item.scheme, item.model) for item in found.selections] == [
+        (subject, "L1", "lda") for subject in ("01", "02", "03")
+    ]
+    expected = nested_selection(found.scores)
+    assert [item.configuration for item in found.selections] == [
+        item.configuration for item in expected
+    ]
+
+
+def test_fits_are_configurations_times_subjects(splits: list[Split]) -> None:
+    calls = []
+
+    def counting(seed: int):
+        calls.append(seed)
+        return shrinkage_lda(seed)
+
+    grid = tuple(replace(item, factory=counting) for item in GRID)
+
+    sweep(splits, grid, seed=7, replays=ONE_PAIR)
+
+    assert calls == [7] * (len(splits) * len(GRID))
+
+
+def test_a_subjects_signal_is_processed_once_per_preset_and_cut_once_per_feature_set(
+    splits: list[Split], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    processed, cut = [], []
+    real_process = signal_cache_module.process_run
+    real_cut = signal_cache_module.cut_windows
+
+    def counting_process(*args, **kwargs):
+        processed.append(args[1].name)
+        return real_process(*args, **kwargs)
+
+    def counting_cut(*args, **kwargs):
+        cut.append(args[2].features)
+        return real_cut(*args, **kwargs)
+
+    monkeypatch.setattr(signal_cache_module, "process_run", counting_process)
+    monkeypatch.setattr(signal_cache_module, "cut_windows", counting_cut)
+    grid = (
+        *GRID,
+        Configuration("again", "L1", "svm", MEAN_SLOPE, svm),
+        Configuration("again-mean", "L1", "svm", MEAN_ONLY, svm),
+        Configuration("L2", "L2", "lda", replace(MEAN_SLOPE, classes=L2.classes), shrinkage_lda),
+        Configuration("L2-mean", "L2", "svm", replace(MEAN_ONLY, classes=L2.classes), svm),
+    )
+
+    sweep(splits[:2], grid, replays=ONE_PAIR)
+
+    assert len(processed) == 2  # one signal per subject, whatever the features, model or scheme
+    assert len(cut) == 4  # two feature sets per subject
+
+
+def test_the_cache_gives_what_a_recording_cut_alone_gives(splits: list[Split]) -> None:
+    path = splits[0].test
+
+    found = SignalCache().windows(path, MEAN_ONLY)
+
+    whole = recording_windows(path, MEAN_ONLY)
+    np.testing.assert_array_equal(found.ends, whole.ends)
+    np.testing.assert_array_equal(found.features, whole.features)
+    np.testing.assert_array_equal(found.classes, whole.classes)
+
+
+def test_a_grid_with_unequal_budgets_is_refused() -> None:
+    grid = (*GRID, Configuration("only", "L1", "svm", MEAN_SLOPE, svm))
+
+    with pytest.raises(ValueError, match="L1: models have different search budgets"):
+        check_budget(grid)
+
+
+def test_each_scheme_has_its_own_budget() -> None:
+    grid = (*GRID, Configuration("only", "L2", "svm", MEAN_SLOPE, svm))
+
+    check_budget(grid)
+
+
+def test_a_name_used_twice_and_an_empty_grid_are_refused() -> None:
+    with pytest.raises(ValueError, match="named twice"):
+        check_budget((GRID[0], GRID[0]))
+    with pytest.raises(ValueError, match="one or more configurations"):
+        check_budget(())
+
+
+def test_a_configuration_id_must_suit_a_file_name() -> None:
+    with pytest.raises(ValueError, match="id 'a/b' needs letters"):
+        Configuration("a/b", "L1", "lda", MEAN_SLOPE, shrinkage_lda)
+
+
+def test_a_sweep_runs_on_one_dataset(tmp_path: Path, rng: np.random.Generator) -> None:
+    folders = [rounds.new_dataset(tmp_path, name) for name in ("one", "two")]
+    splits = [
+        within_run_split(
+            f"0{index}",
+            rounds.add_run(folder, f"0{index}", 1, rounds.tap_recording(rng)),
+            TAPS_PER_ROUND,
+            CALIBRATION_ROUNDS,
+        )
+        for index, folder in enumerate(folders)
+    ]
+
+    with pytest.raises(ValueError, match=r"one dataset; got \['one', 'two'\]"):
+        sweep(splits, GRID)
+
+
+def test_every_run_replays_a_seeded_sample_and_it_passes(splits: list[Split]) -> None:
+    first = sweep(splits, GRID, seed=3, replays=2)
+    again = sweep(splits, GRID, seed=3, replays=2)
+    all_of_them = sweep(splits, GRID, seed=3, replays=100)
+
+    assert len(first.replayed) == 2
+    assert first.replayed == again.replayed
+    assert len(all_of_them.replayed) == len(splits) * len(GRID)
+    assert set(first.replayed) <= set(all_of_them.replayed)
+
+
+def test_a_run_without_a_replay_is_refused(splits: list[Split]) -> None:
+    with pytest.raises(ValueError, match="at least one pair"):
+        sweep(splits, GRID, replays=0)
+
+
+def test_any_prediction_that_differs_from_the_session_fails_the_run(splits: list[Split]) -> None:
+    with pytest.raises(SessionMismatch, match="predictions differ from the session's"):
+        sweep(splits, GRID, replays=100, regime=perturbed_regime(replayable=True))
+
+
+def test_a_regime_is_one_more_way_to_produce_the_test_predictions(splits: list[Split]) -> None:
+    def always_first_class(split, configuration, signals, seed):
+        ends = np.arange(30.0, 500.0)
+        probabilities = np.tile([1.0, 0.0], (len(ends), 1))
+        unknown = np.full(len(ends), np.nan)
+        return RegimeOutput(Predictions(ends, probabilities, unknown, unknown))
+
+    regime = Regime("first-class", always_first_class)
+
+    found = sweep(splits, GRID, replays=0, regime=regime)
+
+    assert found.regime == "first-class"
+    assert found.replayed == ()
+    curve = found.scores[0].curves[ALL_TRIALS]
+    at_ten = curve.times_seconds == 10.0
+    np.testing.assert_allclose(curve.balanced_accuracy[at_ten], 0.5)  # all rest: chance
+    np.testing.assert_array_equal(curve.recall[at_ten], [[1.0, 0.0]])
+
+
+def test_a_regime_with_no_session_isnt_replayed(splits: list[Split]) -> None:
+    found = sweep(splits, GRID, regime=perturbed_regime(replayable=False))
+
+    assert found.replayed == ()
+
+
+def test_subjects_in_parallel_give_what_they_give_one_at_a_time(splits: list[Split]) -> None:
+    one = sweep(splits, GRID, replays=ONE_PAIR, n_jobs=1)
+    two = sweep(splits, GRID, replays=ONE_PAIR, n_jobs=2)
+
+    assert [score.subject for score in two.scores] == [score.subject for score in one.scores]
+    for first, second in zip(one.scores, two.scores, strict=True):
+        for name in first.curves:
+            np.testing.assert_array_equal(
+                first.curves[name].predicted, second.curves[name].predicted
+            )
+
+
+def test_a_failure_names_the_subject_and_the_configuration(splits: list[Split]) -> None:
+    tapping_only = Configuration(
+        "bad",
+        "L1",
+        "lda",
+        replace(MEAN_SLOPE, classes=helpers.REST_VS_TASK),
+        shrinkage_lda,
+    )
+
+    with pytest.raises(ValueError, match="01 L1-lda-bad: Classes task have no training windows"):
+        sweep(splits, (tapping_only,))
+
+
+def test_hyperparameters_are_tuned_inside_the_calibration_data_and_survive_a_session(
+    splits: list[Split], tmp_path: Path
+) -> None:
+    tuned = Configuration(
+        "tuned",
+        "L1",
+        "svm",
+        MEAN_ONLY,
+        svm,
+        parameters={"calibratedclassifiercv__method": "sigmoid"},
+        inner_grid={"calibratedclassifiercv__estimator__C": (0.01, 1.0)},
+    )
+
+    output = predict_causal(splits[0], tuned, SignalCache(), 0)
+    found = sweep(splits[:2], (tuned,), replays=100)
+
+    search = output.model.estimator
+    # Rounds 1–3 are left out in turn; each is one fold, and the trained span ends at round 4.
+    assert search.n_splits_ == 3
+    assert search.best_params_["calibratedclassifiercv__estimator__C"] in (0.01, 1.0)
+    assert output.model.info.training[0].until_seconds <= 330.0
+    assert search.best_estimator_.get_params()["calibratedclassifiercv__method"] == "sigmoid"
+    assert len(found.replayed) == 2  # the saved search loads and predicts as the batch did
+
+
+def test_the_inner_folds_of_a_split_between_runs_are_its_groups(
+    tmp_path: Path, rng: np.random.Generator
+) -> None:
+    folder = rounds.new_dataset(tmp_path)
+    first = rounds.add_run(folder, "01", 1, rounds.tap_recording(rng))
+    second = rounds.add_run(folder, "01", 2, rounds.tap_recording(rng))
+    split = between_runs_split("01", first, second, TAPS_PER_ROUND)
+    tuned = Configuration(
+        "tuned",
+        "L1",
+        "svm",
+        MEAN_ONLY,
+        svm,
+        inner_grid={"calibratedclassifiercv__estimator__C": (0.01, 1.0)},
+    )
+
+    output = predict_causal(split, tuned, SignalCache(), 0)
+
+    assert output.model.estimator.n_splits_ == 5
+
+
+def test_the_dry_run_times_one_pair_and_estimates_the_total(splits: list[Split]) -> None:
+    ticks = iter(range(1000))
+    found = dry_run(
+        splits,
+        (
+            *GRID,
+            Configuration("svm", "L1", "svm", MEAN_SLOPE, svm),
+            Configuration("svm-mean", "L1", "svm", MEAN_ONLY, svm),
+        ),
+        replays=5,
+        n_jobs=2,
+        clock=lambda: float(next(ticks)),
+    )
+
+    assert (found.subject, found.configuration) == ("01", "L1-lda-mean-slope")
+    assert (found.n_subjects, found.n_configurations) == (3, 4)
+    assert (found.n_prepared, found.n_signals, found.n_cuts, found.n_replays) == (1, 1, 2, 5)
+    per_subject = (
+        found.prepare_seconds
+        + found.process_seconds
+        + 2 * found.cut_seconds
+        + 4 * found.predict_seconds
+    )
+    assert found.total_seconds == pytest.approx((3 * per_subject + 5 * found.replay_seconds) / 2)
+    assert found.total_seconds > 0
+    lines = found.text().splitlines()
+    assert lines[0].startswith("Timed sub-01 × L1-lda-mean-slope: prepare ")
+    assert lines[1].startswith("3 subjects × 4 configurations (1 signals, 2 cuts per subject), 5 ")
+    assert lines[1].endswith(" min")
+
+
+def test_the_dry_run_keeps_to_the_budget_rule() -> None:
+    with pytest.raises(ValueError, match="different search budgets"):
+        dry_run(
+            [],
+            (*GRID, Configuration("only", "L1", "svm", MEAN_SLOPE, svm)),
+        )
+    with pytest.raises(ValueError, match="one or more subjects"):
+        dry_run([], GRID)
+
+
+def test_the_causal_regime_is_replayable() -> None:
+    assert CAUSAL.replayable and CAUSAL.name == "causal"

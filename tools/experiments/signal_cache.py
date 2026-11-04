@@ -1,0 +1,79 @@
+"""A subject's prepared runs, processed signals and cut windows, each computed once.
+
+Processing is the expensive step of a sweep, and every feature set, model and fold can reuse it.
+A cache lasts for one subject's job, so nothing is kept once that subject is scored.
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+from fnirs_analyses.core.baseline import BaselineRule
+from fnirs_analyses.processing.presets import Preset
+from fnirs_analyses.session.dataset import prepare_recording
+from fnirs_analyses.session.preparation import PreparedRun, process_run
+from fnirs_analyses.session.view_pipeline import ViewPipeline
+from tools.training.training import (
+    CutWindows,
+    RecordingWindows,
+    TrainingSetup,
+    cut_windows,
+    label_windows,
+)
+
+
+class SignalCache:
+    """A subject's prepared runs, processed signals and cut windows, each computed once.
+
+    Processing depends only on the run, the baseline rule, the preset and the processing rate;
+    cutting adds the tap, measures, features and windows. So every feature set, model and fold
+    reuses them. Labelling is cheap and isn't kept.
+    """
+
+    def __init__(self) -> None:
+        self._prepared: dict[tuple[Path, BaselineRule], PreparedRun] = {}
+        self._signals: dict[tuple[Path, BaselineRule, Preset, float | None], ViewPipeline] = {}
+        self._cuts: dict[tuple[object, ...], CutWindows] = {}
+
+    def prepared(self, path: Path, setup: TrainingSetup) -> PreparedRun:
+        """Return the run at ``path``, prepared with the setup's baseline rule."""
+        key = (path, setup.baseline_rule)
+        if key not in self._prepared:
+            self._prepared[key] = prepare_recording(path, setup.baseline_rule)
+        return self._prepared[key]
+
+    def signal(self, path: Path, setup: TrainingSetup) -> ViewPipeline:
+        """Return the run at ``path`` through the setup's preset."""
+        key = (path, setup.baseline_rule, setup.preset, setup.processing_sample_rate_hz)
+        if key not in self._signals:
+            self._signals[key] = process_run(
+                self.prepared(path, setup), setup.preset, setup.processing_sample_rate_hz
+            )
+        return self._signals[key]
+
+    def cut(self, path: Path, setup: TrainingSetup) -> CutWindows:
+        """Return the windows of the run at ``path``, unlabelled, as the setup cuts them."""
+        key = (
+            path,
+            setup.baseline_rule,
+            setup.preset,
+            setup.processing_sample_rate_hz,
+            setup.tap,
+            setup.measures,
+            setup.features,
+            setup.window,
+        )
+        if key not in self._cuts:
+            self._cuts[key] = cut_windows(
+                self.prepared(path, setup), self.signal(path, setup), setup
+            )
+        return self._cuts[key]
+
+    def windows(self, path: Path, setup: TrainingSetup) -> RecordingWindows:
+        """Return every window of the run at ``path``, labelled with the setup's classes."""
+        return label_windows(
+            self.prepared(path, setup),
+            self.cut(path, setup),
+            setup.classes,
+            setup.window.delay_seconds,
+        )

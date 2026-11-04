@@ -137,6 +137,40 @@ is paired within subject:
 - `holm(p_values)`: Holm-adjusted p across one family; a NaN p is refused.
 - `with_differences` gives named scores, then each one's paired difference from the first.
 
+**Nested selection** (`selection.py`), pure functions of the stored curves:
+
+- `selection_objective(curve)` is the mean balanced accuracy over t = 1–10 s, both included. A time
+  in it without a trial gives NaN, and selection refuses that rather than favour a curve with fewer
+  points.
+- `nested_selection(scores)` gives, per label scheme, model and target subject, the configuration
+  with the best mean objective on the *other* subjects, and the target's curves under it. A tie goes
+  to the first configuration of the grid. It needs no retraining: the cost is configurations ×
+  subjects, not × subjects².
+
+**The sweep** (`sweep.py`):
+
+- A `Configuration` is a `TrainingSetup` plus an estimator factory and its `parameters`
+  (`set_params`), for a label scheme and a model. `inner_grid` holds hyperparameters the model tunes
+  itself inside the calibration data (`GridSearchCV`, by `leave_one_group_out`, scored by balanced
+  accuracy). They are part of its fitting, so they don't count towards the budget.
+- `sweep(splits, configurations, seed=, times_seconds=, replays=, regime=, n_jobs=)` scores each
+  configuration once per subject and stores the whole t-curve, per set of test trials, then applies
+  nested selection. It takes the grid as data.
+- `check_budget` fails a grid in which the models of a scheme have different numbers of
+  configurations.
+- `SignalCache` (`signal_cache.py`) processes a subject's run once per preset and cuts it once per
+  feature set, for that subject's job only. Subjects run in parallel with joblib, with `seed` passed
+  to every estimator.
+- In every run, `replays` pairs of subject and configuration, chosen from `seed`, are replayed in a
+  headless session (at least one, or the sweep refuses to run). Any prediction that differs raises
+  `SessionMismatch` and fails the run.
+- A `Regime` produces the test predictions: `CAUSAL` is the program's own, and another way to
+  produce them (zero-phase filtering, random k-fold) is one more `Regime`, with `replayable=False`
+  when no session can reproduce it. None of those regimes exists yet.
+- `dry_run(splits, configurations, …)` (`sweep_estimate.py`) times the first subject under the first
+  configuration and estimates the total, counting what the cache reuses; `.text()` is what a launcher
+  prints. It reads one subject and writes nothing.
+
 **Results** (`results.py`): `group_lines` writes each group's summaries as text.
 
 **Run to run** (`run_to_run.py`) trains on a subject's first run and tests on their second
@@ -157,7 +191,7 @@ is paired within subject:
 Batch evaluation and the preset comparison were deleted in M13.3 (2026-11-02), as part of
 [dataset-owned BIDS experiments](plans/bids-datasets.md), together with the training tools of
 the old bundle format. Training returned with model format v2, and experiments with
-[`tools/experiments/`](#experiments); batch has not. The deleted code (`tools/training/`, `tools/batch/`, `tools/experiments/`, their tests and
+[`tools/experiments/`](#experiments), whose sweep replaces batch evaluation. The deleted code (`tools/training/`, `tools/batch/`, `tools/experiments/`, their tests and
 the M7/M8 validation drives) and this document's description of it are in commit `0ccb1cf`. The
 results it produced stay in [classifier comparison](experiments/classifier-comparison.md),
 [preset comparison](experiments/preset-comparison.md) and the
