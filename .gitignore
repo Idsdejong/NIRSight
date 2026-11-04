@@ -33,7 +33,11 @@ outputs/
 *.evt
 *.tri
 
-reports/
+library/
+
+report.*
+!report.tex
+!report.pdf
 
 # Packaging output
 build/

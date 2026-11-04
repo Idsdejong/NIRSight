@@ -1,0 +1,525 @@
+% report.tex -- the paper, as a structured plan.
+%
+% Every paragraph of the paper has a plan box saying why it is there, what it contains, the
+% evidence it rests on (evidence-map.md IDs and bib keys) and how it connects to the paragraphs
+% around it. Write each paragraph's prose directly below its box. Set \planfalse to hide the
+% boxes and the argument map, which leaves the paper itself.
+%
+% Paragraph IDs (P1, P2, ...) are the paper's own; C, F, T, R, M, L and G IDs refer to
+% evidence-map.md. The page budget (5 pages) applies to the prose, not to the boxes.
+%
+% Build: pdflatex report, bibtex report, pdflatex report, pdflatex report.
+
+\documentclass[conference]{IEEEtran}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{cite}
+\usepackage{amsmath}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{xcolor}
+\usepackage[most]{tcolorbox}
+\usepackage[hidelinks]{hyperref}
+
+% --- Plan mode ----------------------------------------------------------------------------------
+
+\newif\ifplan
+\plantrue % \planfalse hides every plan box and the argument map
+
+\definecolor{planframe}{HTML}{3B6EA5}
+\definecolor{planback}{HTML}{EEF3F9}
+\definecolor{tbd}{HTML}{B03A2E}
+
+% \begin{plan}{P3}{Short title} \why{...} \contains{...} \evidence{...} \flow{...} \end{plan}
+\NewDocumentEnvironment{plan}{m m +b}{%
+  \ifplan
+    \begin{tcolorbox}[enhanced, breakable, colframe=planframe, colback=planback,
+      boxrule=0.4pt, arc=1pt, left=3pt, right=3pt, top=2pt, bottom=2pt,
+      fonttitle=\footnotesize\bfseries, title={#1\quad #2}, fontupper=\footnotesize\normalfont]
+      #3
+    \end{tcolorbox}
+  \fi
+}{}
+\newcommand{\planfield}[2]{\par\noindent\textbf{#1}\enspace #2}
+\newcommand{\why}[1]{\planfield{Why:}{#1}}
+\newcommand{\contains}[1]{\planfield{Contains:}{#1}}
+\newcommand{\evidence}[1]{\planfield{Evidence:}{#1}}
+\newcommand{\flow}[1]{\planfield{Flow:}{#1}}
+\newcommand{\length}[1]{\planfield{Length:}{#1}}
+
+% A number that comes from an experiment: shown red until the results macros define it.
+\newcommand{\tbd}[1]{\textcolor{tbd}{[#1]}}
+
+% An empty figure or table, with what it will show.
+\newcommand{\placeholder}[2]{%
+  \fbox{\parbox[c][#1][c]{0.92\columnwidth}{\centering\footnotesize\itshape #2}}}
+
+\begin{document}
+
+\title{What and When Can a Causal fNIRS Pipeline Decode?\\
+A Real-Time Evaluation of Motor Classification on Existing Finger-Tapping Data}
+
+\author{\IEEEauthorblockN{Ids de Jong}
+\IEEEauthorblockA{European Project Semester, OsloMet -- Oslo Metropolitan University\\
+Oslo, Norway}}
+
+\maketitle
+
+% =================================================================================================
+\ifplan
+\begin{table*}[!t]
+\centering
+\caption{Argument map (plan only). Each contribution answers one gap, is built in Methods,
+shown in Results and interpreted in the Discussion. The paragraphs appear in this order in every
+section, so a reader meets the contributions in the same sequence four times.}
+\label{tab:argument}
+\footnotesize
+\begin{tabular}{@{}p{0.27\textwidth}p{0.12\textwidth}p{0.16\textwidth}p{0.14\textwidth}p{0.17\textwidth}@{}}
+\toprule
+Contribution & Gap (Intro) & Built in (Methods) & Shown in (Results) & Interpreted in (Discussion) \\
+\midrule
+C1 A causal pipeline whose offline replay equals live processing & P2 (G5) & P10 & P17 & P25 \\
+C2 Accuracy against time since onset, across label granularities & P2, P3 (G5) & P12, P13 & P18, P19 & P23, P24 \\
+C3 How much zero-phase filtering and random k-fold inflate accuracy & P4 (G1, G2) & P15 & P20 & P23, P25 \\
+C4 Which preprocessing choices matter, for accuracy and latency & P5 (G3) & P11, P14 & P21 & P25 \\
+Side result: models and signal quality (R1, R2) & -- & P8, P11 & P22 & P25 \\
+\bottomrule
+\end{tabular}
+\end{table*}
+\fi
+
+% =================================================================================================
+\begin{abstract}
+\begin{plan}{A}{Abstract}
+\why{The only part most readers see. It must carry the four contributions and their headline
+numbers.}
+\contains{Four to six sentences: (1) the problem: fNIRS BCIs need decisions within seconds, but
+published accuracies come from offline, non-causal analyses; (2) what we did: a causal pipeline
+whose replay equals live processing, run on two existing datasets (44 subjects, two devices);
+(3) the headline what-and-when result per label scheme; (4) the size of the inflation from
+zero-phase filtering and random k-fold; (5) the preprocessing finding; (6) the take-away.}
+\evidence{C1--C4 rows; every number comes from a confirmatory record.}
+\flow{Written last, from the finished Results.}
+\length{150--200 words.}
+\end{plan}
+\end{abstract}
+
+\begin{IEEEkeywords}
+fNIRS, brain-computer interface, real-time, causal processing, motor execution, evaluation
+\end{IEEEkeywords}
+
+% =================================================================================================
+\section{Introduction}
+
+\begin{plan}{}{Section plan}
+\why{Moves the reader from ``fNIRS BCIs must be fast'' to ``here is what nobody has measured,
+and what we measure''.}
+\contains{One paragraph on the stake (P1), then one paragraph per gap in the same order as the
+contributions (P2--P5), then the contributions (P6). Related work lives inside P2--P5; there is
+no separate section.}
+\length{About 0.6 page.}
+\end{plan}
+
+\begin{plan}{P1}{The stake: decisions within seconds}
+\why{Establishes why real-time matters, so every later gap reads as a problem for real-time
+use, not only for accuracy.}
+\contains{fNIRS is portable and suits BCIs and neurofeedback; the haemodynamic response peaks
+5--7\,s after onset, which sets a floor on decision time; a BCI is useful only if it decides
+early and causally, on data as it arrives.}
+\evidence{\cite{naseer2015review, cui2010speeded}.}
+\flow{Leads to P2: if speed matters, what do real-time systems achieve?}
+\length{4--5 sentences.}
+\end{plan}
+
+\begin{plan}{P2}{Real-time systems report one number, not a time course}
+\why{First gap (G5), and the motivation for C1 and the time axis of C2.}
+\contains{Existing real-time fNIRS systems: Turbo-Satori (real-time GLM plus SVM), Robinson's
+online SVM, Cui's per-sample classifier, Kalman-based physiology regression. Each reports a
+single accuracy. Only Cui measures latency (4.8 to 2.4\,s, 6 subjects, rest vs tap). None shows
+that its offline numbers equal live processing, or reports accuracy against time since onset.}
+\evidence{L15 \cite{luhrs2017turbosatori}, L10 \cite{robinson2016realtime}, L1
+\cite{cui2010speeded}, L24 \cite{ortegamartinez2022kalman, barker2016realtime}; gap G5.}
+\flow{Follows P1. Leads to P3: besides \emph{when}, there is \emph{what} can be decoded.}
+\length{5--6 sentences.}
+\end{plan}
+
+\begin{plan}{P3}{What can be decoded: label granularity}
+\why{Motivates the label ladder of C2 (rest vs tap, rest/thumb/other, finer groups) instead of
+a 5-finger headline.}
+\contains{Finger maps in motor cortex overlap; the thumb is most distinct, ring and little most
+similar. Finger-decoding papers report 60--77\,\% for 5--6 classes, but from one or two labs and
+with undescribed validation. So the open question is at which granularity information above
+chance runs out.}
+\evidence{L11 \cite{ejaz2015hand}, L22 \cite{hong2018initialdip}, L9 \cite{khan2021fingers}.}
+\flow{Follows P2. The Khan figures set up P4: are published numbers trustworthy at all?}
+\length{4--5 sentences.}
+\end{plan}
+
+\begin{plan}{P4}{Offline evaluation inflates the numbers}
+\why{Second gap (G1, G2), the motivation for C3. This is where the paper's critical stance is
+argued.}
+\contains{Khan 2021 used zero-phase filters, no stated split and plain accuracy; its SVM sits at
+the always-rest floor. BenchNIRS: 70.4\,\% reported against 44.4\,\% under strict evaluation, with
+LDA winning. In EEG, random k-fold inflates accuracy by up to 30\,pp and offline evaluation
+reorders algorithms. No fNIRS study measures how much zero-phase filtering or random k-fold
+inflate decoding.}
+\evidence{L9 \cite{khan2021fingers}, L5 \cite{benerradi2023benchnirs}, L7
+\cite{schroeder2025evaluation}, L8 \cite{carrara2024pseudoonline}, L4 \cite{yucel2021best};
+gaps G1, G2.}
+\flow{Follows P3. Leads to P5: evaluation is one hidden choice; preprocessing is another.}
+\length{5--6 sentences. Phrase the Khan point as a fact about method, not as blame.}
+\end{plan}
+
+\begin{plan}{P5}{Preprocessing choices are unmeasured for decoding}
+\why{Third gap (G3), the motivation for C4.}
+\contains{38 teams analysing the same data disagreed mostly through bad-data handling, response
+modelling and statistics, but for group-level inference, not decoding. Filtering comparisons
+exist within the GLM. No study isolates how filter choices change decoding accuracy, or the
+latency each choice costs.}
+\evidence{L16 \cite{yucel2025fresh}, \cite{pinti2019filtering}; gap G3.}
+\flow{Follows P4. Completes the gaps; leads to P6.}
+\length{3--4 sentences.}
+\end{plan}
+
+\begin{plan}{P6}{Contributions}
+\why{States what the paper delivers, one bullet per gap, in the same order as P2--P5.}
+\contains{One framing sentence (an evaluation study, not a new classifier), then four bullets:
+C1 the causal replay-equals-live pipeline and harness; C2 accuracy-vs-time curves for the label
+ladder on two datasets and devices; C3 the measured inflation from zero-phase filtering and random
+k-fold; C4 the preprocessing sweep scored on accuracy and latency. Close with one sentence on
+the paper's layout.}
+\evidence{C1--C4.}
+\flow{Ends the Introduction. Section~II starts building C1.}
+\length{About 8 lines including bullets.}
+\end{plan}
+
+% =================================================================================================
+\section{Data and Real-Time Pipeline}
+
+\begin{plan}{}{Section plan}
+\why{Describes the instrument: what goes in (data), what happens to it (pipeline), and what is
+predicted (labels). Everything here is fixed before any result.}
+\contains{A: datasets and inclusion. B: pipeline, features and models. C: label schemes.}
+\length{About 0.9 page.}
+\end{plan}
+
+\subsection{Datasets}
+
+\begin{plan}{P7}{Two existing datasets}
+\why{The reader needs to know what the data can and cannot test before reading any result.}
+\contains{Finger-tapping-2025: 24 subjects, NIRScout 3.91\,Hz, 48 pairs, 1--3 runs, fixed finger
+order. Sport2: 20 subjects, NIRSport2 10.17\,Hz, 20 pairs over both motor cortices, one run of
+five rotated blocks. Both: 10\,s tapping, right hand, no short channels, template positions,
+one finger order for every subject. Consequence: finger-tapping-2025 tests rest vs tap and
+transfer only; Sport2 tests every label scheme. Point to Table~\ref{tab:datasets}.}
+\evidence{T1, R5; \cite{khan2026dataset}; Sport2 citation pending (see references.bib).}
+\flow{Leads to P8: who is included.}
+\length{4--5 sentences plus the table.}
+\end{plan}
+
+\begin{table}[!t]
+\centering
+\caption{Datasets}
+\label{tab:datasets}
+\placeholder{3.2cm}{T1: per dataset, subjects (included / total), device, rate, pairs, runs or
+blocks, trials per class, finger order, what it can test.}
+\end{table}
+
+\begin{plan}{P8}{Inclusion rule}
+\why{Makes the subject selection replicable, so quality-based inclusion stays fair.}
+\contains{A subject is included when at most 2 pairs are flagged bad (SCI\,$<$\,0.6 or
+CV\,$>$\,15\,\% over the baseline) in each run used. The rule was fixed in advance from the
+program's own flags, which are known before classification starts. State the counts it leaves:
+\tbd{finger-tapping-2025: 6 of 22}, \tbd{Sport2: 13 of 20}.}
+\evidence{M1, R2; \cite{yucel2021best} (report rejection criteria and rates).}
+\flow{Follows P7. The quality theme returns in P22 and P25.}
+\length{3 sentences.}
+\end{plan}
+
+\begin{plan}{P9}{Own recording (only if recorded in time)}
+\why{Adds a confound-free, high-trial subject and truly online runs. Drop this paragraph if the
+recording is not done.}
+\contains{One subject, NIRSport2, Sport2's montage; randomised carry-over-balanced order, cued
+rest trials, jittered rests; three sessions; online runs with the app.}
+\evidence{own-recording-protocol.md.}
+\flow{Follows P8. Feeds P17 (online check) and P19 (granularity).}
+\length{3--4 sentences.}
+\end{plan}
+
+\subsection{Causal pipeline}
+
+\begin{plan}{P10}{Processing, and the replay-equals-live guarantee}
+\why{Builds C1. A reader must be able to check that nothing uses future samples.}
+\contains{The chain in order with parameters: raw $\to$ optical density (baseline mean)
+$\to$ modified Beer--Lambert (Prahl coefficients, DPF) $\to$ causal filter, one sample at a
+time; quality flags frozen at the baseline's end. The statement that all processing is causal,
+and that offline replay produces exactly the live session's features and predictions. Each
+stage's group delay is in Fig.~\ref{fig:pipeline}. Software named.}
+\evidence{C1, M5; \cite{yucel2021best}; methods.md.}
+\flow{Follows the datasets. Leads to P11: what is computed from the signal.}
+\length{5--6 sentences plus the figure.}
+\end{plan}
+
+\begin{figure}[!t]
+\centering
+\placeholder{2.6cm}{F1: pipeline strip, raw to prediction, each stage with its group delay
+in seconds.}
+\caption{The causal pipeline. Every stage processes one sample at a time.}
+\label{fig:pipeline}
+\end{figure}
+
+\begin{plan}{P11}{Features and models}
+\why{Fixes the model input and the candidate models, each choice justified by the literature,
+so the sweep (P14) searches a defined space.}
+\contains{Windows (length, 1\,s step). Features per pair and chromophore: mean, slope, peak,
+minimum (HbR's response extreme), means of the window's thirds (coarse response shape, in the
+spirit of Cui's signal history). Models: shrinkage LDA, linear SVM, XGBoost (and any added from
+the literature). Feature selection fitted inside the estimator on training windows only.}
+\evidence{M2, M3, M6; L1, L2, L13, L14 \cite{cui2010speeded, naseer2016features,
+buccino2016hybrid}; N1, N2.}
+\flow{Follows P10. Leads to P12: what the models predict.}
+\length{5--6 sentences.}
+\end{plan}
+
+\subsection{Label schemes}
+
+\begin{plan}{P12}{The label ladder}
+\why{Builds the granularity axis of C2.}
+\contains{L1 rest vs tap; L2 rest / thumb / other; L2b thumb vs other on tap trials; L3 rest /
+thumb / index-middle / ring-little; L4 index-middle vs ring-little. Chance for each. Why this
+order: it follows the expected distinctness of finger maps. Flat and hierarchical classifiers.
+The finger-only component, so the rest class can't carry the whole margin.}
+\evidence{\cite{ejaz2015hand}; paper-structure.md RQ1.}
+\flow{Ends Section~II. Section~III defines how these predictions are scored.}
+\length{4--5 sentences plus the figure.}
+\end{plan}
+
+\begin{figure}[!t]
+\centering
+\placeholder{2.4cm}{F2: label tree, L1 at the root, branching to thumb vs other, then the
+finger groups.}
+\caption{Label schemes, from coarse to fine.}
+\label{fig:labels}
+\end{figure}
+
+% =================================================================================================
+\section{Evaluation Design}
+
+\begin{plan}{}{Section plan}
+\why{The methodological core of an evaluation paper: how a number is earned. Ordered as a
+reader asks: what is held out (P13), how settings are chosen (P14), what we compare against
+(P15), how results are tested (P16).}
+\length{About 0.6 page.}
+\end{plan}
+
+\begin{plan}{P13}{Split and the two views of time}
+\why{Defines held-out data and decision time, the basis of C2.}
+\contains{Sport2: calibration on blocks 1--3, test on blocks 4 and 5 (reported separately);
+finger-tapping-2025: train on run 1, test on run 2. Two views: trial-locked (accuracy at
+$t$\,=\,1--15\,s after onset) and continuous (every second, labelled at the window end minus a
+delay). State that results are pseudo-online (replayed), and which are online.}
+\evidence{M5; \cite{schroeder2025evaluation}.}
+\flow{Leads to P14: with the split fixed, how are settings chosen without touching it?}
+\length{4--5 sentences.}
+\end{plan}
+
+\begin{plan}{P14}{Selection without test leakage}
+\why{Lets the paper report tuned, optimal numbers that are still fair. Builds the sweep of C4.}
+\contains{The sweep (preprocessing $\times$ features $\times$ hyperparameters $\times$ models) runs
+first. For each target subject, the configuration is the one scoring best on the other subjects
+(nested leave-one-subject-out); model-internal regularisation is tuned by leave-one-block-out
+inside calibration. One configuration per label scheme and model, scored over $t$\,=\,1--10\,s.
+The same search budget for every model.}
+\evidence{M4; L5 \cite{benerradi2023benchnirs}, L4 \cite{yucel2021best}.}
+\flow{Follows P13. Leads to P15: the regimes we compare the causal result with.}
+\length{5--6 sentences.}
+\end{plan}
+
+\begin{plan}{P15}{Comparison regimes}
+\why{Builds C3: the inflation can only be measured against identical settings.}
+\contains{The same features and models under (1) causal chronological replay, (2) zero-phase
+filtering of the whole run, (3) random k-fold over windows, and (4) online runs if recorded.
+Each regime is tuned by the same procedure as P14.}
+\evidence{C3; L7, L8 \cite{schroeder2025evaluation, carrara2024pseudoonline}.}
+\flow{Follows P14. Leads to P16.}
+\length{3--4 sentences.}
+\end{plan}
+
+\begin{plan}{P16}{Metrics and statistics}
+\why{Makes every number in Results interpretable and comparable with other BCI papers.}
+\contains{Balanced accuracy (primary), the finger-only component, time to the first sustained
+correct decision, $\kappa$ or ITR for one headline. Chance levels and how they are computed.
+Subjects as $n$; paired Wilcoxon tests between models and regimes with FDR correction; bootstrap
+95\,\% CIs.}
+\evidence{\cite{yucel2021best, benerradi2023benchnirs, cui2010speeded}.}
+\flow{Ends the method. Results follow in contribution order.}
+\length{4--5 sentences.}
+\end{plan}
+
+% =================================================================================================
+\section{Results}
+
+\begin{plan}{}{Section plan}
+\why{Shows the evidence for C1--C4, in the order the Introduction promised them, with the
+instrument checked first.}
+\contains{P17 instrument check, P18--P19 C2, P20 C3, P21 C4, P22 side result. Prose interprets
+the figures; it doesn't repeat their numbers.}
+\length{About 1.6 pages including figures.}
+\end{plan}
+
+\begin{plan}{P17}{The instrument works in real time}
+\why{Shows C1 first, so every later result can be read as real-time.}
+\contains{Replay predictions equal live predictions exactly \tbd{across chunkings / on the
+online runs}; processing latency per sample \tbd{ms}; subjects included per dataset.}
+\evidence{C1; M10.4 validation, reference run; own recording if done.}
+\flow{Leads to P18: what this instrument decodes.}
+\length{2--3 sentences.}
+\end{plan}
+
+\begin{plan}{P18}{What and when}
+\why{The signature result (C2).}
+\contains{Fig.~\ref{fig:time}: balanced accuracy against $t$, one panel per label scheme. For
+each scheme: when it first exceeds chance, and its plateau \tbd{values}. Sport2 block 4 against
+block 5 in the finger panels.}
+\evidence{F3, R3, R6.}
+\flow{Leads to P19: how far down the ladder the information goes.}
+\length{4--5 sentences plus the figure.}
+\end{plan}
+
+\begin{figure}[!t]
+\centering
+\placeholder{4.2cm}{F3: balanced accuracy against seconds after onset, one panel per label
+scheme, chance dashed, 95\,\% CI shaded, block 4 and block 5 as separate lines.}
+\caption{What and when: accuracy against time since onset.}
+\label{fig:time}
+\end{figure}
+
+\begin{plan}{P19}{Where information runs out}
+\why{Answers the granularity question of C2 directly.}
+\contains{The finger-only component per scheme: thumb vs other \tbd{}, index-middle vs
+ring-little \tbd{}. Flat against hierarchical. The scheme at which accuracy no longer exceeds
+chance.}
+\evidence{R6; L11.}
+\flow{Follows P18. Leads to P20: are these numbers lower than the literature's because they are
+honest?}
+\length{3--4 sentences.}
+\end{plan}
+
+\begin{plan}{P20}{The cost of causality}
+\why{Shows C3.}
+\contains{Table~\ref{tab:regimes}: the same models under the regimes of P15 at $t$\,=\,3, 6,
+10\,s. The inflation from zero-phase filtering \tbd{pp} (expected largest at early $t$) and from
+random k-fold \tbd{pp}.}
+\evidence{T2, R7.}
+\flow{Leads to P21: within the honest regime, which settings matter?}
+\length{3--4 sentences plus the table.}
+\end{plan}
+
+\begin{table}[!t]
+\centering
+\caption{Balanced accuracy under each evaluation regime}
+\label{tab:regimes}
+\placeholder{2.6cm}{T2: rows causal chronological, zero-phase, random k-fold (online); columns
+t = 3, 6, 10 s per label scheme; paired differences from causal.}
+\end{table}
+
+\begin{plan}{P21}{Which preprocessing choices matter}
+\why{Shows C4.}
+\contains{Fig.~\ref{fig:sweep}: accuracy against group delay over the sweep, presets marked.
+The spread of held-out scores (post hoc), the trade-off between accuracy and latency, the
+selected configurations, REFERENCE against TS-style presets \tbd{}.}
+\evidence{F4, C4; M10.4 (about $-1$\,pp, verification).}
+\flow{Leads to P22: the remaining variation, between models and between subjects.}
+\length{3--4 sentences plus the figure.}
+\end{plan}
+
+\begin{figure}[!t]
+\centering
+\placeholder{3.6cm}{F4: one point per pipeline configuration, balanced accuracy at the chosen t
+against group delay; REFERENCE and TS-style presets highlighted.}
+\caption{Accuracy and latency over the preprocessing sweep.}
+\label{fig:sweep}
+\end{figure}
+
+\begin{plan}{P22}{Subjects differ more than models}
+\why{Side result that reframes the model question, and the confirmatory quality test.}
+\contains{Fig.~\ref{fig:subjects}: per-subject scores per model. Paired model differences
+\tbd{} with CIs. Baseline quality against held-out accuracy on Sport2 \tbd{$\rho$}, with the
+predictor fixed in advance.}
+\evidence{F5, R1, R2.}
+\flow{Ends Results. The Discussion interprets C1--C4 in order.}
+\length{3--4 sentences plus the figure.}
+\end{plan}
+
+\begin{figure}[!t]
+\centering
+\placeholder{3.2cm}{F5: per-subject balanced accuracy, models as columns, each subject's
+scores joined by a line; included and excluded subjects marked.}
+\caption{Per-subject accuracy for each model.}
+\label{fig:subjects}
+\end{figure}
+
+% =================================================================================================
+\section{Discussion and Conclusion}
+
+\begin{plan}{}{Section plan}
+\why{Turns the results into claims: how they relate to prior work (P23), what they mean for
+physiology (P24) and for real-time BCIs (P25), what limits them (P26), and the conclusion (P27).}
+\length{About 0.6 page.}
+\end{plan}
+
+\begin{plan}{P23}{Against the literature}
+\why{Explains why our numbers differ from published ones, closing the loop opened in P3--P4.}
+\contains{Our rest-vs-tap and finger numbers against Khan 2021 (and its always-rest floor),
+BenchNIRS on Bak 2019, and Cui's latencies. How much of the difference the measured inflation
+(P20) explains.}
+\evidence{L1, L5, L9; \cite{khan2021fingers, benerradi2023benchnirs, bak2019dataset,
+cui2010speeded}.}
+\flow{Leads to P24.}
+\length{4--5 sentences.}
+\end{plan}
+
+\begin{plan}{P24}{What the granularity curve says}
+\why{Interprets C2 physiologically.}
+\contains{Whether the ladder follows finger-map distinctness (thumb survives, ring-little
+doesn't); what 3\,cm sparse spacing can resolve; why amplitude or effort differences may mimic
+finger information.}
+\evidence{L11 \cite{ejaz2015hand}.}
+\flow{Leads to P25: what this means in practice.}
+\length{3--4 sentences.}
+\end{plan}
+
+\begin{plan}{P25}{Implications for real-time fNIRS BCIs}
+\why{Gives the practitioner's take-away from C1, C3, C4 and the quality result.}
+\contains{Report causal, replayed numbers; which preprocessing choices to fix and which matter;
+the latency each costs; baseline quality as an early warning before classification starts.}
+\evidence{C1, C3, C4, R2; L16 \cite{yucel2025fresh}.}
+\flow{Leads to P26: what the claims don't cover.}
+\length{3--4 sentences.}
+\end{plan}
+
+\begin{plan}{P26}{Limitations}
+\why{States what the numbers can't support, before a reviewer does.}
+\contains{No short channels, so systemic physiology isn't removed; template optode positions;
+one finger order for every subject; Sport2's test blocks always come last; small test sets per
+subject; rest decay in rest-vs-tap; offline results except the online runs.}
+\evidence{R4, R5; L17 \cite{mumford2014design}, L18 \cite{tachtsidis2016false}.}
+\flow{Leads to P27.}
+\length{3--4 sentences.}
+\end{plan}
+
+\begin{plan}{P27}{Conclusion and future work}
+\why{Ends on the paper's answer to its title question.}
+\contains{One sentence per contribution; one sentence of future work (dynamic stopping,
+covariance features, pretrained fNIRS encoders only if their results warrant it).}
+\evidence{C1--C4; L19, L23 \cite{naher2025riemannian, ahmadi2024stopping, ma2023utility}.}
+\flow{Ends the paper.}
+\length{3--4 sentences.}
+\end{plan}
+
+% =================================================================================================
+\bibliographystyle{IEEEtran}
+\bibliography{references}
+
+\end{document}

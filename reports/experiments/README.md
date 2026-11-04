@@ -1,0 +1,78 @@
+# Paper experiments
+
+One record per experiment that answers a research question in the
+[paper plan](../paper-structure.md). Experiments about the program itself (regressions,
+replication, verification) stay in
+[`docs/development/experiments/`](../../docs/development/experiments/).
+
+Every record feeds rows of the [evidence map](../evidence-map.md). After each run, update its rows
+there and check that the paper's contribution bullets still hold.
+
+## Index
+
+| Record | RQ | Status | Headline |
+|---|---|---|---|
+| _none yet_ | | | |
+
+**Status** is one of:
+
+- **planned**: the setup and analysis plan are written and committed; nothing has run.
+- **exploratory**: it ran, but its settings or analysis were chosen along the way. It can motivate
+  a claim; it can't confirm one.
+- **confirmatory**: it ran exactly as its committed plan says. Only these numbers go into the
+  paper as results.
+
+## Order of work for a record
+
+1. Write the record from the template below, up to and including **Plan**.
+2. **Commit it before running** a confirmatory experiment. The git history then shows that the
+   inclusion rule, the selection rule and the metrics came first.
+3. Run it. Commit the per-subject results to `data/<record name>/`: small CSV files plus the
+   settings. Figures and the paper's numbers are generated from these files, never copied by
+   hand.
+4. Fill in **Results** and **Limits**. Record any deviation from the plan under **Deviations**.
+   A deviation makes the record exploratory.
+5. Update the index above and the [evidence map](../evidence-map.md).
+
+## Template
+
+```markdown
+# <Title: the question in a few words>
+
+<One paragraph: the answer, with the headline number, its CI and chance level.>
+
+- **Status:** planned | exploratory | confirmatory
+- **RQ:** RQ1 … RQ4, models
+- **Paper elements:** the evidence-map rows this feeds (e.g. F1, C2)
+- **Plan committed:** <commit> (confirmatory only)
+- **Run:** <date>, at <commit>
+- **Command:** `uv run python -m tools.experiments.<name>`
+- **Data:** `reports/experiments/data/<name>/`
+
+## Plan
+
+| | |
+|---|---|
+| Data | Dataset, subjects, runs or blocks |
+| Inclusion | The rule (e.g. at most 2 bad pairs, SCI < 0.6 or CV > 15 % over the baseline) and how many subjects it keeps |
+| Labels | The label scheme(s) and chance levels |
+| Signal | Preset, tap, baseline rule |
+| Input | Windows, features, measures |
+| Models | Algorithms and their search grids (same budget for each) |
+| Selection | How configurations are chosen (e.g. nested leave-one-subject-out) |
+| Test | What is held out, and how it is replayed |
+| Metrics | Primary metric and decision times |
+| Statistics | Tests, corrections, CIs, with subjects as n |
+
+## Results
+
+<Tables generated from the data folder.>
+
+## Deviations
+
+<Changes from the plan, or "None".>
+
+## Limits
+
+<What the numbers don't show.>
+```

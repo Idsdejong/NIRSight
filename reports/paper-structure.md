@@ -1,0 +1,409 @@
+# Paper structure: a real-time, data-science fNIRS paper on existing data
+
+Status 2026-11-04. Built from the [library README](library/README.md), the six downloaded papers,
+the [modeling report](library/fNIRS%20finger%20tapping%20modeling.md), the research notes, the project's
+recorded experiments and a targeted literature search (sources at the end).
+
+| Kept in | What |
+|---|---|
+| This file | The plan: research questions, decisions, structure, order of work |
+| [report.tex](report.tex) | The paper itself: every paragraph with a plan box (why, contents, evidence, flow, length). Prose goes under each box; `\planfalse` hides the boxes. |
+| [evidence-map.md](evidence-map.md) | Every paper element, the evidence behind it and its status. Update after every experiment. |
+| [experiments/](experiments/README.md) | One record per paper experiment, with its committed plan and data |
+| [references.bib](references.bib) | The bibliography the paper cites |
+
+## The short answer
+
+Write an **evaluation paper**, not a "new classifier" paper. The standard template in the
+library README is organised around one model and its accuracy. Your contribution is different:
+a causal pipeline whose offline replay equals live processing, run on two existing datasets, used
+as an instrument to measure **what can be decoded, how early, and how much of it is real**.
+
+So organise the paper around research questions, not around a model:
+
+1. **What is decodable, and when?** Accuracy against time since onset, for a ladder of label
+   schemes (rest vs tap → rest / thumb / other → …).
+2. **What does real-time cost, and what does offline processing inflate?** The same models under
+   causal processing, zero-phase processing and random k-fold evaluation.
+3. **Which preprocessing choices matter?** A sweep over the pipeline's stages and parameters,
+   scored on accuracy *and* latency.
+4. **How much of the score is the protocol, not the brain?** Rest-decay, predecessor and
+   systemic-physiology controls.
+
+The model comparison becomes a side result. Your own data already suggest that models differ less
+than subjects do (see [the M9 results](#what-your-own-results-already-show)).
+
+## Decisions (2026-11-04)
+
+| Question | Decision |
+|---|---|
+| Research questions in scope | RQ1–RQ4. |
+| RQ5, confound controls | Deferred as an analysis. Handled by design in the [own recording](own-recording-protocol.md) (random order, cued rest), plus the Sport2 block 4 vs 5 split, which costs nothing. |
+| RQ6, models | In scope. Every model runs in every experiment, since training takes about a second. Comparisons stay paired per subject. |
+| Timestral, MtReNIRS | Side experiments. Mentioned in the paper only if they give good results. |
+| New data | One subject on NIRSport2: [protocol](own-recording-protocol.md). |
+| Reported numbers | Tuned, from the sweep, chosen by [nested leave-one-subject-out selection](#selection-without-test-leakage). The sweep runs before RQ1 and RQ2. |
+| Subject inclusion | A rule fixed in advance: a subject is included when at most 2 pairs are flagged bad (SCI < 0.6 or CV > 15 % over the baseline) in each run used. The paper states the rule and how many subjects it excludes. On Sport2 it keeps 13 of 20. |
+
+## What you build on: the existing research, mapped
+
+Each row is an area you can explore, what is established, and the gap a paper on your data can
+fill. A "gap" marked *(searched)* is one where the targeted search found no fNIRS study.
+
+| Area | Established (key sources) | Gap you can fill |
+|---|---|---|
+| **Real-time fNIRS systems** | Turbo-Satori: a real-time GLM (recursive least squares) plus SVM, demonstrated on left vs right finger tapping (Lührs & Goebel 2017). Robinson 2016: real-time SVM on per-second HbO means, mutual-information channel selection, retraining after each run, left vs right hand. Cui 2010: per-sample linear SVM with a causal EMA filter. Kalman-filter regression of physiology for real-time classification (Ortega-Martinez et al. 2022). Kalman AR-IRLS (Barker 2016). | These papers report one accuracy number per system. None reports accuracy as a function of time since onset under a fully causal chain, or shows that its offline numbers equal a live replay. Your pipeline guarantees both: it is chunk-invariant, and the batch output equals the session output. |
+| **Honest evaluation** | BenchNIRS: nested CV, five open datasets. 3-class motor execution (Bak 2019) reaches only 44–51% within-subject against 70.4% originally reported; LDA wins or ties. Schroeder 2025 (EEG): randomised k-fold inflates accuracy by up to 30 pp, and leave-one-block-out matches pseudo-online. MOABB pseudo-online (EEG): offline and pseudo-online rankings flip. Yücel 2021 §3.6.10: everything learned (filters, GLM, channel selection) must stay inside the training fold. | No fNIRS study measures the gap between pseudo-online and offline evaluation *(searched)*. No fNIRS study measures how much zero-phase `filtfilt` inflates decoding accuracy; the mechanism is known only from EEG/ERP work *(searched)*. Your pipeline can run the same model both ways. |
+| **Preprocessing variability** | FRESH (Yücel et al. 2025, *Commun. Biol.*): 38 teams analysed the same two datasets. About 80% agreed at group level and less at individual level. The variability came from bad-data handling, response modelling and statistics. Pinti 2019 compared filters within the GLM. Your M10.4 run: REFERENCE and TS_INSPIRED presets differ by about 1 pp for rest vs tap. | FRESH is about group-level GLM inference, not single-trial decoding. No controlled study isolates how filter type, order, cutoff or detrending changes decoding accuracy *(searched)*, let alone the latency each choice costs. That suits a data-science sweep. |
+| **Motor and finger classification** | Khan 2021 (*Sensors*, same lab and same NIRScout paradigm as your finger-tapping-2025 data): XGBoost 77%, 6 classes, HbO only, 10 s windows. Hong & Zafar 2018: thumb vs little, 74.9% at 2.5 s (offline, small n). BenchNIRS: the Bak numbers above. | No study reports **coarse-to-fine label schemes** (rest/tap → thumb/other → groups) under one honest protocol. Ejaz 2015 (thumb most distinct, ring and little most similar) predicts how information should decay with granularity. Your data can test that prediction. |
+| **Early decision and latency** | Cui 2010: signal history plus HbO and HbR halves onset delay, 4.8 → 2.4 s. Rest-vs-tap only, 6 subjects, first-half/second-half split. Window placement swings 3-class accuracy from 50% (0–5 s) to 83% (2–7 s) (Hong, Naseer & Kim 2015). BenchNIRS: accuracy correlates with window length at r ≈ 0.8 for motor execution. EEG has dynamic stopping and utility metrics that combine accuracy with time (Ahmadi 2024; Ma 2023). | No fNIRS study applies dynamic stopping or evidence accumulation *(searched)*. Nobody has repeated Cui's latency analysis on 20+ subjects, or for anything beyond rest vs tap. |
+| **Confounds** | Tachtsidis & Scholkmann 2016: task-locked systemic physiology mimics brain signal; neither dataset has short channels. BenchNIRS recommends not using "return to baseline" as the control class. Mumford 2014 (fMRI MVPA): structured trial order plus autocorrelation produce false positives. | Your datasets carry three confounds you can *measure*, not just mention: rest decay, the finger-predecessor effect (Sport2 block 5 breaks it) and position in the session. |
+
+### What the downloaded papers add beyond the README
+
+- **Khan 2021, read closely.** The data were processed with a 4th-order Butterworth band-pass
+  0.01–0.15 Hz through `filtfilt`, then a Savitzky–Golay filter. Both are zero-phase, so neither
+  is real-time. The paper never describes a train/test split. It reports plain accuracy, and every
+  subject's accuracy equals their recall exactly. SVM and ANN sit at 0.57–0.60 for every subject.
+  That is roughly what you get by always predicting "rest", the majority class (16 rests against
+  3 trials per finger in each run). The 77% has to be read against that floor, not against
+  16.7%. The paper is a useful *contrast* reference. Phrase it carefully: it comes from the same
+  OsloMet group whose data you use.
+- **Cui 2010.** The file in the library is *Speeded NIRS Response Detection*, PLoS ONE
+  5(11):e15474. The README's title ("NIRS signal improvement based on negative correlation…") is
+  a different Cui, Bray & Reiss 2010 paper (the CBSI method, NeuroImage 49). Fix that citation.
+  Cui also ranked channels by CNR, apparently over the whole recording. Under Yücel's rule, that
+  channel selection would have to be redone inside the training fold.
+- **Robinson 2016.** Its "real-time" claim rests on online feature extraction, but its offline
+  detrending used wavelet-MDL, which is retrospective. It also retrained the classifier after each
+  run. That is an adaptation protocol you could test cheaply (calibrate on blocks 1–2, update after
+  block 3).
+- **Yücel 2021 §3.6.10** is the paragraph to cite for the causal and in-fold rules. It explicitly
+  names learned filters and the GLM, not only the classifier.
+- **BenchNIRS** frames its own evaluation as "personalised" vs "generalised". Use the same terms
+  for within- vs cross-subject results so reviewers can map your numbers onto theirs.
+
+## Your assets
+
+**The pipeline.** Raw → OD → MBLL → causal filters, one sample at a time. Training features
+equal the live session's features at the same window end. Turbo-Satori's methods are
+reimplemented and checked against its exports. The scoring is per second, on held-out time.
+This replay-equals-live guarantee is the methodological contribution. State it in one sentence
+and show it in one figure.
+
+**The two datasets** differ in ways that help a data-science paper:
+
+| | finger-tapping-2025 ("Scout") | Sport2 |
+|---|---|---|
+| Subjects | 24 usable (S25 excluded) | 20 |
+| Device, rate | NIRScout, 3.91 Hz | NIRSport2, 10.17 Hz |
+| Channels | 48 pairs | 20 pairs over both motor cortices |
+| Runs | 1–3 per subject | 1 per subject |
+| Finger order | T I M R L, ×3, **identical in every run** | 5 blocks, rotated: `TIMRL IMRLT MRLTI RLTIM LRMIT` |
+| Same order for all subjects? | Yes (40/40 runs checked) | Yes (20/20 checked) |
+| What it can test | Rest vs tap, run-to-run transfer, cross-device transfer | All label schemes; block 5 breaks the predecessor shortcut |
+
+Two consequences follow from these orders:
+
+- **Scout cannot test any finger-level label.** Every run uses the same order, so a held-out run
+  rewards the predecessor shortcut as much as a training run does. M9's "which finger" result
+  (0.31 against chance 0.20) may be partly or entirely that shortcut. Don't use it as a finger
+  result. Use Scout for rest vs tap and transfer only.
+- **In Sport2, test blocks always come last.** Blocks 4–5 are the end of every session, so fatigue
+  and drift are confounded with "test". Say so as a limitation. A rotated leave-one-block-out
+  analysis is the secondary check.
+
+### What your own results already show
+
+- Rest vs tap on Scout, held-out last run, 22 subjects: LDA 0.729 ± 0.126, SVM 0.705, LR 0.724,
+  XGBoost 0.723. **Subjects range from 0.51 to 0.91; model means lie within 0.03 of each other.**
+- The TS_INSPIRED preset scores within about 1 pp of REFERENCE, with paired SDs of 4–10 pp.
+- **Rest decay**: mean rest HbO over 3–12 s is negative (the previous tap decaying), so rest vs
+  tap partly learns "rising vs falling".
+
+The first finding is a result in itself: under honest evaluation, the choice of classifier hardly
+matters. The paper should measure that properly (paired per-subject tests), not hide it.
+
+## Research questions and experiments
+
+All of these use the current pipeline. **Prerequisite:** the batch and experiment tools were
+removed in M13.3. Sweeps need a batch runner back, built on `tools/training` with the
+dataset-owned layout. That is the first engineering task.
+
+### RQ1: Label granularity, the main axis
+
+The label schemes run from coarse to fine:
+
+| Scheme | Classes (chance) | Dataset |
+|---|---|---|
+| L1 | rest vs tap (50%) | Both |
+| L2 | rest / thumb / other finger (33%) | Sport2 |
+| L2b | thumb vs other, tap trials only (50%) | Sport2 |
+| L3 | rest / thumb / index–middle / ring–little (25%) | Sport2 |
+| L4 | index–middle vs ring–little, tap trials only (50%) | Sport2 |
+
+- For each scheme, compare a **flat** classifier with a **hierarchical** one (P(tap), then
+  P(thumb | tap), and so on).
+- Always report the *finger-only* part on tap trials. The rest class can carry the whole margin
+  above chance in L2 and L3.
+- Class balance matters for L2 and L2b: thumb has 3 calibration trials against 12 for "other".
+  Use balanced accuracy and class weights, and say how many trials each class has.
+- The question the paper answers: **at which granularity does information above chance stop?**
+  Ejaz 2015 predicts thumb vs other survives and ring vs little does not.
+
+### RQ2: Time, the real-time axis
+
+- **Trial-locked curves**: balanced accuracy at t = 1…15 s after onset, one line per scheme or
+  model, with chance and a confidence band. This is the signature figure.
+- **Latency metrics**: time to first sustained correct decision (Cui's onset delay, now on 20–24
+  subjects) and the app's existing "median switch delay".
+- **Continuous (asynchronous) evaluation**: what the app already scores, every second labelled
+  at `e − D`. Report it next to the trial-locked view. The two framings answer different
+  questions: "how early" against "how well it tracks state".
+- Optional: a simple threshold-based dynamic stopping rule, tuned on the calibration blocks. No
+  fNIRS precedent was found, so this is a genuine extension.
+
+### RQ3: The cost of being causal
+
+Run the same features and model under three regimes:
+
+1. Fully causal, chronological, replayed. This is your number.
+2. Zero-phase filtering (`sosfiltfilt` on the whole run), otherwise identical.
+3. Randomised k-fold over windows.
+
+The differences quantify the inflation in literature such as Khan 2021. They are the fNIRS
+analogue of Schroeder 2025. Expect regime 2 to look best at *early* t, because zero-phase filters
+leak the peak backwards in time. This is a high-value, low-effort experiment: no fNIRS
+quantification was found.
+
+### RQ4: Preprocessing sweep
+
+- **Axes**: filter family (Butterworth, moving average, EMA), order, low-pass cutoff (0.1–1 Hz),
+  high-pass versus linear detrend, HbO / HbR / both, and the REFERENCE vs TS methods.
+- **Bad-channel handling** is an axis too: the SCI and CV thresholds, and what a bad pair becomes
+  (mean-imputed, as now; dropped from the model; or the subject excluded above some fraction).
+  FRESH found bad-data handling to be one of the largest sources of variability between teams.
+- **Feature axes**: window length, feature set, the number of features kept (`select_best`'s
+  `count`), and the temporal resolution of the window. The new third-means are a 3-segment version
+  of Cui's signal history. Treat the number of segments as one parameter (1 = mean, 3 = thirds,
+  10 = about one value per second) rather than adding more named features. For a linear model,
+  mean and slope are nearly linear combinations of the segment means, so the sweep can show
+  whether they still add anything.
+- **Outputs**: balanced accuracy at a pre-registered t (e.g. 6 s), plus the filter's **group delay**,
+  computed from the frequency-response code you already have.
+- **The figure**: accuracy against group delay, one point per pipeline. It shows whether accuracy
+  and latency trade off, and where the good settings sit.
+- **The sweep is also the tuning step.** It runs *before* RQ1 and RQ2, and their reported
+  numbers come from the configuration it selects. See
+  [selection without test leakage](#selection-without-test-leakage).
+- **As a result in its own right**, report the spread of held-out scores over every
+  configuration, labelled post hoc. It shows how much preprocessing matters. The headline numbers
+  are only the selected configuration's.
+
+### RQ5: Confound controls
+
+These are what make the numbers believable.
+
+- **Rest decay**: compare rest windows starting at 0 s with later starts (e.g. 4 s). Also use
+  clean rest from the initial and final rests.
+- **Predecessor shortcut**: report Sport2 block 4 and block 5 separately. Add a *pre-onset null*
+  (the same model on −5…0 s) and a predecessor-only null. Block 4 well above block 5 means the
+  decoder is reading carry-over.
+- **Systemic physiology**: check whether the decoder weights favour contralateral (C3) channels,
+  and compare with and without a global or PCA component fitted on calibration rest.
+
+### RQ6: Models and transfer (secondary)
+
+- **Models**: shrinkage LDA, logistic regression, linear SVM, XGBoost, Riemannian tangent space
+  and MiniRocket. Compare them by **paired per-subject differences**, with corrections for multiple
+  comparisons.
+- **Transfer**: rest vs tap trained on Scout and tested on Sport2 (20 matched channels, a common
+  rate), and cross-subject versus within-subject (BenchNIRS's "generalised" vs "personalised").
+- **Out of scope**: foundation models (MtReNIRS, Timestral). They belong in a follow-up paper. In
+  this one, a single sentence in Future work is enough.
+
+### Selection without test leakage
+
+The goal is numbers that are both optimal and fair. "Optimal" means the best configuration
+(preprocessing, features, hyperparameters, model) is the one reported. "Fair" means the subject's
+test data played no part in choosing it.
+
+- **What is selected**: one configuration per label scheme and model, scored over the whole time
+  curve: mean balanced accuracy over t = 1–10 s, or the area under the curve. Selecting a separate
+  configuration for every t multiplies the comparisons; do it only as an ablation.
+- **Select across subjects, not within one.** Within a single Sport2 subject, leave-one-block-out
+  over blocks 1–3 has 5 trials per fold. Its choice would mostly fit noise. Instead, for each
+  target subject, choose the configuration that scores best on the **other 19 subjects**. Each
+  of them is still trained within-subject on blocks 1–3 and tested on blocks 4–5. The target
+  subject's data is never used for the choice. This is nested leave-one-subject-out selection:
+  stable, because it rests on 19 subjects, and leak-free.
+- **Within-subject hyperparameters** that a model fits itself (shrinkage, regularisation) are
+  tuned inside blocks 1–3 by leave-one-block-out, as the model's own fitting.
+- **Same budget for every model.** Each model gets a search grid of comparable size. Otherwise
+  the model with the biggest grid wins by searching more, not by being better (BenchNIRS).
+- **The same procedure for the RQ3 regimes.** The zero-phase and random k-fold regimes are tuned
+  the same way, so the inflation they show isn't a tuning difference.
+- **The own recording**: select on sessions 1–2 (leave-one-run-out), test on session 3.
+- **Not allowed**: picking the best configuration by its blocks 4–5 score and reporting that
+  score. With about ±6 pp of uncertainty per comparison, the best of many configurations is
+  inflated by chance alone (the winner's curse).
+
+### Signal quality: a cheap, real-time result
+
+The [run-to-run check](../docs/development/experiments/run-to-run.md) found that subjects with at most
+2 bad pairs score 0.138 higher (LDA, rest vs tap). Across all 22 subjects, bad pairs in the worse
+run go with lower scores (Spearman ρ −0.67). The quality flags are known at the end of the
+baseline, before any classification. So a real-time system can tell, before it starts, whether
+to expect it to work for this person.
+
+- **Question**: does baseline quality (bad pairs, mean SCI, quality of the contralateral C3 pairs)
+  predict a subject's held-out accuracy?
+- **Exploratory on finger-tapping-2025**, where it was found. **Confirmatory on Sport2**: state the
+  predictor and the test before running it.
+- **Use fractions, not counts.** finger-tapping-2025 has 48 pairs and Sport2 20, so "2 bad pairs"
+  means a different thing in each. Sport2 at baseline: 13 of 20 subjects have at most 2 bad
+  pairs, and three have 8, 8 and 14 (Sub5, Sub18, Sub11).
+- **One figure or one sentence**: accuracy against bad-pair fraction, both datasets.
+
+**Statistical power.** Two different limits apply:
+
+- **Paired model differences across subjects are well resolved.** In the run-to-run check, the
+  SD of the paired LDA–SVM difference was 0.033 over 22 subjects, so the 95% CI half-width is
+  about 1.5 pp. Differences of about 2 pp are detectable for rest vs tap.
+- **Single scores per subject are not.** A subject's score rests on one test run of about 30
+  blocks, and per-second scores are strongly autocorrelated. In Sport2, finger-level tasks have
+  10 tap test trials per subject, so a single subject's score is uncertain by about ±15 pp or more.
+  Below-chance subjects such as S14 (0.45) are within that noise, so they don't necessarily point
+  to an error.
+
+Models differ less than subjects in every comparison so far. That is why RQ1–RQ4 are better
+headline material than "model X beats model Y".
+
+## Recommended paper structure
+
+The page budget is the same (5 pages, IEEE two-column). Compared with the README's template,
+Methods splits into *pipeline* and *evaluation design*, and Results is organised by research
+question.
+
+**Working title:** *What and when can a causal fNIRS pipeline decode? A real-time evaluation of
+motor classification on existing finger-tapping data.*
+
+### I. Introduction (~0.6 page)
+
+- **Motivation**: fNIRS BCIs need decisions within seconds. Published accuracies come from
+  offline, zero-phase and often unsplit analyses.
+- **Prior work, woven in**: the real-time systems row (Turbo-Satori, Robinson, Cui), the honest
+  evaluation row (BenchNIRS, Schroeder, Yücel) and the finger row (Khan 2021, Hong & Zafar),
+  using the contrast with Khan's always-rest floor.
+- **Gap**: nobody measures accuracy against time since onset, across label granularities, under a
+  pipeline that is provably causal.
+- **Contributions** (3–4 bullets):
+  1. A causal pipeline whose offline replay equals live processing, with the evaluation harness.
+  2. Accuracy-vs-time curves for rest/tap through rest/thumb/other and finer schemes, on 44
+     subjects across two devices.
+  3. A measurement of how much zero-phase filtering and random k-fold inflate accuracy.
+  4. Confound controls: rest decay, predecessor and pre-onset nulls.
+
+### II. Data and real-time pipeline (~0.9 page)
+
+- **A. Datasets.** One table, the dataset table above in compressed form. One sentence on why
+  each dataset can or cannot test finger labels.
+- **B. Pipeline.** One figure, a strip diagram: raw → OD → MBLL → causal filter → window → features
+  → classifier, with each stage's group delay written on it. State that all processing is causal
+  and that offline replay equals live processing, and cite the processing latency per sample (a
+  BCI reporting convention). Quality flags are frozen at baseline end. Name the software.
+- **C. Label schemes.** One small figure: the L1–L4 tree.
+
+### III. Evaluation design (~0.6 page)
+
+This is the methods core of a data-science paper.
+
+- **Split**: Sport2 blocks 1–3 for calibration, blocks 4 and 5 for test; Scout held-out run.
+- **Selection**: configurations chosen per target subject on the other subjects (nested
+  leave-one-subject-out), with the same search budget for every model. Model-internal
+  regularisation is tuned by leave-one-block-out inside calibration.
+- **Two views**: trial-locked decision time t, and continuous per-second scoring.
+- **Metrics**: balanced accuracy, finger-only accuracy, time to first sustained correct
+  decision, κ or ITR for one headline number.
+- **Nulls and statistics**: pre-onset and predecessor-only nulls; permutation tests; Wilcoxon
+  for paired model comparisons; FDR; bootstrap confidence intervals; analytic chance.
+- **Comparison regimes for RQ3**: zero-phase and random k-fold.
+
+### IV. Results (~1.6 pages)
+
+1. **What and when** (signature figure): balanced accuracy against t, one panel per label scheme,
+   chance dashed, block 4 and block 5 as separate lines in the finger panels. Answers RQ1, RQ2
+   and the predecessor control at once.
+2. **The cost of causality**: one table or a grouped bar chart. Causal chronological against
+   zero-phase against random k-fold, at t = 3, 6 and 10 s.
+3. **Preprocessing**: one scatter of accuracy against group delay over the sweep, with the
+   presets highlighted.
+4. **Subjects vs models**: a per-subject strip plot (models in columns, subjects as joined
+   dots). It shows that subject spread dwarfs model differences. One sentence of paired
+   statistics.
+5. **Rest-decay control**: one sentence plus a number, or folded into figure 1.
+6. **Confusion matrix**: only if space allows, for L2 at the chosen t.
+
+### V. Discussion and conclusion (~0.6 page)
+
+- Compare your numbers with Khan 2021 (and why they differ), BenchNIRS's Bak numbers and Cui's
+  latencies.
+- What the granularity curve says about somatotopy at 3 cm spacing (Ejaz).
+- **Limitations**: no short channels; template positions; test blocks are always last; a fixed
+  sequence shared by all subjects; small test sets.
+- **Future work**, one sentence: pretrained fNIRS encoders and dynamic stopping.
+
+### References (~0.5 page)
+
+About 20. Add to the README's list: Lührs & Goebel 2017, Ortega-Martinez 2022, the FRESH paper
+(Yücel 2025), Mumford 2014, Hong, Naseer & Kim 2015, the MOABB pseudo-online paper and one
+dynamic-stopping reference.
+
+### What to cut if 5 pages is too tight
+
+Keep RQ1+RQ2 (figure 1), RQ3 (the cost of causality) and the controls. Shrink the preprocessing
+sweep to one sentence and one number, and move it to a second paper or an appendix. A montage
+figure and a topographic map earn less space here than in a neuroscience paper. Put the montage
+into the dataset table ("20 pairs, C3/C4, 3 cm, template positions").
+
+## Order of work
+
+1. Restore a batch runner on the dataset-owned layout (prerequisite for everything else).
+2. Build the evaluation harness: trial-locked t-curves, block 4/5 split, statistics, and the
+   nested leave-one-subject-out selection. Without it no figure is trustworthy.
+3. **Sanity run, not reported**: shrinkage LDA on the current features, all label schemes. It
+   checks the harness, the onset alignment (an HbO peak at about 5–7 s) and chance on the
+   pre-onset window before a sweep multiplies any bug.
+4. **Sweep and selection** (RQ4, RQ6): preprocessing × features × hyperparameters × models,
+   selected by the nested rule.
+5. **RQ1+RQ2** with the selected configurations: figure 1 as reported.
+6. RQ3 regimes, each tuned the same way: zero-phase, random k-fold, and the online runs.
+7. Timestral and MtReNIRS side experiments, as time allows.
+
+In parallel, in the lab: the LSL pilot, the stimulus script and the
+[own recording](own-recording-protocol.md) sessions.
+
+## Corrections for the library README
+
+- The README's structure assumes 5-finger early decision ("blocks 4 and 5", "fingers for
+  prosthetics"). Re-aim it at label granularity. The block 4/5 analysis applies to Sport2 only.
+- When citing Khan 2021's 77%, add its majority-class floor (≈0.57–0.59, from its own SVM row)
+  and its zero-phase filtering.
+
+## Sources
+
+The citable versions are in [references.bib](references.bib); what each one supports is in the
+[evidence map](evidence-map.md#literature-claims). The links below are where they were found.
+
+- Library PDFs: Yücel et al. 2021; Naseer & Hong 2015; Benerradi et al. 2023 (BenchNIRS); Cui,
+  Bray & Reiss 2010 (PLoS ONE); Robinson et al. 2016; Khan et al. 2021 (*Sensors* 21:7943).
+- [FRESH: fNIRS reproducibility varies with data quality, analysis pipelines, and researcher experience (2025)](https://researchonline.ljmu.ac.uk/id/eprint/27017/)
+- [Turbo-Satori (Lührs & Goebel 2017)](https://www.ncbi.nlm.nih.gov/pmc/articles/PMC5629919/)
+- [Multivariate Kalman filter regression for real-time fNIRS classification (2022)](https://www.ncbi.nlm.nih.gov/pmc/articles/PMC9174890/)
+- [Mumford, Davis & Poldrack 2014, study design and single-trial MVPA](https://dblp.uni-trier.de/rec/journals/neuroimage/MumfordDP14.html)
+- [Pseudo-online framework for BCI evaluation: a MOABB perspective](https://arxiv.org/pdf/2308.11656)
+- [Bayesian dynamic stopping for evoked-response BCI (Ahmadi et al. 2024)](https://frontiersin.org/journals/human-neuroscience/articles/10.3389/fnhum.2024.1437965/full)
+- [BCI-Utility metric for asynchronous P300 BCIs (Ma et al. 2023)](https://www.ncbi.nlm.nih.gov/pmc/articles/PMC10681042/)
+- Everything else (Schroeder 2025, Ejaz 2015, Hong & Zafar 2018, Hong, Naseer & Kim 2015,
+  Tachtsidis & Scholkmann 2016, Barker 2016, Näher 2025) is cited with links in the
+  [modeling report](library/fNIRS%20finger%20tapping%20modeling.md).
