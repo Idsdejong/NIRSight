@@ -2,21 +2,23 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from pathlib import Path
 
 import numpy as np
 import pytest
 
-from fnirs_analyses.classify.checks import CheckLevel
+from fnirs_analyses.classify.checks import Check, CheckLevel
 from fnirs_analyses.classify.model import NO_CLASS, RecordingRef, load_model
 from fnirs_analyses.classify.windows import WindowSpec
 from fnirs_analyses.core.baseline import FirstSeconds
 from fnirs_analyses.core.recording import Recording
 from fnirs_analyses.formats.bids.paths import recording_path
 from fnirs_analyses.formats.bids.write import create_dataset, import_recording
-from fnirs_analyses.session.dataset import DatasetConfig, model_path, save_config
+from fnirs_analyses.processing.presets import Preset, StageSettings
+from fnirs_analyses.session.dataset import DatasetConfig, load_config, model_path, save_config
 from fnirs_analyses.session.settings import SessionSettings
-from fnirs_analyses.session.snapshot import ModelState
+from fnirs_analyses.session.snapshot import ModelState, ModelStatus
 from tests.fnirs_analyses import helpers
 from tools.training.evaluation import evaluate, report
 from tools.training.training import (
@@ -55,6 +57,10 @@ def add_run(folder: Path, recording: Recording, run: int) -> Path:
 
 def ref(name: str, run: int) -> RecordingRef:
     return RecordingRef(name, (("sub", "01"), ("task", "motor"), ("run", f"{run:02d}")))
+
+
+def check(status: ModelStatus, name: str) -> Check:
+    return next(check for check in status.checks if check.name == name)
 
 
 @pytest.fixture
@@ -269,3 +275,26 @@ def test_a_whole_run_model_predicts_an_unlabelled_tail_and_scores_none(
     assert len(status.predictions) > 0
     assert status.scores.seconds.n_scored == 0
     assert report(status).endswith("No scored ends: no prediction falls in a class's block")
+
+
+def test_the_evaluation_takes_settings_in_place_of_the_datasets(
+    study: tuple[Path, Path, Path],
+) -> None:
+    folder, first, second = study
+    unfiltered = Preset(
+        "Unfiltered", (StageSettings("optical_density"), StageSettings("beer_lambert"))
+    )
+    setup = TrainingSetup(helpers.REST_VS_TASK, preset=unfiltered, baseline_rule=RULE)
+    model = train([TrainingItem(first)], setup, "unfiltered", "svm", svm)
+    path = save_in_datasets(model, [TrainingItem(first)])[0]
+    settings = replace(load_config(folder).settings, view_preset=unfiltered)
+
+    shown = evaluate(second, path)
+    given = evaluate(second, path, settings=settings)
+
+    assert check(shown, "Preset").level is CheckLevel.WARNING
+    assert check(given, "Preset").text == "Unfiltered, as trained"
+    windows = recording_windows(second, setup)
+    np.testing.assert_array_equal(
+        given.predictions.probabilities, model.predict_proba(windows.features)
+    )

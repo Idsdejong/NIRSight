@@ -16,6 +16,7 @@ from fnirs_analyses.classify.model import Classes
 from fnirs_analyses.classify.scoring import BlockScore, SwitchKind
 from fnirs_analyses.session.dataset import dataset_of, load_config
 from fnirs_analyses.session.factory import FileSpec, open_session
+from fnirs_analyses.session.settings import SessionSettings
 from fnirs_analyses.session.snapshot import Level, ModelStatus, RunState, Snapshot
 from fnirs_analyses.sources.file import MAX_SPEED
 
@@ -26,10 +27,11 @@ def evaluate(
     recording: str | os.PathLike[str],
     model: str | os.PathLike[str],
     *,
+    settings: SessionSettings | None = None,
     timeout_seconds: float = 600.0,
 ) -> ModelStatus:
     """Return the status of ``model`` (its JSON file) after a max-speed replay of the dataset
-    recording at ``recording``.
+    recording at ``recording``, with ``settings`` in place of the dataset's when given.
 
     Raise ``ValueError`` for a recording in no dataset, ``RuntimeError`` when the session fails
     or the model doesn't load, and ``TimeoutError`` after ``timeout_seconds``.
@@ -37,7 +39,8 @@ def evaluate(
     dataset = dataset_of(recording)
     if dataset is None:
         raise ValueError(f"{recording} is in no dataset")
-    settings = load_config(dataset).settings
+    # The model classifies the session's signal, so a model trained on another preset needs it here.
+    settings = load_config(dataset).settings if settings is None else settings
     deadline = time.monotonic() + timeout_seconds
     with open_session(FileSpec(recording, MAX_SPEED), settings, model=model) as runner:
         while True:

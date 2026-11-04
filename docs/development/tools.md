@@ -43,7 +43,9 @@ the processing sample rate, the windows and the model input (tap, measures, feat
 
 `evaluation.py` tests a model the way the app runs it: `evaluate(recording, model)` opens the
 recording with `open_session` and its dataset's settings, replays it at max speed with the model
-loaded, and returns the model's status once every sample is processed. `report` prints the
+loaded, and returns the model's status once every sample is processed. `settings=` replaces the
+dataset's: the model classifies the session's signal, so a model trained on another preset is
+tested on that preset only when the settings say so (else the Preset check warns). `report` prints the
 checks, the pairs filled from training, the first prediction, the per-second balanced accuracy
 against chance with the recall and confusion matrix, and the blocks with the median switch
 delay. On a recording the model was trained on, the session predicts and scores only after the
