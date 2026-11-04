@@ -59,12 +59,14 @@ The shared modules have no commands of their own; launchers call them. See
 | `selection.py` | Nested leave-one-subject-out selection from the stored curves |
 | `subject_statistics.py` | Statistics over subjects: CIs, paired differences, Wilcoxon, Holm per family, tests against chance |
 | `trial_average.py` | The processed signal averaged per class and channel around onset |
+| `last_run_held_out.py` | Each subject's models trained on the runs before the last and tested on the last, per label scheme, preset and algorithm |
 | `results.py` | A record's files: long-format CSVs, and `settings.json` with the commit and whether the tree was dirty; an experiment's numbers as text |
 | `paper_numbers.py` | Named numbers from a record's CSVs as `\newcommand` lines of a `.tex` file |
 
 | Command (`uv run python -m …`) | Constants | Output |
 |---|---|---|
 | `tools.experiments.run_to_run_finger_tapping` | `data/bids/finger-tapping-2025`, at most 2 bad pairs, LDA, SVM and XGBoost, seed 0 | Each subject's trial-locked balanced accuracy on run 2 (its mean over t = 1–10 s and its values at t = 3, 6 and 10 s) and each group's mean, SD and 95 % CI on the console |
+| `tools.experiments.last_run_held_out_finger_tapping` | `data/bids/finger-tapping-2025`, rest vs tapping and which finger, Reference and TS-inspired, LDA, SVM, logistic regression and XGBoost, seed 0 | Each subject's trial-locked balanced accuracy on their last run, the summaries and the paired differences on the console |
 
 ## Audits and reviews
 

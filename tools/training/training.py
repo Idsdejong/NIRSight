@@ -33,6 +33,7 @@ from sklearn.calibration import CalibratedClassifierCV
 from sklearn.discriminant_analysis import LinearDiscriminantAnalysis
 from sklearn.feature_selection import SelectKBest, f_classif
 from sklearn.impute import SimpleImputer
+from sklearn.linear_model import LogisticRegression
 from sklearn.pipeline import Pipeline as Estimator
 from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import StandardScaler
@@ -243,6 +244,11 @@ def svm(seed: int) -> Estimator:
     # fitted over 5 stratified folds, then one SVC on all the data.
     model = SVC(kernel="linear", C=1.0, random_state=seed)
     return _with_imputer(CalibratedClassifierCV(model, method="sigmoid", cv=5, ensemble=False))
+
+
+def logistic_regression(seed: int) -> Estimator:
+    """Return an unfitted logistic regression."""
+    return _with_imputer(LogisticRegression(C=1.0, max_iter=1000, random_state=seed))
 
 
 def xgboost(seed: int) -> Estimator:

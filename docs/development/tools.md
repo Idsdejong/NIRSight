@@ -41,7 +41,7 @@ example `measures=("hbo",), features=("mean", "minimum", "mean_last_third")`.
   window's start (first end − W) to the last end. The recordings need the same model input and
   wavelengths, and rates within 1 %; every class needs a window.
 - `shrinkage_lda` (LDA with Ledoit–Wolf shrinkage), `svm` (a linear SVC with Platt scaling over
-  5 folds) and `xgboost` (200 trees of depth 3, one thread) are
+  5 folds), `logistic_regression` and `xgboost` (200 trees of depth 3, one thread) are
   `SimpleImputer → StandardScaler → model`. An XGBoost model loads only with the xgboost version
   it was saved with.
 - `select_best(factory, count)` gives a factory whose estimator reads only the `count` features
@@ -241,16 +241,28 @@ gives the trials with a value per class and time.
   `results_text(results, max_bad_pairs)` writes it all out: the mean, then each time.
 - A `data` test reproduces S01's and S05's documented numbers exactly, through these modules.
 
+**Last run held out** (`last_run_held_out.py`) trains on every run of a subject before the last and
+tests on the last, per label scheme, preset and algorithm
+([classifier results](experiments/classifier-comparison.md),
+[preset results](experiments/preset-comparison.md)):
+
+- `score_subject(subject, runs, setups, algorithms, seed, times_seconds, replayed)` gives a
+  `HeldOutScore` per combination: the mean over t = 1–10 s, the values at `times_seconds`, the blocks
+  right and the median switch delay. A combination in `replayed` is replayed in a session, and any
+  prediction that differs fails the run.
+- `last_run_held_out(dataset, schemes, presets, algorithms, ...)` does this for every subject with
+  two or more runs, on the dataset's signal settings, with a seeded sample replayed.
+- `results_text(scores, reference_algorithm, reference_preset, seed)` writes out each subject, the
+  summaries, and the paired differences with the Wilcoxon test.
+
 ## Batch and experiments (removed)
 
 Batch evaluation and the preset comparison were deleted in M13.3 (2026-11-02), as part of
 [dataset-owned BIDS experiments](plans/bids-datasets.md), together with the training tools of
 the old bundle format. Training returned with model format v2, and experiments with
 [`tools/experiments/`](#experiments), whose sweep replaces batch evaluation. The deleted code (`tools/training/`, `tools/batch/`, `tools/experiments/`, their tests and
-the M7/M8 validation drives) and this document's description of it are in commit `0ccb1cf`. The
-results it produced stay in [classifier comparison](experiments/classifier-comparison.md),
-[preset comparison](experiments/preset-comparison.md) and the
-[reference run](experiments/reference-run.md).
+the M7/M8 validation drives) and this document's description of it are in commit `0ccb1cf`.
+[Last run held out](#experiments) reproduces its comparisons' setup.
 
 ## Dataset helpers
 
