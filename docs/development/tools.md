@@ -255,6 +255,12 @@ tests on the last, per label scheme, preset and algorithm
 - `results_text(scores, reference_algorithm, reference_preset, seed)` writes out each subject, the
   summaries, and the paired differences with the Wilcoxon test.
 
+**Sanity run** (`sanity_run.py`), the check before a sweep ([results](experiments/sanity-run.md)):
+shrinkage LDA, one configuration per label scheme, through `sweep` with replays, and the
+trial-averaged tapping HbO's peak per subject. Its datasets are entries of `DATASETS`, each with
+its folder, the runs a subject needs, how its split is cut and the schemes it can test, so a new
+dataset is one more entry.
+
 ## Batch and experiments (removed)
 
 Batch evaluation and the preset comparison were deleted in M13.3 (2026-11-02), as part of

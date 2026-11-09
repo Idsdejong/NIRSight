@@ -42,6 +42,7 @@ than subjects do (see [the M9 results](#what-your-own-results-already-show)).
 | RQ6, models | In scope. Every model runs in every experiment, since training takes about a second. Comparisons stay paired per subject. |
 | Timestral, MtReNIRS | Side experiments. Mentioned in the paper only if they give good results. |
 | New data | One subject on NIRSport2: [protocol](own-recording-protocol.md). |
+| Datasets for now | finger-tapping-2025 only. Sport2 is left out until its authors say how its markers were made: all 20 subjects have the same whole-second onsets, with the first trigger on sample 0, and its tapping HbO peaks early ([sanity run](../docs/development/experiments/sanity-run.md)). Sport2 and the own recording are added for the final paper; until then the experiments keep a placeholder for each. finger-tapping-2025's fixed finger order limits RQ1 to rest vs tap until then. |
 | Reported numbers | Tuned, from the sweep, chosen by [nested leave-one-subject-out selection](#selection-without-test-leakage). The sweep runs before RQ1 and RQ2. |
 | Subject inclusion | A rule fixed in advance: a subject is included when at most 2 pairs are flagged bad (SCI < 0.6 or CV > 15 % over the baseline) in each run used. The paper states the rule and how many subjects it excludes. On Sport2 it keeps 13 of 20. |
 
@@ -371,7 +372,8 @@ into the dataset table ("20 pairs, C3/C4, 3 cm, template positions").
 1. Restore a batch runner on the dataset-owned layout (prerequisite for everything else).
 2. Build the evaluation harness: trial-locked t-curves, block 4/5 split, statistics, and the
    nested leave-one-subject-out selection. Without it no figure is trustworthy.
-3. **Sanity run, not reported**: shrinkage LDA on the current features, all label schemes. It
+3. *Done ([sanity run](../docs/development/experiments/sanity-run.md)): the harness holds; Sport2's
+   markers are in doubt, so it is left out for now.* **Sanity run, not reported**: shrinkage LDA on the current features, all label schemes. It
    checks the harness, the onset alignment (an HbO peak at about 5–7 s) and chance on the
    pre-onset window before a sweep multiplies any bug.
 4. **Sweep and selection** (RQ4, RQ6): preprocessing × features × hyperparameters × models,
@@ -382,6 +384,15 @@ into the dataset table ("20 pairs, C3/C4, 3 cm, template positions").
 
 In parallel, in the lab: the LSL pilot, the stimulus script and the
 [own recording](own-recording-protocol.md) sessions.
+
+**Experiments don't wait for the other datasets.** RQ1–RQ4 run now on finger-tapping-2025 alone,
+so the analysis and the recording proceed in parallel; Sport2 waits for an answer on its markers
+([decision](#decisions)). Each experiment is built so that Sport2 and the own recording are one
+more dataset entry each, not new code: a launcher lists its datasets, and each says how its splits
+are cut and which label schemes it can test. Records, the evidence map and the paper fill in
+finger-tapping-2025's numbers and keep a placeholder for the other two, filled in for the final
+paper. The exception is an experiment that mainly validates on the own recording, such as the
+confound controls its design handles (RQ5); it waits for the data.
 
 ## Corrections for the library README
 
