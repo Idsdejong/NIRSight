@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import threading
 import time
 from collections.abc import Callable, Sequence
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import numpy as np
@@ -106,6 +108,34 @@ def test_an_error_goes_to_the_status_and_earlier_chunks_still_drain() -> None:
     assert status.queue_length == 2
     assert not status.exhausted
     assert len(received) == 2
+
+
+class GatedSource(ScriptedSource):
+    """A source whose ``poll()`` waits for ``release``; ``polling`` is set once one has begun."""
+
+    def __init__(self, chunks: Sequence[Chunk]) -> None:
+        super().__init__(chunks)
+        self.polling = threading.Event()
+        self.release = threading.Event()
+
+    def poll(self) -> Chunk:
+        self.polling.set()
+        self.release.wait(5.0)
+        return super().poll()
+
+
+def test_the_status_waits_for_the_chunk_of_a_poll_under_way() -> None:
+    source = GatedSource([samples(0.0, 0.25)])
+    reader = SourceReader(source)
+
+    with reader, ThreadPoolExecutor(1) as pool:
+        assert source.polling.wait(5.0)
+        status = pool.submit(reader.status)
+        with pytest.raises(TimeoutError):
+            status.result(timeout=0.05)
+        source.release.set()
+
+        assert status.result(timeout=5.0).newest_time == 0.25
 
 
 def test_close_stops_polling_and_closes_the_source() -> None:

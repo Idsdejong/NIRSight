@@ -6,31 +6,30 @@ from __future__ import annotations
 from fnirs_analyses.session.intake import Intake
 from fnirs_analyses.session.snapshot import RunState, StreamStatus
 from fnirs_analyses.sources.base import FeedStatus
-from fnirs_analyses.sources.file import FileSource
+from fnirs_analyses.sources.file import Progress
 
 STALLED_SECONDS = 5.0
 
 
 def run_state(
     feed_status: FeedStatus,
-    transport: FileSource | None,
+    progress: Progress | None,
     n_samples: int,
     idle_seconds: float | None = None,
 ) -> RunState:
     """Return the run state: failed, then finished, seeking, paused, waiting for a sample, or
-    running."""
+    running. ``progress`` is None for a stream, the one kind of input that can stall."""
     if feed_status.error is not None:
         return RunState.FAILED
     if feed_status.exhausted:
         return RunState.FINISHED
-    progress = None if transport is None else transport.progress
     if progress is not None and progress.seek_to_seconds is not None:
         return RunState.SEEKING
     if progress is not None and progress.paused:
         return RunState.PAUSED
     if n_samples == 0:
         return RunState.WAITING
-    if transport is None and idle_seconds is not None and idle_seconds >= STALLED_SECONDS:
+    if progress is None and idle_seconds is not None and idle_seconds >= STALLED_SECONDS:
         return RunState.STALLED
     return RunState.RUNNING
 
@@ -38,7 +37,7 @@ def run_state(
 def stream_status(
     intake: Intake,
     feed_status: FeedStatus,
-    transport: FileSource | None,
+    progress: Progress | None,
     *,
     now: float | None = None,
     clock_offset_seconds: float | None = None,
@@ -58,7 +57,7 @@ def stream_status(
         else max(0.0, now - intake.last_arrival)
     )
     return StreamStatus(
-        state=run_state(feed_status, transport, len(intake.raw), idle),
+        state=run_state(feed_status, progress, len(intake.raw), idle),
         n_samples=len(intake.raw),
         newest_time=last_time,
         received_rate_hz=intake.received_rate_hz(),
@@ -66,7 +65,7 @@ def stream_status(
         backlog_seconds=backlog,
         queue_length=feed_status.queue_length,
         error=feed_status.error,
-        progress=None if transport is None else transport.progress,
+        progress=progress,
         idle_seconds=idle,
         clock_offset_seconds=clock_offset_seconds,
     )

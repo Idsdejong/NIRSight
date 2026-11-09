@@ -508,6 +508,24 @@ def test_a_seek_gives_the_played_through_result(rng: np.random.Generator, tmp_pa
     assert "Seek to 60.0 s: every sample up to it is processed" in texts(session, Level.INFO)
 
 
+def test_a_snapshot_shows_the_progress_of_its_step(recording: Recording) -> None:
+    source = FileSource(recording, speed=MAX_SPEED)
+    source.pause()
+    source.seek(30.0)
+    session = Session(SyncFeed(source), transport=source)
+    session.step()
+
+    # The reader thread polls on while a step processes, and may finish the seek meanwhile.
+    source.poll()
+    source.poll()
+    stream = session.snapshot().stream
+
+    assert source.progress.seek_to_seconds is None
+    assert stream.newest_time == 9.75
+    assert stream.progress.seek_to_seconds == 30.0
+    assert stream.state is RunState.SEEKING
+
+
 def test_a_seek_back_is_refused(recording: Recording) -> None:
     clock = helpers.FakeClock()
     source = FileSource(recording, clock=clock)

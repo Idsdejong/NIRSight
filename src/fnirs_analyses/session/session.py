@@ -66,7 +66,7 @@ from fnirs_analyses.session.snapshot import BaselineStatus, Level, QualityStatus
 from fnirs_analyses.session.stream_status import stream_status
 from fnirs_analyses.session.view_pipeline import ViewPipeline
 from fnirs_analyses.sources.base import ChunkFeed, FeedStatus, SourceInfo
-from fnirs_analyses.sources.file import FileSource
+from fnirs_analyses.sources.file import FileSource, Progress
 from fnirs_analyses.sources.lsl import LslSource
 
 NOW_REFRESH_SECONDS = 1.0  # "now" quality is refreshed at most once per second of data
@@ -116,6 +116,7 @@ class Session:
         self._pending = PendingChunks(max(1, round(MAX_STEP_SECONDS * info.sfreq)))
         self._window: BaselineWindow | None = None
         self._feed_status = FeedStatus()
+        self._progress: Progress | None = None if transport is None else transport.progress
         self._messages = MessageLog()
         self._model: ModelSlot | None = None
         self._notes = EventNotes(self._post)
@@ -166,7 +167,7 @@ class Session:
                 np.concatenate([times for times, _ in markers]),
                 np.concatenate([values for _, values in markers]),
             )
-        self._feed_status = self._pending.status(self._feed.status())
+        self._read_input_status()
         window = resolve_window(self._settings, self._intake)
         if window != self._window:
             self._change_window(window)
@@ -193,7 +194,7 @@ class Session:
             stream=stream_status(
                 self._intake,
                 self._feed_status,
-                self._transport,
+                self._progress,
                 now=self._clock(),
                 clock_offset_seconds=(
                     None if self._link is None else self._link.clock_offset_seconds
@@ -343,6 +344,17 @@ class Session:
         self._post(Level.INFO, f"Model {info.name} loaded: {names}, {info.algorithm}")
 
     # processing
+
+    def _read_input_status(self) -> None:
+        """Read the replay's progress and then the feed status, for this step's snapshot.
+
+        The reader keeps polling, so these two only agree when read together and in this order: a
+        seek the progress calls over then has its last samples in the feed status, and with no
+        backlog every sample up to the seek's position has been received.
+        """
+        if self._transport is not None:
+            self._progress = self._transport.progress
+        self._feed_status = self._pending.status(self._feed.status())
 
     def _context(self) -> PipelineContext:
         return pipeline_context(self.info, self._window, self._settings)

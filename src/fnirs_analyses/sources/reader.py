@@ -105,17 +105,20 @@ class SourceReader:
 
     def _read_until_done(self) -> None:
         while not self._stop.is_set():
-            chunk = self._source.poll()
-            if not chunk.is_empty:
-                self._receive(chunk)
+            self._poll()
             if self._source.exhausted:
                 with self._lock:
                     self._source_done = True
                 return
             self._stop.wait(self._poll_interval_seconds)
 
-    def _receive(self, chunk: Chunk) -> None:
+    def _poll(self) -> None:
+        # Under the lock, so a status read after a poll shows its chunk: what the source says it
+        # has released is never ahead of the status. A poll doesn't block, so neither does status.
         with self._lock:
+            chunk = self._source.poll()
+            if chunk.is_empty:
+                return
             if len(chunk.times):
                 self._newest_time = float(chunk.times[-1])
             self._queue.put(replace(chunk, arrival_time=self._clock()))

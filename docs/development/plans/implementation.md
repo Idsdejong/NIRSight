@@ -1110,8 +1110,11 @@ milestone removes; re-plan them after M13.
 
 ### Found along the way
 
-- [ ] **A flaky seek test.** `test_factory.py::test_a_session_can_start_paused_at_a_position` fails
-  now and then when all of `tests/fnirs_analyses/session` runs: in 3 of 17 runs at `36f6179`, and 2
-  of 16 after the experiment tools (2026-11-04), so they didn't cause it.
-  `newest_time` is 39.75 s where 59.75 s is expected. It looks as if `caught_up` returns while the
-  session hasn't drained what the reader already took from the source; that isn't confirmed.
+- [x] **A flaky seek test.** `test_factory.py::test_a_session_can_start_paused_at_a_position`
+  failed now and then with `newest_time` at 39.75 s where 59.75 s is expected.
+  - Done (2026-11-04). A bug in the snapshot, not the test: a step read the feed status early but
+    the snapshot read the progress at its end, so while the step processed, the reader could finish
+    the seek and the snapshot showed a seek that was over with no backlog, samples short. The step
+    now reads the progress and then the feed status together (`stream_status` takes a `Progress`),
+    and the reader polls and queues under one lock, which closes the same gap between its poll and
+    its queue. The app could show "Paused" instead of "Seeking" for one tick; nothing else read it.

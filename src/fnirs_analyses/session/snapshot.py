@@ -148,7 +148,8 @@ class StreamStatus:
     - ``backlog_seconds``: the newest received sample minus the newest processed one, ≥ 0.
     - ``queue_length``: chunks received but not processed yet.
     - ``error``: why the feed stopped, e.g. ``"RuntimeError: device lost"``.
-    - ``progress``: the replay position, for file replays only.
+    - ``progress``: the replay position, for file replays only, read with the step's feed status:
+      a seek that is over with no backlog has every sample up to its position processed.
     - ``idle_seconds``: time since the newest chunk arrived; None before the first sample.
     - ``clock_offset_seconds``: the data inlet's latest clock correction, or None.
     """
