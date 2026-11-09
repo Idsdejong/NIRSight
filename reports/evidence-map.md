@@ -6,28 +6,28 @@ element of the paper: a contribution, a figure or table, a result claim, a metho
 literature claim it cites. Each row names its evidence and how far that evidence has come.
 
 **After every experiment:** update the rows it feeds, then re-read the contributions (C rows).
-A finding that contradicts a planned claim is marked ⚠ here, and the outline changes before the
-writing does.
+A finding states the claim in words; its numbers live in the linked record. A finding that
+contradicts or no longer supports a planned claim is marked ⚠ here, and the outline changes
+before the writing does.
 
 **Status:** *planned* (no evidence yet) → *verification* (program checks, not paper input) →
 *exploratory* (ran, but not as a committed plan) → *confirmed* (a confirmatory record).
 For literature rows: ✓ checked against the paper itself; *excerpt* from search results, the
 modeling report or the feature analysis, so check before citing.
 
-Updated 2026-11-04.
 
 ## Contributions
 
-| ID | Claim | RQ | Evidence | Status | Current finding |
+| ID | Claim | RQ | Evidence | Status | Finding |
 |---|---|---|---|---|---|
 | C1 | A causal pipeline whose offline replay equals live processing, with the evaluation harness | — | [M10.4 validation](../docs/development/experiments/preset-comparison.md), [reference run](../docs/development/experiments/reference-run.md), own-recording online runs | Offline: verification. Online: planned | Saved-model predictions equal batch exactly across five chunking patterns. Not yet tested on a live stream. |
 | C2 | Accuracy-vs-time curves across label granularities, on two datasets and two devices | RQ1, RQ2 | — | Planned | |
 | C3 | How much zero-phase filtering and random k-fold inflate accuracy | RQ3 | — | Planned | |
-| C4 | Which preprocessing choices matter, for accuracy and for latency | RQ4 | [M10.4](../docs/development/experiments/preset-comparison.md) | Verification | REFERENCE vs TS_INSPIRED: about −1 pp (paired SD 4–10 pp) for rest vs tap. |
+| C4 | Which preprocessing choices matter, for accuracy and for latency | RQ4 | [M10.4](../docs/development/experiments/preset-comparison.md) | Verification | For rest vs tap, REFERENCE and TS_INSPIRED differ by less than their paired spread. |
 
 ## Figures and tables
 
-| ID | Element | Section | Evidence | Status | Current finding |
+| ID | Element | Section | Evidence | Status | Finding |
 |---|---|---|---|---|---|
 | T1 | Datasets: subjects, device, rate, channels, runs, finger order | II.A | Dataset docs; order checked in every `events.tsv` | Done | Both datasets use one fixed order for every subject (Scout 40/40 runs, Sport2 20/20). |
 | F1 | Pipeline strip with each stage's group delay | II.B | `processing/frequency_response.py` | Planned | |
@@ -35,17 +35,17 @@ Updated 2026-11-04.
 | F3 | Balanced accuracy against time since onset, one panel per label scheme | IV.1 | — | Planned | |
 | T2 | Causal vs zero-phase vs random k-fold, at t = 3, 6, 10 s | IV.2 | — | Planned | |
 | F4 | Accuracy against group delay over the preprocessing sweep | IV.3 | — | Planned | |
-| F5 | Per-subject scores per model (joined dots) | IV.4 | [Run to run](../docs/development/experiments/run-to-run.md), [M9](../docs/development/experiments/classifier-comparison.md) | Verification | Subject spread (SD ≈ 0.12) dwarfs model differences (≤ 0.03). |
+| F5 | Per-subject scores per model (joined dots) | IV.4 | [Run to run](../docs/development/experiments/run-to-run.md), [M9](../docs/development/experiments/classifier-comparison.md) | Verification | Subjects differ far more than models do. |
 
 ## Result claims
 
-| ID | Claim | RQ | Evidence | Status | Current finding |
+| ID | Claim | RQ | Evidence | Status | Finding |
 |---|---|---|---|---|---|
-| R1 | Under honest evaluation, models can't be told apart for rest vs tap | Models | [Run to run](../docs/development/experiments/run-to-run.md), [M9](../docs/development/experiments/classifier-comparison.md) | Verification | Every paired CI includes 0 (22 subjects); LDA beats SVM in 11 of 22. M9 found LDA +0.024 over SVM on another split. |
-| R2 | Baseline signal quality predicts held-out accuracy | Quality | [Run to run](../docs/development/experiments/run-to-run.md) | Exploratory | ≤ 2 bad pairs: +0.138 for LDA (Welch CI 0.060–0.217); ρ = −0.67 over 22. Confirm on Sport2 with the predictor fixed first. |
-| R3 | Rest vs tap is decodable well above chance under causal processing | RQ1 | [Run to run](../docs/development/experiments/run-to-run.md) | Verification | LDA 0.810 (CI 0.750–0.871) for the 6 included subjects; 0.709 over all 22. |
-| R4 | Rest decay inflates rest-vs-tap scores | Discussion | [Limitations](../docs/development/experiments/limitations.md) | Verification | Mean rest HbO over 3–12 s is −0.20 µM in S01R1 (S2_D2): the previous tap decaying. Removed by design in the own recording (cued rest). |
-| R5 | Scout can't test finger labels | Methods, limits | T1 | Done | Same order in every run, so a held-out run rewards the predecessor shortcut. M9's which-finger 0.31 isn't evidence of finger information. |
+| R1 | Under honest evaluation, models can't be told apart for rest vs tap | Models | [Run to run](../docs/development/experiments/run-to-run.md), [M9](../docs/development/experiments/classifier-comparison.md) | Verification | ⚠ Recheck after the D = 0 rerun. |
+| R2 | Baseline signal quality predicts held-out accuracy | Quality | [Run to run](../docs/development/experiments/run-to-run.md) | Exploratory | ⚠ Recheck after the D = 0 rerun. Confirm on Sport2 with the predictor fixed first. |
+| R3 | Rest vs tap is decodable well above chance under causal processing | RQ1 | [Run to run](../docs/development/experiments/run-to-run.md) | Verification | ⚠ Recheck after the D = 0 rerun. |
+| R4 | Rest decay inflates rest-vs-tap scores | Discussion | [Limitations](../docs/development/experiments/limitations.md) | Verification | Mean rest HbO is negative: the previous tap decaying. Removed by design in the own recording (cued rest). |
+| R5 | Scout can't test finger labels | Methods, limits | T1 | Done | Same order in every run, so a held-out run rewards the predecessor shortcut. M9's which-finger score isn't evidence of finger information. |
 | R6 | Thumb vs other carries information; finer groups carry less | RQ1 | — | Planned | Prediction from Ejaz 2015 (L11). |
 | R7 | Zero-phase filtering inflates early-t accuracy most | RQ3 | — | Planned | Expected: zero-phase filters move the response peak earlier in time. |
 
@@ -53,10 +53,10 @@ Updated 2026-11-04.
 
 | ID | Choice | Justification | Status |
 |---|---|---|---|
-| M1 | Subject inclusion: at most 2 pairs flagged bad (SCI < 0.6 or CV > 15 % over the baseline) in each run used | Fixed in advance; replicable from the program's quality flags. Reported with the number excluded (Sport2: keeps 13 of 20). | Fixed |
+| M1 | Subject inclusion: at most 2 pairs flagged bad (SCI < 0.6 or CV > 15 % over the baseline) in each run used (3 or more excludes the subject) | Fixed in advance; replicable from the program's quality flags. Reported with the number excluded (Sport2: keeps 13 of 20). | Fixed |
 | M2 | Features: mean, slope, peak, minimum, means of the window's thirds; HbO and HbR | L13, L14, L1–L3; own reasoning N1, N2 | Fixed |
 | M3 | Models: shrinkage LDA, linear SVM, XGBoost (others from literature as added) | L5, L13 | Fixed |
-| M4 | Selection: nested leave-one-subject-out, the same budget per model | L5, L7; [paper plan](paper-structure.md#selection-without-test-leakage) | Fixed |
+| M4 | Selection: nested leave-one-subject-out, the same budget per model; objective the mean balanced accuracy over t = 1–10 s | L5, L7; [paper plan](paper-structure.md#selection-without-test-leakage) | Fixed |
 | M5 | All processing causal; everything learned is fitted on training data only | L4 | Fixed |
 | M6 | Feature selection inside the estimator (`select_best`), fitted on training windows | L4 | Fixed |
 

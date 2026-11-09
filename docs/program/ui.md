@@ -193,7 +193,7 @@ widget module per card).
   a source in no dataset. Then the model name, or "No model loaded".
 - A definition list: classes with their labels (`rest ← rest`, `tapping ← thumb, index, …`),
   trained on (a line per recording: "sport2 sub-Sub5 task-Motor run-01, 35.5–250.0 s", or "–"),
-  window and step, label delay ("used in training only"), algorithm, preset.
+  window and step, label delay, algorithm, preset.
 - Stop, and the state ("Running", "Blocked: …").
 - Muted text: "One model at a time, from the dataset's derivatives/nirsight/models. Models are
   fitted outside the program for now."
@@ -244,8 +244,7 @@ widget module per card).
    - Title: "Last 2 minutes · one cell per second". A legend gives the
      class swatches and "differs from expected".
    - Rows: **Markers** (a tick and `value · name` at each onset), **Predicted** (26 px), **Differs**
-     (6 px), **Expected** (26 px; the class of the marker in force at the cell's end, so a model
-     that lags looks late; empty `bg_track` where no marker's name is in a class).
+     (6 px), **Expected** (26 px; the class of the marker in force at the cell's end; empty `bg_track` where no marker's name is in a class).
    - Each cell is 1 s, separated by a 1 px `bg_card` gap. The label column is 90 px and the cells
      fill the remaining width. Axis labels every 20 s; a "now" line and "now 215 s" at the right.
    - Under it: "Prediction changed 6 times · differs from expected in 35 of 120 s".

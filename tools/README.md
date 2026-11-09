@@ -35,8 +35,8 @@ and print the checks and the scores. The classes are rest vs tapping. S25 is nev
 |---|---|---|
 | `tools.training.train_finger_tapping` | `data/bids/finger-tapping-2025`, `sub-01` run-01, the whole run, SVM, `s01r1-svm` | The model in the dataset; windows per class and the trained span on the console |
 | `tools.training.evaluate_finger_tapping` | The same dataset, `sub-01` run-02, `s01r1-svm` | The checks and the scores on the console |
-| `tools.training.train_sport2` | `data/bids/sport2`, `sub-Sub5` run-01, window ends up to 250 s, XGBoost, `sub5-250s-xgboost` | The model in the dataset; windows per class and the trained span on the console |
-| `tools.training.evaluate_sport2` | The same dataset and run, `sub5-250s-xgboost`: scored after the trained span only | The checks and the scores on the console |
+| `tools.training.train_sport2` | `data/bids/sport2`, `sub-Sub12` run-01, window ends up to 250 s, XGBoost, `sub12-250s-xgboost` | The model in the dataset; windows per class and the trained span on the console |
+| `tools.training.evaluate_sport2` | The same dataset and run, `sub12-250s-xgboost`: scored after the trained span only | The checks and the scores on the console |
 
 ## Experiments
 

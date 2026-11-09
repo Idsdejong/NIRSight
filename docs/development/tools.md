@@ -165,14 +165,12 @@ is paired within subject:
 **The sweep** (`sweep.py`):
 
 - The label delay D is part of a configuration, in the setup's `WindowSpec`. Training labels a
-  window by the class at `e − D`. Grading never uses D: every score selection and the paper use is
-  trial-locked from onset (`score_trials`), so D is swept like any other setting, and `selected.csv`
-  gives each selected configuration's `delay_seconds`. `Configuration.identity` includes it, and
+  window by the class at `e − D`. D is swept like any other setting, and `selected.csv` gives each selected configuration's `delay_seconds`. `Configuration.identity` includes it, and
   `check_budget` refuses one configuration listed under two ids. The program's window grid depends
   on D (`WindowSpec.first_end` keeps label times half a step off the baseline's end), so a D that
   isn't a whole number of steps from another would move the windows by part of a step, changing the
-  features and how much data a prediction has at a given t. `check_window_grids` refuses such a grid,
-  so that D changes the training labels only. The cache cuts once for all the delays on one grid.
+  features and how much data a prediction has at a given t. `check_window_grids` refuses such a grid.
+  The cache cuts once for all the delays on one grid.
 - A `Configuration` is a `TrainingSetup` plus an estimator factory and its `parameters`
   (`set_params`), for a label scheme and a model. `inner_grid` holds hyperparameters the model tunes
   itself inside the calibration data (`GridSearchCV`, by `leave_one_group_out`, scored by balanced

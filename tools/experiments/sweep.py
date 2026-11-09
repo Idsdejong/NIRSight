@@ -8,7 +8,7 @@ needs no retraining.
 - **Same budget:** every model of a label scheme needs the same number of configurations, or the
   sweep fails: otherwise the model with the biggest grid wins by searching more.
 - **The label delay D** is part of a configuration, in its ``WindowSpec``. Training labels a window
-  by the class at ``e − D``; grading never uses it, since the curves are trial-locked from onset.
+  by the class at ``e − D``.
 - **Tuning inside calibration:** ``inner_grid`` is searched by the model's own fitting, leaving out
   one group of trials at a time from the calibration data.
 - **Caching:** a subject's signals are processed once per preset and cut once per feature set

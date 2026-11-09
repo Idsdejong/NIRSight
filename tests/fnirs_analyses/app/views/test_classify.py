@@ -203,7 +203,7 @@ def test_running_lists_the_model_in_the_sidebar(running: Snapshot) -> None:
     assert sidebar.model_name == "synthetic lda"
     assert sidebar.definitions[0] == Definition("Classes", "rest ← rest\ntask ← task")
     assert Definition("Window", "10 s, step 1 s") in sidebar.definitions
-    assert Definition("Label delay", "0 s", "· used in training only") in sidebar.definitions
+    assert Definition("Label delay", "0 s") in sidebar.definitions
     assert Definition("Trained on", "–") in sidebar.definitions
     assert (sidebar.state, sidebar.can_stop) == ("Running", True)
     assert sidebar.scoring.startswith("Uses the markers, named by the marker map.")

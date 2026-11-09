@@ -80,7 +80,7 @@ def _definitions(model: ModelStatus) -> tuple[Definition, ...]:
         Definition("Classes", classes),
         Definition("Trained on", trained_on),
         Definition("Window", f"{window.window_seconds:g} s, step {window.step_seconds:g} s"),
-        Definition("Label delay", f"{window.delay_seconds:g} s", "· used in training only"),
+        Definition("Label delay", f"{window.delay_seconds:g} s"),
         Definition("Algorithm", info.algorithm),
         Definition("Preset", info.preset.name),
     )

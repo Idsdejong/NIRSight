@@ -2,7 +2,7 @@
 
 ``strip_view`` turns the predictions into rows of cells, one per prediction; a cell spans
 ``[end − step, end)``. With scores, a cell's expected class is that of the marker in force at its
-end, so a model that lags looks late. Without, the strip shows the predictions and how sure they
+end. Without, the strip shows the predictions and how sure they
 are.
 
 ``strip_geometry`` places the cells, the marker ticks, the axis and the "now" line in a given

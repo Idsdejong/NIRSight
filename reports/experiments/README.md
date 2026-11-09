@@ -27,7 +27,7 @@ there and check that the paper's contribution bullets still hold.
 1. Write the record from the template below, up to and including **Plan**.
 2. **Commit it before running** a confirmatory experiment. The git history then shows that the
    inclusion rule, the selection rule and the metrics came first.
-3. Run it. Commit `selected.csv` and `settings.json` from `data/<record name>/`, and the numbers
+3. Run it. A rerun overwrites the record's numbers and data; git keeps the old ones. Commit `selected.csv` and `settings.json` from `data/<record name>/`, and the numbers
    `.tex`. `curves.csv`, every subject under every configuration, grows with the grid, so git
    ignores it. `settings.json` and its commit are enough to regenerate it: check out that commit
    and rerun the record's command into a new folder, and its `selected.csv` should match the
@@ -56,7 +56,7 @@ there and check that the paper's contribution bullets still hold.
 
 | | |
 |---|---|
-| Data | Dataset, subjects, runs or blocks |
+| Data | Dataset, subjects, runs or rounds |
 | Inclusion | The rule (e.g. at most 2 bad pairs, SCI < 0.6 or CV > 15 % over the baseline) and how many subjects it keeps |
 | Labels | The label scheme(s) and chance levels |
 | Signal | Preset, tap, baseline rule |

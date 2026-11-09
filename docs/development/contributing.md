@@ -133,7 +133,7 @@ The existing package is the reference, e.g. `processing/filters.py` and `session
   `qt` and run offscreen; LSL tests are marked `lsl`.
 - Every bug fix starts with a failing test.
 - Numbers from the reference run ([reference-run report](experiments/reference-run.md)) are regression tests once our pipeline
-  produces them; change them only with a note in the reference-run report saying why.
+  produces them. When a deliberate change moves them, update the test and the report together.
 
 Commands:
 
@@ -221,8 +221,9 @@ For every task:
 - `docs/program/`: current behavior, specifications, architecture, methods, formats and accepted
   decisions. A planned feature is linked to its development plan and clearly marked unimplemented.
 - `docs/development/`: tools (including training and batch), dataset rules, experiments, TS
-  replication evidence, roadmap, plans and reviews. Keep dates, inputs, settings, code revision
-  when known, reproducible commands, outputs, measurements, uncertainty and validation limits.
+  replication evidence, roadmap, plans and reviews. A record gives its inputs, settings, the
+  commit it ran at, a reproducible command, outputs, measurements, uncertainty and validation
+  limits.
 - Put datasets (recordings, models) under `data/bids/` and bulk output under `outputs/`, both ignored;
   keep the explanatory reports and reproducible tool code versioned. Link between a result,
   decision and specification rather than maintaining competing accounts of the same rule.
@@ -230,5 +231,10 @@ For every task:
   runtime imports of tools are forbidden, including in launchers. Shared runtime algorithms are
   not copied. The installed wheel excludes tools; tooling-only dependencies belong in the
   `tools` dependency group, included by `dev`.
-- Update commands and relative links when a file moves. Preserve previous experimental results
-  as dated evidence rather than silently replacing them with newer scores.
+- Update commands and relative links when a file moves.
+- **Docs describe the current state; git keeps the history.** A rerun overwrites its record's
+  numbers. Delete what no longer holds instead of marking it: no "superseded", "formerly",
+  "historical" or old → new notes, and no dated logs of past results.
+- **One home per number.** A measured number lives in its experiment record. Other documents
+  (the paper plan, the evidence map, limitations) state the claim and link to the record instead
+  of copying the number. The paper takes its numbers from the generated `.tex`.

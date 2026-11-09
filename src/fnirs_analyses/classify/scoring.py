@@ -4,8 +4,7 @@ Nothing here is stored. The session scores again whenever the predictions, the m
 marker map change, so a map change rescores without reprocessing. Markers come translated by the
 marker map: their values are names, compared with the classes' labels.
 
-Grading is trial-locked from the onset. No score depends on how a model's windows were labelled in
-training, so scores compare across models and a model that lags looks late.
+Grading is trial-locked from the onset.
 
 - **Trials:** every marker whose name is in a class is a trial. At ``t`` s since its onset it takes
   the latest prediction whose end is ≤ ``onset + t``: what a live user had at that moment, so the

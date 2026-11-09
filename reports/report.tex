@@ -210,7 +210,7 @@ predicted (labels). Everything here is fixed before any result.}
 \why{The reader needs to know what the data can and cannot test before reading any result.}
 \contains{Finger-tapping-2025: 24 subjects, NIRScout 3.91\,Hz, 48 pairs, 1--3 runs, fixed finger
 order. Sport2: 20 subjects, NIRSport2 10.17\,Hz, 20 pairs over both motor cortices, one run of
-five rotated blocks. Both: 10\,s tapping, right hand, no short channels, template positions,
+five rotated rounds (one tap per finger each). Both: 10\,s tapping, right hand, no short channels, template positions,
 one finger order for every subject. Consequence: finger-tapping-2025 tests rest vs tap and
 transfer only; Sport2 tests every label scheme. Point to Table~\ref{tab:datasets}.}
 \evidence{T1, R5; \cite{khan2026dataset}; Sport2 citation pending (see references.bib).}
@@ -223,7 +223,7 @@ transfer only; Sport2 tests every label scheme. Point to Table~\ref{tab:datasets
 \caption{Datasets}
 \label{tab:datasets}
 \placeholder{3.2cm}{T1: per dataset, subjects (included / total), device, rate, pairs, runs or
-blocks, trials per class, finger order, what it can test.}
+rounds, trials per class, finger order, what it can test.}
 \end{table}
 
 \begin{plan}{P8}{Inclusion rule}
@@ -313,12 +313,10 @@ reader asks: what is held out (P13), how settings are chosen (P14), what we comp
 \length{About 0.6 page.}
 \end{plan}
 
-\begin{plan}{P13}{Split and the two views of time}
+\begin{plan}{P13}{Split and decision time}
 \why{Defines held-out data and decision time, the basis of C2.}
-\contains{Sport2: calibration on blocks 1--3, test on blocks 4 and 5 (reported separately);
-finger-tapping-2025: train on run 1, test on run 2. Two views: trial-locked (accuracy at
-$t$\,=\,1--15\,s after onset) and continuous (every second, labelled at the window end minus a
-delay). State that results are pseudo-online (replayed), and which are online.}
+\contains{Sport2: calibration on rounds 1--3, test on rounds 4 and 5 (reported separately);
+finger-tapping-2025: train on run 1, test on run 2. Trial-locked scoring: accuracy at $t$\,=\,1--15\,s after onset. State that results are pseudo-online (replayed), and which are online.}
 \evidence{M5; \cite{schroeder2025evaluation}.}
 \flow{Leads to P14: with the split fixed, how are settings chosen without touching it?}
 \length{4--5 sentences.}
@@ -328,9 +326,10 @@ delay). State that results are pseudo-online (replayed), and which are online.}
 \why{Lets the paper report tuned, optimal numbers that are still fair. Builds the sweep of C4.}
 \contains{The sweep (preprocessing $\times$ features $\times$ hyperparameters $\times$ models) runs
 first. For each target subject, the configuration is the one scoring best on the other subjects
-(nested leave-one-subject-out); model-internal regularisation is tuned by leave-one-block-out
-inside calibration. One configuration per label scheme and model, scored over $t$\,=\,1--10\,s.
-The same search budget for every model.}
+(nested leave-one-subject-out); model-internal regularisation is tuned by leave-one-round-out
+inside calibration. One configuration per label scheme and model, scored by the mean balanced accuracy over
+$t$\,=\,1--10\,s (no single $t$ is favoured).
+The label delay $D$ is part of each configuration. The same search budget for every model.}
 \evidence{M4; L5 \cite{benerradi2023benchnirs}, L4 \cite{yucel2021best}.}
 \flow{Follows P13. Leads to P15: the regimes we compare the causal result with.}
 \length{5--6 sentences.}
@@ -350,7 +349,7 @@ Each regime is tuned by the same procedure as P14.}
 \why{Makes every number in Results interpretable and comparable with other BCI papers.}
 \contains{Balanced accuracy (primary), the finger-only component, time to the first sustained
 correct decision, $\kappa$ or ITR for one headline. Chance levels and how they are computed.
-Subjects as $n$; paired Wilcoxon tests between models and regimes with FDR correction; bootstrap
+Subjects as $n$; paired Wilcoxon tests between models and regimes with Holm correction within each family; bootstrap
 95\,\% CIs.}
 \evidence{\cite{yucel2021best, benerradi2023benchnirs, cui2010speeded}.}
 \flow{Ends the method. Results follow in contribution order.}
@@ -380,8 +379,8 @@ online runs}; processing latency per sample \tbd{ms}; subjects included per data
 \begin{plan}{P18}{What and when}
 \why{The signature result (C2).}
 \contains{Fig.~\ref{fig:time}: balanced accuracy against $t$, one panel per label scheme. For
-each scheme: when it first exceeds chance, and its plateau \tbd{values}. Sport2 block 4 against
-block 5 in the finger panels.}
+each scheme: when it first exceeds chance, and its plateau \tbd{values}. Sport2 round 4 against
+round 5 in the finger panels.}
 \evidence{F3, R3, R6.}
 \flow{Leads to P19: how far down the ladder the information goes.}
 \length{4--5 sentences plus the figure.}
@@ -390,7 +389,7 @@ block 5 in the finger panels.}
 \begin{figure}[!t]
 \centering
 \placeholder{4.2cm}{F3: balanced accuracy against seconds after onset, one panel per label
-scheme, chance dashed, 95\,\% CI shaded, block 4 and block 5 as separate lines.}
+scheme, chance dashed, 95\,\% CI shaded, round 4 and round 5 as separate lines.}
 \caption{What and when: accuracy against time since onset.}
 \label{fig:time}
 \end{figure}
@@ -429,7 +428,7 @@ t = 3, 6, 10 s per label scheme; paired differences from causal.}
 \contains{Fig.~\ref{fig:sweep}: accuracy against group delay over the sweep, presets marked.
 The spread of held-out scores (post hoc), the trade-off between accuracy and latency, the
 selected configurations, REFERENCE against TS-style presets \tbd{}.}
-\evidence{F4, C4; M10.4 (about $-1$\,pp, verification).}
+\evidence{F4, C4; M10.4 (verification).}
 \flow{Leads to P22: the remaining variation, between models and between subjects.}
 \length{3--4 sentences plus the figure.}
 \end{plan}
@@ -502,7 +501,7 @@ the latency each costs; baseline quality as an early warning before classificati
 \begin{plan}{P26}{Limitations}
 \why{States what the numbers can't support, before a reviewer does.}
 \contains{No short channels, so systemic physiology isn't removed; template optode positions;
-one finger order for every subject; Sport2's test blocks always come last; small test sets per
+one finger order for every subject; Sport2's test rounds always come last; small test sets per
 subject; rest decay in rest-vs-tap; offline results except the online runs.}
 \evidence{R4, R5; L17 \cite{mumford2014design}, L18 \cite{tachtsidis2016false}.}
 \flow{Leads to P27.}

@@ -57,7 +57,8 @@ its contrasts; the engine fits the GLM on all data so far (the fit at *t* uses d
 - A feed (`ChunkFeed`) hands chunks to the session with `drain()` and stamps each with its arrival
   time on the feed's clock.
   - `SourceReader` polls a source in its own thread into an unbounded queue. It owns the source
-    and closes it.
+    and closes it. A poll and queuing its chunk happen under one lock, so a status read after a
+    poll shows that poll's chunk.
   - `SyncFeed` polls once per `drain()` without a thread, for tests and batch; errors propagate.
 - `FeedStatus` holds the queue length, the newest sample time received, the reader error
   (`"RuntimeError: device lost"`) and whether the source is exhausted and fully drained.
@@ -117,7 +118,9 @@ clock, which stamps each chunk's arrival; the model's issued times and lag are o
 - **Step order:** apply the commands; drain the feed; receive at most `MAX_STEP_SECONDS` (30 s)
   of the drained chunks onto the session axis (raw history, markers), always at least one chunk,
   the rest waiting for the next step; write the step's new raw rows and markers to the capture (a
-  live session); read the feed status; resolve the baseline window; then either rebuild (the
+  live session); read the replay's progress and then the feed status, which the step's snapshot
+  shows, so a seek that is over with no backlog has every sample up to its position processed;
+  resolve the baseline window; then either rebuild (the
   window changed) or push the step's new raw rows to the view pipeline and the quality tracker;
   update the model slot (checks, channel use, build or push the LiveModel on the view's tap); post
   the step's events
@@ -277,7 +280,7 @@ read.
 - `WindowSpec(window_seconds=10, step_seconds=1, delay_seconds=0)` holds W, S and D.
 - The label at time `u` is the name of the latest marker with time ≤ `u` (none before the first
   marker). A training window's label is the label at `e − D`, `D` being the label delay. `D` decides
-  what a model learns and where the grid lies, and nothing that is graded (see Scoring).
+  what a model learns and where the grid lies.
 - Windows whose label is in none of the classes are not used for training. For a finger model that
   means rest windows.
 
@@ -364,8 +367,7 @@ is stored, so a marker-map change rescores without reprocessing). The session tr
 markers with its marker map and scores whenever some name is a class label, whatever the source;
 without markers, or when no name matches, scoring is off and says why.
 
-Grading is trial-locked from the onset, in the app and in the experiment tools alike: no score reads
-a model's `D`, so scores compare across delays, and a model that lags looks late
+Grading is trial-locked from the onset, in the app and in the experiment tools alike
 ([decision](decisions.md#grading-2026-11-04)).
 
 - **Trials** (`score_trials`): every marker whose name is in a class is a trial. At `t` s since its
