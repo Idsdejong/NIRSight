@@ -27,7 +27,7 @@ there and check that the paper's contribution bullets still hold.
 1. Write the record from the template below, up to and including **Plan**.
 2. **Commit it before running** a confirmatory experiment. The git history then shows that the
    inclusion rule, the selection rule and the metrics came first.
-3. Run it. A rerun overwrites the record's numbers and data; git keeps the old ones. Commit `selected.csv` and `settings.json` from `data/<record name>/`, and the numbers
+3. Run it. A rerun overwrites the record's numbers and data; git keeps the old ones. Commit `objectives.csv`, `chosen.csv`, `selected.csv` and `settings.json` from `data/<record name>/`, and the numbers
    `.tex`. `curves.csv`, every subject under every configuration, grows with the grid, so git
    ignores it. `settings.json` and its commit are enough to regenerate it: check out that commit
    and rerun the record's command into a new folder, and its `selected.csv` should match the
@@ -62,7 +62,7 @@ there and check that the paper's contribution bullets still hold.
 | Signal | Preset, tap, baseline rule |
 | Input | Windows, features, measures |
 | Models | Algorithms and their search grids (same budget for each) |
-| Selection | How configurations are chosen (e.g. nested leave-one-subject-out) |
+| Selection | How configurations are chosen, on which development data (e.g. develop on run 3, test run 1 → 2: the [sweep plan](../sweep-plan.md)) |
 | Test | What is held out, and how it is replayed |
 | Metrics | Primary metric and decision times |
 | Statistics | Tests, corrections, CIs, with subjects as n |

@@ -30,8 +30,10 @@ class DryRun:
     """What one subject × configuration took, and the sweep's size.
 
     - ``subject``, ``configuration``: what was timed.
-    - ``prepare_seconds``, ``process_seconds``, ``cut_seconds``: for the subject's recordings.
+    - ``prepare_seconds``, ``process_seconds``, ``cut_seconds``: for the split's recordings.
     - ``predict_seconds``: fitting and predicting; ``replay_seconds``: one session replay.
+    - ``n_subjects``, ``n_splits``: a subject's splits share its recordings, so they are prepared,
+      processed and cut once per subject and fitted once per split.
     - ``n_prepared``, ``n_signals``, ``n_cuts``: the grid's distinct ones of each, what the cache
       computes per subject.
     """
@@ -44,6 +46,7 @@ class DryRun:
     predict_seconds: float
     replay_seconds: float
     n_subjects: int
+    n_splits: int
     n_configurations: int
     n_prepared: int
     n_signals: int
@@ -58,9 +61,13 @@ class DryRun:
             self.n_prepared * self.prepare_seconds
             + self.n_signals * self.process_seconds
             + self.n_cuts * self.cut_seconds
-            + self.n_configurations * self.predict_seconds
         )
-        return (self.n_subjects * per_subject + self.n_replays * self.replay_seconds) / self.n_jobs
+        per_split = self.n_configurations * self.predict_seconds
+        return (
+            self.n_subjects * per_subject
+            + self.n_splits * per_split
+            + self.n_replays * self.replay_seconds
+        ) / self.n_jobs
 
     def text(self) -> str:
         """Return the timings and the estimate as text lines."""
@@ -70,7 +77,8 @@ class DryRun:
                 f"{self.prepare_seconds:.2f} s, process {self.process_seconds:.2f} s, cut "
                 f"{self.cut_seconds:.2f} s, fit and predict {self.predict_seconds:.2f} s, replay "
                 f"{self.replay_seconds:.2f} s",
-                f"{self.n_subjects} subjects × {self.n_configurations} configurations "
+                f"{self.n_subjects} subjects, {self.n_splits} splits × "
+                f"{self.n_configurations} configurations "
                 f"({self.n_signals} signals, {self.n_cuts} cuts per subject), "
                 f"{self.n_replays} replays, {self.n_jobs} jobs: about "
                 f"{self.total_seconds / 60:.1f} min",
@@ -88,7 +96,7 @@ def dry_run(
     n_jobs: int = 1,
     clock: Callable[[], float] = time.perf_counter,
 ) -> DryRun:
-    """Return the timing of the first subject under the first configuration, with the sweep's size.
+    """Return the timing of the first split under the first configuration, with the sweep's size.
 
     Raise ``ValueError`` for a grid that breaks the budget, splits not cut for this grid, or
     without a subject.
@@ -130,6 +138,7 @@ def dry_run(
         cut,
         predict,
         replay_seconds,
+        len({item.subject for item in splits}),
         len(splits),
         len(configurations),
         len({item.baseline_rule for item in setups}),

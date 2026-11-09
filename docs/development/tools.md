@@ -47,7 +47,9 @@ example `measures=("hbo",), features=("mean", "minimum", "mean_last_third")`.
 - `select_best(factory, count)` gives a factory whose estimator reads only the `count` features
   with the highest ANOVA F (`SimpleImputer → SelectKBest → the estimator of factory`). The
   selection is fitted with the model, so it sees the training windows alone. The model's input
-  still names every channel, so a session needs them all.
+  still names every channel, so a session needs them all. It is a `SelectBest` value, not a
+  closure, so two with the same factory and count are one configuration in a sweep, and
+  `describe()` names it in a record.
 - `save_in_datasets` saves the model in `derivatives/nirsight/models/` of every dataset it was
   trained on, so each dataset's app finds it. It checks that the name is free in all of them
   before writing any.
@@ -101,6 +103,9 @@ own markers, never from hard-coded times.
 - `between_runs_split(subject, train, test, group_size)`: train on one whole run, test on all of
   another (finger-tapping-2025: run 1, then run 2, rest vs tapping only, since its fixed finger order
   makes finger labels untestable).
+- A split has a `name`, from its runs and groups: `"run-1-to-3"` between runs,
+  `"run-1-from-group-4"` within one (`run_number` reads the BIDS run). A subject can have several
+  splits in one sweep, such as the development splits run 1 → 3 and 3 → 1.
 - `group_onsets` refuses a marker file that isn't the protocol: task markers that don't fill whole
   groups, or a group that repeats one.
 - `window_groups` and `leave_one_group_out` give a model tuning itself its folds inside the
@@ -119,8 +124,8 @@ across window lengths for that one trial. The cost is what the margin
 takes from calibration: with W_max = 10 s and D = 5 s, 10 windows, the 5 of the rest before round 4
 that ended by its onset and the 5 labelled in the last 5 s of the tap before it. A longer W_max takes
 more. `sweep` and `dry_run` refuse splits cut for
-another grid (`check_calibration`), and nested selection refuses configurations graded on different
-trials (`check_same_trials`). W_max, the rule and each subject's end go to `settings.json`.
+another grid (`check_calibration`), and selection refuses configurations graded on different
+trials (`check_same_trials`). W_max, the rule and each split's end go to `settings.json`.
 
 **The scoring path** (`batch_scoring.py`): a headless replay is the reference, but it is too slow
 for a sweep.
@@ -150,22 +155,38 @@ is paired within subject:
   its own call, and the caller names what is in it.
 - `with_differences` gives named scores, then each one's paired difference from the first.
 
-**Nested selection** (`selection.py`), pure functions of the stored curves:
+**Selection** (`selection.py`), pure functions of the stored curves, so it needs no retraining.
+A `ConfigurationScore` is one split of a subject under one configuration.
 
 - `selection_objective(curve)`, the program's own (`classify/scoring.py`), is the mean balanced
   accuracy over t = 1–10 s, both included, which is also the balanced accuracy the app shows. A time
   in it without a trial gives NaN, and selection refuses that rather than favour a curve with fewer
   points.
+- `development_selection(development, test=())`, the sweep's rule
+  ([sweep plan](../../reports/sweep-plan.md#data-policy-choices-never-see-the-reported-test)): per
+  label scheme, the configuration of each model with the best mean objective on the development
+  splits, and the best across models (`OVERALL`). Each is a `Choice` with its `objective_on_dev`
+  and its scores on `test`. A subject's objective is averaged over its splits first, so it counts
+  once. The test scores never enter the choice, and a split in both is refused. A tie goes to the
+  first configuration of the grid.
+  - It is `development_objectives` (each configuration's `Objective`), then `choose`, then
+    `with_test_scores`. `objectives_of` computes the objectives from `ScoredObjective` rows, as a
+    record's `objectives.csv` holds them, so the test stage can recompute a committed choice.
+  - It refuses a configuration that lacks a split another configuration of its scheme has, and one
+    scored twice on a split.
 - `nested_selection(scores)` gives, per label scheme, model and target subject, the configuration
-  with the best mean objective on the *other* subjects, and the target's curves under it. A tie goes
-  to the first configuration of the grid. It needs no retraining: the cost is configurations ×
-  subjects, not × subjects². It refuses configurations that a subject has graded on different trials
-  at a time of the objective (`check_same_trials`).
+  with the best mean objective on the *other* subjects, and the target's curves under it. It takes
+  one split per subject. No experiment uses it now: it is fair only when the sweep runs once without
+  anyone looking, and it gives each subject its own configuration.
+- Both refuse configurations that a subject's split has graded on different trials at a time of the
+  objective (`check_same_trials`).
 
 **The sweep** (`sweep.py`):
 
 - The label delay D is part of a configuration, in the setup's `WindowSpec`. Training labels a
-  window by the class at `e − D`. D is swept like any other setting, and `selected.csv` gives each selected configuration's `delay_seconds`. `Configuration.identity` includes it, and
+  window by the class at `e − D`. D is swept like any other setting, and `chosen.csv` and
+  `selected.csv` give each chosen configuration's `delay_seconds`. `Configuration.identity` includes
+  it, and
   `check_budget` refuses one configuration listed under two ids. The program's window grid depends
   on D (`WindowSpec.first_end` keeps label times half a step off the baseline's end), so a D that
   isn't a whole number of steps from another would move the windows by part of a step, changing the
@@ -174,40 +195,77 @@ is paired within subject:
 - A `Configuration` is a `TrainingSetup` plus an estimator factory and its `parameters`
   (`set_params`), for a label scheme and a model. `inner_grid` holds hyperparameters the model tunes
   itself inside the calibration data (`GridSearchCV`, by `leave_one_group_out`, scored by balanced
-  accuracy). They are part of its fitting, so they don't count towards the budget.
+  accuracy). They are part of its fitting, so they don't count towards the budget. `values` holds
+  the grid's axis values it was made from, for the record; they aren't part of its identity.
 - `sweep(splits, configurations, seed=, times_seconds=, replays=, regime=, n_jobs=)` scores each
-  configuration once per subject and stores the whole t-curve, per set of test trials, then applies
-  nested selection. It takes the grid as data.
+  configuration once per split and stores the whole t-curve, per set of test trials. It takes the
+  grid as data and returns the scores; the launcher applies the selection rule. A subject can have
+  several splits, each named once. One job scores all of a subject's splits, so they share its
+  processed signals. A model's name holds its split, so two splits' replays never share a file.
 - `check_budget` fails a grid in which the models of a scheme have different numbers of
   configurations.
 - `SignalCache` (`signal_cache.py`) processes a subject's run once per preset and cuts it once per
   feature set, for that subject's job only. Subjects run in parallel with joblib, with `seed` passed
   to every estimator.
-- In every run, `replays` pairs of subject and configuration, chosen from `seed`, are replayed in a
+- In every run, `replays` pairs of split and configuration, chosen from `seed`, are replayed in a
   headless session (at least one, or the sweep refuses to run). Any prediction that differs raises
-  `SessionMismatch` and fails the run.
+  `SessionMismatch` and fails the run. `SweepResults.replayed` names each as (subject, split,
+  configuration).
 - A `Regime` produces the test predictions: `CAUSAL` is the program's own, and another way to
   produce them (zero-phase filtering, random k-fold) is one more `Regime`, with `replayable=False`
   when no session can reproduce it. None of those regimes exists yet.
-- `dry_run(splits, configurations, …)` (`sweep_estimate.py`) times the first subject under the first
-  configuration and estimates the total, counting what the cache reuses; `.text()` is what a launcher
-  prints. It reads one subject and writes nothing.
+- `dry_run(splits, configurations, …)` (`sweep_estimate.py`) times the first split under the first
+  configuration and estimates the total, counting what the cache reuses: a subject's recordings once,
+  its fits once per split. `.text()` is what a launcher prints. It reads one subject and writes
+  nothing.
+
+**Grids** (`grid.py`): a sweep's configurations from named axes, the
+[sweep plan](../../reports/sweep-plan.md#what-is-tuned)'s.
+
+- A point gives each axis a plain value (`filter`, `low_pass_hz`, `high_pass`, `order`, `method`,
+  `window_seconds`, `delay_seconds`, `measures`, `features`, `kept`) plus the model's `setting`.
+  `Grid.configuration(model, point)` builds the configuration: the preset from the signal axes (the
+  dataset's own when the stages are the same), the windows, the input and the model. Its id is the
+  first 10 hex digits of a hash of the values, so the same point always gets the same id.
+- `Grid.configurations(one_at_a_time=, random_per_model=, seed=)`: for every model, its base point
+  and every other value of each axis in turn, then a seeded random sample of its valid joint space
+  that fills every model up to the same count. A model's sample is seeded by the seed and its name,
+  so adding a model doesn't change another's.
+- Points are normalised: values with no effect become None (the cutoffs and order of a detrend-only
+  signal), and `kept` at or above the input's number of features becomes `"all"`. A point no stage
+  can build is left out: the standard Butterworth is a band-pass, so it needs a high-pass edge. The
+  moving average and EMA can turn their high-pass off or replace it with a linear detrend.
+- A `ModelSpec` gives a model's factory, its settings by label (the first is its default) and the
+  feature sets it accepts. A `kept` other than `"all"` wraps the factory in `select_best`, whose
+  estimator is the pipeline's last step, so the settings' names get `pipeline__` before them.
+- `SPACE`, `BASE` and `MODELS` are the sweep plan's existing axes, the program's defaults and the
+  four models. `Grid.record()` is what `settings.json` holds of a grid. `group_delay_seconds(preset,
+  context)` gives a preset's filter delay at 0.1 Hz, None when a stage's isn't known.
 
 **Results** (`results.py`, `paper_numbers.py`), so a paper's numbers are never copied by hand:
 
 - `tree_state(repo_root)` gives the commit and whether anything differs from it, untracked files
   included. Call it before a run, since what the run writes must not count.
-- `write_record(folder, results, state, constants)` writes a record's files to
-  `reports/experiments/data/<record>/` and refuses to overwrite one:
-  - `curves.csv`, every subject under every configuration, and `selected.csv`, nested selection's
-    choice for each subject with `objective_on_others` and `delay_seconds`. Long format: subject, dataset, scheme, model,
-    configuration, round (`all`, or a test round's number), t_seconds, balanced_accuracy, trials.
-  - `settings.json` (format `fnirs-analyses/experiment-settings`): the commit, `dirty`, `exploratory`
-    (a dirty tree makes the record exploratory, whatever its plan said), the dataset, the regime, the
-    seed, the times, the objective, `calibration` (W_max, the end rule and each subject's end), the
-    subjects, the replayed pairs, the launcher's `constants` and each configuration in full.
-- `selected.csv`, `settings.json` and the numbers `.tex` are committed. Git ignores `curves.csv`,
-  which grows with the grid (subjects × configurations × sets of trials × times). A record's
+- `write_record(folder, results, state, constants, choices=(), exploratory=, group_delays=)`
+  writes a record's files to `reports/experiments/data/<record>/` and refuses to overwrite one:
+  - `curves.csv`, every split under every configuration. Long format: subject, split, dataset,
+    scheme, model, configuration, round (`all`, or a test round's number), t_seconds,
+    balanced_accuracy, trials.
+  - `objectives.csv`, each split's objective under each configuration, one row each.
+  - `chosen.csv`, with `choices`: per scheme and pool (each model, and `overall`), the chosen
+    configuration with `objective_on_dev`, `delay_seconds` and `group_delay_seconds`. A development
+    record's is the pre-registration of its test.
+  - `selected.csv`, when the choices hold test scores: the chosen configurations' test curves, with
+    `pool`, `objective_on_dev` and `delay_seconds`. These are the numbers to report.
+  - `settings.json` (format `fnirs-analyses/experiment-settings`, version 2): the commit, `dirty`,
+    `exploratory` (true for a dirty tree, or when the launcher says so, as for development), the
+    dataset, the regime, the seed, the times, the objective, `calibration` (W_max and the end rule),
+    the subjects, each split (its name, files and calibration end), the replayed triples, the
+    launcher's `constants` and each configuration in full, with its values and group delay.
+  - `read_objectives` and `read_chosen` read a record's files back.
+- `objectives.csv`, `chosen.csv`, `selected.csv`, `settings.json` and the numbers `.tex` are
+  committed. Git ignores `curves.csv`, which grows with the grid (splits × configurations × sets of
+  trials × times). A record's
   `settings.json` and its commit are enough to regenerate it: check out that commit and rerun the
   record's command into a new folder, since a record is never overwritten; its `selected.csv` should
   match the committed one. A number or figure that reads `curves.csv` needs that file or that rerun.
@@ -258,6 +316,29 @@ shrinkage LDA, one configuration per label scheme, through `sweep` with replays,
 trial-averaged tapping HbO's peak per subject. Its datasets are entries of `DATASETS`, each with
 its folder, the runs a subject needs, how its split is cut and the schemes it can test, so a new
 dataset is one more entry.
+
+**The sweep's launcher** (`sweep_dataset.py`), the [sweep plan](../../reports/sweep-plan.md)'s two
+stages on a BIDS dataset:
+
+- `--stage develop` scores every development split under a named grid (`GRIDS`: `default`,
+  `one-at-a-time`, `screen`), applies `development_selection` and writes a record whose
+  `chosen.csv` is the choice. Development records are exploratory.
+- `--stage test --development <record>` scores the test splits once, from a clean tree, after the
+  development record is committed. It refuses a record of another stage, dataset or grid, a grid
+  whose configurations differ from the record's, and a `chosen.csv` that its `objectives.csv`
+  doesn't give. It scores every configuration, for the specification curve, and `selected.csv`
+  holds the chosen ones.
+- `--dry-run` prints `dry_run`'s estimate and writes nothing.
+- A `SweepDataset` is one dataset: its folder, schemes, a subject's development and test splits
+  from its runs by number, the runs the inclusion rule reads, and the subjects the rule must give (a
+  guard against data or settings changing without notice). finger-tapping-2025 develops on run
+  1 → 3 and 3 → 1 of the 16 with three runs, and tests run 1 → 2 of all 22. Sport2 and the own
+  recording are placeholders.
+- `check_no_leak` refuses a development split that trains on or scores what a test split of its
+  subject scores: a whole test run, or the part of a run from its first test trial on.
+- `data` tests check that finger-tapping-2025's development splits never read run 2, that the rule
+  keeps the six, and that the default LDA on the test splits gives the run-to-run record's 0.748
+  (the six) and 0.672 (all 22).
 
 ## Batch and experiments (removed)
 

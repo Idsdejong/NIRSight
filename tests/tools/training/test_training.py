@@ -387,3 +387,18 @@ def test_the_evaluation_takes_settings_in_place_of_the_datasets(
     np.testing.assert_array_equal(
         given.predictions.probabilities, model.predict_proba(windows.features)
     )
+
+
+def test_selecting_the_same_count_of_the_same_factory_is_one_factory() -> None:
+    first, again, other = (
+        select_best(shrinkage_lda, 4),
+        select_best(shrinkage_lda, 4),
+        select_best(shrinkage_lda, 8),
+    )
+
+    assert first == again and hash(first) == hash(again)
+    assert first != other
+    assert first.describe() == "select_best(shrinkage_lda, 4)"
+    assert first(0).get_params()["selectkbest__k"] == 4
+    with pytest.raises(ValueError, match="whole number ≥ 1 of features; got 0"):
+        select_best(shrinkage_lda, 0)

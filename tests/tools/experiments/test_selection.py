@@ -17,8 +17,11 @@ from fnirs_analyses.session.settings import SessionSettings
 from tests.fnirs_analyses import helpers
 from tools.experiments.batch_scoring import score_groups
 from tools.experiments.selection import (
+    OVERALL,
     ConfigurationScore,
     check_same_trials,
+    development_objectives,
+    development_selection,
     nested_selection,
 )
 from tools.experiments.splits import ALL_TRIALS
@@ -42,8 +45,12 @@ def curve(level: float, times: np.ndarray = TIMES) -> TrialScores:
     )
 
 
-def score(subject: str, configuration: str, level: float, model: str = "lda") -> ConfigurationScore:
-    return ConfigurationScore(subject, "L1", model, configuration, {ALL_TRIALS: curve(level)})
+def score(
+    subject: str, configuration: str, level: float, model: str = "lda", split: str = "run-1-to-2"
+) -> ConfigurationScore:
+    return ConfigurationScore(
+        subject, split, "L1", model, configuration, {ALL_TRIALS: curve(level)}
+    )
 
 
 def test_a_subject_gets_the_best_configuration_on_the_others_even_when_another_suits_it() -> None:
@@ -71,7 +78,7 @@ def test_a_subject_gets_the_best_configuration_on_the_others_even_when_another_s
 def test_there_is_one_selection_per_scheme_model_and_subject() -> None:
     scores = [score(subject, "a", 0.7, model) for subject in ("01", "02") for model in ("x", "y")]
     scores += [
-        ConfigurationScore(subject, "L2", "x", "a", {ALL_TRIALS: curve(0.4)})
+        ConfigurationScore(subject, "run-1-to-2", "L2", "x", "a", {ALL_TRIALS: curve(0.4)})
         for subject in ("01", "02")
     ]
 
@@ -108,9 +115,15 @@ def counted_curve(counted_at_three: bool) -> TrialScores:
     return base
 
 
-def trials_score(configuration: str, counted_at_three: bool, subject: str = "01", scheme="L1"):
+def trials_score(
+    configuration: str,
+    counted_at_three: bool,
+    subject: str = "01",
+    scheme: str = "L1",
+    split: str = "run-1-to-2",
+) -> ConfigurationScore:
     return ConfigurationScore(
-        subject, scheme, "lda", configuration, {ALL_TRIALS: counted_curve(counted_at_three)}
+        subject, split, scheme, "lda", configuration, {ALL_TRIALS: counted_curve(counted_at_three)}
     )
 
 
@@ -121,7 +134,9 @@ def test_configurations_graded_on_the_same_trials_pass() -> None:
 def test_configurations_graded_on_different_trials_are_refused() -> None:
     scores = [trials_score("a", True), trials_score("b", False)]
 
-    with pytest.raises(ValueError, match="L1 01: a and b are graded on different trials"):
+    with pytest.raises(
+        ValueError, match="L1 01 run-1-to-2: a and b are graded on different trials"
+    ):
         check_same_trials(scores)
     with pytest.raises(ValueError, match="graded on different trials"):
         nested_selection(scores)
@@ -133,12 +148,13 @@ def test_only_the_objectives_times_have_to_match() -> None:
     check_same_trials(scores, seconds=(4.0, 10.0))  # t = 3 s is outside it
 
 
-def test_each_subject_and_scheme_has_its_own_trials() -> None:
+def test_each_subject_scheme_and_split_has_its_own_trials() -> None:
     check_same_trials(
         [
             trials_score("a", True, subject="01"),
             trials_score("a", False, subject="02"),
             trials_score("b", False, subject="01", scheme="L2"),
+            trials_score("b", False, subject="01", split="run-3-to-1"),
         ]
     )
 
@@ -162,11 +178,13 @@ def test_an_objective_without_a_value_is_refused() -> None:
     object.__setattr__(gap, "balanced_accuracy", accuracy)
     scores = [
         score("01", "a", 0.7),
-        ConfigurationScore("02", "L1", "lda", "a", {ALL_TRIALS: gap}),
+        ConfigurationScore("02", "run-1-to-2", "L1", "lda", "a", {ALL_TRIALS: gap}),
     ]
 
     with pytest.raises(ValueError, match="L1 lda a: 02 has a time within 1–10 s without a trial"):
         nested_selection(scores)
+    with pytest.raises(ValueError, match="02 run-1-to-2 has a time within 1–10 s without a trial"):
+        development_selection(scores)
 
 
 def test_the_apps_accuracy_is_the_objective_of_the_same_predictions(tmp_path: Path) -> None:
@@ -177,11 +195,118 @@ def test_the_apps_accuracy_is_the_objective_of_the_same_predictions(tmp_path: Pa
     markers = helpers.SYNTHETIC_MARKERS.translate(snapshot.markers)
 
     curves = score_groups(snapshot.model.predictions, helpers.REST_VS_TASK, {ALL_TRIALS: markers})
-    score = ConfigurationScore("01", "L1", "lda", "a", curves)
-    other = ConfigurationScore("02", "L1", "lda", "a", curves)
+    score = ConfigurationScore("01", "run-1-to-2", "L1", "lda", "a", curves)
+    other = ConfigurationScore("02", "run-1-to-2", "L1", "lda", "a", curves)
 
     objective = nested_selection([score, other])[0].objective_on_others
     tile = scores_view(snapshot, snapshot.model, ("#000000", "#ffffff")).tiles[0]
     assert selection_objective(curves[ALL_TRIALS]) == objective
     assert not math.isnan(objective)
     assert tile.number == f"{objective:.2f}"
+
+
+def test_development_selection_weighs_each_subject_once_whatever_its_splits() -> None:
+    scores = [
+        # 01 has two splits, 02 one. Over subjects, b wins (0.725 > 0.7); pooling the three
+        # splits would pick a ((0.9 + 0.9 + 0.5) / 3 > (0.6 + 0.6 + 0.85) / 3).
+        score("01", "a", 0.9, split="run-1-to-3"),
+        score("01", "a", 0.9, split="run-3-to-1"),
+        score("02", "a", 0.5, split="run-1-to-3"),
+        score("01", "b", 0.6, split="run-1-to-3"),
+        score("01", "b", 0.6, split="run-3-to-1"),
+        score("02", "b", 0.85, split="run-1-to-3"),
+    ]
+    scores = [item for item in scores if (item.subject, item.split) != ("02", "run-3-to-1")]
+
+    objectives = development_objectives(scores)
+    (lda, overall) = development_selection(scores)
+
+    assert [item.configuration for item in objectives] == ["a", "b"]
+    assert objectives[1].by_subject == pytest.approx({"01": 0.6, "02": 0.85})
+    assert (lda.pool, lda.configuration) == ("lda", "b")
+    assert lda.objective_on_dev == pytest.approx(0.725)
+    assert (overall.pool, overall.configuration) == (OVERALL, "b")
+
+
+def test_a_test_score_never_changes_the_choice() -> None:
+    development = [score(subject, "a", 0.7) for subject in ("01", "02")] + [
+        score(subject, "b", 0.6) for subject in ("01", "02")
+    ]
+    # On the test, b is far better: a choice that saw it would flip.
+    test = [score(subject, "a", 0.5) for subject in ("03", "04")] + [
+        score(subject, "b", 0.99) for subject in ("03", "04")
+    ]
+
+    lda, _ = development_selection(development, test)
+
+    assert lda.configuration == "a"
+    assert lda.objective_on_dev == pytest.approx(0.7)
+    assert [(item.subject, item.configuration) for item in lda.test] == [("03", "a"), ("04", "a")]
+    assert development_selection(development)[0].test == ()  # before the test, no test scores
+
+
+def test_each_model_has_its_choice_and_overall_is_the_best_of_all() -> None:
+    scores = [
+        score(subject, configuration, level, model)
+        for subject in ("01", "02")
+        for model, configuration, level in (
+            ("lda", "a", 0.6),
+            ("lda", "b", 0.7),
+            ("svm", "a", 0.8),
+            ("svm", "b", 0.5),
+        )
+    ]
+
+    found = development_selection(scores)
+
+    assert [(item.pool, item.model, item.configuration) for item in found] == [
+        ("lda", "lda", "b"),
+        ("svm", "svm", "a"),
+        (OVERALL, "svm", "a"),
+    ]
+
+
+def test_a_development_tie_goes_to_the_first_configuration_of_the_grid() -> None:
+    scores = [score(subject, name, 0.7) for subject in ("01", "02") for name in ("first", "then")]
+
+    assert {item.configuration for item in development_selection(scores)} == {"first"}
+
+
+def test_a_split_in_both_development_and_test_is_refused() -> None:
+    development = [score("01", "a", 0.7), score("02", "a", 0.7)]
+    test = [score("02", "a", 0.7), score("03", "a", 0.7)]
+
+    with pytest.raises(
+        ValueError, match=r"\[\('02', 'run-1-to-2'\)\] are both development and test"
+    ):
+        development_selection(development, test)
+
+
+def test_a_configuration_without_every_split_is_refused_on_development() -> None:
+    scores = [
+        score("01", "a", 0.7, split="run-1-to-3"),
+        score("01", "a", 0.7, split="run-3-to-1"),
+        score("01", "b", 0.7, split="run-1-to-3"),
+    ]
+
+    with pytest.raises(ValueError, match="L1 lda b has no score for 01 run-3-to-1"):
+        development_selection(scores)
+
+
+def test_a_chosen_configuration_without_a_test_score_is_refused() -> None:
+    development = [score("01", "a", 0.7), score("01", "b", 0.6)]
+
+    with pytest.raises(ValueError, match="L1 lda a, chosen for lda, has no test score"):
+        development_selection(development, [score("03", "b", 0.7)])
+
+
+def test_nested_selection_takes_one_split_per_subject() -> None:
+    scores = [
+        score("01", "a", 0.7, split="run-1-to-3"),
+        score("01", "a", 0.7, split="run-3-to-1"),
+        score("02", "a", 0.7, split="run-1-to-3"),
+        score("02", "a", 0.7, split="run-3-to-1"),
+    ]
+
+    with pytest.raises(ValueError, match="nested selection takes one per subject"):
+        nested_selection(scores)

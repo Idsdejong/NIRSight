@@ -44,8 +44,8 @@ and print the checks and the scores. The classes are rest vs tapping. S25 is nev
 folder, so they don't join the dataset's model list. Its results are recorded in
 [`docs/development/experiments/`](../docs/development/experiments/). A paper experiment writes its
 record to `reports/experiments/data/<record>/` ([how a record works](../reports/experiments/README.md)):
-`selected.csv` and `settings.json` are committed, and git ignores `curves.csv`, which rerunning the
-record's command at its commit regenerates.
+`objectives.csv`, `chosen.csv`, `selected.csv` and `settings.json` are committed, and git ignores
+`curves.csv`, which rerunning the record's command at its commit regenerates.
 
 The shared modules have no commands of their own; launchers call them. See
 [experiments](../docs/development/tools.md#experiments).
@@ -55,17 +55,20 @@ The shared modules have no commands of their own; launchers call them. See
 | `subjects.py` | Each dataset's subjects and runs, and the inclusion rule from the baseline flags |
 | `splits.py` | What each subject trains and is tested on, from the markers: between runs, or within a run by groups of trials |
 | `batch_scoring.py` | Predictions on cut windows, the program's scoring of them, and the exact check against a session |
-| `sweep.py`, `signal_cache.py`, `sweep_estimate.py` | Every configuration scored once per subject, with processed signals cached, a seeded sample replayed in a session, and a dry run that estimates the time |
-| `selection.py` | Nested leave-one-subject-out selection from the stored curves |
+| `sweep.py`, `signal_cache.py`, `sweep_estimate.py` | Every configuration scored once per split, a subject's splits in one job with its processed signals cached, a seeded sample replayed in a session, and a dry run that estimates the time |
+| `grid.py` | A sweep's configurations from named axes: one factor at a time and a seeded sample, with the same budget per model |
+| `selection.py` | Development selection (the best mean on development splits, per model and overall, with the test scores attached after), and nested leave-one-subject-out selection |
+| `sweep_dataset.py` | The sweep's launcher: a dataset's development or test stage under a named grid, into a record |
 | `subject_statistics.py` | Statistics over subjects: CIs, paired differences, Wilcoxon, Holm per family, tests against chance |
 | `trial_average.py` | The processed signal averaged per class and channel around onset |
 | `last_run_held_out.py` | Each subject's models trained on the runs before the last and tested on the last, per label scheme, preset and algorithm |
-| `results.py` | A record's files: long-format CSVs, and `settings.json` with the commit and whether the tree was dirty; an experiment's numbers as text |
+| `results.py` | A record's files: long-format CSVs, the objectives, the choice and the reported curves, and `settings.json` with the commit and whether the tree was dirty; an experiment's numbers as text |
 | `paper_numbers.py` | Named numbers from a record's CSVs as `\newcommand` lines of a `.tex` file |
 
 | Command (`uv run python -m …`) | Constants | Output |
 |---|---|---|
 | `tools.experiments.run_to_run_finger_tapping` | `data/bids/finger-tapping-2025`, at most 2 bad pairs, LDA, SVM and XGBoost, seed 0 | Each subject's trial-locked balanced accuracy on run 2 (its mean over t = 1–10 s and its values at t = 3, 6 and 10 s) and each group's mean, SD and 95 % CI on the console |
+| `tools.experiments.sweep_dataset --dataset finger-tapping-2025 --stage develop --grid screen --out <record>` | The dataset's entry in `DATASETS` (develop on run 1 → 3 and 3 → 1, test run 1 → 2), the grid from `GRIDS`, seed 0, 5 replays, 4 jobs | The record's files; the choice and the best configurations on the console. `--stage test --development <record>` scores the test once; `--dry-run` only estimates the time |
 | `tools.experiments.last_run_held_out_finger_tapping` | `data/bids/finger-tapping-2025`, rest vs tapping and which finger, Reference and TS-inspired, LDA, SVM, logistic regression and XGBoost, seed 0 | Each subject's trial-locked balanced accuracy on their last run, the summaries and the paired differences on the console |
 
 ## Audits and reviews

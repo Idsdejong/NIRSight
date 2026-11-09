@@ -1,9 +1,9 @@
-"""Sweep harness: every configuration scored once per subject, then nested selection.
+"""Sweep harness: every configuration scored once per split, for a selection rule to choose from.
 
 A configuration is a ``TrainingSetup`` plus an estimator factory and its parameters. For each
-subject and configuration, a *regime* produces the test predictions, and the program's trial-locked
-scoring turns them into a curve per set of test trials. Nested selection (``selection.py``) then
-needs no retraining.
+split and configuration, a *regime* produces the test predictions, and the program's trial-locked
+scoring turns them into a curve per set of test trials. A selection rule (``selection.py``) then
+chooses from the stored curves with no retraining; the launcher applies it.
 
 - **Same budget:** every model of a label scheme needs the same number of configurations, or the
   sweep fails: otherwise the model with the biggest grid wins by searching more.
@@ -11,9 +11,11 @@ needs no retraining.
   by the class at ``e − D``.
 - **Tuning inside calibration:** ``inner_grid`` is searched by the model's own fitting, leaving out
   one group of trials at a time from the calibration data.
+- **Several splits per subject:** a subject can have more than one split (development uses run
+  1 → 3 and 3 → 1), each with its own name. One job scores all of a subject's splits.
 - **Caching:** a subject's signals are processed once per preset and cut once per feature set
-  (``SignalCache``), and kept for that subject only, as a job's memory.
-- **Identity:** in every run, a seeded random sample of subject × configuration pairs is replayed
+  (``SignalCache``), and kept for that subject's job only, so its splits share them.
+- **Identity:** in every run, a seeded random sample of split × configuration pairs is replayed
   in a headless session; any prediction that differs fails the run.
 - **Regimes:** ``CAUSAL`` is the program's own. Another way to produce test predictions is one more
   ``Regime``; one with no session to compare with sets ``replayable`` False.
@@ -40,7 +42,7 @@ from tools.experiments.batch_scoring import (
     replay,
     score_groups,
 )
-from tools.experiments.selection import ConfigurationScore, Selection, nested_selection
+from tools.experiments.selection import ConfigurationScore
 from tools.experiments.signal_cache import SignalCache
 from tools.experiments.splits import Split, leave_one_group_out, window_groups
 from tools.training.training import (
@@ -66,6 +68,8 @@ class Configuration:
     - ``inner_grid``: hyperparameters the model tunes itself inside the calibration data
       (``GridSearchCV``'s ``param_grid``), by leaving out one group of trials at a time. They are
       part of its fitting, so they don't count towards its budget.
+    - ``values``: the grid's axis values it was made from (``grid.py``), by axis name, for the
+      record and the figures. They describe it but aren't part of its identity.
     """
 
     id: str
@@ -75,6 +79,7 @@ class Configuration:
     factory: EstimatorFactory
     parameters: Mapping[str, object] = field(default_factory=dict)
     inner_grid: Mapping[str, Sequence[object]] = field(default_factory=dict)
+    values: Mapping[str, object] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
         for what, value in (("id", self.id), ("scheme", self.scheme), ("model", self.model)):
@@ -91,8 +96,9 @@ class Configuration:
 
     @property
     def identity(self) -> tuple[object, ...]:
-        """Return what makes it this configuration: everything but its id. The setup's
-        ``WindowSpec`` is in it, so two configurations differing only in the label delay differ."""
+        """Return what makes it this configuration: everything but its id and its values. The
+        setup's ``WindowSpec`` is in it, so two configurations differing only in the label delay
+        differ."""
         return (
             self.scheme,
             self.model,
@@ -134,7 +140,7 @@ def predict_causal(
     model = fit(
         [train],
         setup,
-        f"sub-{split.subject}-{configuration.name}",
+        f"sub-{split.subject}-{split.name}-{configuration.name}",
         configuration.model,
         _estimator_factory(configuration, train, split),
         seed,
@@ -150,13 +156,15 @@ class SweepResults:
     """What a sweep found.
 
     - ``dataset``, ``regime``, ``seed``, ``times_seconds``: what it ran with.
-    - ``configurations``: the grid.
-    - ``scores``: each subject under each configuration, by subject in the order of the splits.
-    - ``selections``: nested selection's choice per target subject, scheme and model.
-    - ``replayed``: the ``(subject, configuration name)`` pairs a session reproduced exactly.
+    - ``configurations``: the grid; ``splits``: what each subject trained and was tested on, by
+      subject in the order given.
+    - ``scores``: each split under each configuration, by subject, then split, then
+      configuration.
+    - ``replayed``: the ``(subject, split, configuration name)`` triples a session reproduced
+      exactly.
     - ``longest_window_seconds``: W_max, the grid's longest window.
-    - ``calibration_end_rule``: how calibration ends were set, in words.
-    - ``calibration_ends_seconds``: where each subject's ended; None for a whole run.
+    - ``calibration_end_rule``: how calibration ends were set, in words; each split's end is its
+      ``train.until_seconds``.
     """
 
     dataset: str
@@ -164,12 +172,11 @@ class SweepResults:
     seed: int
     times_seconds: np.ndarray
     configurations: tuple[Configuration, ...]
+    splits: tuple[Split, ...]
     scores: tuple[ConfigurationScore, ...]
-    selections: tuple[Selection, ...]
-    replayed: tuple[tuple[str, str], ...]
+    replayed: tuple[tuple[str, str, str], ...]
     longest_window_seconds: float
     calibration_end_rule: str
-    calibration_ends_seconds: Mapping[str, float | None]
 
 
 def longest_window_seconds(configurations: Sequence[Configuration]) -> float:
@@ -257,13 +264,14 @@ def sweep(
     regime: Regime = CAUSAL,
     n_jobs: int = 1,
 ) -> SweepResults:
-    """Return every subject's curves under every configuration, and nested selection's choices.
+    """Return every split's curves under every configuration.
 
-    ``splits`` are the included subjects of one dataset. ``replays`` pairs, chosen from ``seed``,
-    are replayed in a session (at most all of them); a replayable regime needs at least one, so no
-    run goes unchecked. Subjects run in parallel on ``n_jobs`` processes, with ``seed`` passed to
-    every estimator. Raise ``ValueError`` for a grid that breaks the budget or cuts windows on
-    different grids, splits not cut for this grid or splits of several datasets, and
+    ``splits`` are one dataset's, one or more per subject, each named. ``replays`` split ×
+    configuration pairs, chosen from ``seed``, are replayed in a session (at most all of them); a
+    replayable regime needs at least one, so no run goes unchecked. Subjects run in parallel on
+    ``n_jobs`` processes, one job per subject for all of its splits, with ``seed`` passed to every
+    estimator. Raise ``ValueError`` for a grid that breaks the budget or cuts windows on different
+    grids, and for splits not cut for this grid, of several datasets or named twice for a subject;
     ``SessionMismatch`` when a session differs.
     """
     check_budget(configurations)
@@ -272,38 +280,46 @@ def sweep(
     datasets = {split.dataset for split in splits}
     if len(datasets) != 1:
         raise ValueError(f"A sweep runs on the subjects of one dataset; got {sorted(datasets)}")
+    named = [(split.subject, split.name) for split in splits]
+    twice = sorted({pair for pair in named if named.count(pair) > 1})
+    if twice:
+        raise ValueError(f"Splits {twice} are given twice; name each split of a subject apart")
     if regime.replayable and replays < 1:
         raise ValueError("Every run replays at least one pair in a session; set replays ≥ 1")
-    chosen = _replay_sample(len(splits), len(configurations), replays, seed)
+    subjects = list(dict.fromkeys(split.subject for split in splits))
+    ordered = sorted(splits, key=lambda split: subjects.index(split.subject))
+    chosen = _replay_sample(len(ordered), len(configurations), replays, seed)
     replayed = [
-        (splits[subject].subject, configurations[configuration].name)
-        for subject, configuration in sorted(chosen)
+        (ordered[split].subject, ordered[split].name, configurations[configuration].name)
+        for split, configuration in sorted(chosen)
     ]
     jobs = (
         delayed(_score_subject)(
-            split,
+            [split for split in ordered if split.subject == subject],
             configurations,
-            frozenset(pick for subject, pick in chosen if subject == index),
+            frozenset(
+                (ordered[index].name, pick)
+                for index, pick in chosen
+                if ordered[index].subject == subject
+            ),
             seed,
             times_seconds,
             regime,
         )
-        for index, split in enumerate(splits)
+        for subject in subjects
     )
     per_subject = Parallel(n_jobs=n_jobs)(jobs)
-    scores = tuple(score for subject in per_subject for score in subject)
     return SweepResults(
         datasets.pop(),
         regime.name,
         seed,
         np.array(times_seconds, dtype=np.float64),
         tuple(configurations),
-        scores,
-        tuple(nested_selection(scores)),
+        tuple(ordered),
+        tuple(score for subject in per_subject for score in subject),
         tuple(replayed) if regime.replayable else (),
         longest_window_seconds(configurations),
         splits[0].calibration_end_rule,
-        {split.subject: split.train.until_seconds for split in splits},
     )
 
 
@@ -327,45 +343,53 @@ def replay_pair(
 
 
 def _replay_sample(
-    n_subjects: int, n_configurations: int, replays: int, seed: int
+    n_splits: int, n_configurations: int, replays: int, seed: int
 ) -> set[tuple[int, int]]:
-    """Return ``replays`` (subject, configuration) index pairs chosen from ``seed``."""
-    total = n_subjects * n_configurations
+    """Return ``replays`` (split, configuration) index pairs chosen from ``seed``."""
+    total = n_splits * n_configurations
     picks = np.random.default_rng(seed).choice(total, size=min(replays, total), replace=False)
     return {(int(pick) // n_configurations, int(pick) % n_configurations) for pick in picks}
 
 
 def _score_subject(
-    split: Split,
+    splits: Sequence[Split],
     configurations: Sequence[Configuration],
-    replayed: frozenset[int],
+    replayed: frozenset[tuple[str, int]],
     seed: int,
     times_seconds: np.ndarray,
     regime: Regime,
 ) -> list[ConfigurationScore]:
-    """Return one subject's score under every configuration; one job of a sweep."""
+    """Return one subject's score on each of its splits under every configuration; one job of a
+    sweep. ``replayed`` holds the (split name, configuration index) pairs to replay."""
     signals = SignalCache()
     scores = []
     with tempfile.TemporaryDirectory() as folder:
-        for index, configuration in enumerate(configurations):
-            try:
-                output = regime.predict(split, configuration, signals, seed)
-            except ValueError as error:
-                raise ValueError(f"{split.subject} {configuration.name}: {error}") from error
-            if regime.replayable and index in replayed:
-                replay_pair(split, configuration, output, signals, folder)
-            curves = score_groups(
-                output.predictions, configuration.setup.classes, split.test_trials, times_seconds
-            )
-            scores.append(
-                ConfigurationScore(
-                    split.subject,
-                    configuration.scheme,
-                    configuration.model,
-                    configuration.id,
-                    curves,
+        for split in splits:
+            for index, configuration in enumerate(configurations):
+                try:
+                    output = regime.predict(split, configuration, signals, seed)
+                except ValueError as error:
+                    raise ValueError(
+                        f"{split.subject} {split.name} {configuration.name}: {error}"
+                    ) from error
+                if regime.replayable and (split.name, index) in replayed:
+                    replay_pair(split, configuration, output, signals, folder)
+                curves = score_groups(
+                    output.predictions,
+                    configuration.setup.classes,
+                    split.test_trials,
+                    times_seconds,
                 )
-            )
+                scores.append(
+                    ConfigurationScore(
+                        split.subject,
+                        split.name,
+                        configuration.scheme,
+                        configuration.model,
+                        configuration.id,
+                        curves,
+                    )
+                )
     return scores
 
 

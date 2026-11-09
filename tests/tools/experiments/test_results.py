@@ -10,7 +10,7 @@ import numpy as np
 import pytest
 
 from fnirs_analyses.classify.predictions import Predictions
-from fnirs_analyses.classify.scoring import score_trials
+from fnirs_analyses.classify.scoring import score_trials, selection_objective
 from fnirs_analyses.classify.windows import WindowSpec
 from fnirs_analyses.core.events import Marker
 from tests.fnirs_analyses.helpers import REPO_ROOT
@@ -19,15 +19,26 @@ from tools.datasets.finger_tapping import L1, L2
 from tools.datasets.sport2 import CALIBRATION_ROUNDS, TAPS_PER_ROUND
 from tools.experiments.paper_numbers import NamedNumber, read_rows, write_numbers
 from tools.experiments.results import (
+    CHOSEN_COLUMNS,
     CURVE_COLUMNS,
+    OBJECTIVE_COLUMNS,
     SELECTED_COLUMNS,
     TreeState,
     curve_rows,
     group_lines,
+    read_chosen,
+    read_objectives,
     tree_state,
     write_record,
 )
-from tools.experiments.splits import ALL_TRIALS, WITHIN_RUN_END_RULE, within_run_split
+from tools.experiments.selection import (
+    OVERALL,
+    ConfigurationScore,
+    choose,
+    development_selection,
+    objectives_of,
+)
+from tools.experiments.splits import ALL_TRIALS, WITHIN_RUN_END_RULE, Split, within_run_split
 from tools.experiments.subjects import apply_inclusion, first_runs, included_subjects
 from tools.experiments.sweep import Configuration, longest_window_seconds, sweep
 from tools.training.training import TrainingSetup, shrinkage_lda, svm
@@ -58,13 +69,17 @@ def test_a_curve_gives_a_row_per_set_of_trials_and_time() -> None:
     unknown = np.full(len(ends), np.nan)
     rest_always = Predictions(ends, np.tile([1.0, 0.0], (len(ends), 1)), unknown, unknown)
     curve = score_trials(rest_always, L1.classes, markers, np.array([0.0, 1.0]))
+    score = ConfigurationScore(
+        "Sub1", "run-1-to-2", "L1", "lda", "a", {ALL_TRIALS: curve, "4": curve}
+    )
 
-    rows = curve_rows("sport2", "Sub1", "L1", "lda", "a", {ALL_TRIALS: curve, "4": curve})
+    rows = curve_rows("sport2", score)
 
     assert len(rows) == 4
     assert set(rows[0]) == set(CURVE_COLUMNS)
     assert rows[1] == {
         "subject": "Sub1",
+        "split": "run-1-to-2",
         "dataset": "sport2",
         "scheme": "L1",
         "model": "lda",
@@ -116,21 +131,41 @@ def grid(setup: TrainingSetup) -> tuple[Configuration, ...]:
     )
 
 
-@pytest.fixture
-def results(tmp_path: Path, rng: np.random.Generator):
-    folder = rounds.new_dataset(tmp_path / "data")
-    configurations = grid(TrainingSetup(L1.classes))
-    splits = [
+def subject_splits(
+    folder: Path, rng: np.random.Generator, subjects: tuple[str, ...], longest: float
+) -> list[Split]:
+    """Return a split within one run for each subject, in the dataset at ``folder``."""
+    return [
         within_run_split(
             subject,
             rounds.add_run(folder, subject, 1, rounds.tap_recording(rng)),
             TAPS_PER_ROUND,
             CALIBRATION_ROUNDS,
-            longest_window_seconds(configurations),
+            longest,
         )
-        for subject in ("01", "02", "03")
+        for subject in subjects
     ]
-    return sweep(splits, configurations, seed=5, replays=3)
+
+
+@pytest.fixture
+def stages(tmp_path: Path, rng: np.random.Generator):
+    """Return a development sweep of subjects 01 and 02 and a test sweep of 03 and 04, on one
+    grid of two models."""
+    folder = rounds.new_dataset(tmp_path / "data")
+    configurations = grid(TrainingSetup(L1.classes))
+    longest = longest_window_seconds(configurations)
+    development = sweep(
+        subject_splits(folder, rng, ("01", "02"), longest), configurations, seed=5, replays=2
+    )
+    test = sweep(
+        subject_splits(folder, rng, ("03", "04"), longest), configurations, seed=5, replays=2
+    )
+    return development, test
+
+
+@pytest.fixture
+def results(stages):
+    return stages[0]
 
 
 def test_git_ignores_only_the_full_grid_of_a_record() -> None:
@@ -142,29 +177,21 @@ def test_git_ignores_only_the_full_grid_of_a_record() -> None:
 
     record = "reports/experiments/data/some-record"
     assert ignored(f"{record}/curves.csv")
-    assert not ignored(f"{record}/selected.csv")
-    assert not ignored(f"{record}/settings.json")
+    for name in ("objectives.csv", "chosen.csv", "selected.csv", "settings.json"):
+        assert not ignored(f"{record}/{name}"), name
     assert not ignored("reports/numbers.tex")
 
 
 def test_a_rerun_regenerates_a_records_files(tmp_path: Path, rng: np.random.Generator) -> None:
     folder = rounds.new_dataset(tmp_path / "data")
     configurations = grid(TrainingSetup(L1.classes))
-    splits = [
-        within_run_split(
-            subject,
-            rounds.add_run(folder, subject, 1, rounds.tap_recording(rng)),
-            TAPS_PER_ROUND,
-            CALIBRATION_ROUNDS,
-            longest_window_seconds(configurations),
-        )
-        for subject in ("01", "02")
-    ]
+    splits = subject_splits(folder, rng, ("01", "02"), longest_window_seconds(configurations))
 
-    write_record(tmp_path / "one", sweep(splits, configurations, replays=1), STATE, {})
-    write_record(tmp_path / "two", sweep(splits, configurations, replays=1), STATE, {})
+    for name in ("one", "two"):
+        found = sweep(splits, configurations, replays=1)
+        write_record(tmp_path / name, found, STATE, {}, development_selection(found.scores))
 
-    for name in ("curves.csv", "selected.csv", "settings.json"):
+    for name in ("curves.csv", "objectives.csv", "chosen.csv", "settings.json"):
         assert (tmp_path / "one" / name).read_bytes() == (tmp_path / "two" / name).read_bytes()
 
 
@@ -173,6 +200,49 @@ def test_a_record_is_never_overwritten(tmp_path: Path, results) -> None:
 
     with pytest.raises(FileExistsError, match="a record is never overwritten"):
         write_record(tmp_path / "record", results, STATE, {})
+
+
+def test_a_development_record_holds_the_choice_and_the_objectives_it_came_from(
+    tmp_path: Path, results
+) -> None:
+    choices = development_selection(results.scores)
+
+    write_record(tmp_path / "record", results, STATE, {}, choices, exploratory=True)
+
+    folder = tmp_path / "record"
+    assert not (folder / "selected.csv").exists()  # no test yet
+    objectives = read_rows(folder / "objectives.csv")
+    assert list(objectives[0]) == list(OBJECTIVE_COLUMNS)
+    assert len(objectives) == 2 * 4  # subjects × configurations
+    first = results.scores[0]
+    assert float(objectives[0]["objective"]) == selection_objective(first.curves[ALL_TRIALS])
+    assert list(read_rows(folder / "chosen.csv")[0]) == list(CHOSEN_COLUMNS)
+    chosen = read_chosen(folder)
+    assert [(item.pool, item.model, item.configuration) for item in chosen] == [
+        (item.pool, item.model, item.configuration) for item in choices
+    ]
+    assert [item.pool for item in chosen] == ["lda", "svm", OVERALL]
+    again = choose(objectives_of(read_objectives(folder)))
+    assert [item.objective_on_dev for item in again] == [item.objective_on_dev for item in chosen]
+    settings = json.loads((folder / "settings.json").read_text(encoding="utf-8"))
+    assert settings["exploratory"] is True and settings["dirty"] is False
+
+
+def test_a_test_record_holds_the_chosen_configurations_test_curves(tmp_path: Path, stages) -> None:
+    development, test = stages
+    choices = development_selection(development.scores, test.scores)
+
+    write_record(tmp_path / "record", test, STATE, {}, choices)
+
+    rows = read_rows(tmp_path / "record" / "selected.csv")
+    assert list(rows[0]) == list(SELECTED_COLUMNS)
+    # Three pools (lda, svm, overall) × 2 test subjects × 3 sets of trials × 21 times.
+    assert len(rows) == 3 * 2 * 3 * 21
+    assert {row["subject"] for row in rows} == {"03", "04"}
+    for choice in choices:
+        mine = [row for row in rows if row["pool"] == choice.pool]
+        assert {row["configuration"] for row in mine} == {choice.configuration}
+        assert {float(row["objective_on_dev"]) for row in mine} == {choice.objective_on_dev}
 
 
 def test_each_selected_configurations_label_delay_is_written(
@@ -190,27 +260,23 @@ def test_each_selected_configurations_label_delay_is_written(
         )
         for name, delay in delays.items()
     )
-    splits = [
-        within_run_split(
-            subject,
-            rounds.add_run(folder, subject, 1, rounds.tap_recording(rng)),
-            TAPS_PER_ROUND,
-            CALIBRATION_ROUNDS,
-            longest_window_seconds(configurations),
-        )
-        for subject in ("01", "02", "03")
-    ]
+    longest = longest_window_seconds(configurations)
+    development = sweep(subject_splits(folder, rng, ("01", "02"), longest), configurations)
+    test = sweep(subject_splits(folder, rng, ("03",), longest), configurations)
+    choices = development_selection(development.scores, test.scores)
 
-    write_record(tmp_path / "record", sweep(splits, configurations, replays=1), STATE, {})
+    write_record(tmp_path / "record", test, STATE, {}, choices, group_delays={"L1-lda-early": 1.5})
 
-    rows = read_rows(tmp_path / "record" / "selected.csv")
-    assert rows
-    for row in rows:
-        assert float(row["delay_seconds"]) == delays[row["configuration"]]
+    for name in ("selected.csv", "chosen.csv"):
+        rows = read_rows(tmp_path / "record" / name)
+        assert rows
+        for row in rows:
+            assert float(row["delay_seconds"]) == delays[row["configuration"]]
     settings = json.loads((tmp_path / "record" / "settings.json").read_text(encoding="utf-8"))
     assert {item["id"]: item["window"]["delay_seconds"] for item in settings["configurations"]} == (
         delays
     )
+    assert [item["group_delay_seconds"] for item in settings["configurations"]] == [1.5, None]
 
 
 def test_a_dirty_tree_makes_the_record_exploratory(tmp_path: Path, results) -> None:
@@ -224,24 +290,31 @@ def test_a_dirty_tree_makes_the_record_exploratory(tmp_path: Path, results) -> N
 
 
 def test_a_sweep_runs_from_splits_to_a_record_and_the_papers_numbers(
-    tmp_path: Path, results
+    tmp_path: Path, stages
 ) -> None:
+    development, test = stages
     folder = tmp_path / "reports" / "experiments" / "data" / "record"
 
-    write_record(folder, results, STATE, {"max_bad_pairs": 2, "kept": ("01", "02", "03")})
+    write_record(
+        folder,
+        test,
+        STATE,
+        {"max_bad_pairs": 2, "kept": ("03", "04")},
+        development_selection(development.scores, test.scores),
+    )
     write_numbers(
         tmp_path / "numbers.tex",
         folder,
         [
             NamedNumber(
                 "ldaAtTenSeconds",
-                where={"scheme": "L1", "model": "lda", "round": ALL_TRIALS, "t_seconds": "10.0"},
+                where={"pool": "lda", "round": ALL_TRIALS, "t_seconds": "10.0"},
             ),
             NamedNumber(
                 "roundFiveTrials",
                 file="curves.csv",
                 where={
-                    "subject": "01",
+                    "subject": "03",
                     "configuration": "mean",
                     "model": "svm",
                     "round": "5",
@@ -253,20 +326,17 @@ def test_a_sweep_runs_from_splits_to_a_record_and_the_papers_numbers(
         ],
     )
 
-    # The whole grid: 3 subjects × 4 configurations × 3 sets of trials × 21 times.
+    # The whole grid: 2 subjects × 4 configurations × 3 sets of trials × 21 times.
     curves = read_rows(folder / "curves.csv")
     assert list(curves[0]) == list(CURVE_COLUMNS)
-    assert len(curves) == 3 * 4 * 3 * 21
+    assert len(curves) == 2 * 4 * 3 * 21
     assert {row["dataset"] for row in curves} == {"study"}
+    assert {row["split"] for row in curves} == {"run-1-from-group-4"}
     assert {row["round"] for row in curves} == {ALL_TRIALS, "4", "5"}
-    # The chosen configuration: 3 subjects × 2 models × 3 sets of trials × 21 times.
     selected = read_rows(folder / "selected.csv")
-    assert list(selected[0]) == list(SELECTED_COLUMNS)
-    assert len(selected) == 3 * 2 * 3 * 21
-    assert {row["configuration"] for row in selected} <= {"mean", "mean-slope"}
     settings = json.loads((folder / "settings.json").read_text(encoding="utf-8"))
     assert settings["format"] == "fnirs-analyses/experiment-settings"
-    assert settings["version"] == 1
+    assert settings["version"] == 2
     assert settings["commit"] == "0123abc"
     assert settings["dataset"] == "study"
     assert settings["seed"] == 5
@@ -274,11 +344,17 @@ def test_a_sweep_runs_from_splits_to_a_record_and_the_papers_numbers(
     assert settings["calibration"] == {
         "longest_window_seconds": 10.0,
         "end_rule": WITHIN_RUN_END_RULE,
-        "ends_seconds": {"01": 320.0, "02": 320.0, "03": 320.0},
     }
-    assert settings["subjects"] == ["01", "02", "03"]
-    assert settings["constants"] == {"max_bad_pairs": 2, "kept": ["01", "02", "03"]}
-    assert len(settings["replayed"]) == 3
+    assert settings["subjects"] == ["03", "04"]
+    assert settings["splits"][0] == {
+        "subject": "03",
+        "name": "run-1-from-group-4",
+        "train": "sub-03_task-motor_run-01_nirs.snirf",
+        "train_until_seconds": 320.0,
+        "test": "sub-03_task-motor_run-01_nirs.snirf",
+    }
+    assert settings["constants"] == {"max_bad_pairs": 2, "kept": ["03", "04"]}
+    assert len(settings["replayed"]) == 2 and len(settings["replayed"][0]) == 3
     assert len(settings["configurations"]) == 4
     assert settings["configurations"][0]["factory"] == "shrinkage_lda"
     assert settings["configurations"][1]["features"] == ["mean"]
@@ -289,7 +365,7 @@ def test_a_sweep_runs_from_splits_to_a_record_and_the_papers_numbers(
         [
             float(row["balanced_accuracy"])
             for row in selected
-            if row["model"] == "lda" and row["round"] == ALL_TRIALS and row["t_seconds"] == "10.0"
+            if row["pool"] == "lda" and row["round"] == ALL_TRIALS and row["t_seconds"] == "10.0"
         ]
     )
     assert lines[1] == rf"\newcommand{{\ldaAtTenSeconds}}{{{mean:.3f}}}"
@@ -326,13 +402,11 @@ def test_a_small_grid_on_real_subjects_passes_the_session_check(tmp_path: Path) 
     ]
 
     found = sweep(splits, configurations, seed=0, replays=2)
-    write_record(tmp_path / "record", found, STATE, {})
+    write_record(tmp_path / "record", found, STATE, {}, development_selection(found.scores))
 
     assert len(found.replayed) == 2
-    assert {(item.subject, item.scheme) for item in found.selections} == {
-        (split.subject, "L2") for split in splits
-    }
     assert (tmp_path / "record" / "curves.csv").is_file()
+    assert (tmp_path / "record" / "chosen.csv").is_file()
     for score in found.scores:
         round_4 = score.curves["4"]
         assert round_4.n_trials[round_4.times_seconds == 1.0] == 10, score.configuration

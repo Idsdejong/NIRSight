@@ -15,10 +15,14 @@ Two kinds, both from the recordings' own markers, never from hard-coded times:
 A task marker's group holds it and every marker up to the next group's first task marker, so the
 rest after a task belongs to that task's group. Windows before the first group's first task join
 that group (``window_groups``).
+
+A split has a name (``"run-1-to-3"``), so a subject can have several in one sweep: the development
+splits of a dataset are often two per subject.
 """
 
 from __future__ import annotations
 
+import re
 from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
@@ -26,6 +30,7 @@ from pathlib import Path
 import numpy as np
 
 from fnirs_analyses.core.events import Marker, Role
+from fnirs_analyses.formats.bids.paths import parse_name
 from fnirs_analyses.session.dataset import prepare_recording
 from fnirs_analyses.session.preparation import PreparedRun
 from tools.training.training import TrainingItem
@@ -35,13 +40,17 @@ WITHIN_RUN_END_RULE = (
     "the onset of the first test group's first task minus the grid's longest window"
 )
 BETWEEN_RUNS_END_RULE = "the whole training run"
+_NAME = re.compile(r"[A-Za-z0-9_.-]+")
 
 
 @dataclass(frozen=True, slots=True)
 class Split:
     """One subject's training and test data.
 
-    - ``subject``: the BIDS subject label; ``dataset``: the dataset's folder name.
+    - ``subject``: the BIDS subject label.
+    - ``name``: which split of the subject it is, unique per subject (``"run-1-to-3"``); letters,
+      digits, ``_``, ``.`` and ``-``, since it names table rows.
+    - ``dataset``: the dataset's folder name.
     - ``train``: the recording to train on, and where its windows stop.
     - ``test``: the recording to test on, replayed from its start.
     - ``test_trials``: translated markers on the session axis to score together, by name:
@@ -53,12 +62,19 @@ class Split:
     """
 
     subject: str
+    name: str
     dataset: str
     train: TrainingItem
     test: Path
     test_trials: Mapping[str, tuple[Marker, ...]]
     train_group_starts: tuple[float, ...]
     test_start_seconds: float | None = None
+
+    def __post_init__(self) -> None:
+        if not _NAME.fullmatch(self.name):
+            raise ValueError(
+                f"A split's name {self.name!r} needs letters, digits, _, . or -: it names rows"
+            )
 
     @property
     def calibration_end_rule(self) -> str:
@@ -85,12 +101,22 @@ def group_onsets(prepared: PreparedRun, group_size: int) -> np.ndarray:
     return np.array([group[0].time for group in groups], dtype=np.float64)
 
 
+def run_number(path: str | Path) -> str:
+    """Return the BIDS run of the recording at ``path`` without leading zeros (``"3"``); ``"1"``
+    for a recording without a run entity."""
+    entities, _ = parse_name(Path(path).name)
+    run = entities.get("run", "1")
+    return str(int(run)) if run.isdigit() else run
+
+
 def between_runs_split(subject: str, train: Path, test: Path, group_size: int) -> Split:
-    """Return a split that trains on the whole run ``train`` and tests all of the run ``test``."""
+    """Return a split that trains on the whole run ``train`` and tests all of the run ``test``,
+    named ``"run-<train>-to-<test>"``."""
     train_run = prepare_recording(train)
     test_run = prepare_recording(test)
     return Split(
         subject,
+        f"run-{run_number(train)}-to-{run_number(test)}",
         train_run.ref.dataset,
         TrainingItem(train),
         Path(test),
@@ -107,7 +133,7 @@ def within_run_split(
     longest_window_seconds: float,
 ) -> Split:
     """Return a split of the run at ``path``: its first ``calibration_groups`` groups calibrate,
-    and the later ones are the test.
+    and the later ones are the test. It is named ``"run-<run>-from-group-<first test group>"``.
 
     Calibration ends ``longest_window_seconds``, W_max of the grid
     (``sweep.longest_window_seconds``), before the first test group's onset. The test trials are
@@ -135,6 +161,7 @@ def within_run_split(
         )
     return Split(
         subject,
+        f"run-{run_number(path)}-from-group-{calibration_groups + 1}",
         prepared.ref.dataset,
         TrainingItem(path, test_start - longest_window_seconds),
         Path(path),

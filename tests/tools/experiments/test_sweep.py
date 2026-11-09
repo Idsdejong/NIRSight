@@ -18,7 +18,6 @@ from tools.datasets.finger_tapping import L1, L2
 from tools.datasets.sport2 import CALIBRATION_ROUNDS, TAPS_PER_ROUND
 from tools.experiments import signal_cache as signal_cache_module
 from tools.experiments.batch_scoring import SessionMismatch
-from tools.experiments.selection import nested_selection
 from tools.experiments.signal_cache import SignalCache
 from tools.experiments.splits import ALL_TRIALS, Split, between_runs_split, within_run_split
 from tools.experiments.sweep import (
@@ -245,16 +244,67 @@ def test_splits_of_different_kinds_arent_mixed(tmp_path: Path, rng: np.random.Ge
         check_calibration([between, within], GRID)
 
 
-def test_a_sweep_selects_for_each_subject_from_the_stored_curves(splits: list[Split]) -> None:
-    found = sweep(splits, GRID, replays=ONE_PAIR)
+@pytest.fixture
+def two_way_splits(tmp_path: Path, rng: np.random.Generator) -> list[Split]:
+    """Return run 1 → 2 and run 2 → 1 for two subjects, in a new dataset."""
+    folder = rounds.new_dataset(tmp_path)
+    found = []
+    for subject in ("01", "02"):
+        first = rounds.add_run(folder, subject, 1, rounds.tap_recording(rng))
+        second = rounds.add_run(folder, subject, 2, rounds.tap_recording(rng))
+        found += [
+            between_runs_split(subject, first, second, TAPS_PER_ROUND),
+            between_runs_split(subject, second, first, TAPS_PER_ROUND),
+        ]
+    return found
 
-    assert [(item.subject, item.scheme, item.model) for item in found.selections] == [
-        (subject, "L1", "lda") for subject in ("01", "02", "03")
+
+def test_a_subject_has_several_splits_and_one_job_processes_its_runs_once(
+    two_way_splits: list[Split], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    processed = []
+    real_process = signal_cache_module.process_run
+
+    def counting_process(*args, **kwargs):
+        processed.append(args[0].ref.describe())
+        return real_process(*args, **kwargs)
+
+    monkeypatch.setattr(signal_cache_module, "process_run", counting_process)
+
+    found = sweep(two_way_splits, GRID, replays=100)  # every split × configuration replayed
+
+    assert [split.name for split in two_way_splits] == ["run-1-to-2", "run-2-to-1"] * 2
+    assert [(item.subject, item.split, item.configuration) for item in found.scores] == [
+        (subject, split, configuration)
+        for subject in ("01", "02")
+        for split in ("run-1-to-2", "run-2-to-1")
+        for configuration in ("mean-slope", "mean")
     ]
-    expected = nested_selection(found.scores)
-    assert [item.configuration for item in found.selections] == [
-        item.configuration for item in expected
+    assert len(processed) == 4  # each subject's two runs once, for both of its splits
+    assert len(found.replayed) == 8
+    assert found.replayed[0] == ("01", "run-1-to-2", "L1-lda-mean-slope")
+    assert [split.name for split in found.splits] == [split.name for split in two_way_splits]
+
+
+def test_a_subjects_splits_are_kept_together_whatever_their_order(
+    two_way_splits: list[Split],
+) -> None:
+    shuffled = [two_way_splits[index] for index in (0, 2, 1, 3)]
+
+    found = sweep(shuffled, GRID, replays=ONE_PAIR)
+
+    assert [(split.subject, split.name) for split in found.splits] == [
+        ("01", "run-1-to-2"),
+        ("01", "run-2-to-1"),
+        ("02", "run-1-to-2"),
+        ("02", "run-2-to-1"),
     ]
+    assert [item.subject for item in found.scores] == ["01"] * 4 + ["02"] * 4
+
+
+def test_a_split_named_twice_for_a_subject_is_refused(two_way_splits: list[Split]) -> None:
+    with pytest.raises(ValueError, match=r"Splits \[\('01', 'run-1-to-2'\)\] are given twice"):
+        sweep([two_way_splits[0], two_way_splits[0]], GRID)
 
 
 def test_fits_are_configurations_times_subjects(splits: list[Split]) -> None:
@@ -554,7 +604,9 @@ def test_a_failure_names_the_subject_and_the_configuration(splits: list[Split]) 
         shrinkage_lda,
     )
 
-    with pytest.raises(ValueError, match="01 L1-lda-bad: Classes task have no training windows"):
+    with pytest.raises(
+        ValueError, match="01 run-1-from-group-4 L1-lda-bad: Classes task have no training windows"
+    ):
         sweep(splits, (tapping_only,))
 
 
@@ -619,7 +671,7 @@ def test_the_dry_run_times_one_pair_and_estimates_the_total(splits: list[Split])
     )
 
     assert (found.subject, found.configuration) == ("01", "L1-lda-mean-slope")
-    assert (found.n_subjects, found.n_configurations) == (3, 4)
+    assert (found.n_subjects, found.n_splits, found.n_configurations) == (3, 3, 4)
     assert (found.n_prepared, found.n_signals, found.n_cuts, found.n_replays) == (1, 1, 2, 5)
     per_subject = (
         found.prepare_seconds
@@ -631,7 +683,9 @@ def test_the_dry_run_times_one_pair_and_estimates_the_total(splits: list[Split])
     assert found.total_seconds > 0
     lines = found.text().splitlines()
     assert lines[0].startswith("Timed sub-01 × L1-lda-mean-slope: prepare ")
-    assert lines[1].startswith("3 subjects × 4 configurations (1 signals, 2 cuts per subject), 5 ")
+    assert lines[1].startswith(
+        "3 subjects, 3 splits × 4 configurations (1 signals, 2 cuts per subject), 5 "
+    )
     assert lines[1].endswith(" min")
 
 

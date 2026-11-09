@@ -269,20 +269,42 @@ def xgboost(seed: int) -> Estimator:
     )
 
 
-def select_best(factory: EstimatorFactory, count: int) -> EstimatorFactory:
-    """Return a factory for the estimator of ``factory`` reading only the ``count`` features with
-    the highest ANOVA F, chosen when it is fitted, so from the training windows alone."""
+@dataclass(frozen=True, slots=True)
+class SelectBest:
+    """A factory for the estimator of ``factory`` reading only the ``count`` features with the
+    highest ANOVA F, chosen when it is fitted, so from the training windows alone.
 
-    def selecting(seed: int) -> Estimator:
+    A value, not a closure: two with the same factory and count are equal, so a sweep sees them
+    as one configuration, and ``describe`` names both for a record. The estimator of ``factory``
+    is the pipeline's last step, ``"pipeline"``, so its parameters are ``pipeline__<name>``.
+    """
+
+    factory: EstimatorFactory
+    count: int
+
+    def __post_init__(self) -> None:
+        if isinstance(self.count, bool) or not isinstance(self.count, int) or self.count < 1:
+            raise ValueError(f"select_best keeps a whole number ≥ 1 of features; got {self.count}")
+
+    def __call__(self, seed: int) -> Estimator:
         # SelectKBest refuses NaN, so a bad pair's features are filled first; a pair bad in every
         # training window is constant then, has no F, and is not chosen.
         return make_pipeline(
             SimpleImputer(keep_empty_features=True),
-            SelectKBest(f_classif, k=count),
-            factory(seed),
+            SelectKBest(f_classif, k=self.count),
+            self.factory(seed),
         )
 
-    return selecting
+    def describe(self) -> str:
+        """Return ``"select_best(shrinkage_lda, 20)"``."""
+        name = getattr(self.factory, "__name__", repr(self.factory))
+        return f"select_best({name}, {self.count})"
+
+
+def select_best(factory: EstimatorFactory, count: int) -> SelectBest:
+    """Return a factory for the estimator of ``factory`` reading only the ``count`` features with
+    the highest ANOVA F (``SelectBest``)."""
+    return SelectBest(factory, count)
 
 
 def train(

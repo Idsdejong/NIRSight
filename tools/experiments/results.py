@@ -2,14 +2,20 @@
 
 A record's folder (``reports/experiments/data/<record>/``) holds:
 
-- ``curves.csv``: every subject under every configuration, long format, one row per set of test
+- ``curves.csv``: every split under every configuration, long format, one row per set of test
   trials and time since onset. It grows with the grid, so git ignores it; ``settings.json`` and its
   commit are enough to regenerate it by rerunning.
-- ``selected.csv``: the same for the configuration nested selection chose for each subject, with
-  its objective on the other subjects and its label delay. These are the numbers to report.
-- ``settings.json``: every constant, the dataset, the commit, whether the tree was dirty and how
-  calibration ended. A dirty tree makes the record exploratory, whatever its plan said; the commit
-  proves the plan came first.
+- ``objectives.csv``: every split's objective under every configuration, one row each. It is small,
+  so it is committed: it holds the development scores a choice was made on, and the test scores of
+  the specification curve, without a rerun.
+- ``chosen.csv``, when the launcher gives choices: per label scheme and pool (each model, and all of
+  them), the configuration development selection chose, with its development objective, label
+  delay and group delay. A development record's is the pre-registration of its test.
+- ``selected.csv``, when the choices hold test scores: the chosen configurations' test curves, the
+  numbers to report, with their pool, development objective and label delay.
+- ``settings.json``: every constant, the dataset, the splits, the commit, whether the tree was dirty
+  and how calibration ended. A dirty tree makes the record exploratory, whatever its plan said; the
+  commit proves the plan came first.
 
 ``paper_numbers.py`` turns numbers from those CSVs into the paper's ``.tex``.
 
@@ -21,34 +27,40 @@ from __future__ import annotations
 import csv
 import os
 import subprocess
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
 import numpy as np
 
-from fnirs_analyses.classify.scoring import OBJECTIVE_SECONDS, TrialScores
+from fnirs_analyses.classify.scoring import OBJECTIVE_SECONDS, selection_objective
 from fnirs_analyses.core.json_files import header, write_json
+from tools.experiments.selection import Choice, ConfigurationScore, ScoredObjective
+from tools.experiments.splits import ALL_TRIALS
 from tools.experiments.subject_statistics import summarize
 from tools.experiments.sweep import Configuration, SweepResults
 
 SETTINGS_FORMAT = "fnirs-analyses/experiment-settings"
-SETTINGS_VERSION = 1
+SETTINGS_VERSION = 2
 CURVES_FILE = "curves.csv"
+OBJECTIVES_FILE = "objectives.csv"
+CHOSEN_FILE = "chosen.csv"
 SELECTED_FILE = "selected.csv"
 SETTINGS_FILE = "settings.json"
-CURVE_COLUMNS = (
-    "subject",
-    "dataset",
+RECORD_FILES = (CURVES_FILE, OBJECTIVES_FILE, CHOSEN_FILE, SELECTED_FILE, SETTINGS_FILE)
+SCORE_COLUMNS = ("subject", "split", "dataset", "scheme", "model", "configuration")
+CURVE_COLUMNS = (*SCORE_COLUMNS, "round", "t_seconds", "balanced_accuracy", "trials")
+OBJECTIVE_COLUMNS = (*SCORE_COLUMNS, "objective")
+CHOSEN_COLUMNS = (
     "scheme",
+    "pool",
     "model",
     "configuration",
-    "round",
-    "t_seconds",
-    "balanced_accuracy",
-    "trials",
+    "objective_on_dev",
+    "delay_seconds",
+    "group_delay_seconds",
 )
-SELECTED_COLUMNS = (*CURVE_COLUMNS, "objective_on_others", "delay_seconds")
+SELECTED_COLUMNS = (*CURVE_COLUMNS, "pool", "objective_on_dev", "delay_seconds")
 
 
 @dataclass(frozen=True, slots=True)
@@ -92,27 +104,16 @@ def tree_state(repo_root: str | os.PathLike[str]) -> TreeState:
     )
 
 
-def curve_rows(
-    dataset: str,
-    subject: str,
-    scheme: str,
-    model: str,
-    configuration: str,
-    curves: Mapping[str, TrialScores],
-) -> list[dict[str, object]]:
+def curve_rows(dataset: str, score: ConfigurationScore) -> list[dict[str, object]]:
     """Return one row per set of test trials and time since onset, by ``CURVE_COLUMNS``."""
     rows = []
-    for group, curve in curves.items():
+    for group, curve in score.curves.items():
         for t, accuracy, trials in zip(
             curve.times_seconds, curve.balanced_accuracy, curve.n_trials, strict=True
         ):
             rows.append(
                 {
-                    "subject": subject,
-                    "dataset": dataset,
-                    "scheme": scheme,
-                    "model": model,
-                    "configuration": configuration,
+                    **_score_row(dataset, score),
                     "round": group,
                     "t_seconds": float(t),
                     "balanced_accuracy": float(accuracy),
@@ -122,20 +123,68 @@ def curve_rows(
     return rows
 
 
+def objective_rows(
+    dataset: str,
+    scores: Sequence[ConfigurationScore],
+    seconds: tuple[float, float] = OBJECTIVE_SECONDS,
+) -> list[dict[str, object]]:
+    """Return one row per score, by ``OBJECTIVE_COLUMNS``: its objective over all its test
+    trials, NaN when a time within ``seconds`` has none."""
+    return [
+        {
+            **_score_row(dataset, score),
+            "objective": selection_objective(score.curves[ALL_TRIALS], seconds),
+        }
+        for score in scores
+    ]
+
+
+def chosen_rows(
+    choices: Sequence[Choice],
+    configurations: Sequence[Configuration],
+    group_delays: Mapping[str, float | None] | None = None,
+) -> list[dict[str, object]]:
+    """Return one row per choice, by ``CHOSEN_COLUMNS``. ``group_delays`` holds each
+    configuration's filter delay by name; one that isn't known is empty."""
+    found = _configurations(configurations)
+    rows = []
+    for choice in choices:
+        configuration = found[choice.scheme, choice.model, choice.configuration]
+        delay = (group_delays or {}).get(configuration.name)
+        rows.append(
+            {
+                "scheme": choice.scheme,
+                "pool": choice.pool,
+                "model": choice.model,
+                "configuration": choice.configuration,
+                "objective_on_dev": choice.objective_on_dev,
+                "delay_seconds": configuration.setup.window.delay_seconds,
+                "group_delay_seconds": "" if delay is None else delay,
+            }
+        )
+    return rows
+
+
 def settings_record(
     results: SweepResults,
     state: TreeState,
     constants: Mapping[str, object],
+    *,
+    exploratory: bool = False,
+    group_delays: Mapping[str, float | None] | None = None,
 ) -> dict[str, object]:
-    """Return ``settings.json``'s content: the code, the dataset, every constant and the grid.
+    """Return ``settings.json``'s content: the code, the dataset, the splits, every constant and
+    the grid.
 
     ``constants`` are the launcher's own, such as the inclusion rule and who it kept.
+    ``exploratory`` marks a record that is exploratory by plan; a dirty tree makes it so anyway.
+    ``group_delays`` holds each configuration's filter delay by name, None when unknown.
     """
     return {
         **header(SETTINGS_FORMAT, SETTINGS_VERSION),
         "commit": state.commit,
         "dirty": state.dirty,
-        "exploratory": state.dirty,
+        "exploratory": state.dirty or exploratory,
         "dataset": results.dataset,
         "regime": results.regime,
         "seed": results.seed,
@@ -144,12 +193,24 @@ def settings_record(
         "calibration": {
             "longest_window_seconds": results.longest_window_seconds,
             "end_rule": results.calibration_end_rule,
-            "ends_seconds": dict(results.calibration_ends_seconds),
         },
-        "subjects": list(dict.fromkeys(score.subject for score in results.scores)),
-        "replayed": [list(pair) for pair in results.replayed],
+        "subjects": list(dict.fromkeys(split.subject for split in results.splits)),
+        "splits": [
+            {
+                "subject": split.subject,
+                "name": split.name,
+                "train": split.train.path.name,
+                "train_until_seconds": split.train.until_seconds,
+                "test": split.test.name,
+            }
+            for split in results.splits
+        ],
+        "replayed": [list(triple) for triple in results.replayed],
         "constants": _jsonable(constants),
-        "configurations": [_configuration_record(item) for item in results.configurations],
+        "configurations": [
+            configuration_record(item, (group_delays or {}).get(item.name))
+            for item in results.configurations
+        ],
     }
 
 
@@ -158,57 +219,118 @@ def write_record(
     results: SweepResults,
     state: TreeState,
     constants: Mapping[str, object],
+    choices: Sequence[Choice] = (),
+    *,
+    exploratory: bool = False,
+    group_delays: Mapping[str, float | None] | None = None,
 ) -> None:
-    """Write a record's CSVs and ``settings.json`` to ``folder``; ``state`` is the tree before the
-    run (``tree_state``). Raise ``FileExistsError`` before writing if ``folder`` holds any of them:
-    a record is never overwritten by a later run.
+    """Write a record's files to ``folder``: ``state`` is the tree before the run
+    (``tree_state``), ``choices`` development selection's (``chosen.csv``, and ``selected.csv``
+    when they hold test scores). Raise ``FileExistsError`` before writing if ``folder`` holds any
+    record file: a record is never overwritten by a later run.
     """
     folder = Path(folder)
-    for name in (CURVES_FILE, SELECTED_FILE, SETTINGS_FILE):
+    for name in RECORD_FILES:
         if (folder / name).exists():
             raise FileExistsError(f"{folder / name} exists; a record is never overwritten")
     folder.mkdir(parents=True, exist_ok=True)
-    delays = {
-        (item.scheme, item.model, item.id): item.setup.window.delay_seconds
-        for item in results.configurations
-    }
-    write_json(folder / SETTINGS_FILE, settings_record(results, state, constants))
+    write_json(
+        folder / SETTINGS_FILE,
+        settings_record(
+            results, state, constants, exploratory=exploratory, group_delays=group_delays
+        ),
+    )
     _write_csv(
         folder / CURVES_FILE,
         CURVE_COLUMNS,
-        (
-            row
-            for score in results.scores
-            for row in curve_rows(
-                results.dataset,
-                score.subject,
-                score.scheme,
-                score.model,
-                score.configuration,
-                score.curves,
-            )
-        ),
+        (row for score in results.scores for row in curve_rows(results.dataset, score)),
     )
+    _write_csv(
+        folder / OBJECTIVES_FILE,
+        OBJECTIVE_COLUMNS,
+        objective_rows(results.dataset, results.scores),
+    )
+    if not choices:
+        return
+    _write_csv(
+        folder / CHOSEN_FILE,
+        CHOSEN_COLUMNS,
+        chosen_rows(choices, results.configurations, group_delays),
+    )
+    if not any(choice.test for choice in choices):
+        return
+    found = _configurations(results.configurations)
     _write_csv(
         folder / SELECTED_FILE,
         SELECTED_COLUMNS,
         (
             {
                 **row,
-                "objective_on_others": selection.objective_on_others,
-                "delay_seconds": delays[selection.scheme, selection.model, selection.configuration],
+                "pool": choice.pool,
+                "objective_on_dev": choice.objective_on_dev,
+                "delay_seconds": found[
+                    choice.scheme, choice.model, choice.configuration
+                ].setup.window.delay_seconds,
             }
-            for selection in results.selections
-            for row in curve_rows(
-                results.dataset,
-                selection.subject,
-                selection.scheme,
-                selection.model,
-                selection.configuration,
-                selection.curves,
-            )
+            for choice in choices
+            for score in choice.test
+            for row in curve_rows(results.dataset, score)
         ),
     )
+
+
+def read_objectives(folder: str | os.PathLike[str]) -> list[ScoredObjective]:
+    """Return a record's ``objectives.csv``, a row each, in its order."""
+    return [
+        ScoredObjective(
+            row["subject"],
+            row["split"],
+            row["scheme"],
+            row["model"],
+            row["configuration"],
+            float(row["objective"]),
+        )
+        for row in _read_csv(Path(folder) / OBJECTIVES_FILE)
+    ]
+
+
+def read_chosen(folder: str | os.PathLike[str]) -> list[Choice]:
+    """Return a record's ``chosen.csv`` as choices without test scores, in its order."""
+    return [
+        Choice(
+            row["scheme"],
+            row["pool"],
+            row["model"],
+            row["configuration"],
+            float(row["objective_on_dev"]),
+        )
+        for row in _read_csv(Path(folder) / CHOSEN_FILE)
+    ]
+
+
+def factory_name(factory: object) -> str:
+    """Return a factory's name for a record: its ``describe()``, else its ``__name__``."""
+    describe = getattr(factory, "describe", None)
+    if callable(describe):
+        return str(describe())
+    return getattr(factory, "__name__", repr(factory))
+
+
+def _score_row(dataset: str, score: ConfigurationScore) -> dict[str, object]:
+    return {
+        "subject": score.subject,
+        "split": score.split,
+        "dataset": dataset,
+        "scheme": score.scheme,
+        "model": score.model,
+        "configuration": score.configuration,
+    }
+
+
+def _configurations(
+    configurations: Iterable[Configuration],
+) -> dict[tuple[str, str, str], Configuration]:
+    return {(item.scheme, item.model, item.id): item for item in configurations}
 
 
 def _git(repo_root: str | os.PathLike[str], *arguments: str) -> str:
@@ -224,20 +346,28 @@ def _git(repo_root: str | os.PathLike[str], *arguments: str) -> str:
     return done.stdout.strip()
 
 
-def _write_csv(path: Path, columns: Sequence[str], rows: object) -> None:
+def _read_csv(path: Path) -> list[dict[str, str]]:
+    with open(path, newline="", encoding="utf-8") as file:
+        return list(csv.DictReader(file))
+
+
+def _write_csv(path: Path, columns: Sequence[str], rows: Iterable[Mapping[str, object]]) -> None:
     with open(path, "w", newline="", encoding="utf-8") as file:
         writer = csv.DictWriter(file, fieldnames=columns, lineterminator="\n")
         writer.writeheader()
         writer.writerows(rows)
 
 
-def _configuration_record(configuration: Configuration) -> dict[str, object]:
+def configuration_record(
+    configuration: Configuration, group_delay_seconds: float | None
+) -> dict[str, object]:
     setup = configuration.setup
     return {
         "id": configuration.id,
         "scheme": configuration.scheme,
         "model": configuration.model,
-        "factory": getattr(configuration.factory, "__name__", repr(configuration.factory)),
+        "values": _jsonable(configuration.values),
+        "factory": factory_name(configuration.factory),
         "parameters": _jsonable(configuration.parameters),
         "inner_grid": _jsonable(configuration.inner_grid),
         "classes": setup.classes.to_dict(),
@@ -248,6 +378,7 @@ def _configuration_record(configuration: Configuration) -> dict[str, object]:
         "tap": setup.tap,
         "measures": list(setup.measures),
         "features": list(setup.features),
+        "group_delay_seconds": group_delay_seconds,
     }
 
 

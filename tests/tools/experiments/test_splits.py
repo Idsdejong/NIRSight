@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from pathlib import Path
 
 import numpy as np
@@ -19,6 +20,7 @@ from tools.experiments.splits import (
     between_runs_split,
     group_onsets,
     leave_one_group_out,
+    run_number,
     window_groups,
     within_run_split,
 )
@@ -142,6 +144,23 @@ def test_a_split_between_runs_tests_every_trial_of_the_second(
     assert list(split.test_trials) == [ALL_TRIALS]
     assert split.test_trials[ALL_TRIALS] == prepare_recording(second).translated_markers
     assert split.train_group_starts == (30.0, 130.0, 230.0, 330.0, 430.0)
+    assert split.name == "run-1-to-2"
+    assert between_runs_split("01", second, first, TAPS_PER_ROUND).name == "run-2-to-1"
+
+
+def test_a_split_is_named_by_its_runs_and_groups(run: Path) -> None:
+    split = within_run_split("01", run, TAPS_PER_ROUND, CALIBRATION_ROUNDS, LONGEST_WINDOW)
+
+    assert split.name == "run-1-from-group-4"
+    assert run_number(run) == "1"
+    assert run_number(Path("sub-01_task-motor_nirs.snirf")) == "1"  # no run entity: the first
+
+
+def test_a_split_name_must_suit_a_table_row(run: Path) -> None:
+    split = within_run_split("01", run, TAPS_PER_ROUND, CALIBRATION_ROUNDS, LONGEST_WINDOW)
+
+    with pytest.raises(ValueError, match="split's name 'run 1' needs letters"):
+        replace(split, name="run 1")
 
 
 def test_a_windows_group_is_read_where_its_class_is() -> None:

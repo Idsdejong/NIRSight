@@ -132,7 +132,7 @@ One preset per combination, processed once per run.
 |---|---|---|---|---|
 | Filter family | Butterworth (`sosfilt`), moving average, EMA, detrend only | Exists | Group delay, recorded | Filter choice changes accuracy (Khan et al. 2020); Butterworth is the most common (Hocke et al. 2018); EMA in Cui et al. 2010 |
 | Low-pass | 0.1, 0.15, 0.2, 0.3, 0.5 Hz | Exists | Lower cutoff, more delay | 0.2 Hz now; 0.15 Hz in Khan et al. 2021 |
-| High-pass | off, 0.005, 0.01, 0.02 Hz; causal linear detrend | Exists | Small | Must stay well below the 0.05 Hz task cycle (10 s on, 10 s off) |
+| High-pass | off, 0.005, 0.01, 0.02 Hz; causal linear detrend | Exists; off and detrend only with the moving average and EMA, since the standard Butterworth is a band-pass | Small | Must stay well below the 0.05 Hz task cycle (10 s on, 10 s off) |
 | Order | 1–4 | Exists | Higher order, more delay | 4th order in Khan et al. 2020, 2021 |
 | OD / Beer–Lambert | Standard, TS implementation | Exists | None | M10.4 |
 | Bad-pair thresholds | Flag nothing; SCI 0.6 / CV 15 % (now); 0.75 / 10 %; 0.8 / 7.5 % | New | None (set at the baseline's end) | Pollonini et al. 2014, 2016; QT-NIRS (0.75); FRESH (L16) |
@@ -158,14 +158,15 @@ One preset per combination, processed once per run.
 
 ### Models
 
-Four settings each, so every model has the same budget (BenchNIRS, L5).
+Every model gets the same number of configurations (BenchNIRS, L5): its one-factor-at-a-time points,
+then a random sample up to the same count. A model's first setting is the program's default.
 
 | Model | Settings | Status | Source |
 |---|---|---|---|
 | Shrinkage LDA | shrinkage auto, 0.1, 0.4, 0.8 | Exists | Blankertz et al. 2011; L5 |
-| Logistic regression | C 0.01, 0.1, 1, 10 | Exists | – |
-| Linear SVM | C 0.01, 0.1, 1, 10 | Exists | Cui et al. 2010; Robinson et al. 2016 |
-| XGBoost | depth {2, 4} × trees {100, 300} | Exists | Chen & Guestrin 2016 |
+| Logistic regression | C 1, 0.01, 0.1, 10 | Exists | – |
+| Linear SVM | C 1, 0.01, 0.1, 10 | Exists | Cui et al. 2010; Robinson et al. 2016 |
+| XGBoost | depth 3 × 200 trees (the default), and depth {2, 4} × trees {100, 300} | Exists | Chen & Guestrin 2016 |
 | RBF SVM | 4 (C, γ) points | New | Khan et al. 2020; BenchNIRS |
 | kNN | k 5, 11, 21, 41 | New | BenchNIRS |
 | Riemannian tangent space + LR | block-diagonal HbO/HbR covariance from k-segment means; 4 shrinkage / C points | New (optional extra `riemann`) | Barachant et al. 2012; Näher et al. 2025 (L19) |
@@ -184,8 +185,12 @@ Four settings each, so every model has the same budget (BenchNIRS, L5).
 - `reports/experiments/rq4-sweep-finger-tapping.md`, with its data in
   `reports/experiments/data/<name>/`. The development rounds are exploratory; the test is
   confirmatory against the committed choice.
-- The tools are described in [tools.md](../docs/development/tools.md): the grid, the launcher and
-  development selection.
+- The launcher runs a stage:
+  `uv run python -m tools.experiments.sweep_dataset --dataset finger-tapping-2025 --stage develop --grid screen --out <record>`.
+  The test stage (`--stage test --development <record>`) refuses to run until the development
+  record is committed and the tree is clean.
+- The tools are described in [tools.md](../docs/development/tools.md#experiments): the grid, the
+  launcher and development selection.
 
 ## Sources
 
