@@ -260,16 +260,16 @@ test data played no part in choosing it.
 
 ### Signal quality: a cheap, real-time result
 
-⚠ Recheck after the D = 0 rerun: in the
-[run-to-run check](../docs/development/experiments/run-to-run.md), whether subjects with few bad
-pairs score higher depends on the label delay and the time since onset. The quality flags are known at the end of the
-baseline, before any classification. So a real-time system can tell, before it starts, whether
+In the [run-to-run check](../docs/development/experiments/run-to-run.md), subjects with few bad
+pairs score higher on the mean over t = 1–10 s and at 6 s, but not at 3 or 10 s. The quality flags
+are known at the end of the baseline, before any classification. So a real-time system can tell, before it starts, whether
 to expect it to work for this person.
 
 - **Question**: does baseline quality (bad pairs, mean SCI, quality of the contralateral C3 pairs)
   predict a subject's held-out accuracy?
-- **Exploratory on finger-tapping-2025**, where it was found. **Confirmatory on Sport2**: state the
-  predictor and the test before running it.
+- **Exploratory on finger-tapping-2025**, where it was found. **Confirmatory on another dataset**,
+  Sport2 or the own recording once they are in ([decision](#decisions)): state the predictor and
+  the test before running it.
 - **Use fractions, not counts.** finger-tapping-2025 has 48 pairs and Sport2 20, so "2 bad pairs"
   means a different thing in each. Sport2 at baseline: 13 of 20 subjects have at most 2 bad
   pairs, and three have 8, 8 and 14 (Sub5, Sub18, Sub11).
