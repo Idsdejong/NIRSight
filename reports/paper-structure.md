@@ -9,6 +9,7 @@ recorded experiments and a targeted literature search (sources at the end).
 | This file | The plan: research questions, decisions, structure, order of work |
 | [report.tex](report.tex) | The paper itself: every paragraph with a plan box (why, contents, evidence, flow, length). Prose goes under each box; `\planfalse` hides the boxes. |
 | [evidence-map.md](evidence-map.md) | Every paper element, the evidence behind it and its status. Update after every experiment. |
+| [sweep-plan.md](sweep-plan.md) | The sweep (RQ4): what it searches, the data it chooses on, and the sources behind each choice |
 | [experiments/](experiments/README.md) | One record per paper experiment, with its committed plan and data |
 | [references.bib](references.bib) | The bibliography the paper cites |
 
@@ -43,9 +44,9 @@ than subjects do (see [the M9 results](#what-your-own-results-already-show)).
 | Timestral, MtReNIRS | Side experiments. Mentioned in the paper only if they give good results. |
 | New data | One subject on NIRSport2: [protocol](own-recording-protocol.md). |
 | Datasets for now | finger-tapping-2025 only. Sport2 is left out until its authors say how its markers were made: all 20 subjects have the same whole-second onsets, with the first trigger on sample 0, and its tapping HbO peaks early ([sanity run](../docs/development/experiments/sanity-run.md)). Sport2 and the own recording are added for the final paper; until then the experiments keep a placeholder for each. finger-tapping-2025's fixed finger order limits RQ1 to rest vs tap until then. |
-| Reported numbers | Tuned, from the sweep, chosen by [nested leave-one-subject-out selection](#selection-without-test-leakage). The sweep runs before RQ1 and RQ2. |
+| Reported numbers | Tuned, from the sweep: one configuration for all subjects, chosen on development data that shares nothing with the reported test ([selection without test leakage](#selection-without-test-leakage)). On finger-tapping-2025, every choice is made on run 3 and the reported numbers train on run 1 and test on run 2. All subjects inform the choice; inclusion decides only what is reported. The sweep runs before RQ1 and RQ2. |
 | Subject inclusion | A rule fixed in advance: a subject is included when at most 2 pairs are flagged bad (SCI < 0.6 or CV > 15 % over the baseline) in each run used. The paper states the rule and how many subjects it excludes. On Sport2 it keeps 13 of 20. A run with 3 or more bad pairs excludes the subject; 2 is still allowed. |
-| Sweep space | Defined per experiment from the literature, when the experiment needs it. Each search adds its findings to the code, the [evidence map](evidence-map.md) and this file before the experiment's plan is committed. |
+| Sweep space | Defined per experiment from the literature, when the experiment needs it. Each search adds its findings to the code, the [evidence map](evidence-map.md) and this file before the experiment's plan is committed. RQ4's: the [sweep plan](sweep-plan.md), with every addition that adds no delay. |
 
 ## What you build on: the existing research, mapped
 
@@ -136,7 +137,7 @@ matters. The paper should measure that properly (paired per-subject tests), not 
 ## Research questions and experiments
 
 All of these use the current pipeline and the experiment tools in `tools/experiments/` (documented in `docs/development/tools.md`): label schemes, subjects and inclusion,
-splits, batch scoring with session replays, the sweep with nested selection, statistics, and the
+splits, batch scoring with session replays, the sweep and its selection, statistics, and the
 records and the paper's numbers.
 
 ### RQ1: Label granularity, the main axis
@@ -183,6 +184,8 @@ leak the peak backwards in time. This is a high-value, low-effort experiment: no
 quantification was found.
 
 ### RQ4: Preprocessing sweep
+
+The axes, their values and their sources are in the [sweep plan](sweep-plan.md#what-is-tuned).
 
 - **Axes**: filter family (Butterworth, moving average, EMA), order, low-pass cutoff (0.1–1 Hz),
   high-pass versus linear detrend, HbO / HbR / both, and the REFERENCE vs TS methods.
@@ -231,32 +234,42 @@ These are what make the numbers believable.
 ### Selection without test leakage
 
 The goal is numbers that are both optimal and fair. "Optimal" means the best configuration
-(preprocessing, features, hyperparameters, model) is the one reported. "Fair" means the subject's
-test data played no part in choosing it.
+(preprocessing, features, hyperparameters, model) is the one reported. "Fair" means the reported
+test data played no part in choosing it. The full rule, with its reasons and sources, is in the
+[sweep plan](sweep-plan.md#data-policy-choices-never-see-the-reported-test).
 
-- **What is selected**: one configuration per label scheme and model, scored over the whole time
-  curve by the **mean balanced accuracy over t = 1–10 s** (the area under the F3 curve divided by
-  its length). It rewards pipelines that are right early, which is what real-time use needs.
-  Selecting a separate
-  configuration for every t multiplies the comparisons; do it only as an ablation.
-- **The label delay D is part of the configuration** and is swept with the rest (for example
-  0–6 s).
-- **Select across subjects, not within one.** Within a single Sport2 subject, leave-one-round-out
-  over rounds 1–3 has 5 trials per fold. Its choice would mostly fit noise. Instead, for each
-  target subject, choose the configuration that scores best on the **other included subjects**
-  (12 on Sport2). Each of them is still trained within-subject on rounds 1–3 and tested on
-  rounds 4–5. The target subject's data is never used for the choice. This is nested
-  leave-one-subject-out selection: stable, because it rests on many subjects, and leak-free.
+- **What is selected**: one configuration for all subjects per label scheme and model, and one
+  across models, scored over the whole time curve by the **mean balanced accuracy over
+  t = 1–10 s** (the area under the F3 curve divided by its length). It rewards pipelines that are
+  right early, which is what real-time use needs. Selecting a separate configuration for every t
+  multiplies the comparisons; do it only as an ablation.
+- **The label delay D is part of the configuration** and is swept with the rest (0–4 s).
+- **Develop on separate data, test once.** Every choice is made on development splits that share
+  nothing with the reported test. The test is scored once, after the choice is committed, so
+  development scores can be looked at and the grid rerun as often as needed. On
+  finger-tapping-2025, development is run 1 → 3 and run 3 → 1 of the 16 subjects with three runs;
+  the test is run 1 → 2 of all 22, the run-to-run split. A subject's objective is averaged over
+  its two splits, then over subjects.
+- **Select across subjects, not within one.** Within a single subject, a few trials per fold would
+  mostly fit noise; the choice rests on all 16 subjects' splits instead.
+- **All subjects inform the choice**, whatever their signal quality. Inclusion decides only what is
+  reported: the six included subjects as the headline, all 22 as secondary.
 - **Within-subject hyperparameters** that a model fits itself (shrinkage, regularisation) are
-  tuned inside rounds 1–3 by leave-one-round-out, as the model's own fitting.
+  tuned inside the calibration data, leaving out one group of trials at a time, as the model's own
+  fitting.
 - **Same budget for every model.** Each model gets a search grid of comparable size. Otherwise
   the model with the biggest grid wins by searching more, not by being better (BenchNIRS).
 - **The same procedure for the RQ3 regimes.** The zero-phase and random k-fold regimes are tuned
   the same way, so the inflation they show isn't a tuning difference.
-- **The own recording**: select on sessions 1–2 (leave-one-run-out), test on session 3.
-- **Not allowed**: picking the best configuration by its rounds 4–5 score and reporting that
-  score. With about ±6 pp of uncertainty per comparison, the best of many configurations is
-  inflated by chance alone (the winner's curse).
+- **Sport2**, once it is back: develop on rounds 1–2 → round 3 of all 20 subjects, test on
+  rounds 1–3 → rounds 4–5.
+- **The own recording**: develop on session 1 → 2, test on sessions 1–2 → session 3. The
+  configuration chosen on the other datasets, unchanged, is its confirmatory test.
+- **Not allowed**: picking the best configuration by its test score and reporting that score.
+  With about ±6 pp of uncertainty per comparison, the best of many configurations is inflated by
+  chance alone (the winner's curse).
+- **Replaced: nested leave-one-subject-out**, the earlier rule. It gives each subject its own
+  configuration and is fair only when the sweep runs once without looking at the results.
 
 ### Signal quality: a cheap, real-time result
 
@@ -328,9 +341,10 @@ motor classification on existing finger-tapping data.*
 This is the methods core of a data-science paper.
 
 - **Split**: Sport2 rounds 1–3 for calibration, rounds 4 and 5 for test; Scout held-out run.
-- **Selection**: configurations chosen per target subject on the other subjects (nested
-  leave-one-subject-out), with the same search budget for every model. Model-internal
-  regularisation is tuned by leave-one-round-out inside calibration.
+- **Selection**: one configuration for all subjects, chosen on development splits (run 1 → 3 and
+  3 → 1) and tested once on run 1 → 2, with the same search budget for every model.
+  Model-internal regularisation is tuned inside calibration, leaving out one group of trials at a
+  time.
 - **Decision time**: trial-locked, t since onset.
 - **Metrics**: balanced accuracy, finger-only accuracy, time to first sustained correct
   decision, κ or ITR for one headline number.
@@ -388,10 +402,10 @@ into the dataset table ("20 pairs, C3/C4, 3 cm, template positions").
    chance, and Sport2's fixed order can push finger schemes *above* it. Report that as the
    predecessor confound, not as a bug.
 4. **Sweep and selection** (RQ4, RQ6): preprocessing × features × hyperparameters × models,
-   selected by the nested rule. The tools refuse two kinds of grid: delays that aren't whole
-   steps apart (at a 1 s step, D = 4.5 and 5 s together), and steps over 1 s. Within Sport2's
-   run, calibration ends the grid's longest window before round 4, so a longer window costs
-   every configuration some calibration windows.
+   chosen on run 3 and tested once on run 1 → 2 ([sweep plan](sweep-plan.md)). The tools refuse
+   two kinds of grid: delays that aren't whole steps apart (at a 1 s step, D = 4.5 and 5 s
+   together), and steps over 1 s. Within Sport2's run, calibration ends the grid's longest window
+   before round 4, so a longer window costs every configuration some calibration windows.
 5. **RQ1+RQ2** with the selected configurations: figure 1 as reported.
 6. RQ3 regimes, each tuned the same way: zero-phase, random k-fold, and the online runs.
 7. Timestral and MtReNIRS side experiments, as time allows.

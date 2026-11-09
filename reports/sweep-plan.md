@@ -1,0 +1,224 @@
+# Sweep plan: RQ4, on finger-tapping-2025 first
+
+What the sweep searches, on which data it chooses, and the sources behind each choice. Step 4 of
+the paper plan's [order of work](paper-structure.md#order-of-work). The sweep is also the tuning
+step: RQ1 and RQ2 report the configuration it chooses. This file is kept to the current state as
+decisions change; git keeps the history.
+
+The first sweep runs on finger-tapping-2025 only (L1, rest vs tap): Sport2 is left out until its
+markers are explained ([decision](paper-structure.md#decisions)). The launcher reads any BIDS
+dataset through one dataset entry, so Sport2 and the own recording are one entry each later.
+
+A fit plus prediction takes well under a second, so the grid can be large. The limit is how many
+configurations the choosing data can tell apart, not compute: the more configurations are
+compared on the same data, the more the winner's score is inflated by chance (Cawley & Talbot
+2010; Varoquaux et al. 2017).
+
+## Decisions
+
+| Question | Decision |
+|---|---|
+| Selection rule | **Develop on run 3, test on run 1 → 2.** Every choice is made on development splits that never touch run 2. The test split is scored once, after the choice is committed. It replaces nested leave-one-subject-out. |
+| Configurations | **One for all subjects**, per model, plus one overall: the pipeline RQ1 and RQ2 use. |
+| Who informs the choice | **Every subject with three runs**, whatever their signal quality. Inclusion decides only what is reported. |
+| What is reported | The six included subjects on run 1 → 2 as the headline; all 22 as secondary. |
+| Additions | Every filter, feature and model that adds **no delay** is built and swept. That excludes the Kalman and HRF filters. |
+| Objective | The mean balanced accuracy over t = 1–10 s, as before. A tie goes to the grid's first configuration. |
+
+## Data policy: choices never see the reported test
+
+**The rule, for every dataset.** Every choice is made on development data that shares nothing
+with the reported test part. The test part is scored once, after the chosen configuration is
+committed. Development scores can be looked at, and the grid changed and rerun, as often as
+needed.
+
+### finger-tapping-2025
+
+*Every choice was made on run 3; the reported numbers train on run 1 and test on run 2, which no
+choice saw.* That sentence is what the paper says.
+
+```
+R1 ──── R2 ──── R3
+develop:  train R1 → score R3, and train R3 → score R1   (the 16 with ≥ 3 runs)
+test:     train R1 → score R2                            (all 22, scored once)
+```
+
+| | Subjects | Splits |
+|---|---|---|
+| Develop (choose) | The 16 with ≥ 3 runs: S02, S04, S05, S06, S08, S09, S10, S11, S13, S14, S16, S17, S20, S21, S22, S24 | R1 → R3 and R3 → R1: 32 splits |
+| Test (once) | All 22 with ≥ 2 runs | R1 → R2: exactly the [run-to-run](../docs/development/experiments/run-to-run.md) record's split |
+| Reported | The 6 included (S01, S05, S06, S09, S11, S20) as the headline; all 22 as secondary | – |
+
+- **No leak.** Run 1 trains in both development and test, which is allowed: training data isn't
+  test data. Run 2 never enters a development split, and the launcher refuses one that does.
+- **Development after the test.** Run 3 was recorded after run 2, but no information from run 2
+  reaches it, since no model in development sees run 2. The sweep is a one-off design choice, like
+  picking defaults from a pilot, not the per-session calibration. The paper says so in one
+  sentence.
+- **R3 → R1** doubles the development data and touches no test run. It only informs the choice and
+  is never reported. It can be dropped for a one-direction version.
+- **Which runs.** Only runs 1–3 are used. S02 and S04 have more. S15 and S23 have one run and are
+  left out. The 6 subjects with two runs, S01 among them, are test-only.
+- **Same shape.** Development and test both train on one run and score another, as the app
+  calibrates on one run. Run 1 → 3 spans a longer gap than run 1 → 2.
+- **Inclusion** is checked on the reported runs (1 and 2) with the fixed rule: at most 2 bad pairs
+  at SCI < 0.6 or CV > 15 % in each. This is the run-to-run record's rule and gives its six.
+- **Paired comparison.** The test split is the run-to-run record's, so every subject has the
+  default pipeline against the chosen one on the identical split.
+- **Bad-pair thresholds** as a sweep axis change only which pairs a model reads, never which
+  subjects count.
+- **The choice.** Per model, the configuration with the best mean development objective: each
+  subject is first averaged over its two splits, then the 16 are averaged. Overall, the best
+  across models.
+- **Already seen.** Run 2 was scored in [run to run](../docs/development/experiments/run-to-run.md),
+  and run 3, the last run of 14 of the 16, in the
+  [classifier comparison](../docs/development/experiments/classifier-comparison.md) (M9), both
+  with default settings. Nothing was chosen on them. The record says so.
+
+### The other datasets (placeholders, the same rule)
+
+| Dataset | Develop | Test (scored once) | Reported |
+|---|---|---|---|
+| **Sport2** | All 20: rounds 1–2 → round 3 | Rounds 1–3 → rounds 4–5 | The 13 included |
+| **Own recording** | Session 1 → session 2 | Sessions 1–2 → session 3; also the configuration chosen on the other datasets, unchanged, as the confirmatory test | 1 subject |
+
+### Designs considered
+
+All four give one configuration for every subject.
+
+| Design | For | Against |
+|---|---|---|
+| **Develop on run 3** (chosen) | All six and all 22 reported on run 1 → 2, the run-to-run split, so every number is paired with the defaults. Free iteration. One sentence explains it. | Development runs after the test run in time, and two-run subjects inform nothing. |
+| Develop on runs 1 ↔ 2, test on 2 → 3 | Development matches the test's run gap best. | The six's headline mixes splits (five on 2 → 3, S01 on 1 → 2) and isn't comparable with run to run. |
+| Develop inside run 1 (rounds 1–2 → 3) | Every choice made within the calibration run, on all 24 subjects. | Ignores the shift between runs, and has about 10 trials per subject. |
+| Subject split (choose on the 16 excluded, test the six) | Simple. | Tuned on the noisier subjects, and only the six are reported. |
+
+Nested leave-one-subject-out, the paper plan's earlier rule, is fair only when the sweep is run
+once without looking; it also gives each subject its own configuration. `nested_selection` stays
+in the tools, unused here.
+
+## Search procedure
+
+1. **Time it.** A dry run on S05 for the default and for the slowest new model (MiniRocket). The
+   rough estimate is about 1 s per split and configuration, so the 32 development splits on 4
+   processes take about 8 s per configuration.
+2. **Screen (development).**
+   - **One factor at a time** around the default, every axis, for RQ4's accuracy-against-delay
+     figure.
+   - A **seeded random sample** of the joint space, the same count per model, drawn from each
+     model's valid sub-space. Random search finds good settings in fewer trials than a grid when
+     few axes matter (Bergstra & Bengio 2012).
+3. **Refine (development).** A factorial over the axes that mattered. More rounds are allowed,
+   each its own development record.
+4. **Freeze.** Commit the record with the chosen configurations, per model and overall. That
+   commit is the pre-registration.
+5. **Test once.** Score every configuration of the final grid on the test splits. The chosen ones
+   are the result. The spread over all configurations is RQ4's post-hoc specification curve
+   (Steegen et al. 2016; Simonsohn, Simmons & Nelson 2020), which shows how much the pipeline
+   matters, as the many-teams studies did (Botvinik-Nezer et al. 2020; FRESH, L16).
+
+## What is tuned
+
+**Exists** means it can be swept today; **new** means it is built for the sweep. Everything is
+causal. Latency comes only from the filter's group delay and the window length (a window mean lags
+by about W/2). Both are axes, and the sweep records each configuration's group delay. L-numbers
+are rows of the [evidence map](evidence-map.md).
+
+### Signal
+
+One preset per combination, processed once per run.
+
+| Axis | Values | Status | Delay | Source |
+|---|---|---|---|---|
+| Filter family | Butterworth (`sosfilt`), moving average, EMA, detrend only | Exists | Group delay, recorded | Filter choice changes accuracy (Khan et al. 2020); Butterworth is the most common (Hocke et al. 2018); EMA in Cui et al. 2010 |
+| Low-pass | 0.1, 0.15, 0.2, 0.3, 0.5 Hz | Exists | Lower cutoff, more delay | 0.2 Hz now; 0.15 Hz in Khan et al. 2021 |
+| High-pass | off, 0.005, 0.01, 0.02 Hz; causal linear detrend | Exists | Small | Must stay well below the 0.05 Hz task cycle (10 s on, 10 s off) |
+| Order | 1–4 | Exists | Higher order, more delay | 4th order in Khan et al. 2020, 2021 |
+| OD / Beer–Lambert | Standard, TS implementation | Exists | None | M10.4 |
+| Bad-pair thresholds | Flag nothing; SCI 0.6 / CV 15 % (now); 0.75 / 10 %; 0.8 / 7.5 % | New | None (set at the baseline's end) | Pollonini et al. 2014, 2016; QT-NIRS (0.75); FRESH (L16) |
+| Common-average reference | off / on (a robust mean over pairs, per measure) | New | None (per sample) | Shared systemic physiology (L18); PCA form in Zhang et al. 2005 |
+| CBSI | off / on (α, the SD ratio, frozen at the baseline's end) | New | None (per sample) | Cui, Bray & Reiss 2010. It only matched HbO there (L2). |
+
+### Window and labels
+
+| Axis | Values | Status | Source |
+|---|---|---|---|
+| Window W | 2, 3, 4, 5, 6, 8, 10, 12 s | Exists | L6, L12; Benerradi et al. 2023; Hong, Naseer & Kim 2015 |
+| Label delay D | 0–4 s, whole seconds | Exists | [Paper plan](paper-structure.md#selection-without-test-leakage) |
+| Step | 1 s, fixed | – | The tools refuse > 1 s |
+
+### Input
+
+| Axis | Values | Status | Source |
+|---|---|---|---|
+| Measures | HbO, HbR, HbO+HbR, HbT | Exists | Cui et al. 2010: HbO+HbR best, HbT worst (L2) |
+| Feature set | {mean}, {mean, slope} (now), {mean, peak}, {mean, slope, peak, minimum}, + variance, + skewness and kurtosis, k-segment means (k = 2, 3, 5, 10) | k-segments, skewness and kurtosis are new | Naseer & Hong 2015; Naseer et al. 2016 (L13: mean + peak best, skewness and kurtosis lowest); Buccino et al. 2016 (L14); Cui et al. 2010 (L1) |
+| Features kept (`select_best`) | all, 10, 20, 40, 80 | Exists | Cui et al. 2010 (L3); Robinson et al. 2016 (L10); Nazeer et al. 2020 |
+| Spatial PCA | off; remove the first 1 or 2 components, fitted on the training rest windows | New (a model step) | Zhang et al. 2005. Fitted inside training (Yücel et al. 2021, L4). |
+
+### Models
+
+Four settings each, so every model has the same budget (BenchNIRS, L5).
+
+| Model | Settings | Status | Source |
+|---|---|---|---|
+| Shrinkage LDA | shrinkage auto, 0.1, 0.4, 0.8 | Exists | Blankertz et al. 2011; L5 |
+| Logistic regression | C 0.01, 0.1, 1, 10 | Exists | – |
+| Linear SVM | C 0.01, 0.1, 1, 10 | Exists | Cui et al. 2010; Robinson et al. 2016 |
+| XGBoost | depth {2, 4} × trees {100, 300} | Exists | Chen & Guestrin 2016 |
+| RBF SVM | 4 (C, γ) points | New | Khan et al. 2020; BenchNIRS |
+| kNN | k 5, 11, 21, 41 | New | BenchNIRS |
+| Riemannian tangent space + LR | block-diagonal HbO/HbR covariance from k-segment means; 4 shrinkage / C points | New (optional extra `riemann`) | Barachant et al. 2012; Näher et al. 2025 (L19) |
+| MiniRocket + ridge | on k-segment means with k ≥ 9; 4 ridge α | New | Dempster, Schmidt & Webb 2021 |
+
+### Left out
+
+| Option | Why |
+|---|---|
+| Kalman filter, HRF matched filter, FIR band-pass | They add delay: an HRF filter several seconds; an FIR filter (N − 1)/2 samples, which is about 128 s for Pinti et al. 2019's 1000th order |
+| TDDR, spline and wavelet motion correction | Not causal: they work on the whole recording (Fishburn et al. 2019). An RQ3 regime at most. |
+| CNN, LSTM, GRU | No gain over classical models on small data (BenchNIRS) |
+
+## Records
+
+- `reports/experiments/rq4-sweep-finger-tapping.md`, with its data in
+  `reports/experiments/data/<name>/`. The development rounds are exploratory; the test is
+  confirmatory against the committed choice.
+- The tools are described in [tools.md](../docs/development/tools.md): the grid, the launcher and
+  development selection.
+
+## Sources
+
+Already in [references.bib](references.bib): Khan et al. 2021 (`khan2021fingers`), Cui et al.
+2010 (`cui2010speeded`), Naseer & Hong 2015 (`naseer2015review`), Naseer et al. 2016
+(`naseer2016features`), Buccino et al. 2016 (`buccino2016hybrid`), Robinson et al. 2016
+(`robinson2016realtime`), Hong, Naseer & Kim 2015 (`hong2015threeclass`), Yücel et al. 2021
+(`yucel2021best`), Yücel et al. 2025, FRESH (`yucel2025fresh`), Benerradi et al. 2023, BenchNIRS
+(`benerradi2023benchnirs`), Näher et al. 2025 (`naher2025riemannian`), Pinti et al. 2019
+(`pinti2019filtering`), Tachtsidis & Scholkmann 2016 (`tachtsidis2016false`).
+
+New, each checked before it goes into the bib:
+
+- Cawley & Talbot 2010, JMLR 11:2079–2107. <https://www.jmlr.org/papers/v11/cawley10a.html>
+- Varoquaux et al. 2017, NeuroImage 145:166–179. <https://arxiv.org/abs/1606.05201>
+- Bergstra & Bengio 2012, JMLR 13:281–305. <https://jmlr.org/papers/v13/bergstra12a.html>
+- Steegen et al. 2016, Perspect. Psychol. Sci. 11(5):702–712.
+- Simonsohn, Simmons & Nelson 2020, Nat. Hum. Behav.
+- Botvinik-Nezer et al. 2020, Nature (NARPS).
+  <https://link.springer.com/article/10.1038/s41586-020-2314-9>
+- Khan R.A. et al. 2020, J. Healthc. Eng., doi 10.1155/2020/9152369.
+  <https://search.emarefa.net/en/detail/BIM-1186696-cortical-tasks-based-optimal-filter-selection-an-fnirs-study>
+- Hocke et al. 2018, Algorithms 11(5):67. <https://www.ncbi.nlm.nih.gov/pmc/articles/PMC6428450/>
+- Hong, Khan & Hong 2018, Front. Hum. Neurosci. 12:246.
+  <https://www.frontiersin.org/articles/10.3389/fnhum.2018.00246>
+- Blankertz et al. 2011, NeuroImage 56(2):814–825.
+- Fishburn et al. 2019, NeuroImage 184:171–179. <https://pmc.ncbi.nlm.nih.gov/articles/PMC6230489>
+- Cui, Bray & Reiss 2010 (CBSI), NeuroImage 49:3039–3046.
+- Nazeer et al. 2020, Sensors 20(23):6995. <https://www.ncbi.nlm.nih.gov/pmc/articles/PMC7730208/>
+- Barachant et al. 2012, IEEE TBME 59(4):920–928.
+- Dempster, Schmidt & Webb 2021, KDD '21. <https://arxiv.org/abs/2012.08791>
+- Chen & Guestrin 2016, KDD '16.
+- Pollonini et al. 2014, Hear. Res. 309:84–93; Pollonini et al. 2016, Biomed. Opt. Express
+  7(12):5104. The QT-NIRS thresholds as MNE uses them:
+  <https://mne.tools/mne-nirs/dev/auto_examples/general/plot_22_quality.html>
+- Zhang et al. 2005, J. Biomed. Opt. 10(1):011014. *Not opened yet; to verify.*

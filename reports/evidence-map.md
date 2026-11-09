@@ -56,7 +56,7 @@ modeling report or the feature analysis, so check before citing.
 | M1 | Subject inclusion: at most 2 pairs flagged bad (SCI < 0.6 or CV > 15 % over the baseline) in each run used (3 or more excludes the subject) | Fixed in advance; replicable from the program's quality flags. Reported with the number excluded (Sport2: keeps 13 of 20). | Fixed |
 | M2 | Features: mean, slope, peak, minimum, means of the window's thirds; HbO and HbR | L13, L14, L1–L3; own reasoning N1, N2 | Fixed |
 | M3 | Models: shrinkage LDA, linear SVM, XGBoost (others from literature as added) | L5, L13 | Fixed |
-| M4 | Selection: nested leave-one-subject-out, the same budget per model; objective the mean balanced accuracy over t = 1–10 s | L5, L7; [paper plan](paper-structure.md#selection-without-test-leakage) | Fixed |
+| M4 | Selection: one configuration for all subjects, chosen on development splits that share nothing with the reported test (finger-tapping-2025: run 1 → 3 and 3 → 1 of the 16 with three runs), then the test scored once (run 1 → 2, all 22); the same budget per model; objective the mean balanced accuracy over t = 1–10 s | L5, L7; [sweep plan](sweep-plan.md#data-policy-choices-never-see-the-reported-test) | Fixed |
 | M5 | All processing causal; everything learned is fitted on training data only | L4 | Fixed |
 | M6 | Feature selection inside the estimator (`select_best`), fitted on training windows | L4 | Fixed |
 

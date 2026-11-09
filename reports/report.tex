@@ -325,10 +325,12 @@ finger-tapping-2025: train on run 1, test on run 2. Trial-locked scoring: accura
 \begin{plan}{P14}{Selection without test leakage}
 \why{Lets the paper report tuned, optimal numbers that are still fair. Builds the sweep of C4.}
 \contains{The sweep (preprocessing $\times$ features $\times$ hyperparameters $\times$ models) runs
-first. For each target subject, the configuration is the one scoring best on the other subjects
-(nested leave-one-subject-out); model-internal regularisation is tuned by leave-one-round-out
-inside calibration. One configuration per label scheme and model, scored by the mean balanced accuracy over
-$t$\,=\,1--10\,s (no single $t$ is favoured).
+first. Every choice was made on run 3 (train on run 1, score run 3, and the reverse); the
+reported numbers train on run 1 and test on run 2, which no choice saw, scored once after the
+choice was committed. All subjects inform the choice; inclusion decides only what is reported.
+Model-internal regularisation is tuned inside calibration, leaving out one group of trials at a
+time. One configuration for all subjects per label scheme and model, scored by the mean balanced
+accuracy over $t$\,=\,1--10\,s (no single $t$ is favoured).
 The label delay $D$ is part of each configuration. The same search budget for every model.}
 \evidence{M4; L5 \cite{benerradi2023benchnirs}, L4 \cite{yucel2021best}.}
 \flow{Follows P13. Leads to P15: the regimes we compare the causal result with.}
