@@ -53,18 +53,47 @@ def window_variance(times: np.ndarray, values: np.ndarray) -> np.ndarray:
     return np.var(values, axis=0)
 
 
-def _third_mean(third: int) -> FeatureFunction:
-    """Return the feature that is the mean per channel over third ``third`` (0, 1 or 2) of the
-    window's samples, ``(c,)``: together the thirds give a model the response's shape in time."""
+def window_skewness(times: np.ndarray, values: np.ndarray) -> np.ndarray:
+    """Return the skewness per channel, the third standardised moment with ddof 0 (as
+    ``scipy.stats.skew``), ``(c,)``; NaN for a constant channel."""
+    centred = values - values.mean(axis=0)
+    variance = np.mean(centred**2, axis=0)
+    return np.mean(centred**3, axis=0) / variance**1.5
+
+
+def window_kurtosis(times: np.ndarray, values: np.ndarray) -> np.ndarray:
+    """Return the excess kurtosis per channel, the fourth standardised moment minus 3 with ddof 0
+    (as ``scipy.stats.kurtosis``), ``(c,)``: 0 for a normal distribution; NaN for a constant
+    channel."""
+    centred = values - values.mean(axis=0)
+    variance = np.mean(centred**2, axis=0)
+    return np.mean(centred**4, axis=0) / variance**2 - 3.0
+
+
+def segment_mean(segment: int, count: int) -> FeatureFunction:
+    """Return the feature that is the mean per channel over segment ``segment`` (0 to
+    ``count − 1``) of ``count`` equal parts of the window's samples, ``(c,)``: together the
+    segments give a model the response's shape in time."""
+    if not 0 <= segment < count:
+        raise ValueError(f"A window has segments 0 to {count - 1}; got {segment}")
 
     def feature(times: np.ndarray, values: np.ndarray) -> np.ndarray:
-        # Rounding the start down and the stop up leaves no third empty; when the samples don't
-        # divide by 3, the thirds share the samples at their boundaries.
-        start = third * len(values) // 3
-        stop = ((third + 1) * len(values) + 2) // 3
+        # Rounding the start down and the stop up leaves no segment empty; when the samples
+        # don't divide by the count, neighbouring segments share the samples at their boundary.
+        start = segment * len(values) // count
+        stop = ((segment + 1) * len(values) + count - 1) // count
         return np.mean(values[start:stop], axis=0)
 
     return feature
+
+
+SEGMENT_COUNTS = (2, 3, 5, 10)  # the k of the k-segment means
+
+
+def segment_names(count: int) -> tuple[str, ...]:
+    """Return the names of the means over ``count`` segments, in time order:
+    ``"mean_segment_1_of_5"`` to ``"mean_segment_5_of_5"``."""
+    return tuple(f"mean_segment_{index}_of_{count}" for index in range(1, count + 1))
 
 
 FEATURES: dict[str, FeatureFunction] = {
@@ -73,9 +102,17 @@ FEATURES: dict[str, FeatureFunction] = {
     "peak": window_peak,
     "minimum": window_minimum,
     "variance": window_variance,
-    "mean_first_third": _third_mean(0),
-    "mean_middle_third": _third_mean(1),
-    "mean_last_third": _third_mean(2),
+    "skewness": window_skewness,
+    "kurtosis": window_kurtosis,
+    # The thirds are the 3-segment means under their first names, which models already read.
+    "mean_first_third": segment_mean(0, 3),
+    "mean_middle_third": segment_mean(1, 3),
+    "mean_last_third": segment_mean(2, 3),
+    **{
+        name: segment_mean(segment, count)
+        for count in SEGMENT_COUNTS
+        for segment, name in enumerate(segment_names(count))
+    },
 }
 
 

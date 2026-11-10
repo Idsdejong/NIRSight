@@ -4,14 +4,24 @@ from __future__ import annotations
 
 import numpy as np
 import pytest
+from scipy import stats
 
-from fnirs_analyses.classify.features import FEATURES, FeatureInput, extract
+from fnirs_analyses.classify.features import (
+    FEATURES,
+    SEGMENT_COUNTS,
+    FeatureInput,
+    extract,
+    segment_mean,
+    segment_names,
+)
 from fnirs_analyses.core.channels import describe_channels
 from fnirs_analyses.processing.base import TapInfo
 
 TIMES = np.arange(0.0, 5.0, 0.25)
 RAMP = np.column_stack([2 * TIMES + 1, -TIMES])
 THIRDS = ("mean_first_third", "mean_middle_third", "mean_last_third")
+SEGMENTS = THIRDS + tuple(name for count in SEGMENT_COUNTS for name in segment_names(count))
+WHOLE_WINDOW = tuple(name for name in FEATURES if name not in SEGMENTS)
 
 
 def test_features_of_a_ramp() -> None:
@@ -27,8 +37,24 @@ def test_features_of_a_constant() -> None:
 
     assert FEATURES["slope"](TIMES, values) == pytest.approx([0.0])
     assert FEATURES["variance"](TIMES, values) == pytest.approx([0.0])
-    for third in THIRDS:
-        assert FEATURES[third](TIMES, values) == pytest.approx([3.0])
+    for name in SEGMENTS:
+        assert FEATURES[name](TIMES, values) == pytest.approx([3.0])
+
+
+def test_skewness_and_kurtosis_are_scipys(rng: np.random.Generator) -> None:
+    values = rng.gamma(2.0, size=(40, 3))
+
+    np.testing.assert_allclose(FEATURES["skewness"](TIMES, values), stats.skew(values))
+    np.testing.assert_allclose(FEATURES["kurtosis"](TIMES, values), stats.kurtosis(values))
+
+
+def test_skewness_and_kurtosis_of_a_constant_are_nan() -> None:
+    values = np.column_stack([np.full(len(TIMES), 3.0), TIMES])
+
+    row = extract(TIMES, values, np.array([0]), np.array([len(TIMES)]), ("skewness", "kurtosis"))
+
+    assert np.all(np.isnan(row[0, :2]))
+    np.testing.assert_allclose(row[0, 2:], [0.0, -1.2], atol=1e-2)  # a ramp is uniform: −6/5
 
 
 @pytest.mark.parametrize(
@@ -50,10 +76,49 @@ def test_the_thirds_are_means_over_the_windows_samples(
     np.testing.assert_allclose(rows[0], means)
 
 
+@pytest.mark.parametrize("samples", [2, 3, 7, 10, 11, 31])
+def test_three_segments_are_the_thirds(samples: int, rng: np.random.Generator) -> None:
+    values = rng.standard_normal((samples, 2))
+    times = np.arange(float(samples))
+    stops = np.array([samples])
+
+    np.testing.assert_array_equal(
+        extract(times, values, np.array([0]), stops, segment_names(3)),
+        extract(times, values, np.array([0]), stops, THIRDS),
+    )
+
+
+@pytest.mark.parametrize(
+    ("samples", "count", "means"),
+    [
+        (list(range(10)), 5, [0.5, 2.5, 4.5, 6.5, 8.5]),
+        (list(range(10)), 2, [2.0, 7.0]),
+        ([1, 2, 3], 2, [1.5, 2.5]),  # the middle sample is in both halves
+        ([1, 3], 10, [1.0] * 5 + [3.0] * 5),  # more segments than samples: none is empty
+    ],
+)
+def test_segments_are_means_over_equal_parts(
+    samples: list[float], count: int, means: list[float]
+) -> None:
+    values = np.array(samples, dtype=np.float64)[:, np.newaxis]
+    times = np.arange(float(len(samples)))
+
+    rows = extract(times, values, np.array([0]), np.array([len(samples)]), segment_names(count))
+
+    np.testing.assert_allclose(rows[0], means)
+
+
+def test_segment_names_and_bounds() -> None:
+    assert segment_names(3) == ("mean_segment_1_of_3", "mean_segment_2_of_3", "mean_segment_3_of_3")
+    assert all(name in FEATURES for count in SEGMENT_COUNTS for name in segment_names(count))
+    with pytest.raises(ValueError, match="segments 0 to 4"):
+        segment_mean(5, 5)
+
+
 def test_a_nan_channel_gives_nan_and_leaves_the_other_alone() -> None:
     values = RAMP.copy()
     values[3, 1] = np.nan
-    features = tuple(name for name in FEATURES if name not in THIRDS)
+    features = WHOLE_WINDOW
 
     row = extract(TIMES, values, np.array([0]), np.array([len(TIMES)]), features)
 

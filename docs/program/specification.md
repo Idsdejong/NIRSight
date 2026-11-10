@@ -285,11 +285,14 @@ read.
   means rest windows.
 
 **Features.** Registry of per-window functions, one value per channel: mean, slope (µM/s, least
-squares over the window), peak (the largest value), minimum (the smallest), variance (ddof 0), and
-the mean over each third of the window's samples (`mean_first_third`, `mean_middle_third`,
-`mean_last_third`; the thirds share the samples at their boundaries when the count doesn't divide
-by 3). NaN in the samples a feature reads gives NaN for that channel; a window with fewer than 2
-samples gives a NaN row. Planned feature extensions are tracked in the
+squares over the window), peak (the largest value), minimum (the smallest), variance (ddof 0),
+skewness and excess kurtosis (ddof 0, as `scipy.stats`; NaN for a constant channel), and the
+k-segment means: the mean over each of k equal parts of the window's samples, for k = 2, 3, 5 and
+10 (`mean_segment_1_of_5` to `mean_segment_5_of_5`). Neighbouring segments share the samples at
+their boundary when the count doesn't divide by k, so none is empty. The thirds keep their first
+names (`mean_first_third`, `mean_middle_third`, `mean_last_third`) and equal the 3-segment means.
+NaN in the samples a feature reads gives NaN for that channel; a window with fewer than 2 samples
+gives a NaN row. Planned feature extensions are tracked in the
 [roadmap](../development/roadmap.md).
 
 - **Model input** (`FeatureInput`): a tap (`filtered` by default), its channels by name
