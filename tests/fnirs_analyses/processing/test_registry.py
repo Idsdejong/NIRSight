@@ -20,6 +20,8 @@ def test_the_kinds_and_methods_are_the_specs() -> None:
         "moving_average": ["standard"],
         "exponential_moving_average": ["standard"],
         "linear_detrend": ["standard"],
+        "common_average": ["standard"],
+        "cbsi": ["standard"],
     }
 
 
@@ -31,6 +33,12 @@ def test_conversions_take_one_domain_and_filters_every_domain() -> None:
     assert (STAGES["beer_lambert"].domains, STAGES["beer_lambert"].converts_to) == (("od",), "hb")
     for kind in ("butterworth", "moving_average", "exponential_moving_average", "linear_detrend"):
         assert (STAGES[kind].domains, STAGES[kind].converts_to) == (DOMAINS, None)
+    # Referencing needs comparable channels, CBSI each pair's HbO and HbR.
+    assert (STAGES["common_average"].domains, STAGES["common_average"].converts_to) == (
+        ("od", "hb"),
+        None,
+    )
+    assert (STAGES["cbsi"].domains, STAGES["cbsi"].converts_to) == (("hb",), None)
 
 
 @pytest.mark.parametrize(("kind", "method"), METHODS)

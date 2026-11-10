@@ -22,7 +22,8 @@ stage sits where its kind allows. The pipeline exposes four taps, each with its 
   are attributes; `process(times, values) -> values` keeps its state between chunks.
 - **Kinds and methods** (`processing/registry.py`, `STAGES`): a `StageKind` has a label, the
   domains it takes (`raw`, `od`, `hb`) and what it converts to. Optical density takes `raw` and
-  gives `od`; Beer–Lambert takes `od` and gives `hb`; the filter kinds take any domain. Each kind
+  gives `od`; Beer–Lambert takes `od` and gives `hb`; the filter kinds take any domain, the common
+  average `od` and `hb`, and CBSI `hb`. Each kind
   has methods; a `Method` (`processing/base.py`) holds its params dataclass, its factory (None for
   a placeholder), its status, its source, its assumed parts and, for linear filters, its frequency
   response `gain(params, context, freqs)`.
@@ -35,6 +36,8 @@ stage sits where its kind allows. The pipeline exposes four taps, each with its 
   | `moving_average` | `standard` (TS's moving average) |
   | `exponential_moving_average` | `standard` (TS's EMA) |
   | `linear_detrend` | `standard` (TS's structure, exact least squares) |
+  | `common_average` | `standard` (the median per measure) |
+  | `cbsi` | `standard` (Cui, Bray & Reiss 2010, α from the samples so far) |
 
   - **Statuses:** `standard` (our textbook definition), `placeholder` (not written yet; it can't
     be built), `unverified` (written from [method rules](methods.md#method-rules), no reference export compared yet),
@@ -76,6 +79,23 @@ stage sits where its kind allows. The pipeline exposes four taps, each with its 
     differs from MNE's defaults by design. The [matched-coefficient comparison](../development/experiments/reference-run.md#beerlambert-oracle)
     records the numerical agreement and MNE's rounding.
 - **Butterworth (standard):** a band-pass, `scipy` SOS, causal (rule 3).
+- **Common average (standard):** each channel minus the median, at the same sample, of the finite
+  channels of its measure (`hbo`, `hbr`, `hbt`, or a wavelength in OD), which removes a signal
+  every pair shares, such as systemic physiology. The median is a robust mean, so a few bad
+  channels can't pull the reference far. A measure with no finite channel at a sample gives NaN
+  there. It has no state.
+- **CBSI (standard):** correlation-based signal improvement (Cui, Bray & Reiss 2010). Per pair,
+  with `x` its HbO and `y` its HbR, `x₀ = (x − α·y) / 2`, `y₀ = −x₀ / α` and HbT `x₀ + y₀`, with
+  `α = SD(x) / SD(y)` (ddof 0). A response moves HbO and HbR apart and noise moves them together,
+  so CBSI keeps the first and removes the second.
+  - Cui et al. took the SDs over the whole recording. Here they are over the pair's samples from
+    the baseline's end up to and including the current one, from running sums in one `cumsum`, so
+    the output is causal and the chunking never changes it. Hb exists only from the baseline's
+    end, so α can't be frozen earlier.
+  - Rows before the baseline's end pass unchanged and aren't counted. A row where a pair's HbO or
+    HbR isn't finite gives NaN for the pair and isn't counted. α needs two counted samples and a
+    spread in both; until then the pair is NaN.
+  - Every pair needs `hbo` and `hbr`, or the stage is unavailable.
 - **TS's methods:** the rules are in [method rules](methods.md#method-rules). Optical density's, Beer–Lambert's and
   Butterworth's `ts_implementation`, the moving average and the EMA (TS's) match TS's exports
   (`data` tests); `TS_INSPIRED` is built from them. Butterworth's `dspfilters` shares the
@@ -95,7 +115,9 @@ stage sits where its kind allows. The pipeline exposes four taps, each with its 
 - **Frequency responses** (`processing/frequency_response.py`): `stage_gains(preset, context,
   freqs)` gives each enabled filter stage's complex response from its method's `gain`, at the
   frequencies of the source's rate; `chain_gain` multiplies them. Optical density and
-  Beer–Lambert act on each sample alone and aren't listed. A stage without a response (the linear
+  Beer–Lambert act on each sample alone and aren't listed. The common average and CBSI combine
+  channels at each sample and filter nothing in time, so their response is 1 and their delay 0. A
+  stage without a response (the linear
   detrend changes with every sample; a placeholder; a band above Nyquist) says why, and the chain
   leaves it out.
 - **Group delays** (same module): `stage_delays(preset, context, freqs)` gives each filter stage's

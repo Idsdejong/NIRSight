@@ -135,6 +135,8 @@ def test_every_filter_kind_may_be_added() -> None:
         "Moving average",
         "Exponential moving average",
         "Linear detrend",
+        "Common average",
+        "CBSI",
     ]
 
 
@@ -260,7 +262,7 @@ def test_the_whole_view(snapshot: Snapshot) -> None:
         "TS-inspired",
         "stages run top to bottom · each stage picks a method",
     )
-    assert len(view.cards) == 3 and len(view.add) == 4
+    assert len(view.cards) == 3 and len(view.add) == 6
     assert (view.error.status, view.error.label, view.error.value) == (
         Status.BAD,
         "Not changed",

@@ -38,9 +38,11 @@ def test_the_domain_follows_the_conversions(index: int, domain: str) -> None:
     assert domain_at(REFERENCE, index) == domain
 
 
-def test_every_filter_kind_may_go_anywhere_but_conversions_never() -> None:
-    for index in range(len(REFERENCE.stages) + 1):
-        assert insertable_kinds(REFERENCE, index) == FILTER_KINDS
+def test_every_filter_kind_may_go_where_its_domain_is_but_conversions_never() -> None:
+    assert insertable_kinds(REFERENCE, 0) == FILTER_KINDS
+    assert insertable_kinds(REFERENCE, 1) == (*FILTER_KINDS, "common_average")
+    for index in (2, 3):
+        assert insertable_kinds(REFERENCE, index) == (*FILTER_KINDS, "common_average", "cbsi")
 
 
 def test_a_position_outside_the_preset_raises() -> None:

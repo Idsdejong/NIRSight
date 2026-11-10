@@ -19,6 +19,8 @@ from fnirs_analyses.processing import (
     beer_lambert,
     beer_lambert_ts_implementation,
     butterworth_dspfilters,
+    cbsi,
+    common_average,
     exponential_moving_average,
     filters,
     linear_detrend,
@@ -88,6 +90,10 @@ STAGES: dict[str, StageKind] = {
     "linear_detrend": StageKind(
         "Linear detrend", DOMAINS, None, {"standard": linear_detrend.METHOD}
     ),
+    "common_average": StageKind(
+        "Common average", ("od", "hb"), None, {"standard": common_average.METHOD}
+    ),
+    "cbsi": StageKind("CBSI", ("hb",), None, {"standard": cbsi.METHOD}),
 }
 
 
