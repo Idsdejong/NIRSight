@@ -125,6 +125,8 @@ def test_add_stage_appends_the_chosen_kind(tab: PipelineTab) -> None:
         "Moving average",
         "Exponential moving average",
         "Linear detrend",
+        "Common average",
+        "CBSI",
     ]
 
     actions[3].trigger()
