@@ -11,7 +11,7 @@ import time
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 
-from tools.experiments.signal_cache import SignalCache, cut_key, signal_key
+from tools.experiments.signal_cache import SignalCache, cut_key, prepared_key, signal_key
 from tools.experiments.splits import Split
 from tools.experiments.sweep import (
     CAUSAL,
@@ -141,7 +141,7 @@ def dry_run(
         len({item.subject for item in splits}),
         len(splits),
         len(configurations),
-        len({item.baseline_rule for item in setups}),
+        len({prepared_key(item) for item in setups}),
         len({signal_key(item) for item in setups}),
         len({cut_key(item) for item in setups}),
         min(replays, total_pairs) if regime.replayable else 0,

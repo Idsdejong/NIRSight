@@ -8,6 +8,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
+from fnirs_analyses.analysis.quality import QualityThresholds
 from fnirs_analyses.classify.scoring import score_trials
 from fnirs_analyses.processing.presets import TS_INSPIRED, Preset, StageSettings
 from fnirs_analyses.session.dataset import load_config, prepare_recording
@@ -21,6 +22,7 @@ from tools.experiments.batch_scoring import (
     replay_settings,
     score_groups,
 )
+from tools.experiments.signal_cache import SignalCache
 from tools.training.training import (
     TrainingItem,
     TrainingSetup,
@@ -74,6 +76,46 @@ def test_only_windows_after_the_trained_span_are_predicted_on_the_trained_record
     status = replay(model, first, SETUP, tmp_path)
     assert len(status.predictions) == len(predictions) > 0
     check_against_session(predictions, status, SETUP.classes, prepared.translated_markers)
+
+
+def strict_thresholds(path: Path) -> QualityThresholds:
+    """Return thresholds that flag the pairs of the run at ``path`` with an SCI below the
+    median bad, and keep the others."""
+    sci = float(np.median(prepare_recording(path).flags.metrics.sci))
+    return QualityThresholds(sci_good=sci, sci_bad=sci)
+
+
+def test_a_session_replays_with_the_setups_thresholds(
+    runs: tuple[Path, Path], tmp_path: Path
+) -> None:
+    first, second = runs
+    setup = replace(SETUP, thresholds=strict_thresholds(second))
+    model = train([TrainingItem(first)], setup, "m", "lda", shrinkage_lda)
+    prepared = prepare_recording(second, thresholds=setup.thresholds)
+    windows = prepared_windows(prepared, setup)
+
+    status = replay(model, second, setup, tmp_path)
+
+    assert replay_settings(second, setup).thresholds == setup.thresholds
+    assert 0 < len(windows.imputed) < len(windows.feature_input.pairs())
+    assert prepared_windows(prepare_recording(second), setup).imputed == ()  # the dataset's
+    predictions = held_out_predictions(model, windows)
+    check_against_session(predictions, status, setup.classes, prepared.translated_markers)
+
+
+def test_the_cache_shares_a_signal_between_thresholds(runs: tuple[Path, Path]) -> None:
+    _, second = runs
+    strict = replace(SETUP, thresholds=strict_thresholds(second))
+    signals = SignalCache()
+
+    assert signals.signal(second, strict) is signals.signal(second, SETUP)
+    assert signals.prepared(second, strict) is not signals.prepared(second, SETUP)
+    assert signals.cut(second, SETUP).imputed == ()
+    assert (
+        signals.cut(second, strict).imputed
+        == prepared_windows(prepare_recording(second, thresholds=strict.thresholds), strict).imputed
+        != ()
+    )
 
 
 def test_a_session_replays_the_setups_signal_and_not_the_datasets(

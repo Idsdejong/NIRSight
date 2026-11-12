@@ -325,11 +325,13 @@ def _pairs(channels: tuple[ChannelInfo, ...]) -> tuple[str, ...]:
 
 
 def prepare_recording(
-    path: str | os.PathLike[str], baseline_rule: BaselineRule | None = None
+    path: str | os.PathLike[str],
+    baseline_rule: BaselineRule | None = None,
+    thresholds: QualityThresholds | None = None,
 ) -> PreparedRun:
     """Return the dataset recording at ``path`` as a session holds it once every sample has
-    arrived, with its dataset's marker map, thresholds and baseline rule (``baseline_rule`` replaces
-    the rule when given).
+    arrived, with its dataset's marker map, thresholds and baseline rule (``baseline_rule`` and
+    ``thresholds`` replace the dataset's when given).
 
     Reading can write the BIDS files the recording lacks (``read_bids_recording``). Raise
     ``ValueError`` for a file in no dataset or with no BIDS name, or when the baseline can't be
@@ -342,6 +344,8 @@ def prepare_recording(
     settings = load_config(dataset).settings
     if baseline_rule is not None:
         settings = replace(settings, baseline_rule=baseline_rule)
+    if thresholds is not None:
+        settings = replace(settings, thresholds=thresholds)
     return prepare_run(read_bids_recording(path), settings, ref)
 
 

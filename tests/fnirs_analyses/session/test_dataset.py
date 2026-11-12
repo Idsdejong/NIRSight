@@ -202,6 +202,7 @@ def test_a_recording_is_prepared_with_its_datasets_settings(tmp_path: Path) -> N
 
     prepared = prepare_recording(target)
     other_rule = prepare_recording(target, FirstSeconds(5.0))
+    other_thresholds = prepare_recording(target, thresholds=QualityThresholds(sci_bad=0.7))
 
     assert prepared.ref == recording_ref(target)
     assert prepared.settings.thresholds == thresholds
@@ -209,6 +210,9 @@ def test_a_recording_is_prepared_with_its_datasets_settings(tmp_path: Path) -> N
     assert prepared.settings.markers == helpers.SYNTHETIC_MARKERS
     assert other_rule.baseline == BaselineWindow(0.0, 5.0)
     assert other_rule.settings.markers == helpers.SYNTHETIC_MARKERS
+    assert other_thresholds.settings.thresholds == QualityThresholds(sci_bad=0.7)
+    assert other_thresholds.flags.thresholds == QualityThresholds(sci_bad=0.7)
+    assert other_thresholds.baseline == prepared.baseline
 
 
 def test_a_recording_outside_a_dataset_cant_be_prepared(tmp_path: Path) -> None:

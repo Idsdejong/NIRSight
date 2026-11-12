@@ -5,7 +5,7 @@ later ones:
 
 1. **Prepare** (``prepare_recording``, the program's): read with its BIDS files and held as a
    session holds it, with the same code: the session axis, the baseline from the setup's rule and
-   the dataset's marker map, and the quality flags frozen with the dataset's thresholds.
+   the dataset's marker map, and the quality flags frozen with the setup's thresholds.
 2. **Process** (``process_run``, the program's): the run through the setup's preset in one push.
 3. **Cut and label** (``cut_windows``, then ``label_windows``): the model's tap cut by the live
    model's ``WindowCutter``, so a window's features are the numbers a session computes at the same
@@ -13,8 +13,8 @@ later ones:
    imputer fills them.
 
 ``recording_windows`` does all three. The setup (preset, baseline rule, processing rate, windows,
-model input, classes) is the same for every recording; per dataset come only its marker map and its
-quality thresholds, from its ``nirsight.json``.
+model input, classes, quality thresholds) is the same for every recording; per dataset comes only
+its marker map, from its ``nirsight.json``, and its thresholds when the setup has none.
 
 The model records what it was trained on (``ModelInfo.training``), so a session never predicts
 over that time.
@@ -39,6 +39,7 @@ from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import StandardScaler
 from sklearn.svm import SVC
 
+from fnirs_analyses.analysis.quality import QualityThresholds
 from fnirs_analyses.classify.checks import RATE_TOLERANCE, imputed_pairs
 from fnirs_analyses.classify.feature_stream import WindowCutter
 from fnirs_analyses.classify.features import FeatureInput
@@ -72,6 +73,9 @@ class TrainingSetup:
     - ``window``: window length, step and label delay.
     - ``tap``, ``measures`` and ``features``: the model input, the tap's channels of ``measures``
       with ``features`` each.
+    - ``thresholds``: when a pair is flagged bad, so the model reads its features as missing; None:
+      the dataset's. The model doesn't hold them, so a session that predicts with it needs the
+      same thresholds in its settings.
     """
 
     classes: Classes
@@ -82,6 +86,7 @@ class TrainingSetup:
     tap: Tap = "filtered"
     measures: tuple[str, ...] = ("hbo", "hbr")
     features: tuple[str, ...] = ("mean", "slope")
+    thresholds: QualityThresholds | None = None
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "measures", tuple(self.measures))
@@ -91,15 +96,15 @@ class TrainingSetup:
     def from_dataset(
         cls, dataset: str | os.PathLike[str], classes: Classes, **options: Any
     ) -> TrainingSetup:
-        """Return the setup with the preset, baseline rule and processing rate of the dataset's
-        ``nirsight.json``; ``options`` set the other fields."""
+        """Return the setup with the preset, baseline rule, processing rate and quality
+        thresholds of the dataset's ``nirsight.json``; ``options`` set the other fields."""
         settings = load_config(dataset).settings
         return cls(
             classes,
             settings.view_preset,
             settings.baseline_rule,
             settings.processing_sample_rate_hz,
-            **options,
+            **{"thresholds": settings.thresholds, **options},
         )
 
 
@@ -221,7 +226,7 @@ def recording_windows(path: str | os.PathLike[str], setup: TrainingSetup) -> Rec
     Raise ``ValueError`` for a file in no dataset or with no BIDS name, or when the baseline
     can't be resolved.
     """
-    return prepared_windows(prepare_recording(path, setup.baseline_rule), setup)
+    return prepared_windows(prepare_recording(path, setup.baseline_rule, setup.thresholds), setup)
 
 
 def training_windows(

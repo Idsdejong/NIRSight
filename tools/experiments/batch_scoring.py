@@ -57,13 +57,17 @@ def score_groups(
 
 def replay_settings(path: str | os.PathLike[str], setup: TrainingSetup) -> SessionSettings:
     """Return the settings of a session that computes the signal ``setup`` trains on, for the
-    dataset recording at ``path``: its dataset's, with the setup's signal settings."""
-    return replace(
+    dataset recording at ``path``: its dataset's, with the setup's signal settings and quality
+    thresholds."""
+    settings = replace(
         load_config(dataset_of(path)).settings,
         view_preset=setup.preset,
         baseline_rule=setup.baseline_rule,
         processing_sample_rate_hz=setup.processing_sample_rate_hz,
     )
+    if setup.thresholds is None:
+        return settings
+    return replace(settings, thresholds=setup.thresholds)
 
 
 def replay(

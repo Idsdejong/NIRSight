@@ -378,6 +378,7 @@ def configuration_record(
         "tap": setup.tap,
         "measures": list(setup.measures),
         "features": list(setup.features),
+        "thresholds": None if setup.thresholds is None else setup.thresholds.to_dict(),
         "group_delay_seconds": group_delay_seconds,
     }
 

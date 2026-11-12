@@ -17,7 +17,7 @@ computes at the same end, and a caller can keep an earlier step while it varies 
 
 1. **Prepare** (`session.dataset.prepare_recording`, a `PreparedRun`): `read_bids_recording`, the
    session axis (s since the first sample), the baseline from the setup's rule, the recording's
-   markers and its dataset's marker map, and the quality flags frozen with the dataset's
+   markers and its dataset's marker map, and the quality flags frozen with the setup's
    thresholds. `session/preparation.py` holds these steps; the session calls the same functions,
    and a test checks that a prepared run equals a session that received every sample.
 2. **Process** (`session.preparation.process_run`, a `ViewPipeline`): one push through the preset.
@@ -28,10 +28,13 @@ computes at the same end, and a caller can keep an earlier step while it varies 
    class of each end at `e − D` (`expected_classes`).
 
 A `TrainingSetup` is the same for every recording: the classes, the preset, the baseline rule,
-the processing sample rate, the windows and the model input (tap, measures, features), for
-example `measures=("hbo",), features=("mean", "minimum", "mean_last_third")`.
-`TrainingSetup.from_dataset` reads the first three of the signal settings from a dataset's
-`nirsight.json`. Per dataset come only its marker map and its quality thresholds.
+the processing sample rate, the windows, the model input (tap, measures, features), for
+example `measures=("hbo",), features=("mean", "minimum", "mean_last_third")`, and the quality
+thresholds that flag a pair bad (None: the dataset's). `TrainingSetup.from_dataset` reads the
+preset, the baseline rule, the processing rate and the thresholds from a dataset's
+`nirsight.json`. Per dataset comes only its marker map. A model doesn't hold its thresholds, so a
+session that runs it needs the same ones in its settings; a replay sets them
+(`replay_settings`).
 
 - `recording_windows(path, setup)` gives every window, doing the three steps;
   `training_windows(path, setup, until)`
@@ -204,8 +207,10 @@ A `ConfigurationScore` is one split of a subject under one configuration.
   processed signals. A model's name holds its split, so two splits' replays never share a file.
 - `check_budget` fails a grid in which the models of a scheme have different numbers of
   configurations.
-- `SignalCache` (`signal_cache.py`) processes a subject's run once per preset and cuts it once per
-  feature set, for that subject's job only. Subjects run in parallel with joblib, with `seed` passed
+- `SignalCache` (`signal_cache.py`) prepares a subject's run once per baseline rule and set of
+  thresholds, processes it once per preset and cuts it once per feature set and set of thresholds,
+  for that subject's job only. Thresholds change only which pairs a cut leaves missing, so every
+  set of them shares one processed signal. Subjects run in parallel with joblib, with `seed` passed
   to every estimator.
 - In every run, `replays` pairs of split and configuration, chosen from `seed`, are replayed in a
   headless session (at least one, or the sweep refuses to run). Any prediction that differs raises

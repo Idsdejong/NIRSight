@@ -172,6 +172,7 @@ def test_the_setup_takes_the_signal_settings_from_the_dataset(
     assert setup.preset.name == "Reference"
     assert setup.processing_sample_rate_hz is None
     assert setup.window == WindowSpec(8, 1, 4)
+    assert setup.thresholds == load_config(folder).settings.thresholds
 
 
 def test_two_datasets_train_one_model_saved_in_both(

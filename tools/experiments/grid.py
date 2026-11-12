@@ -260,6 +260,7 @@ class Grid:
             self.setup.tap,
             _parts(point["measures"]),
             _parts(point["features"]),
+            self.setup.thresholds,
         )
         return Configuration(
             point_id(point),
