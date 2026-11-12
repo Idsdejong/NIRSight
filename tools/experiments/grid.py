@@ -1,11 +1,12 @@
 """Grids: a sweep's configurations from named axes, one factor at a time and a seeded sample.
 
 A **point** gives every axis of ``AXES`` a value, plus the model's ``setting``: the signal
-(``filter``, ``low_pass_hz``, ``high_pass``, ``order``, ``method``), the windows
-(``window_seconds``, ``delay_seconds``) and the input (``measures``, ``features``, ``kept``).
-``Grid.configuration`` turns a model and a point into a sweep ``Configuration``. Values are plain
-(text, numbers, None), so a point goes into ``settings.json`` as it is, and a configuration's id is
-a short hash of its values: the same point always gets the same id.
+(``filter``, ``low_pass_hz``, ``high_pass``, ``order``, ``method``, ``common_average``, ``cbsi``),
+the quality thresholds (``quality``), the windows (``window_seconds``, ``delay_seconds``) and the
+input (``measures``, ``features``, ``kept``, ``spatial_pca``). ``Grid.configuration`` turns a model
+and a point into a sweep ``Configuration``. Values are plain (text, numbers, None), so a point goes
+into ``settings.json`` as it is, and a configuration's id is a short hash of its values: the same
+point always gets the same id.
 
 - **One factor at a time**: around the base point, every other value of every axis, for every
   model. RQ4's figure of accuracy against delay reads them.
@@ -16,10 +17,15 @@ a short hash of its values: the same point always gets the same id.
   points that make the same configuration are one point. A point no stage can build is left out:
   the standard Butterworth is a band-pass, so it needs a high-pass edge.
 - **What a model reads**: a ``ModelSpec`` says which feature sets it accepts; a model that reads
-  none of the base point's starts from the first one it accepts.
+  none of the base point's starts from the first one it accepts. A model that reads the input's
+  layout (each channel's features as a series: the tangent space, MiniRocket) is given it, and
+  keeps every feature.
+- **Wrapped estimators**: ``kept`` wraps the model's factory in ``select_best`` and
+  ``spatial_pca`` wraps the result in ``spatial_pca`` (fitted on the ``rest`` class); each wrapper
+  puts ``pipeline__`` before the model's parameter names.
 
-``SPACE`` and ``BASE`` are the sweep plan's axes (``reports/sweep-plan.md``) that exist so far, and
-``MODELS`` its models with their settings.
+``SPACE`` and ``BASE`` are the sweep plan's axes (``reports/sweep-plan.md``), and ``MODELS`` its
+models with their settings.
 """
 
 from __future__ import annotations
@@ -29,10 +35,12 @@ import json
 import math
 import zlib
 from collections.abc import Iterable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 import numpy as np
 
+from fnirs_analyses.analysis.quality import QualityThresholds
+from fnirs_analyses.classify.features import segment_names
 from fnirs_analyses.classify.windows import WindowSpec
 from fnirs_analyses.processing.base import PipelineContext
 from fnirs_analyses.processing.exponential_moving_average import ExponentialMovingAverageParams
@@ -45,9 +53,14 @@ from tools.experiments.sweep import Configuration
 from tools.training.training import (
     EstimatorFactory,
     TrainingSetup,
+    knn,
     logistic_regression,
+    minirocket,
+    rbf_svm,
+    riemann_lr,
     select_best,
     shrinkage_lda,
+    spatial_pca,
     svm,
     xgboost,
 )
@@ -59,17 +72,31 @@ MOVING_AVERAGE = "moving_average"
 EXPONENTIAL_MOVING_AVERAGE = "exponential_moving_average"
 DETREND = "detrend"  # as a filter family: a linear detrend alone; as a high-pass: the detrend
 NO_HIGH_PASS = "off"
+OFF, ON = "off", "on"  # a stage of its own, left out or added after the filter
 ALL_FEATURES = "all"
 STANDARD = "standard"
 TS_IMPLEMENTATION = "ts_implementation"
-SIGNAL_AXES = ("filter", "low_pass_hz", "high_pass", "order", "method")
-AXES = (*SIGNAL_AXES, "window_seconds", "delay_seconds", "measures", "features", "kept")
+DATASET_THRESHOLDS = "dataset"  # the dataset's own quality thresholds
+SEGMENTS = "segments-"  # a feature set of the k-segment means: "segments-10"
+SIGNAL_AXES = ("filter", "low_pass_hz", "high_pass", "order", "method", "common_average", "cbsi")
+AXES = (
+    *SIGNAL_AXES,
+    "quality",
+    "window_seconds",
+    "delay_seconds",
+    "measures",
+    "features",
+    "kept",
+    "spatial_pca",
+)
 SETTING = "setting"  # the point's key for the model's setting
+# What a model that reads the layout is given: each channel's features, and the measures.
+FEATURES_PER_CHANNEL = "features_per_channel"
+BLOCKS = "blocks"
 STEP_SECONDS = 1.0
 ID_LENGTH = 10  # hex digits of a configuration's id
 MAX_DRAWS = 100_000  # per model, before a random sample gives up
-
-THIRDS = "mean_first_third+mean_middle_third+mean_last_third"
+NEVER_PERCENT = 1e9  # a CV no pair reaches: thresholds that flag no pair for its CV
 
 
 @dataclass(frozen=True, slots=True)
@@ -81,16 +108,26 @@ class ModelSpec:
     - ``settings``: its hyperparameter settings by label, each the ``set_params`` values for its
       own pipeline's step names; the first is its default.
     - ``accepts``: the feature sets (``"mean+slope"``) it can read; None: every one.
+    - ``layout``: for a model that reads each channel's features as a series, the ``set_params``
+      names that take the input's layout, each ``FEATURES_PER_CHANNEL`` or ``BLOCKS`` (the
+      measures). Such a model keeps every feature.
     """
 
     name: str
     factory: EstimatorFactory
     settings: Mapping[str, Mapping[str, object]]
     accepts: frozenset[str] | None = None
+    layout: Mapping[str, str] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
         if not self.settings:
             raise ValueError(f"Model {self.name} needs one or more settings; the first is its own")
+        for name, what in self.layout.items():
+            if what not in (FEATURES_PER_CHANNEL, BLOCKS):
+                raise ValueError(
+                    f"Model {self.name}: {name} takes {what!r}; use {FEATURES_PER_CHANNEL} or "
+                    f"{BLOCKS}"
+                )
 
     @property
     def default_setting(self) -> str:
@@ -108,13 +145,14 @@ class Grid:
 
     - ``scheme``: the label scheme's name.
     - ``setup``: the dataset's (``TrainingSetup.from_dataset``) for the scheme. Its classes,
-      baseline rule, processing rate and tap are kept; its preset gives the standard optical
-      density and Beer–Lambert stages.
+      baseline rule, processing rate, tap and thresholds are kept; its preset gives the standard
+      optical density and Beer–Lambert stages.
     - ``axes``: each axis of ``AXES`` and its values.
     - ``base``: the point one factor at a time varies from, without a setting: each model's is
       its default.
     - ``models``: the models, in order.
     - ``n_pairs``: the dataset's source–detector pairs, which set an input's number of features.
+    - ``rest``: the class whose windows spatial PCA is fitted on, by name; None: every window.
     """
 
     scheme: str
@@ -123,6 +161,7 @@ class Grid:
     base: Mapping[str, Value]
     models: tuple[ModelSpec, ...]
     n_pairs: int
+    rest: str | None = None
 
     def __post_init__(self) -> None:
         for what, found in (("axes", self.axes), ("base", self.base)):
@@ -133,6 +172,13 @@ class Grid:
         for axis in AXES:
             if self.base[axis] not in self.axes[axis]:
                 raise ValueError(f"The base's {axis} {self.base[axis]!r} isn't one of its values")
+        for label in self.axes["quality"]:
+            if label != DATASET_THRESHOLDS and label not in QUALITY:
+                raise ValueError(f"Unknown quality {label!r}; use one of {', '.join(QUALITY)}")
+        if self.rest is not None and self.rest not in self.setup.classes.names:
+            raise ValueError(
+                f"Spatial PCA fits on the {self.rest} class, which {self.scheme} doesn't have"
+            )
         names = [model.name for model in self.models]
         if not names or len(set(names)) != len(names):
             raise ValueError(f"A grid needs one or more models, each named once; got {names}")
@@ -144,7 +190,7 @@ class Grid:
 
     def n_features(self, point: Mapping[str, Value]) -> int:
         """Return the number of features the point's input has."""
-        return self.n_pairs * len(_parts(point["measures"])) * len(_parts(point["features"]))
+        return self.n_pairs * len(_parts(point["measures"])) * len(feature_names(point["features"]))
 
     def base_of(self, model: ModelSpec) -> dict[str, Value]:
         """Return the model's base point: the grid's, with its default setting and, when it
@@ -168,6 +214,8 @@ class Grid:
             return None
         if found["kept"] != ALL_FEATURES and int(found["kept"]) >= self.n_features(found):
             found["kept"] = ALL_FEATURES
+        if model.layout and found["kept"] != ALL_FEATURES:
+            return None  # selecting columns would lose the layout the model reads
         return found
 
     def one_at_a_time(self, model: ModelSpec) -> list[dict[str, Value]]:
@@ -248,9 +296,21 @@ class Grid:
 
     def configuration(self, model: ModelSpec, point: Mapping[str, Value]) -> Configuration:
         """Return the configuration of ``model`` at the normalised ``point``."""
-        kept = point["kept"]
-        factory = model.factory if kept == ALL_FEATURES else select_best(model.factory, int(kept))
-        prefix = "" if kept == ALL_FEATURES else "pipeline__"  # SelectBest's last step
+        measures, features = _parts(point["measures"]), feature_names(point["features"])
+        factory, wrappers = model.factory, 0
+        if point["kept"] != ALL_FEATURES:
+            factory, wrappers = select_best(factory, int(point["kept"])), wrappers + 1
+        if point["spatial_pca"]:
+            fit_class = None if self.rest is None else self.setup.classes.names.index(self.rest)
+            components = int(point["spatial_pca"])
+            factory = spatial_pca(factory, components, len(features), fit_class)
+            wrappers += 1
+        prefix = "pipeline__" * wrappers  # each wrapper's last step is the estimator it wraps
+        layout = {FEATURES_PER_CHANNEL: len(features), BLOCKS: len(measures)}
+        parameters = {
+            **model.settings[str(point[SETTING])],
+            **{name: layout[what] for name, what in model.layout.items()},
+        }
         setup = TrainingSetup(
             self.setup.classes,
             self.preset(point),
@@ -258,9 +318,9 @@ class Grid:
             self.setup.processing_sample_rate_hz,
             WindowSpec(float(point["window_seconds"]), STEP_SECONDS, float(point["delay_seconds"])),
             self.setup.tap,
-            _parts(point["measures"]),
-            _parts(point["features"]),
-            self.setup.thresholds,
+            measures,
+            features,
+            self.thresholds(point),
         )
         return Configuration(
             point_id(point),
@@ -268,12 +328,15 @@ class Grid:
             model.name,
             setup,
             factory,
-            {
-                f"{prefix}{name}": value
-                for name, value in model.settings[str(point[SETTING])].items()
-            },
+            {f"{prefix}{name}": value for name, value in parameters.items()},
             values=dict(point),
         )
+
+    def thresholds(self, point: Mapping[str, Value]) -> QualityThresholds | None:
+        """Return the point's quality thresholds; the setup's for ``"dataset"``."""
+        if point["quality"] == DATASET_THRESHOLDS:
+            return self.setup.thresholds
+        return QUALITY[str(point["quality"])]
 
     def preset(self, point: Mapping[str, Value]) -> Preset:
         """Return the point's preset; the dataset's own when its stages are the same."""
@@ -288,7 +351,7 @@ class Grid:
                 StageSettings("optical_density", TS_IMPLEMENTATION),
                 StageSettings("beer_lambert", TS_IMPLEMENTATION),
             )
-        stages = (*conversions, *_filter_stages(point))
+        stages = (*conversions, *_filter_stages(point), *_referencing_stages(point))
         if stages == self.setup.preset.stages:
             return self.setup.preset
         signal = ", ".join(
@@ -297,7 +360,8 @@ class Grid:
         return Preset(f"Sweep: {signal}", stages)
 
     def record(self) -> dict[str, object]:
-        """Return the grid for ``settings.json``: its axes, base, models and number of pairs."""
+        """Return the grid for ``settings.json``: its axes, base, models, number of pairs and the
+        rest class."""
         return {
             "scheme": self.scheme,
             "axes": {axis: list(self.axes[axis]) for axis in AXES},
@@ -307,11 +371,23 @@ class Grid:
                     "factory": factory_name(model.factory),
                     "settings": {label: dict(values) for label, values in model.settings.items()},
                     "accepts": None if model.accepts is None else sorted(model.accepts),
+                    "layout": dict(model.layout),
                 }
                 for model in self.models
             },
             "n_pairs": self.n_pairs,
+            "rest": self.rest,
+            "quality": {label: QUALITY[label].to_dict() for label in QUALITY},
         }
+
+
+def feature_names(value: Value) -> tuple[str, ...]:
+    """Return the features of a feature set: ``"mean+slope"`` gives mean and slope,
+    ``"segments-5"`` the five segment means."""
+    text = str(value)
+    if text.startswith(SEGMENTS):
+        return segment_names(int(text.removeprefix(SEGMENTS)))
+    return _parts(text)
 
 
 def point_id(point: Mapping[str, Value]) -> str:
@@ -350,6 +426,11 @@ def _filter_stages(point: Mapping[str, Value]) -> tuple[StageSettings, ...]:
     return (stage, StageSettings("linear_detrend")) if high_pass == DETREND else (stage,)
 
 
+def _referencing_stages(point: Mapping[str, Value]) -> tuple[StageSettings, ...]:
+    """Return the stages after the filter: the common average, then CBSI, each when on."""
+    return tuple(StageSettings(kind) for kind in ("common_average", "cbsi") if point[kind] == ON)
+
+
 def _parts(value: Value) -> tuple[str, ...]:
     return tuple(str(value).split("+"))
 
@@ -371,13 +452,23 @@ def _distinct(points: Iterable[dict[str, Value] | None]) -> list[dict[str, Value
     return list(found.values())
 
 
-# EDIT THESE CONSTANTS: the sweep plan's axes that exist (reports/sweep-plan.md#what-is-tuned).
+# EDIT THESE CONSTANTS: the sweep plan's axes (reports/sweep-plan.md#what-is-tuned).
+# The quality thresholds other than the dataset's own (finger-tapping-2025: SCI 0.6, CV 15 %).
+QUALITY: dict[str, QualityThresholds] = {
+    "none": QualityThresholds(sci_bad=-1.0, cv_bad_percent=NEVER_PERCENT),  # flags no pair
+    "sci-0.75-cv-10": QualityThresholds(sci_bad=0.75, cv_bad_percent=10.0),
+    "sci-0.8-cv-7.5": QualityThresholds(sci_bad=0.8, cv_bad_percent=7.5),
+}
+SEGMENT_SETS = tuple(f"{SEGMENTS}{count}" for count in (10, 5, 3, 2))
 SPACE: dict[str, tuple[Value, ...]] = {
     "filter": (BUTTERWORTH, MOVING_AVERAGE, EXPONENTIAL_MOVING_AVERAGE, DETREND),
     "low_pass_hz": (0.2, 0.1, 0.15, 0.3, 0.5),
     "high_pass": (0.01, 0.005, 0.02, NO_HIGH_PASS, DETREND),
     "order": (2, 1, 3, 4),
     "method": (STANDARD, TS_IMPLEMENTATION),
+    "common_average": (OFF, ON),
+    "cbsi": (OFF, ON),
+    "quality": (DATASET_THRESHOLDS, *QUALITY),
     "window_seconds": (10.0, 2.0, 3.0, 4.0, 5.0, 6.0, 8.0, 12.0),
     "delay_seconds": (0.0, 1.0, 2.0, 3.0, 4.0),
     "measures": ("hbo+hbr", "hbo", "hbr", "hbt"),
@@ -387,12 +478,14 @@ SPACE: dict[str, tuple[Value, ...]] = {
         "mean+peak",
         "mean+slope+peak+minimum",
         "mean+slope+peak+minimum+variance",
-        THIRDS,
+        "mean+slope+peak+minimum+variance+skewness+kurtosis",
+        *SEGMENT_SETS,
     ),
     "kept": (ALL_FEATURES, 10, 20, 40, 80),
+    "spatial_pca": (0, 1, 2),
 }
-# The program's defaults: the Reference preset's band-pass, 10 s windows, D = 0, mean and slope of
-# HbO and HbR, every feature.
+# The program's defaults: the Reference preset's band-pass, the dataset's thresholds, 10 s
+# windows, D = 0, mean and slope of HbO and HbR, every feature, no spatial PCA.
 BASE: dict[str, Value] = {axis: values[0] for axis, values in SPACE.items()}
 MODELS = (
     ModelSpec(
@@ -427,5 +520,50 @@ MODELS = (
             }
             for depth, trees in ((3, 200), (2, 100), (2, 300), (4, 100), (4, 300))
         },
+    ),
+    # C {1, 10} × γ {"scale", 0.001}; "scale" is 1 / the number of features, standardised.
+    ModelSpec(
+        "rbf_svm",
+        rbf_svm,
+        {
+            f"C-{c:g}-gamma-{gamma}": {
+                "calibratedclassifiercv__estimator__C": c,
+                "calibratedclassifiercv__estimator__gamma": gamma,
+            }
+            for c, gamma in ((1.0, "scale"), (10.0, "scale"), (1.0, 0.001), (10.0, 0.001))
+        },
+    ),
+    ModelSpec(
+        "knn",
+        knn,
+        {f"k-{k}": {"kneighborsclassifier__n_neighbors": k} for k in (5, 11, 21, 41)},
+    ),
+    # Ledoit–Wolf or a fixed shrinkage × C {1, 0.1}, on the segment means.
+    ModelSpec(
+        "riemann",
+        riemann_lr,
+        {
+            f"shrinkage-{shrinkage}-C-{c:g}": {
+                "tangentspacefeatures__shrinkage": shrinkage,
+                "logisticregression__C": c,
+            }
+            for shrinkage, c in (("auto", 1.0), ("auto", 0.1), (0.5, 1.0), (0.5, 0.1))
+        },
+        accepts=frozenset(SEGMENT_SETS),
+        layout={
+            "tangentspacefeatures__features_per_channel": FEATURES_PER_CHANNEL,
+            "tangentspacefeatures__blocks": BLOCKS,
+        },
+    ),
+    # On the 10 segment means: MiniRocket's kernels need 9 values or more.
+    ModelSpec(
+        "minirocket",
+        minirocket,
+        {
+            f"alpha-{alpha:g}": {"calibratedclassifiercv__estimator__alpha": alpha}
+            for alpha in (1.0, 0.1, 10.0, 100.0)
+        },
+        accepts=frozenset({f"{SEGMENTS}10"}),
+        layout={"minirocket__features_per_channel": FEATURES_PER_CHANNEL},
     ),
 )

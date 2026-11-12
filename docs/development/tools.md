@@ -241,10 +241,19 @@ A `ConfigurationScore` is one split of a subject under one configuration.
 [sweep plan](../../reports/sweep-plan.md#what-is-tuned)'s.
 
 - A point gives each axis a plain value (`filter`, `low_pass_hz`, `high_pass`, `order`, `method`,
-  `window_seconds`, `delay_seconds`, `measures`, `features`, `kept`) plus the model's `setting`.
-  `Grid.configuration(model, point)` builds the configuration: the preset from the signal axes (the
-  dataset's own when the stages are the same), the windows, the input and the model. Its id is the
-  first 10 hex digits of a hash of the values, so the same point always gets the same id.
+  `common_average`, `cbsi`, `quality`, `window_seconds`, `delay_seconds`, `measures`, `features`,
+  `kept`, `spatial_pca`) plus the model's `setting`. `Grid.configuration(model, point)` builds the
+  configuration: the preset from the signal axes (the dataset's own when the stages are the same),
+  the quality thresholds, the windows, the input and the model. Its id is the first 10 hex digits
+  of a hash of the values, so the same point always gets the same id.
+  - The common average and CBSI, when `"on"`, come after the filter, in that order.
+  - `quality` is `"dataset"` (the setup's thresholds) or a label of `QUALITY`: `"none"` flags no
+    pair (SCI below −1 or CV above 10⁹ %), `"sci-0.75-cv-10"` and `"sci-0.8-cv-7.5"`.
+  - A feature set is features joined by `+` (`"mean+slope"`) or `"segments-k"`, the k segment
+    means (`feature_names`).
+  - `spatial_pca` (0, 1 or 2) wraps the factory in `spatial_pca`, fitted on the grid's `rest`
+    class (`"rest"`, from the launcher's dataset entry; None: every window), outside any
+    `select_best`.
 - `Grid.configurations(one_at_a_time=, random_per_model=, seed=)`: for every model, its base point
   and every other value of each axis in turn, then a seeded random sample of its valid joint space
   that fills every model up to the same count. A model's sample is seeded by the seed and its name,
@@ -253,12 +262,18 @@ A `ConfigurationScore` is one split of a subject under one configuration.
   signal), and `kept` at or above the input's number of features becomes `"all"`. A point no stage
   can build is left out: the standard Butterworth is a band-pass, so it needs a high-pass edge. The
   moving average and EMA can turn their high-pass off or replace it with a linear detrend.
-- A `ModelSpec` gives a model's factory, its settings by label (the first is its default) and the
-  feature sets it accepts. A `kept` other than `"all"` wraps the factory in `select_best`, whose
-  estimator is the pipeline's last step, so the settings' names get `pipeline__` before them.
-- `SPACE`, `BASE` and `MODELS` are the sweep plan's existing axes, the program's defaults and the
-  four models. `Grid.record()` is what `settings.json` holds of a grid. `group_delay_seconds(preset,
-  context)` gives a preset's filter delay at 0.1 Hz, None when a stage's isn't known.
+- A `ModelSpec` gives a model's factory, its settings by label (the first is its default), the
+  feature sets it accepts and its `layout`: the `set_params` names that take the input's features
+  per channel or its number of measures, for a model that reads each channel's features as a series.
+  Such a model keeps every feature. A `kept` other than `"all"` wraps the factory in `select_best`,
+  and each wrapper's estimator is its pipeline's last step, so the settings' names get one
+  `pipeline__` before them per wrapper.
+- `SPACE`, `BASE` and `MODELS` are the sweep plan's axes, the program's defaults and the eight
+  models: LDA, logistic regression, linear SVM, XGBoost, RBF SVM, kNN, the Riemannian tangent space
+  with logistic regression (the segment means) and MiniRocket (the 10 segment means).
+  `Grid.record()` is what `settings.json` holds of a grid. `group_delay_seconds(preset, context)`
+  gives a preset's filter delay at 0.1 Hz, None when a stage's isn't known (a linear detrend; the
+  common average and CBSI add none).
 
 **Results** (`results.py`, `paper_numbers.py`), so a paper's numbers are never copied by hand:
 
@@ -348,8 +363,9 @@ stages on a BIDS dataset:
   holds the chosen ones.
 - `--dry-run` prints `dry_run`'s estimate and writes nothing.
 - A `SweepDataset` is one dataset: its folder, schemes, a subject's development and test splits
-  from its runs by number, the runs the inclusion rule reads, and the subjects the rule must give (a
-  guard against data or settings changing without notice). finger-tapping-2025 develops on run
+  from its runs by number, the runs the inclusion rule reads, the subjects the rule must give (a
+  guard against data or settings changing without notice) and the rest class spatial PCA fits
+  on. finger-tapping-2025 develops on run
   1 → 3 and 3 → 1 of the 16 with three runs, and tests run 1 → 2 of all 22. Sport2 and the own
   recording are placeholders.
 - `check_no_leak` refuses a development split that trains on or scores what a test split of its

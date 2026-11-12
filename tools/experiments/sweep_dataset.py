@@ -92,6 +92,8 @@ class SweepDataset:
     - ``inclusion_runs``: the runs the inclusion rule reads, by number: the reported test's.
     - ``included``: the subjects the rule must give, a guard against data or settings changing
       without notice; None to skip it.
+    - ``rest``: the class, in every scheme, whose windows spatial PCA is fitted on; None: every
+      window.
     """
 
     name: str
@@ -101,6 +103,7 @@ class SweepDataset:
     test: SplitMaker
     inclusion_runs: tuple[str, ...]
     included: tuple[str, ...] | None = None
+    rest: str | None = None
 
 
 def _finger_tapping_develop(subject: str, runs: Mapping[str, Path], longest: float) -> list[Split]:
@@ -131,6 +134,7 @@ DATASETS = {
         _finger_tapping_test,
         ("1", "2"),
         ("01", "05", "06", "09", "11", "20"),
+        rest="rest",
     ),
     # Sport2, once its markers are explained (reports/paper-structure.md#decisions): one run of
     # five rounds. Develop on rounds 1–2 → round 3 of all 20 (within_run_split then needs a last
@@ -162,6 +166,7 @@ def grids(dataset: SweepDataset) -> list[Grid]:
             BASE,
             MODELS,
             n_pairs,
+            dataset.rest,
         )
         for scheme in dataset.schemes
     ]

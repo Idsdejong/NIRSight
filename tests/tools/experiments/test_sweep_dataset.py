@@ -20,6 +20,7 @@ from tests.tools.experiments import rounds
 from tools.datasets.finger_tapping import L1, TAPS_PER_GROUP
 from tools.datasets.sport2 import CALIBRATION_ROUNDS, TAPS_PER_ROUND
 from tools.experiments import sweep_dataset
+from tools.experiments.grid import MODELS
 from tools.experiments.paper_numbers import read_rows
 from tools.experiments.results import read_chosen
 from tools.experiments.splits import ALL_TRIALS, between_runs_split, within_run_split
@@ -156,7 +157,7 @@ def test_a_development_record_once_committed_is_tested_once(
     )
 
     chosen = read_chosen(develop)
-    assert [item.pool for item in chosen] == ["lda", "logistic", "svm", "xgboost", "overall"]
+    assert [item.pool for item in chosen] == [*(model.name for model in MODELS), "overall"]
     settings = json.loads((develop / "settings.json").read_text(encoding="utf-8"))
     assert settings["exploratory"] is True
     assert {item["name"] for item in settings["splits"]} == {"run-1-to-3", "run-3-to-1"}

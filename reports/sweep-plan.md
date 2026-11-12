@@ -119,58 +119,58 @@ in the tools, unused here.
 
 ## What is tuned
 
-**Exists** means it can be swept today; **new** means it is built for the sweep. Everything is
-causal. Latency comes only from the filter's group delay and the window length (a window mean lags
-by about W/2). Both are axes, and the sweep records each configuration's group delay. L-numbers
-are rows of the [evidence map](evidence-map.md).
+Every axis below is built and in the grid ([grid.py](../tools/experiments/grid.py)); the notes say
+how. Everything is causal. Latency comes only from the filter's group delay and the window length
+(a window mean lags by about W/2). Both are axes, and the sweep records each configuration's group
+delay. L-numbers are rows of the [evidence map](evidence-map.md).
 
 ### Signal
 
 One preset per combination, processed once per run.
 
-| Axis | Values | Status | Delay | Source |
+| Axis | Values | Notes | Delay | Source |
 |---|---|---|---|---|
-| Filter family | Butterworth (`sosfilt`), moving average, EMA, detrend only | Exists | Group delay, recorded | Filter choice changes accuracy (Khan et al. 2020); Butterworth is the most common (Hocke et al. 2018); EMA in Cui et al. 2010 |
-| Low-pass | 0.1, 0.15, 0.2, 0.3, 0.5 Hz | Exists | Lower cutoff, more delay | 0.2 Hz now; 0.15 Hz in Khan et al. 2021 |
-| High-pass | off, 0.005, 0.01, 0.02 Hz; causal linear detrend | Exists; off and detrend only with the moving average and EMA, since the standard Butterworth is a band-pass | Small | Must stay well below the 0.05 Hz task cycle (10 s on, 10 s off) |
-| Order | 1–4 | Exists | Higher order, more delay | 4th order in Khan et al. 2020, 2021 |
-| OD / Beer–Lambert | Standard, TS implementation | Exists | None | M10.4 |
-| Bad-pair thresholds | Flag nothing; SCI 0.6 / CV 15 % (now); 0.75 / 10 %; 0.8 / 7.5 % | New | None (set at the baseline's end) | Pollonini et al. 2014, 2016; QT-NIRS (0.75); FRESH (L16) |
-| Common-average reference | off / on (a robust mean over pairs, per measure) | New | None (per sample) | Shared systemic physiology (L18); PCA form in Zhang et al. 2005 |
-| CBSI | off / on (α, the SD ratio, frozen at the baseline's end) | New | None (per sample) | Cui, Bray & Reiss 2010. It only matched HbO there (L2). |
+| Filter family | Butterworth (`sosfilt`), moving average, EMA, detrend only | – | Group delay, recorded | Filter choice changes accuracy (Khan et al. 2020); Butterworth is the most common (Hocke et al. 2018); EMA in Cui et al. 2010 |
+| Low-pass | 0.1, 0.15, 0.2, 0.3, 0.5 Hz | – | Lower cutoff, more delay | 0.2 Hz now; 0.15 Hz in Khan et al. 2021 |
+| High-pass | off, 0.005, 0.01, 0.02 Hz; causal linear detrend | Off and detrend only with the moving average and EMA, since the standard Butterworth is a band-pass | Small; a detrend's isn't known | Must stay well below the 0.05 Hz task cycle (10 s on, 10 s off) |
+| Order | 1–4 | – | Higher order, more delay | 4th order in Khan et al. 2020, 2021 |
+| OD / Beer–Lambert | Standard, TS implementation | – | None | M10.4 |
+| Common-average reference | off / on | The median over each measure's channels at each sample, after the filter | None | Shared systemic physiology (L18); PCA form in Zhang et al. 2005 |
+| CBSI | off / on | After the filter and the common average. α, the SD ratio of HbO to HbR, from each pair's samples since the baseline's end up to the current one: Hb exists only from the baseline's end, so α can't be frozen there | None | Cui, Bray & Reiss 2010. It only matched HbO there (L2). |
+| Bad-pair thresholds | The dataset's (SCI 0.6 / CV 15 %); flag nothing; 0.75 / 10 %; 0.8 / 7.5 % | Set at the baseline's end; they change which pairs a model reads as missing, not the signal. A model doesn't hold them, so a chosen pair of thresholds goes into the dataset's settings to run in the app | None | Pollonini et al. 2014, 2016; QT-NIRS (0.75); FRESH (L16) |
 
 ### Window and labels
 
-| Axis | Values | Status | Source |
-|---|---|---|---|
-| Window W | 2, 3, 4, 5, 6, 8, 10, 12 s | Exists | L6, L12; Benerradi et al. 2023; Hong, Naseer & Kim 2015 |
-| Label delay D | 0–4 s, whole seconds | Exists | [Paper plan](paper-structure.md#selection-without-test-leakage) |
-| Step | 1 s, fixed | – | The tools refuse > 1 s |
+| Axis | Values | Source |
+|---|---|---|
+| Window W | 2, 3, 4, 5, 6, 8, 10, 12 s | L6, L12; Benerradi et al. 2023; Hong, Naseer & Kim 2015 |
+| Label delay D | 0–4 s, whole seconds | [Paper plan](paper-structure.md#selection-without-test-leakage) |
+| Step | 1 s, fixed | The tools refuse > 1 s |
 
 ### Input
 
-| Axis | Values | Status | Source |
+| Axis | Values | Notes | Source |
 |---|---|---|---|
-| Measures | HbO, HbR, HbO+HbR, HbT | Exists | Cui et al. 2010: HbO+HbR best, HbT worst (L2) |
-| Feature set | {mean}, {mean, slope} (now), {mean, peak}, {mean, slope, peak, minimum}, + variance, + skewness and kurtosis, k-segment means (k = 2, 3, 5, 10) | k-segments, skewness and kurtosis are new | Naseer & Hong 2015; Naseer et al. 2016 (L13: mean + peak best, skewness and kurtosis lowest); Buccino et al. 2016 (L14); Cui et al. 2010 (L1) |
-| Features kept (`select_best`) | all, 10, 20, 40, 80 | Exists | Cui et al. 2010 (L3); Robinson et al. 2016 (L10); Nazeer et al. 2020 |
-| Spatial PCA | off; remove the first 1 or 2 components, fitted on the training rest windows | New (a model step) | Zhang et al. 2005. Fitted inside training (Yücel et al. 2021, L4). |
+| Measures | HbO, HbR, HbO+HbR, HbT | – | Cui et al. 2010: HbO+HbR best, HbT worst (L2) |
+| Feature set | {mean}, {mean, slope} (now), {mean, peak}, {mean, slope, peak, minimum}, + variance, + skewness and kurtosis, k-segment means (k = 2, 3, 5, 10) | The 3-segment means are the thirds | Naseer & Hong 2015; Naseer et al. 2016 (L13: mean + peak best, skewness and kurtosis lowest); Buccino et al. 2016 (L14); Cui et al. 2010 (L1) |
+| Features kept (`select_best`) | all, 10, 20, 40, 80 | All for the Riemannian model and MiniRocket, which read every channel's series | Cui et al. 2010 (L3); Robinson et al. 2016 (L10); Nazeer et al. 2020 |
+| Spatial PCA | off; remove the first 1 or 2 components | A model step, per feature, fitted on the training rest windows | Zhang et al. 2005. Fitted inside training (Yücel et al. 2021, L4). |
 
 ### Models
 
 Every model gets the same number of configurations (BenchNIRS, L5): its one-factor-at-a-time points,
 then a random sample up to the same count. A model's first setting is the program's default.
 
-| Model | Settings | Status | Source |
+| Model | Settings | Notes | Source |
 |---|---|---|---|
-| Shrinkage LDA | shrinkage auto, 0.1, 0.4, 0.8 | Exists | Blankertz et al. 2011; L5 |
-| Logistic regression | C 1, 0.01, 0.1, 10 | Exists | – |
-| Linear SVM | C 1, 0.01, 0.1, 10 | Exists | Cui et al. 2010; Robinson et al. 2016 |
-| XGBoost | depth 3 × 200 trees (the default), and depth {2, 4} × trees {100, 300} | Exists | Chen & Guestrin 2016 |
-| RBF SVM | 4 (C, γ) points | New | Khan et al. 2020; BenchNIRS |
-| kNN | k 5, 11, 21, 41 | New | BenchNIRS |
-| Riemannian tangent space + LR | block-diagonal HbO/HbR covariance from k-segment means; 4 shrinkage / C points | New (optional extra `riemann`) | Barachant et al. 2012; Näher et al. 2025 (L19) |
-| MiniRocket + ridge | on k-segment means with k ≥ 9; 4 ridge α | New | Dempster, Schmidt & Webb 2021 |
+| Shrinkage LDA | shrinkage auto, 0.1, 0.4, 0.8 | – | Blankertz et al. 2011; L5 |
+| Logistic regression | C 1, 0.01, 0.1, 10 | – | – |
+| Linear SVM | C 1, 0.01, 0.1, 10 | – | Cui et al. 2010; Robinson et al. 2016 |
+| XGBoost | depth 3 × 200 trees (the default), and depth {2, 4} × trees {100, 300} | – | Chen & Guestrin 2016 |
+| RBF SVM | C {1, 10} × γ {scale, 0.001} | Scale is 1 / the number of standardised features | Khan et al. 2020; BenchNIRS |
+| kNN | k 5, 11, 21, 41 | – | BenchNIRS |
+| Riemannian tangent space + LR | shrinkage {Ledoit–Wolf, 0.5} × C {1, 0.1} | Block-diagonal covariance (one block per measure) of the k-segment means, any k; the optional extra `riemann` (`pyriemann`) | Barachant et al. 2012; Näher et al. 2025 (L19) |
+| MiniRocket + ridge | ridge α 1, 0.1, 10, 100 | On the 10 segment means (its kernels need 9 values or more); our own numpy version of the multivariate MiniRocket | Dempster, Schmidt & Webb 2021 |
 
 ### Left out
 
