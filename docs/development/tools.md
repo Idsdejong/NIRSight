@@ -46,7 +46,20 @@ session that runs it needs the same ones in its settings; a replay sets them
 - `shrinkage_lda` (LDA with Ledoit–Wolf shrinkage), `svm` (a linear SVC with Platt scaling over
   5 folds), `logistic_regression` and `xgboost` (200 trees of depth 3, one thread) are
   `SimpleImputer → StandardScaler → model`. An XGBoost model loads only with the xgboost version
-  it was saved with.
+  it was saved with. `rbf_svm` (an RBF SVC, γ `"scale"`, Platt scaling as `svm`) and `knn`
+  (k = 5) are built the same way.
+- `riemann_lr` (`SimpleImputer → TangentSpaceFeatures → LogisticRegression`; the `riemann`
+  extra) and `minirocket` (`SimpleImputer → MiniRocket → StandardScaler →` a ridge classifier with
+  Platt scaling) read each channel's features as a series, such as its 10 segment means. Their
+  input's layout is set with `set_params` before fitting (`tangentspacefeatures__features_per_channel`
+  and `__blocks`, the measures; `minirocket__features_per_channel`, at least 9); unset, fitting
+  refuses. The steps are the program's (`classify/steps.py`, `minirocket.py`, `riemann.py`), so
+  the app loads these models.
+- `spatial_pca(factory, components, features_per_channel, fit_class)` gives a factory whose
+  estimator first removes the first `components` principal components across channels from each
+  feature (`SimpleImputer → SpatialPCA → the estimator of factory`), fitted on the training windows
+  of class `fit_class` (None: every window). It is a `WithSpatialPCA` value, as `SelectBest`, and
+  goes outside a `select_best`, which loses the layout.
 - `select_best(factory, count)` gives a factory whose estimator reads only the `count` features
   with the highest ANOVA F (`SimpleImputer → SelectKBest → the estimator of factory`). The
   selection is fitted with the model, so it sees the training windows alone. The model's input

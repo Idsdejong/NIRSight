@@ -35,7 +35,7 @@ enforces it (M0.2).
 | `sources` | core, formats | mne_lsl |
 | `processing` | core; the per-sample methods only `processing.base`, `processing.params` and `processing.per_sample` within it | numpy, scipy |
 | `analysis` | core, processing | numpy, scipy |
-| `classify` | core, processing, analysis | sklearn, xgboost, joblib; torch only inside the GRU adapter |
+| `classify` | core, processing, analysis | sklearn, xgboost, joblib; pyriemann only inside `riemann.py` (the `riemann` extra); torch only inside the GRU adapter |
 | `session` | core, formats, sources, processing, analysis, classify | — |
 | `app` | core, session. Anything else the GUI needs (checks, scores) reaches it through `session.snapshot`, preset editing through `session.presets`, and datasets (listing them, their recordings and models, `nirsight.json`, importing a file) through `session.dataset`; other files are opened by sending a command with the path | PySide6, pyqtgraph |
 | program launchers | runtime layers, never tools | runtime dependencies |

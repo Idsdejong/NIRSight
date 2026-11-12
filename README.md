@@ -16,6 +16,9 @@ uv sync --locked
 uv run python src/fnirs_analyses/analyses_app.py
 ```
 
+A model with a Riemannian tangent-space step needs `pyriemann`: `uv sync --locked --extra riemann`
+(the `tools` group, and so `dev`, includes it).
+
 The app starts with nothing open, on the Session tab. The program works in BIDS datasets under
 `data/bids/`: in the Session tab, open one of a dataset's recordings, import a `.nirs` or `.snirf`
 file into one, or capture an LSL stream into one. A recording opens with its dataset's settings

@@ -13,8 +13,11 @@ Training code, when it returns, reuses this code, so its numbers match live pred
   delay and behaviour (pure).
 - ``checks.py``: the seven model checks and the channels a model fills in (pure).
 - ``live.py``: ``LiveModel``, a model predicting on the rows of the session's tap it reads.
+- ``steps.py``, ``minirocket.py``, ``riemann.py``: the estimator steps the program ships
+  (``SpatialPCA``, ``MiniRocket``, ``TangentSpaceFeatures``), so a model that uses them loads.
 
-May import: core, processing, analysis. Third-party: scikit-learn, joblib.
+May import: core, processing, analysis. Third-party: scikit-learn, joblib; pyriemann only in
+``riemann.py``, when it is used (the ``riemann`` extra).
 
 Extension point: FEATURES (features.py). A model's ``algorithm`` is informational: there is no
 list of supported kinds, and any fitted estimator with ``predict_proba`` loads.

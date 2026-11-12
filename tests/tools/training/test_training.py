@@ -9,6 +9,7 @@ import numpy as np
 import pytest
 
 from fnirs_analyses.classify.checks import Check, CheckLevel
+from fnirs_analyses.classify.features import segment_names
 from fnirs_analyses.classify.model import NO_CLASS, Classes, RecordingRef, load_model
 from fnirs_analyses.classify.windows import WindowSpec
 from fnirs_analyses.core.baseline import FirstSeconds
@@ -35,11 +36,16 @@ from tools.training.training import (
     class_counts,
     cut_windows,
     fit,
+    knn,
     label_windows,
+    minirocket,
+    rbf_svm,
     recording_windows,
+    riemann_lr,
     save_in_datasets,
     select_best,
     shrinkage_lda,
+    spatial_pca,
     summary,
     svm,
     train,
@@ -388,6 +394,79 @@ def test_the_evaluation_takes_settings_in_place_of_the_datasets(
     np.testing.assert_array_equal(
         given.predictions.probabilities, model.predict_proba(windows.features)
     )
+
+
+def with_parameters(factory: EstimatorFactory, **parameters: object) -> EstimatorFactory:
+    """Return ``factory`` with ``set_params(**parameters)``, as a sweep's configuration sets
+    them."""
+
+    def build(seed: int) -> object:
+        return factory(seed).set_params(**parameters)
+
+    return build
+
+
+SEGMENTS = TrainingSetup(helpers.REST_VS_TASK, baseline_rule=RULE, features=segment_names(10))
+NEW_ESTIMATORS = {
+    "rbf-svm": rbf_svm,
+    "knn": knn,
+    "spatial-pca": spatial_pca(shrinkage_lda, 1, 10, fit_class=0),
+    "spatial-pca-best-8": spatial_pca(select_best(shrinkage_lda, 8), 2, 10, fit_class=0),
+    "minirocket": with_parameters(
+        minirocket, minirocket__features_per_channel=10, minirocket__n_features=840
+    ),
+    "riemann": with_parameters(
+        riemann_lr,
+        tangentspacefeatures__features_per_channel=10,
+        tangentspacefeatures__blocks=2,
+    ),
+}
+
+
+@pytest.mark.parametrize("name", NEW_ESTIMATORS)
+def test_the_session_predicts_what_the_new_estimators_give(
+    study: tuple[Path, Path, Path], name: str
+) -> None:
+    if name == "riemann":
+        pytest.importorskip("pyriemann", reason="the riemann extra isn't installed")
+    _, first, second = study
+    items = [TrainingItem(first)]
+    model = train(items, SEGMENTS, name, name, NEW_ESTIMATORS[name])
+    path = save_in_datasets(model, items)[0]
+
+    status = evaluate(second, path)
+
+    assert b"tools.training" not in path.with_suffix(".joblib").read_bytes()  # the app has no tools
+    windows = recording_windows(second, SEGMENTS)
+    assert len(status.predictions) == len(windows.ends) > 0
+    np.testing.assert_array_equal(
+        status.predictions.probabilities, model.predict_proba(windows.features)
+    )
+
+
+@pytest.mark.parametrize(
+    ("factory", "step"),
+    [(riemann_lr, "tangentspacefeatures"), (minirocket, "minirocket")],
+)
+def test_an_estimator_that_reads_the_layout_needs_it(factory: EstimatorFactory, step: str) -> None:
+    estimator = factory(0)
+
+    assert estimator.get_params()[f"{step}__features_per_channel"] is None
+    with pytest.raises(ValueError, match="Set features_per_channel"):
+        estimator.fit(np.zeros((20, 40)), np.repeat([0, 1], 10))
+
+
+def test_spatial_pca_of_a_factory_is_a_value() -> None:
+    first, again = spatial_pca(shrinkage_lda, 1, 2), spatial_pca(shrinkage_lda, 1, 2)
+    nested = spatial_pca(select_best(shrinkage_lda, 4), 2, 3, fit_class=0)
+
+    assert first == again and hash(first) == hash(again)
+    assert first != spatial_pca(shrinkage_lda, 2, 2)
+    assert first.describe() == "spatial_pca(shrinkage_lda, 1)"
+    assert nested.describe() == "spatial_pca(select_best(shrinkage_lda, 4), 2)"
+    params = nested(0).get_params()
+    assert (params["spatialpca__components"], params["spatialpca__fit_class"]) == (2, 0)
+    assert params["pipeline__selectkbest__k"] == 4
 
 
 def test_selecting_the_same_count_of_the_same_factory_is_one_factory() -> None:

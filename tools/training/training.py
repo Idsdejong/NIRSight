@@ -33,7 +33,8 @@ from sklearn.calibration import CalibratedClassifierCV
 from sklearn.discriminant_analysis import LinearDiscriminantAnalysis
 from sklearn.feature_selection import SelectKBest, f_classif
 from sklearn.impute import SimpleImputer
-from sklearn.linear_model import LogisticRegression
+from sklearn.linear_model import LogisticRegression, RidgeClassifier
+from sklearn.neighbors import KNeighborsClassifier
 from sklearn.pipeline import Pipeline as Estimator
 from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import StandardScaler
@@ -43,6 +44,7 @@ from fnirs_analyses.analysis.quality import QualityThresholds
 from fnirs_analyses.classify.checks import RATE_TOLERANCE, imputed_pairs
 from fnirs_analyses.classify.feature_stream import WindowCutter
 from fnirs_analyses.classify.features import FeatureInput
+from fnirs_analyses.classify.minirocket import MiniRocket
 from fnirs_analyses.classify.model import (
     NO_CLASS,
     Classes,
@@ -52,6 +54,8 @@ from fnirs_analyses.classify.model import (
     TrainedRecording,
     save_model,
 )
+from fnirs_analyses.classify.riemann import TangentSpaceFeatures
+from fnirs_analyses.classify.steps import SpatialPCA
 from fnirs_analyses.classify.windows import WindowSpec, expected_classes
 from fnirs_analyses.core.baseline import BaselineMarkers, BaselineRule
 from fnirs_analyses.processing.pipeline import Tap
@@ -274,6 +278,57 @@ def xgboost(seed: int) -> Estimator:
     )
 
 
+def rbf_svm(seed: int) -> Estimator:
+    """Return an unfitted SVM with an RBF kernel (γ ``"scale"``) and Platt-scaled
+    probabilities, as ``svm``."""
+    model = SVC(kernel="rbf", C=1.0, gamma="scale", random_state=seed)
+    return _with_imputer(CalibratedClassifierCV(model, method="sigmoid", cv=5, ensemble=False))
+
+
+def knn(seed: int) -> Estimator:
+    """Return an unfitted k-nearest-neighbours classifier, k = 5 on the standardised features;
+    it uses no seed. Its probabilities are the shares of the neighbours' classes."""
+    return _with_imputer(KNeighborsClassifier(n_neighbors=5))
+
+
+def riemann_lr(seed: int) -> Estimator:
+    """Return an unfitted logistic regression on the tangent space of each window's block
+    covariances (``TangentSpaceFeatures``, Ledoit–Wolf shrinkage; the ``riemann`` extra).
+
+    Its input's layout must be set before it is fitted:
+    ``tangentspacefeatures__features_per_channel`` and ``tangentspacefeatures__blocks``.
+    """
+    return make_pipeline(
+        SimpleImputer(keep_empty_features=True),
+        TangentSpaceFeatures(),
+        LogisticRegression(C=1.0, max_iter=1000, random_state=seed),
+    )
+
+
+def minirocket(seed: int) -> Estimator:
+    """Return unfitted MiniRocket features (``MiniRocket``), standardised, with a ridge
+    classifier (α 1) and Platt-scaled probabilities, as ``svm``.
+
+    Its input's layout must be set before it is fitted: ``minirocket__features_per_channel``, at
+    least 9.
+    """
+    ridge = RidgeClassifier(alpha=1.0)
+    return make_pipeline(
+        SimpleImputer(keep_empty_features=True),
+        MiniRocket(random_state=seed),
+        StandardScaler(),
+        CalibratedClassifierCV(ridge, method="sigmoid", cv=5, ensemble=False),
+    )
+
+
+def describe_factory(factory: EstimatorFactory) -> str:
+    """Return a factory's name for a record: its ``describe()``, else its ``__name__``."""
+    describe = getattr(factory, "describe", None)
+    if callable(describe):
+        return str(describe())
+    return getattr(factory, "__name__", repr(factory))
+
+
 @dataclass(frozen=True, slots=True)
 class SelectBest:
     """A factory for the estimator of ``factory`` reading only the ``count`` features with the
@@ -302,14 +357,52 @@ class SelectBest:
 
     def describe(self) -> str:
         """Return ``"select_best(shrinkage_lda, 20)"``."""
-        name = getattr(self.factory, "__name__", repr(self.factory))
-        return f"select_best({name}, {self.count})"
+        return f"select_best({describe_factory(self.factory)}, {self.count})"
 
 
 def select_best(factory: EstimatorFactory, count: int) -> SelectBest:
     """Return a factory for the estimator of ``factory`` reading only the ``count`` features with
     the highest ANOVA F (``SelectBest``)."""
     return SelectBest(factory, count)
+
+
+@dataclass(frozen=True, slots=True)
+class WithSpatialPCA:
+    """A factory for the estimator of ``factory`` after ``SpatialPCA``: the first ``components``
+    principal components across channels removed from each feature, fitted on the training
+    windows of class ``fit_class`` (None: every window).
+
+    ``features_per_channel`` is the input's. A value, as ``SelectBest``; the estimator of
+    ``factory`` is the pipeline's last step, so its parameters are ``pipeline__<name>``. Put it
+    outside a ``SelectBest``, which keeps a subset of the columns and loses the layout.
+    """
+
+    factory: EstimatorFactory
+    components: int
+    features_per_channel: int
+    fit_class: int | None = None
+
+    def __call__(self, seed: int) -> Estimator:
+        return make_pipeline(
+            SimpleImputer(keep_empty_features=True),
+            SpatialPCA(self.components, self.features_per_channel, self.fit_class),
+            self.factory(seed),
+        )
+
+    def describe(self) -> str:
+        """Return ``"spatial_pca(shrinkage_lda, 1)"``."""
+        return f"spatial_pca({describe_factory(self.factory)}, {self.components})"
+
+
+def spatial_pca(
+    factory: EstimatorFactory,
+    components: int,
+    features_per_channel: int,
+    fit_class: int | None = None,
+) -> WithSpatialPCA:
+    """Return a factory for the estimator of ``factory`` after removing the first
+    ``components`` spatial principal components (``WithSpatialPCA``)."""
+    return WithSpatialPCA(factory, components, features_per_channel, fit_class)
 
 
 def train(

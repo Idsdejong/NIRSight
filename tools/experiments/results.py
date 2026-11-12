@@ -39,6 +39,7 @@ from tools.experiments.selection import Choice, ConfigurationScore, ScoredObject
 from tools.experiments.splits import ALL_TRIALS
 from tools.experiments.subject_statistics import summarize
 from tools.experiments.sweep import Configuration, SweepResults
+from tools.training.training import describe_factory
 
 SETTINGS_FORMAT = "fnirs-analyses/experiment-settings"
 SETTINGS_VERSION = 2
@@ -309,11 +310,8 @@ def read_chosen(folder: str | os.PathLike[str]) -> list[Choice]:
 
 
 def factory_name(factory: object) -> str:
-    """Return a factory's name for a record: its ``describe()``, else its ``__name__``."""
-    describe = getattr(factory, "describe", None)
-    if callable(describe):
-        return str(describe())
-    return getattr(factory, "__name__", repr(factory))
+    """Return a factory's name for a record (``describe_factory``)."""
+    return describe_factory(factory)
 
 
 def _score_row(dataset: str, score: ConfigurationScore) -> dict[str, object]:

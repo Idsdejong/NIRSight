@@ -56,6 +56,7 @@ RESTRICTED: dict[str, set[str]] = {
     "openpyxl": set(),
     "tools": set(),
     "torch": {"classify"},
+    "pyriemann": {"classify"},
     "mne": set(),
     "textual": set(),
     "textual_plotext": set(),

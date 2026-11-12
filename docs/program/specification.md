@@ -312,6 +312,20 @@ outside the program, by the [training tools](../development/tools.md#training-an
 start with `SimpleImputer(keep_empty_features=True)`, so a NaN feature (a bad channel) is filled
 with the training mean. `algorithm` names the estimator for people only.
 
+- **Steps the program ships** (`classify/steps.py`, `minirocket.py`, `riemann.py`), so a model
+  that uses them loads in the app. Each reads the feature row as channels × the features per
+  channel (channel-major, as `FeatureInput.names()`), which it is given as `features_per_channel`,
+  and transforms each row alone.
+  - `SpatialPCA(components, features_per_channel, fit_class)`: per feature, the first principal
+    components across channels, fitted on the training windows of one class (rest), removed
+    from each row (Zhang et al. 2005).
+  - `MiniRocket(features_per_channel, n_features, max_dilations_per_kernel, random_state)`: the
+    multivariate MiniRocket's PPV features of each channel's series, such as its segment means
+    (Dempster, Schmidt & Webb 2021; at least 9 values per channel).
+  - `TangentSpaceFeatures(features_per_channel, blocks, shrinkage)`: per block of channels (HbO,
+    HbR), the window's shrunk channel covariance in the tangent space at the training mean
+    (Barachant et al. 2012). It needs `pyriemann`, the `riemann` extra.
+
 **Model files:** the on-disk contract, keys and loading rules are in [formats](formats.md#model).
 
 
