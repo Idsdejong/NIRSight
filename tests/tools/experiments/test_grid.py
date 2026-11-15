@@ -198,6 +198,17 @@ def test_a_model_that_reads_the_layout_is_given_it() -> None:
     assert space.base_of(model("minirocket"))["features"] == "segments-10"
 
 
+def test_the_riemannian_model_needs_three_or_more_segments() -> None:
+    space = grid()
+    riemann = model("riemann")
+    base = space.base_of(riemann)
+
+    assert space.normalise(riemann, {**base, "features": "segments-2"}) is None
+    assert space.normalise(riemann, {**base, "features": "segments-3"}) is not None
+    for spec, point in space.points(random_per_model=20):
+        assert spec is not riemann or point["features"] != "segments-2"
+
+
 def test_the_new_signal_axes_add_stages_after_the_filter() -> None:
     space = grid()
     base = space.base_of(MODELS[0])

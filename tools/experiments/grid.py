@@ -538,7 +538,8 @@ MODELS = (
         knn,
         {f"k-{k}": {"kneighborsclassifier__n_neighbors": k} for k in (5, 11, 21, 41)},
     ),
-    # Ledoit–Wolf or a fixed shrinkage × C {1, 0.1}, on the segment means.
+    # Ledoit–Wolf or a fixed shrinkage × C {1, 0.1}, on 3 or more segment means: from 2, the
+    # centred samples are x and −x, Ledoit–Wolf's shrinkage is 0 and no covariance is invertible.
     ModelSpec(
         "riemann",
         riemann_lr,
@@ -549,7 +550,7 @@ MODELS = (
             }
             for shrinkage, c in (("auto", 1.0), ("auto", 0.1), (0.5, 1.0), (0.5, 0.1))
         },
-        accepts=frozenset(SEGMENT_SETS),
+        accepts=frozenset(SEGMENT_SETS) - {f"{SEGMENTS}2"},
         layout={
             "tangentspacefeatures__features_per_channel": FEATURES_PER_CHANNEL,
             "tangentspacefeatures__blocks": BLOCKS,

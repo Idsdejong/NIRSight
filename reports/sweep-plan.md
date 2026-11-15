@@ -197,7 +197,7 @@ then a random sample up to the same count. A model's first setting is the progra
 | XGBoost | depth 3 × 200 trees (the default), and depth {2, 4} × trees {100, 300} | – | Chen & Guestrin 2016 |
 | RBF SVM | C {1, 10} × γ {scale, 0.001} | Scale is 1 / the number of standardised features | Khan et al. 2020; BenchNIRS |
 | kNN | k 5, 11, 21, 41 | – | BenchNIRS |
-| Riemannian tangent space + LR | shrinkage {Ledoit–Wolf, 0.5} × C {1, 0.1} | Block-diagonal covariance (one block per measure) of the k-segment means, any k; the optional extra `riemann` (`pyriemann`) | Barachant et al. 2012; Näher et al. 2025 (L19) |
+| Riemannian tangent space + LR | shrinkage {Ledoit–Wolf, 0.5} × C {1, 0.1} | Block-diagonal covariance (one block per measure) of the k-segment means, k ≥ 3: from 2 segments Ledoit–Wolf's shrinkage is 0 and the covariance can't be inverted; the optional extra `riemann` (`pyriemann`) | Barachant et al. 2012; Näher et al. 2025 (L19) |
 | MiniRocket + ridge | ridge α 1, 0.1, 10, 100 | On the 10 segment means (its kernels need 9 values or more); our own numpy version of the multivariate MiniRocket | Dempster, Schmidt & Webb 2021 |
 
 ### Left out

@@ -53,6 +53,14 @@ _To be filled after the test stage._
 - **No refine round.** The sweep plan's search procedure allows a factorial refine round over the
   axes that mattered. None is built, so the screen grid is the final grid. This was decided
   before the development stage ran and is part of the committed plan above.
+- **The Riemannian model takes 3 or more segments.** The first development run stopped after
+  70 min, before it wrote anything, on a Riemannian point with 2 segment means and Ledoit–Wolf
+  shrinkage: from 2 samples the centred points are x and −x, the shrinkage estimate is 0 and the
+  covariance can't be inverted, on any data. 22 of its 152 points had that combination. A check
+  that fitted all 1216 configurations once on S02 (run 1 → 3) found these 22 and no other
+  failure. The grid now gives the Riemannian model segments-3, -5 and -10 only. Its sample was
+  redrawn (123 of its 152 points kept, still 152). The other seven models' configurations are
+  identical. No development or test number existed when this was changed.
 
 ## Limits
 
