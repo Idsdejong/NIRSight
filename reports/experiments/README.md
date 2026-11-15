@@ -45,7 +45,7 @@ there and check that the paper's contribution bullets still hold.
 <One paragraph: the answer, with the headline number, its CI and chance level.>
 
 - **Status:** planned | exploratory | confirmatory
-- **RQ:** RQ1 … RQ4, models
+- **RQ:** RQ1 … RQ4
 - **Paper elements:** the evidence-map rows this feeds (e.g. F1, C2)
 - **Plan committed:** <commit> (confirmatory only)
 - **Run:** <date>, at <commit>
@@ -57,7 +57,7 @@ there and check that the paper's contribution bullets still hold.
 | | |
 |---|---|
 | Data | Dataset, subjects, runs or rounds |
-| Inclusion | The rule (e.g. at most 2 bad pairs, SCI < 0.6 or CV > 15 % over the baseline) and how many subjects it keeps |
+| Subjects | Who is scored (e.g. all 22 with two runs), and the good-signal subgroup: at most 2 bad pairs, SCI < 0.6 or CV > 15 % over the baseline, and how many it keeps |
 | Labels | The label scheme(s) and chance levels |
 | Signal | Preset, tap, baseline rule |
 | Input | Windows, features, measures |

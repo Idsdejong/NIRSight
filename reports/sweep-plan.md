@@ -1,14 +1,15 @@
-# Sweep plan: RQ4, on finger-tapping-2025 first
+# Sweep plan: RQ4, on finger-tapping-2025
 
-What the sweep searches, on which data it chooses, and the sources behind each choice. Step 4 of
-the paper plan's [order of work](paper-structure.md#order-of-work). The sweep is also the tuning
-step: RQ1 and RQ2 report the configuration it chooses. This file is kept to the current state as
-decisions change; git keeps the history.
+What the sweep searches, on which data it chooses, and the sources behind each choice. Steps 1
+and 2 of the paper plan's [order of work](paper-structure.md#order-of-work). This file is the one
+place the selection rule is written down. It is kept to the current state as decisions change; git
+keeps the history.
 
-The first sweep runs on finger-tapping-2025 only (L1, rest vs tap). Sport2 is
-[on hold](paper-structure.md#on-hold-sport2) until its marker timing is resolved. The launcher
-reads any BIDS dataset through one dataset entry, so the own recording (and Sport2, if it comes
-back) is one entry later.
+The sweep answers RQ4, the model comparison included, and it is the tuning step for the rest of
+the paper. It runs on finger-tapping-2025 and selects on rest vs tap (L1) only. The chosen
+configuration is then used unchanged for the finger schemes, the RQ3 regimes and the own
+recording ([decision](paper-structure.md#decisions)). Sport2 is
+[on hold](paper-structure.md#on-hold-sport2).
 
 A fit plus prediction takes well under a second, so the grid can be large. The limit is how many
 configurations the choosing data can tell apart, not compute: the more configurations are
@@ -20,9 +21,10 @@ compared on the same data, the more the winner's score is inflated by chance (Ca
 | Question | Decision |
 |---|---|
 | Selection rule | **Develop on run 3, test on run 1 → 2.** Every choice is made on development splits that never touch run 2. The test split is scored once, after the choice is committed. It replaces nested leave-one-subject-out. |
-| Configurations | **One for all subjects**, per model, plus one overall: the pipeline RQ1 and RQ2 use. |
-| Who informs the choice | **Every subject with three runs**, whatever their signal quality. Inclusion decides only what is reported. |
-| What is reported | The six included subjects on run 1 → 2 as the headline; all 22 as secondary. |
+| Configurations | **One for all subjects**, per model, plus one overall: the pipeline RQ1–RQ3 use, on every label scheme. |
+| Who informs the choice | **Every subject with three runs**, whatever their signal quality. |
+| What is reported | All 22 on run 1 → 2 as the primary result; the six with good signal next to them, as a subgroup whose rule was fixed in advance. |
+| Models | Compared here and nowhere else: each model's chosen configuration on the test split, paired per subject. |
 | Additions | Every filter, feature and model that adds **no delay** is built and swept. That excludes the Kalman and HRF filters. |
 | Objective | The mean balanced accuracy over t = 1–10 s, as before. A tie goes to the grid's first configuration. |
 
@@ -48,7 +50,7 @@ test:     train R1 → score R2                            (all 22, scored once)
 |---|---|---|
 | Develop (choose) | The 16 with ≥ 3 runs: S02, S04, S05, S06, S08, S09, S10, S11, S13, S14, S16, S17, S20, S21, S22, S24 | R1 → R3 and R3 → R1: 32 splits |
 | Test (once) | All 22 with ≥ 2 runs | R1 → R2: exactly the [run-to-run](../docs/development/experiments/run-to-run.md) record's split |
-| Reported | The 6 included (S01, S05, S06, S09, S11, S20) as the headline; all 22 as secondary | – |
+| Reported | All 22 as the primary result; the 6 with good signal (S01, S05, S06, S09, S11, S20) as a subgroup | – |
 
 - **No leak.** Run 1 trains in both development and test, which is allowed: training data isn't
   test data. Run 2 never enters a development split, and the launcher refuses one that does.
@@ -62,8 +64,9 @@ test:     train R1 → score R2                            (all 22, scored once)
   left out. The 6 subjects with two runs, S01 among them, are test-only.
 - **Same shape.** Development and test both train on one run and score another, as the app
   calibrates on one run. Run 1 → 3 spans a longer gap than run 1 → 2.
-- **Inclusion** is checked on the reported runs (1 and 2) with the fixed rule: at most 2 bad pairs
-  at SCI < 0.6 or CV > 15 % in each. This is the run-to-run record's rule and gives its six.
+- **The good-signal subgroup** is found on the reported runs (1 and 2) with the fixed rule: at
+  most 2 bad pairs at SCI < 0.6 or CV > 15 % in each. This is the run-to-run record's rule and
+  gives its six. The tools call it inclusion.
 - **Paired comparison.** The test split is the run-to-run record's, so every subject has the
   default pipeline against the chosen one on the identical split.
 - **Bad-pair thresholds** as a sweep axis change only which pairs a model reads, never which
@@ -71,18 +74,29 @@ test:     train R1 → score R2                            (all 22, scored once)
 - **The choice.** Per model, the configuration with the best mean development objective: each
   subject is first averaged over its two splits, then the 16 are averaged. Overall, the best
   across models.
+- **Across subjects, not within one.** Within a single subject, a few trials per fold would
+  mostly fit noise, so the choice rests on all 16 subjects' splits.
+- **What a model tunes itself** (shrinkage, regularisation) is tuned inside the training run,
+  leaving out one group of trials at a time. That is part of its fitting, not of the sweep.
+- **Fixed timing.** Rest and tapping alternate on a fixed 20 s cycle in this dataset, and LDA is
+  already at 0.61 one second after onset
+  ([run to run](../docs/development/experiments/run-to-run.md)). So a configuration can score by
+  tracking the cycle, and the sweep may favour that. The check is step 5 of the order of work: the
+  chosen configuration against the default on the own recording, whose rests are jittered. The
+  paper names it as a limitation.
 - **Already seen.** Run 2 was scored in [run to run](../docs/development/experiments/run-to-run.md),
   and run 3, the last run of 14 of the 16, in the
   [classifier comparison](../docs/development/experiments/classifier-comparison.md) (M9), both
   with default settings. Nothing was chosen on them. The record says so.
 
-### The own recording (placeholder, the same rule)
+### The own recording
 
-Sport2's splits, if it comes back, are in its [on-hold note](paper-structure.md#on-hold-sport2).
+Nothing is chosen on it. The configuration chosen above runs unchanged, next to the default:
+trained on every session before the last and tested on the last. A sweep of its own (develop on
+session 1 → 2) is only [if time allows](paper-structure.md#if-time-allows).
 
-| Dataset | Develop | Test (scored once) | Reported |
-|---|---|---|---|
-| **Own recording** | Session 1 → session 2 | Sessions 1–2 → session 3; also the configuration chosen on the other datasets, unchanged, as the confirmatory test | 1 subject |
+Sport2's splits, if it comes back, are in its
+[on-hold note](../docs/development/experiments/sanity-run.md#sport2-on-hold).
 
 ### Designs considered
 
@@ -90,10 +104,14 @@ All four give one configuration for every subject.
 
 | Design | For | Against |
 |---|---|---|
-| **Develop on run 3** (chosen) | All six and all 22 reported on run 1 → 2, the run-to-run split, so every number is paired with the defaults. Free iteration. One sentence explains it. | Development runs after the test run in time, and two-run subjects inform nothing. |
-| Develop on runs 1 ↔ 2, test on 2 → 3 | Development matches the test's run gap best. | The six's headline mixes splits (five on 2 → 3, S01 on 1 → 2) and isn't comparable with run to run. |
+| **Develop on run 3** (chosen) | All 22 and the six reported on run 1 → 2, the run-to-run split, so every number is paired with the defaults. Free iteration. One sentence explains it. | Development runs after the test run in time, and two-run subjects inform nothing. |
+| Develop on runs 1 ↔ 2, test on 2 → 3 | Development matches the test's run gap best. | The six's numbers mix splits (five on 2 → 3, S01 on 1 → 2) and isn't comparable with run to run. |
 | Develop inside run 1 (rounds 1–2 → 3) | Every choice made within the calibration run, on all 24 subjects. | Ignores the shift between runs, and has about 10 trials per subject. |
 | Subject split (choose on the 16 excluded, test the six) | Simple. | Tuned on the noisier subjects, and only the six are reported. |
+
+Two things are not allowed. Picking the best configuration by its test score and reporting that
+score: with about ±6 pp of uncertainty per comparison, the best of many is inflated by chance
+alone. And selecting a separate configuration for every t, which multiplies the comparisons.
 
 Nested leave-one-subject-out, the paper plan's earlier rule, is fair only when the sweep is run
 once without looking; it also gives each subject its own configuration. `nested_selection` stays
@@ -105,8 +123,7 @@ in the tools, unused here.
    rough estimate is about 1 s per split and configuration, so the 32 development splits on 4
    processes take about 8 s per configuration.
 2. **Screen (development).**
-   - **One factor at a time** around the default, every axis, for RQ4's accuracy-against-delay
-     figure.
+   - **One factor at a time** around the default, every axis, to see which axes matter.
    - A **seeded random sample** of the joint space, the same count per model, drawn from each
      model's valid sub-space. Random search finds good settings in fewer trials than a grid when
      few axes matter (Bergstra & Bengio 2012).
@@ -118,6 +135,15 @@ in the tools, unused here.
    are the result. The spread over all configurations is RQ4's post-hoc specification curve
    (Steegen et al. 2016; Simonsohn, Simmons & Nelson 2020), which shows how much the pipeline
    matters, as the many-teams studies did (Botvinik-Nezer et al. 2020; FRESH, L16).
+
+**What the paper takes from it** (F3 in the [evidence map](evidence-map.md#figures-and-tables)):
+
+- **Panel a**: every configuration's test objective against its total delay, labelled post hoc.
+  The total delay is the filter's group delay at 0.1 Hz plus half the window (W/2). A linear
+  detrend has no known filter delay, so those points are placed at W/2 and marked.
+- **Panel b**: each model's chosen configuration, as its paired difference from the overall
+  choice over the 22 subjects.
+- **The numbers of F2's rest-vs-tap panel**: the overall choice's test curve.
 
 ## What is tuned
 
@@ -146,7 +172,7 @@ One preset per combination, processed once per run.
 | Axis | Values | Source |
 |---|---|---|
 | Window W | 2, 3, 4, 5, 6, 8, 10, 12 s | L6, L12; Benerradi et al. 2023; Hong, Naseer & Kim 2015 |
-| Label delay D | 0–4 s, whole seconds | [Paper plan](paper-structure.md#selection-without-test-leakage) |
+| Label delay D | 0–4 s, whole seconds | Training names the class D s before a window's end, so a model switches about D s after each onset. D = 0 is the default ([tools](../docs/development/tools.md#experiments)). |
 | Step | 1 s, fixed | The tools refuse > 1 s |
 
 ### Input

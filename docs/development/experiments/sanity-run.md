@@ -1,7 +1,7 @@
 # Sanity run: the harness on real data before the sweep
 
-Step 3 of the paper plan's [order of work](../../../reports/paper-structure.md#order-of-work), not
-reported in the paper. Shrinkage LDA on the default input, one configuration per label scheme, on
+Run before the sweep of the paper plan's
+[order of work](../../../reports/paper-structure.md#order-of-work), not reported in the paper. Shrinkage LDA on the default input, one configuration per label scheme, on
 both datasets. **The harness works: every replayed session matched exactly, and the scores agree
 with the run-to-run record.** Two problems came up, both in the data rather than the code:
 
@@ -98,6 +98,31 @@ finger-tapping-2025 is in the expected 5–7 s. Sport2 isn't, and its subjects s
   markers (2026-11-09). A sweep record's `settings.json` holds each configuration's baseline rule
   and preset, so it would show such a change; the run-to-run and M9 records print to the console
   and don't.
+
+## Sport2 on hold
+
+Sport2 stays out of the paper until its marker timing is resolved. Its authors haven't replied.
+
+- **A timing check (2026-11, not a record).** The markers look about 2.3 s late, by the same
+  amount in every subject: the files start about 2.3 s into the 560 s protocol. Three signs agree:
+  - In the 7 subjects whose gyroscope follows the tapping, motion stops 7.7–8.4 s after the
+    labelled onset, not at 10 s.
+  - 14 of 20 files are 555–559 s long (median 2.35 s short).
+  - The group HbO peak is at 3.4 s, against 5.1 s on finger-tapping-2025 with recorded triggers.
+
+  The fix would be to shift every onset by about −2.3 s, not to trim the runs.
+- **Still open.** The gyroscope can't tell a 2.3 s shift from 22.3 s (the design repeats every
+  20 s), and a 20 s error would label every tap as the previous finger. The lengths rule that out
+  for 14 subjects only; Sub4, Sub12 and Sub18 have neither a usable gyroscope nor a normal length.
+  The 0.3–0.5 s reaction time is assumed.
+- **What brings it back.** The authors confirm the offset (for instance a lead-in in their
+  stimulus program before the start trigger), or the shift is applied and checked: the gyroscope's
+  motion end lands near 10 s and the group HbO peak near 5 s.
+- **What it would add.** Finger schemes on 20 subjects with a rotated order; round 4 against
+  round 5 as a predecessor test (round 5 breaks the order); a second multi-subject dataset to
+  confirm the signal-quality result. Splits: develop on rounds 1–2 → round 3, test on rounds 1–3 →
+  rounds 4–5. The good-signal rule keeps 13 of 20. Its test rounds always come last, so fatigue
+  and drift are confounded with "test".
 
 ## Limits
 
