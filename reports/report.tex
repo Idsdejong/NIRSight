@@ -96,7 +96,8 @@ Side result: models and signal quality (R1, R2) & -- & P8, P11 & P22 & P25 \\
 numbers.}
 \contains{Four to six sentences: (1) the problem: fNIRS BCIs need decisions within seconds, but
 published accuracies come from offline, non-causal analyses; (2) what we did: a causal pipeline
-whose replay equals live processing, run on two existing datasets (44 subjects, two devices);
+whose replay equals live processing, run on an existing dataset (24 subjects) and a designed
+single-subject recording;
 (3) the headline what-and-when result per label scheme; (4) the size of the inflation from
 zero-phase filtering and random k-fold; (5) the preprocessing finding; (6) the take-away.}
 \evidence{C1--C4 rows; every number comes from a confirmatory record.}
@@ -186,7 +187,7 @@ latency each choice costs.}
 \why{States what the paper delivers, one bullet per gap, in the same order as P2--P5.}
 \contains{One framing sentence (an evaluation study, not a new classifier), then four bullets:
 C1 the causal replay-equals-live pipeline and harness; C2 accuracy-vs-time curves for the label
-ladder on two datasets and devices; C3 the measured inflation from zero-phase filtering and random
+ladder on 24 subjects (fixed order, shortcut measured) and one balanced-order recording; C3 the measured inflation from zero-phase filtering and random
 k-fold; C4 the preprocessing sweep scored on accuracy and latency. Close with one sentence on
 the paper's layout.}
 \evidence{C1--C4.}
@@ -206,16 +207,18 @@ predicted (labels). Everything here is fixed before any result.}
 
 \subsection{Datasets}
 
-\begin{plan}{P7}{Two existing datasets}
+\begin{plan}{P7}{The existing dataset}
 \why{The reader needs to know what the data can and cannot test before reading any result.}
-\contains{Finger-tapping-2025: 24 subjects, NIRScout 3.91\,Hz, 48 pairs, 1--3 runs, fixed finger
-order. Sport2: 20 subjects, NIRSport2 10.17\,Hz, 20 pairs over both motor cortices, one run of
-five rotated rounds (one tap per finger each). Both: 10\,s tapping, right hand, no short channels, template positions,
-one finger order for every subject. Consequence: finger-tapping-2025 tests rest vs tap and
-transfer only; Sport2 tests every label scheme. Point to Table~\ref{tab:datasets}.}
-\evidence{T1, R5; \cite{khan2026dataset}; Sport2 citation pending (see references.bib).}
+\contains{Finger-tapping-2025: 24 subjects, NIRScout 3.91\,Hz, 48 pairs, 1--3 runs, 10\,s
+tapping, right hand, no short channels, template positions. The same data Khan 2021 used.
+One finger order (T I M R L, three times) in every run and for every subject. Consequence: every
+label scheme runs on it, but its finger-level scores are an upper bound that may be the
+predecessor shortcut. They are labelled ``fixed order'', paired with a pre-onset null and kept
+apart from the own recording (P9), on which the granularity answer rests. Point to
+Table~\ref{tab:datasets}.}
+\evidence{T1, R5; \cite{khan2026dataset, khan2021fingers}.}
 \flow{Leads to P8: who is included.}
-\length{4--5 sentences plus the table.}
+\length{5--6 sentences plus the table.}
 \end{plan}
 
 \begin{table}[!t]
@@ -231,16 +234,16 @@ rounds, trials per class, finger order, what it can test.}
 \contains{A subject is included when at most 2 pairs are flagged bad (SCI\,$<$\,0.6 or
 CV\,$>$\,15\,\% over the baseline) in each run used. The rule was fixed in advance from the
 program's own flags, which are known before classification starts. State the counts it leaves:
-\tbd{finger-tapping-2025: 6 of 22}, \tbd{Sport2: 13 of 20}.}
+\tbd{finger-tapping-2025: 6 of 22}.}
 \evidence{M1, R2; \cite{yucel2021best} (report rejection criteria and rates).}
 \flow{Follows P7. The quality theme returns in P22 and P25.}
 \length{3 sentences.}
 \end{plan}
 
-\begin{plan}{P9}{Own recording (only if recorded in time)}
-\why{Adds a confound-free, high-trial subject and truly online runs. Drop this paragraph if the
-recording is not done.}
-\contains{One subject, NIRSport2, Sport2's montage; randomised carry-over-balanced order, cued
+\begin{plan}{P9}{Own recording}
+\why{Adds a confound-free, high-trial subject and truly online runs. It is the only data with a
+varied finger order, so the finger-level answer of C2 rests on it.}
+\contains{One subject, NIRSport2 10.17\,Hz, 20 pairs over both motor cortices; randomised carry-over-balanced order, cued
 rest trials, jittered rests; three sessions; online runs with the app.}
 \evidence{own-recording-protocol.md.}
 \flow{Follows P8. Feeds P17 (online check) and P19 (granularity).}
@@ -315,8 +318,8 @@ reader asks: what is held out (P13), how settings are chosen (P14), what we comp
 
 \begin{plan}{P13}{Split and decision time}
 \why{Defines held-out data and decision time, the basis of C2.}
-\contains{Sport2: calibration on rounds 1--3, test on rounds 4 and 5 (reported separately);
-finger-tapping-2025: train on run 1, test on run 2. Trial-locked scoring: accuracy at $t$\,=\,1--15\,s after onset. State that results are pseudo-online (replayed), and which are online.}
+\contains{Finger-tapping-2025: train on run 1, test on run 2. Own recording: train on sessions
+1--2, test on session 3. Trial-locked scoring: accuracy at $t$\,=\,1--15\,s after onset. State that results are pseudo-online (replayed), and which are online.}
 \evidence{M5; \cite{schroeder2025evaluation}.}
 \flow{Leads to P14: with the split fixed, how are settings chosen without touching it?}
 \length{4--5 sentences.}
@@ -381,8 +384,9 @@ online runs}; processing latency per sample \tbd{ms}; subjects included per data
 \begin{plan}{P18}{What and when}
 \why{The signature result (C2).}
 \contains{Fig.~\ref{fig:time}: balanced accuracy against $t$, one panel per label scheme. For
-each scheme: when it first exceeds chance, and its plateau \tbd{values}. Sport2 round 4 against
-round 5 in the finger panels.}
+each scheme: when it first exceeds chance, and its plateau \tbd{values}. In the finger panels,
+the own recording as a solid line and finger-tapping-2025 as a dashed ``fixed order'' line with
+its pre-onset null.}
 \evidence{F3, R3, R6.}
 \flow{Leads to P19: how far down the ladder the information goes.}
 \length{4--5 sentences plus the figure.}
@@ -391,7 +395,8 @@ round 5 in the finger panels.}
 \begin{figure}[!t]
 \centering
 \placeholder{4.2cm}{F3: balanced accuracy against seconds after onset, one panel per label
-scheme, chance dashed, 95\,\% CI shaded, round 4 and round 5 as separate lines.}
+scheme, chance dashed, 95\,\% CI shaded; own recording solid, finger-tapping-2025 dashed
+(``fixed order'') with its pre-onset null.}
 \caption{What and when: accuracy against time since onset.}
 \label{fig:time}
 \end{figure}
@@ -446,8 +451,8 @@ against group delay; REFERENCE and TS-style presets highlighted.}
 \begin{plan}{P22}{Subjects differ more than models}
 \why{Side result that reframes the model question, and the confirmatory quality test.}
 \contains{Fig.~\ref{fig:subjects}: per-subject scores per model. Paired model differences
-\tbd{} with CIs. Baseline quality against held-out accuracy on Sport2 \tbd{$\rho$}, with the
-predictor fixed in advance.}
+\tbd{} with CIs. Baseline quality against held-out accuracy \tbd{$\rho$}, exploratory: no
+second multi-subject dataset to confirm it on.}
 \evidence{F5, R1, R2.}
 \flow{Ends Results. The Discussion interprets C1--C4 in order.}
 \length{3--4 sentences plus the figure.}
@@ -474,7 +479,9 @@ physiology (P24) and for real-time BCIs (P25), what limits them (P26), and the c
 \why{Explains why our numbers differ from published ones, closing the loop opened in P3--P4.}
 \contains{Our rest-vs-tap and finger numbers against Khan 2021 (and its always-rest floor),
 BenchNIRS on Bak 2019, and Cui's latencies. How much of the difference the measured inflation
-(P20) explains.}
+(P20) explains. Khan 2021 used this same dataset and its fixed order, so our pre-onset null and
+the gap to the own recording show how much of a finger score on this data the order alone can
+give. A fact about the data, not blame.}
 \evidence{L1, L5, L9; \cite{khan2021fingers, benerradi2023benchnirs, bak2019dataset,
 cui2010speeded}.}
 \flow{Leads to P24.}
@@ -502,8 +509,11 @@ the latency each costs; baseline quality as an early warning before classificati
 
 \begin{plan}{P26}{Limitations}
 \why{States what the numbers can't support, before a reviewer does.}
-\contains{No short channels, so systemic physiology isn't removed; template optode positions;
-one finger order for every subject; Sport2's test rounds always come last; small test sets per
+\contains{First, for RQ1: finger-tapping-2025's fixed finger order, so its finger-level scores
+can be the predecessor shortcut; how far its pre-onset null sits above chance \tbd{}, and that
+the granularity conclusion rests on one subject with a balanced order. Then: no short channels,
+so systemic physiology isn't removed; template optode positions;
+one finger order for every subject; the quality result is exploratory only; small test sets per
 subject; rest decay in rest-vs-tap; offline results except the online runs.}
 \evidence{R4, R5; L17 \cite{mumford2014design}, L18 \cite{tachtsidis2016false}.}
 \flow{Leads to P27.}

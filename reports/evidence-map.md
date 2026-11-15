@@ -21,7 +21,7 @@ modeling report or the feature analysis, so check before citing.
 | ID | Claim | RQ | Evidence | Status | Finding |
 |---|---|---|---|---|---|
 | C1 | A causal pipeline whose offline replay equals live processing, with the evaluation harness | — | [M10.4 validation](../docs/development/experiments/preset-comparison.md), [reference run](../docs/development/experiments/reference-run.md), own-recording online runs | Offline: verification. Online: planned | Saved-model predictions equal batch exactly across five chunking patterns. Not yet tested on a live stream. |
-| C2 | Accuracy-vs-time curves across label granularities, on two datasets and two devices | RQ1, RQ2 | — | Planned | |
+| C2 | Accuracy-vs-time curves across label granularities, on finger-tapping-2025 (fixed order, shortcut measured) and the own recording (balanced order) | RQ1, RQ2 | — | Planned | |
 | C3 | How much zero-phase filtering and random k-fold inflate accuracy | RQ3 | — | Planned | |
 | C4 | Which preprocessing choices matter, for accuracy and for latency | RQ4 | [M10.4](../docs/development/experiments/preset-comparison.md) | Verification | For rest vs tap, REFERENCE and TS_INSPIRED differ by less than their paired spread. |
 
@@ -29,7 +29,7 @@ modeling report or the feature analysis, so check before citing.
 
 | ID | Element | Section | Evidence | Status | Finding |
 |---|---|---|---|---|---|
-| T1 | Datasets: subjects, device, rate, channels, runs, finger order | II.A | Dataset docs; order checked in every `events.tsv` | Done | Both datasets use one fixed order for every subject (Scout 40/40 runs, Sport2 20/20). |
+| T1 | Datasets: subjects, device, rate, channels, runs, finger order | II.A | Dataset docs; order checked in every `events.tsv` | Done | finger-tapping-2025 uses one fixed order for every subject (40/40 runs). Sport2 is on hold (marker timing). |
 | F1 | Pipeline strip with each stage's group delay | II.B | `processing/frequency_response.py` | Planned | |
 | F2 | Label-scheme tree (L1–L4) | II.C | [Paper plan, RQ1](paper-structure.md) | Planned | |
 | F3 | Balanced accuracy against time since onset, one panel per label scheme | IV.1 | — | Planned | |
@@ -45,7 +45,7 @@ modeling report or the feature analysis, so check before citing.
 | R2 | Baseline signal quality predicts held-out accuracy | Quality | [Run to run](../docs/development/experiments/run-to-run.md) | Exploratory | Subjects with few bad pairs score higher on the mean over t = 1–10 s and at 6 s, not at 3 or 10 s. It isn't shown to be causal: some subjects with many bad pairs score high, and the lowest-scoring subject has fewer than most. Confirm on another dataset with the predictor fixed first. |
 | R3 | Rest vs tap is decodable well above chance under causal processing | RQ1 | [Run to run](../docs/development/experiments/run-to-run.md) | Verification | ⚠ Holds on the mean over t = 1–10 s, for the six included subjects and for all 22, but every block lasts 10 s, so the score can't separate the response from the blocks' fixed timing ([limitations](../docs/development/experiments/limitations.md)). At t = 10 s it is at chance, since that is the next onset. |
 | R4 | Rest decay inflates rest-vs-tap scores | Discussion | [Limitations](../docs/development/experiments/limitations.md) | Verification | Mean rest HbO is negative: the previous tap decaying. Removed by design in the own recording (cued rest). |
-| R5 | Scout can't test finger labels | Methods, limits | T1 | Done | Same order in every run, so a held-out run rewards the predecessor shortcut. M9's which-finger score isn't evidence of finger information. |
+| R5 | Scout's finger-level scores are an order-confounded upper bound | Methods, limits | T1 | Done | Same order in every run, so a held-out run rewards the predecessor shortcut. M9's which-finger score isn't evidence of finger information. Every scheme still runs on Scout, labelled "fixed order", with its pre-onset null, apart from the own recording; a main limitation of RQ1. Khan 2021 used this same dataset. |
 | R6 | Thumb vs other carries information; finer groups carry less | RQ1 | — | Planned | Prediction from Ejaz 2015 (L11). |
 | R7 | Zero-phase filtering inflates early-t accuracy most | RQ3 | — | Planned | Expected: zero-phase filters move the response peak earlier in time. |
 
@@ -53,7 +53,7 @@ modeling report or the feature analysis, so check before citing.
 
 | ID | Choice | Justification | Status |
 |---|---|---|---|
-| M1 | Subject inclusion: at most 2 pairs flagged bad (SCI < 0.6 or CV > 15 % over the baseline) in each run used (3 or more excludes the subject) | Fixed in advance; replicable from the program's quality flags. Reported with the number excluded (Sport2: keeps 13 of 20). | Fixed |
+| M1 | Subject inclusion: at most 2 pairs flagged bad (SCI < 0.6 or CV > 15 % over the baseline) in each run used (3 or more excludes the subject) | Fixed in advance; replicable from the program's quality flags. Reported with the number excluded. | Fixed |
 | M2 | Features: mean, slope, peak, minimum, means of the window's thirds; HbO and HbR | L13, L14, L1–L3; own reasoning N1, N2 | Fixed |
 | M3 | Models: shrinkage LDA, linear SVM, XGBoost (others from literature as added) | L5, L13 | Fixed |
 | M4 | Selection: one configuration for all subjects, chosen on development splits that share nothing with the reported test (finger-tapping-2025: run 1 → 3 and 3 → 1 of the 16 with three runs), then the test scored once (run 1 → 2, all 22); the same budget per model; objective the mean balanced accuracy over t = 1–10 s | L5, L7; [sweep plan](sweep-plan.md#data-policy-choices-never-see-the-reported-test) | Fixed |

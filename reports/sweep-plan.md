@@ -5,9 +5,10 @@ the paper plan's [order of work](paper-structure.md#order-of-work). The sweep is
 step: RQ1 and RQ2 report the configuration it chooses. This file is kept to the current state as
 decisions change; git keeps the history.
 
-The first sweep runs on finger-tapping-2025 only (L1, rest vs tap): Sport2 is left out until its
-markers are explained ([decision](paper-structure.md#decisions)). The launcher reads any BIDS
-dataset through one dataset entry, so Sport2 and the own recording are one entry each later.
+The first sweep runs on finger-tapping-2025 only (L1, rest vs tap). Sport2 is
+[on hold](paper-structure.md#on-hold-sport2) until its marker timing is resolved. The launcher
+reads any BIDS dataset through one dataset entry, so the own recording (and Sport2, if it comes
+back) is one entry later.
 
 A fit plus prediction takes well under a second, so the grid can be large. The limit is how many
 configurations the choosing data can tell apart, not compute: the more configurations are
@@ -75,11 +76,12 @@ test:     train R1 → score R2                            (all 22, scored once)
   [classifier comparison](../docs/development/experiments/classifier-comparison.md) (M9), both
   with default settings. Nothing was chosen on them. The record says so.
 
-### The other datasets (placeholders, the same rule)
+### The own recording (placeholder, the same rule)
+
+Sport2's splits, if it comes back, are in its [on-hold note](paper-structure.md#on-hold-sport2).
 
 | Dataset | Develop | Test (scored once) | Reported |
 |---|---|---|---|
-| **Sport2** | All 20: rounds 1–2 → round 3 | Rounds 1–3 → rounds 4–5 | The 13 included |
 | **Own recording** | Session 1 → session 2 | Sessions 1–2 → session 3; also the configuration chosen on the other datasets, unchanged, as the confirmatory test | 1 subject |
 
 ### Designs considered

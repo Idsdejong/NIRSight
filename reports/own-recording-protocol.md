@@ -6,8 +6,11 @@ RQ4 preprocessing, plus the model comparison and the Timestral / MtReNIRS side e
 
 ## What one subject can and cannot add
 
-Sport2 (20 subjects) stays the dataset for group claims. A single subject cannot generalise
-across people, but a well-designed recording can do four things the existing data cannot:
+finger-tapping-2025 (24 subjects) is the dataset for group claims; Sport2 is
+[on hold](paper-structure.md#on-hold-sport2). This recording is the paper's only data with a
+varied finger order, so the finger-level answer of RQ1 rests on it. A single subject cannot
+generalise across people, but a well-designed recording can do four things the existing data
+cannot:
 
 1. **Remove the confounds by design.** Both existing datasets use one fixed finger order for
    every subject, and Sport2's rest always follows a tap. With a randomised, carry-over-balanced

@@ -17,8 +17,8 @@ recorded experiments and a targeted literature search (sources at the end).
 
 Write an **evaluation paper**, not a "new classifier" paper. The standard template in the
 library README is organised around one model and its accuracy. Your contribution is different:
-a causal pipeline whose offline replay equals live processing, run on two existing datasets, used
-as an instrument to measure **what can be decoded, how early, and how much of it is real**.
+a causal pipeline whose offline replay equals live processing, run on an existing dataset and a
+designed recording, used as an instrument to measure **what can be decoded, how early, and how much of it is real**.
 
 So organise the paper around research questions, not around a model:
 
@@ -39,13 +39,14 @@ than subjects do (see [the M9 results](#what-your-own-results-already-show)).
 | Question | Decision |
 |---|---|
 | Research questions in scope | RQ1–RQ4. |
-| RQ5, confound controls | Deferred as an analysis. Handled by design in the [own recording](own-recording-protocol.md) (random order, cued rest), plus the Sport2 round 4 vs 5 split, which costs nothing. |
+| RQ5, confound controls | Deferred as an analysis. Handled by design in the [own recording](own-recording-protocol.md) (random order, cued rest), plus the pre-onset null on finger-tapping-2025, which costs nothing. |
 | RQ6, models | In scope. Every model runs in every experiment, since training takes about a second. Comparisons stay paired per subject. |
 | Timestral, MtReNIRS | Side experiments. Mentioned in the paper only if they give good results. |
 | New data | One subject on NIRSport2: [protocol](own-recording-protocol.md). |
-| Datasets for now | finger-tapping-2025 only. Sport2 is left out until its authors say how its markers were made: all 20 subjects have the same whole-second onsets, with the first trigger on sample 0, and its tapping HbO peaks early ([sanity run](../docs/development/experiments/sanity-run.md)). Sport2 and the own recording are added for the final paper; until then the experiments keep a placeholder for each. finger-tapping-2025's fixed finger order limits RQ1 to rest vs tap until then. |
+| Datasets | finger-tapping-2025, plus the own recording once it is made; until then the experiments keep a placeholder for it. **Sport2 is on hold** and out of the plan until its marker timing is resolved ([on hold: Sport2](#on-hold-sport2)). |
+| Label schemes per dataset | Every scheme (L1–L4) runs on every dataset. On finger-tapping-2025 the finger-level schemes (L2–L4) are reported as an **order-confounded upper bound**, not as evidence of finger information: its fixed finger order lets the predecessor shortcut score on the held-out run ([why](#what-the-order-means)). Each such number is paired with its pre-onset null, and the paper states this as a main limitation. The finger-level answer on a varied order comes from the own recording. |
 | Reported numbers | Tuned, from the sweep: one configuration for all subjects, chosen on development data that shares nothing with the reported test ([selection without test leakage](#selection-without-test-leakage)). On finger-tapping-2025, every choice is made on run 3 and the reported numbers train on run 1 and test on run 2. All subjects inform the choice; inclusion decides only what is reported. The sweep runs before RQ1 and RQ2. |
-| Subject inclusion | A rule fixed in advance: a subject is included when at most 2 pairs are flagged bad (SCI < 0.6 or CV > 15 % over the baseline) in each run used. The paper states the rule and how many subjects it excludes. On Sport2 it keeps 13 of 20. A run with 3 or more bad pairs excludes the subject; 2 is still allowed. |
+| Subject inclusion | A rule fixed in advance: a subject is included when at most 2 pairs are flagged bad (SCI < 0.6 or CV > 15 % over the baseline) in each run used. The paper states the rule and how many subjects it excludes. A run with 3 or more bad pairs excludes the subject; 2 is still allowed. |
 | Sweep space | Defined per experiment from the literature, when the experiment needs it. Each search adds its findings to the code, the [evidence map](evidence-map.md) and this file before the experiment's plan is committed. RQ4's: the [sweep plan](sweep-plan.md), with every addition that adds no delay. |
 
 ## What you build on: the existing research, mapped
@@ -58,9 +59,9 @@ fill. A "gap" marked *(searched)* is one where the targeted search found no fNIR
 | **Real-time fNIRS systems** | Turbo-Satori: a real-time GLM (recursive least squares) plus SVM, demonstrated on left vs right finger tapping (Lührs & Goebel 2017). Robinson 2016: real-time SVM on per-second HbO means, mutual-information channel selection, retraining after each run, left vs right hand. Cui 2010: per-sample linear SVM with a causal EMA filter. Kalman-filter regression of physiology for real-time classification (Ortega-Martinez et al. 2022). Kalman AR-IRLS (Barker 2016). | These papers report one accuracy number per system. None reports accuracy as a function of time since onset under a fully causal chain, or shows that its offline numbers equal a live replay. Your pipeline guarantees both: it is chunk-invariant, and the batch output equals the session output. |
 | **Honest evaluation** | BenchNIRS: nested CV, five open datasets. 3-class motor execution (Bak 2019) reaches only 44–51% within-subject against 70.4% originally reported; LDA wins or ties. Schroeder 2025 (EEG): randomised k-fold inflates accuracy by up to 30 pp, and leave-one-block-out matches pseudo-online. MOABB pseudo-online (EEG): offline and pseudo-online rankings flip. Yücel 2021 §3.6.10: everything learned (filters, GLM, channel selection) must stay inside the training fold. | No fNIRS study measures the gap between pseudo-online and offline evaluation *(searched)*. No fNIRS study measures how much zero-phase `filtfilt` inflates decoding accuracy; the mechanism is known only from EEG/ERP work *(searched)*. Your pipeline can run the same model both ways. |
 | **Preprocessing variability** | FRESH (Yücel et al. 2025, *Commun. Biol.*): 38 teams analysed the same two datasets. About 80% agreed at group level and less at individual level. The variability came from bad-data handling, response modelling and statistics. Pinti 2019 compared filters within the GLM. Your M10.4 run: REFERENCE and TS_INSPIRED presets differ by about 1 pp for rest vs tap. | FRESH is about group-level GLM inference, not single-trial decoding. No controlled study isolates how filter type, order, cutoff or detrending changes decoding accuracy *(searched)*, let alone the latency each choice costs. That suits a data-science sweep. |
-| **Motor and finger classification** | Khan 2021 (*Sensors*, same lab and same NIRScout paradigm as your finger-tapping-2025 data): XGBoost 77%, 6 classes, HbO only, 10 s windows. Hong & Zafar 2018: thumb vs little, 74.9% at 2.5 s (offline, small n). BenchNIRS: the Bak numbers above. | No study reports **coarse-to-fine label schemes** (rest/tap → thumb/other → groups) under one honest protocol. Ejaz 2015 (thumb most distinct, ring and little most similar) predicts how information should decay with granularity. Your data can test that prediction. |
+| **Motor and finger classification** | Khan 2021 (*Sensors*, on the same finger-tapping-2025 data, with its fixed finger order): XGBoost 77%, 6 classes, HbO only, 10 s windows. Hong & Zafar 2018: thumb vs little, 74.9% at 2.5 s (offline, small n). BenchNIRS: the Bak numbers above. | No study reports **coarse-to-fine label schemes** (rest/tap → thumb/other → groups) under one honest protocol. Ejaz 2015 (thumb most distinct, ring and little most similar) predicts how information should decay with granularity. Your data can test that prediction. |
 | **Early decision and latency** | Cui 2010: signal history plus HbO and HbR halves onset delay, 4.8 → 2.4 s. Rest-vs-tap only, 6 subjects, first-half/second-half split. Window placement swings 3-class accuracy from 50% (0–5 s) to 83% (2–7 s) (Hong, Naseer & Kim 2015). BenchNIRS: accuracy correlates with window length at r ≈ 0.8 for motor execution. EEG has dynamic stopping and utility metrics that combine accuracy with time (Ahmadi 2024; Ma 2023). | No fNIRS study applies dynamic stopping or evidence accumulation *(searched)*. Nobody has repeated Cui's latency analysis on 20+ subjects, or for anything beyond rest vs tap. |
-| **Confounds** | Tachtsidis & Scholkmann 2016: task-locked systemic physiology mimics brain signal; neither dataset has short channels. BenchNIRS recommends not using "return to baseline" as the control class. Mumford 2014 (fMRI MVPA): structured trial order plus autocorrelation produce false positives. | Your datasets carry three confounds you can *measure*, not just mention: rest decay, the finger-predecessor effect (Sport2 round 5 breaks it) and position in the session. |
+| **Confounds** | Tachtsidis & Scholkmann 2016: task-locked systemic physiology mimics brain signal; finger-tapping-2025 has no short channels. BenchNIRS recommends not using "return to baseline" as the control class. Mumford 2014 (fMRI MVPA): structured trial order plus autocorrelation produce false positives. | Your datasets carry three confounds you can *measure*, not just mention: rest decay, the finger-predecessor effect (the pre-onset null measures it; the own recording's balanced order removes it) and position in the session. |
 
 ### What the downloaded papers add beyond the README
 
@@ -79,8 +80,8 @@ fill. A "gap" marked *(searched)* is one where the targeted search found no fNIR
   channel selection would have to be redone inside the training fold.
 - **Robinson 2016.** Its "real-time" claim rests on online feature extraction, but its offline
   detrending used wavelet-MDL, which is retrospective. It also retrained the classifier after each
-  run. That is an adaptation protocol you could test cheaply (calibrate on rounds 1–2, update after
-  round 3).
+  run. That is an adaptation protocol you could test cheaply (calibrate on run 1, update after run 3,
+  test on run 2).
 - **Yücel 2021 §3.6.10** is the paragraph to cite for the causal and in-fold rules. It explicitly
   names learned filters and the GLM, not only the classifier.
 - **BenchNIRS** frames its own evaluation as "personalised" vs "generalised". Use the same terms
@@ -95,27 +96,60 @@ the experiment tools alike.
 This replay-equals-live guarantee is the methodological contribution. State it in one sentence
 and show it in one figure.
 
-**The two datasets** differ in ways that help a data-science paper:
+**The data.** One existing dataset and one designed recording:
 
-| | finger-tapping-2025 ("Scout") | Sport2 |
+| | finger-tapping-2025 ("Scout") | Own recording ([protocol](own-recording-protocol.md)) |
 |---|---|---|
-| Subjects | 24 usable (S25 excluded) | 20 |
+| Subjects | 24 usable (S25 excluded) | 1 |
 | Device, rate | NIRScout, 3.91 Hz | NIRSport2, 10.17 Hz |
 | Channels | 48 pairs | 20 pairs over both motor cortices |
-| Runs | 1–3 per subject | 1 per subject |
-| Finger order | T I M R L, ×3, **identical in every run** | 5 rounds of one tap per finger, rotated: `TIMRL IMRLT MRLTI RLTIM LRMIT` |
-| Same order for all subjects? | Yes (40/40 runs checked) | Yes (20/20 checked) |
-| What it can test | Rest vs tap, run-to-run transfer, cross-device transfer | All label schemes; round 5 breaks the predecessor shortcut |
+| Runs | 1–3 per subject | 3 sessions on different days, 3 randomised runs each |
+| Finger order | T I M R L, ×3, **identical in every run and every subject** (40/40 runs checked) | Pseudo-random, carry-over balanced |
+| What it can test | Rest vs tap, run-to-run transfer; finger schemes only as an order-confounded upper bound | All label schemes without the predecessor shortcut, within one subject; online runs |
 
-Two consequences follow from these orders:
+#### What the order means
 
-- **Scout cannot test any finger-level label.** Every run uses the same order, so a held-out run
-  rewards the predecessor shortcut as much as a training run does. M9's "which finger" result
-  may be partly or entirely that shortcut. Don't use it as a finger
-  result. Use Scout for rest vs tap and transfer only.
-- **In Sport2, test rounds always come last.** Rounds 4–5 are the end of every session, so fatigue
-  and drift are confounded with "test". Say so as a limitation. A rotated leave-one-round-out
-  analysis is the secondary check.
+- **Scout's finger-level scores are an upper bound, not a finger result.** Every run uses the
+  same order, so the previous finger predicts the current one, and a held-out run rewards that
+  predecessor shortcut as much as a training run does. M9's "which finger" result may be partly
+  or entirely the shortcut. Scout still runs every label scheme, for three reasons: it has 24
+  subjects; Khan 2021 used this same dataset, so measuring the shortcut here bears directly on
+  its finger accuracy; and its score against the own recording shows how much the shortcut adds.
+  The rules that keep it honest:
+  - Report Scout's L2–L4 apart from the own recording's, labelled "fixed order", never pooled
+    with it and never as the RQ1 answer.
+  - Pair every Scout finger number with its **pre-onset null** (the same model on −5…0 s, before
+    the current finger starts). A null above chance is the shortcut, measured.
+  - Name it as a main limitation, in Methods (the dataset paragraph) and in Limitations.
+  - Until the own recording is in, Scout's finger numbers stay a placeholder result: the
+    granularity answer waits for a varied order. Even then it rests on one subject, so the paper
+    states it as a within-subject result.
+
+### On hold: Sport2
+
+Sport2 (20 subjects, NIRSport2, 5 rotated rounds in one run) is out of the plan until its marker
+timing is resolved. Its authors have not replied.
+
+- **The problem.** All 20 subjects have the same whole-second onsets, the first trigger is on
+  sample 0, and the tapping HbO peaks early ([sanity run](../docs/development/experiments/sanity-run.md)).
+- **What a timing check found (2026-11, not a record).** The markers look about 2.3 s late, by the
+  same amount in every subject: the files start about 2.3 s into the 560 s protocol. Three signs
+  agree. In the 7 subjects whose gyroscope follows the tapping, motion stops 7.7–8.4 s after the
+  labelled onset, not at 10 s. 14 of 20 files are 555–559 s long (median 2.35 s short). The group
+  HbO peak is 3.4 s against 5.1 s on finger-tapping-2025 with recorded triggers. The fix would be
+  to shift every onset by about −2.3 s, not to trim the runs.
+- **Still open.** The gyroscope can't tell a 2.3 s shift from 22.3 s (the design repeats every
+  20 s), and a 20 s error would label every tap as the previous finger. The lengths rule that out
+  for 14 subjects only; Sub4, Sub12 and Sub18 have neither a usable gyroscope nor a normal length.
+  The 0.3–0.5 s reaction time is assumed.
+- **What brings it back.** The authors confirm the offset (for instance a lead-in in their
+  stimulus program before the start trigger), or the shift is applied and checked: the gyroscope's
+  motion end lands near 10 s and the group HbO peak near 5 s.
+- **What it would add.** Finger schemes on 20 subjects with a rotated order; round 4 against
+  round 5 as a predecessor test (round 5 breaks the order); rest-vs-tap transfer across devices; a
+  confirmatory test of the quality result. Splits: develop on rounds 1–2 → round 3, test on
+  rounds 1–3 → rounds 4–5. The inclusion rule keeps 13 of 20. Its test rounds always come last,
+  so fatigue and drift are confounded with "test".
 
 ### What your own results already show
 
@@ -147,11 +181,15 @@ The label schemes run from coarse to fine:
 | Scheme | Classes (chance) | Dataset |
 |---|---|---|
 | L1 | rest vs tap (50%) | Both |
-| L2 | rest / thumb / other finger (33%) | Sport2 |
-| L2b | thumb vs other, tap trials only (50%) | Sport2 |
-| L3 | rest / thumb / index–middle / ring–little (25%) | Sport2 |
-| L4 | index–middle vs ring–little, tap trials only (50%) | Sport2 |
+| L2 | rest / thumb / other finger (33%) | Both; Scout as an upper bound |
+| L2b | thumb vs other, tap trials only (50%) | Both; Scout as an upper bound |
+| L3 | rest / thumb / index–middle / ring–little (25%) | Both; Scout as an upper bound |
+| L4 | index–middle vs ring–little, tap trials only (50%) | Both; Scout as an upper bound |
 
+- **Every scheme runs on both datasets.** On Scout, L2–L4 are labelled "fixed order", reported
+  with their pre-onset null and kept apart from the own recording
+  ([what the order means](#what-the-order-means)). The granularity answer rests on the own
+  recording; Scout's gap above it estimates what the shortcut adds.
 - For each scheme, compare a **flat** classifier with a **hierarchical** one (P(tap), then
   P(thumb | tap), and so on).
 - Always report the *finger-only* part on tap trials. The rest class can carry the whole margin
@@ -166,8 +204,8 @@ The label schemes run from coarse to fine:
 - **Trial-locked curves**: balanced accuracy at t = 1…15 s after onset, one line per scheme or
   model, with chance and a confidence band. This is the signature figure.
 - **Latency metrics**: time to first sustained correct decision, the app's switch delay (Cui's
-  onset delay, now on 20–24 subjects).
-- Optional: a simple threshold-based dynamic stopping rule, tuned on the calibration rounds. No
+  onset delay, now on 24 subjects).
+- Optional: a simple threshold-based dynamic stopping rule, tuned on the calibration data. No
   fNIRS precedent was found, so this is a genuine extension.
 
 ### RQ3: The cost of being causal
@@ -215,9 +253,10 @@ These are what make the numbers believable.
 
 - **Rest decay**: compare rest windows starting at 0 s with later starts (e.g. 4 s). Also use
   clean rest from the initial and final rests.
-- **Predecessor shortcut**: report Sport2 round 4 and round 5 separately. Add a *pre-onset null*
-  (the same model on −5…0 s) and a predecessor-only null. Round 4 well above round 5 means the
-  decoder is reading carry-over.
+- **Predecessor shortcut**: a *pre-onset null* (the same model on −5…0 s) for every finger-level
+  number on Scout; above chance means the decoder is reading carry-over. A predecessor-only null
+  is trivially perfect on Scout (the order is fixed), so it applies only to the own recording,
+  where it should sit at chance.
 - **Systemic physiology**: check whether the decoder weights favour contralateral (C3) channels,
   and compare with and without a global or PCA component fitted on calibration rest.
 
@@ -226,8 +265,8 @@ These are what make the numbers believable.
 - **Models**: shrinkage LDA, logistic regression, linear SVM, XGBoost, Riemannian tangent space
   and MiniRocket. Compare them by **paired per-subject differences**, with corrections for multiple
   comparisons.
-- **Transfer**: rest vs tap trained on Scout and tested on Sport2 (20 matched channels, a common
-  rate), and cross-subject versus within-subject (BenchNIRS's "generalised" vs "personalised").
+- **Transfer**: rest vs tap trained on Scout and tested on the own recording (NIRSport2: 20
+  matched channels, a common rate), and cross-subject versus within-subject (BenchNIRS's "generalised" vs "personalised").
 - **Out of scope**: foundation models (MtReNIRS, Timestral). They belong in a follow-up paper. In
   this one, a single sentence in Future work is enough.
 
@@ -261,10 +300,8 @@ test data played no part in choosing it. The full rule, with its reasons and sou
   the model with the biggest grid wins by searching more, not by being better (BenchNIRS).
 - **The same procedure for the RQ3 regimes.** The zero-phase and random k-fold regimes are tuned
   the same way, so the inflation they show isn't a tuning difference.
-- **Sport2**, once it is back: develop on rounds 1–2 → round 3 of all 20 subjects, test on
-  rounds 1–3 → rounds 4–5.
 - **The own recording**: develop on session 1 → 2, test on sessions 1–2 → session 3. The
-  configuration chosen on the other datasets, unchanged, is its confirmatory test.
+  configuration chosen on finger-tapping-2025, unchanged, is its confirmatory test.
 - **Not allowed**: picking the best configuration by its test score and reporting that score.
   With about ±6 pp of uncertainty per comparison, the best of many configurations is inflated by
   chance alone (the winner's curse).
@@ -280,13 +317,12 @@ to expect it to work for this person.
 
 - **Question**: does baseline quality (bad pairs, mean SCI, quality of the contralateral C3 pairs)
   predict a subject's held-out accuracy?
-- **Exploratory on finger-tapping-2025**, where it was found. **Confirmatory on another dataset**,
-  Sport2 or the own recording once they are in ([decision](#decisions)): state the predictor and
-  the test before running it.
-- **Use fractions, not counts.** finger-tapping-2025 has 48 pairs and Sport2 20, so "2 bad pairs"
-  means a different thing in each. Sport2 at baseline: 13 of 20 subjects have at most 2 bad
-  pairs, and three have 8, 8 and 14 (Sub5, Sub18, Sub11).
-- **One figure or one sentence**: accuracy against bad-pair fraction, both datasets.
+- **Exploratory on finger-tapping-2025**, where it was found. A confirmatory test needs a second
+  multi-subject dataset; the own recording has one subject, so with Sport2
+  [on hold](#on-hold-sport2) the result stays exploratory and the paper says so.
+- **Use fractions, not counts.** finger-tapping-2025 has 48 pairs and the NIRSport2 montage 20,
+  so "2 bad pairs" means a different thing on each.
+- **One figure or one sentence**: accuracy against bad-pair fraction.
 
 **Statistical power.** Two different limits apply:
 
@@ -294,8 +330,8 @@ to expect it to work for this person.
   difference varies little across subjects ([run to run](../docs/development/experiments/run-to-run.md)), so differences of a few
   points are detectable for rest vs tap.
 - **Single scores per subject are not.** A subject's score rests on one test run of about 30
-  trials. In Sport2, finger-level tasks have 10 tap test trials per subject, so a single
-  subject's score is uncertain by about ±15 pp or more. A subject below chance is within that
+  trials. For finger-level tasks Scout's held-out run has 15 tap trials (3 per finger), so a
+  single subject's score is uncertain by about ±15 pp or more. A subject below chance is within that
   noise, so it doesn't necessarily point to an error.
 
 Models differ less than subjects in every comparison so far. That is why RQ1–RQ4 are better
@@ -321,15 +357,17 @@ motor classification on existing finger-tapping data.*
   pipeline that is provably causal.
 - **Contributions** (3–4 bullets):
   1. A causal pipeline whose offline replay equals live processing, with the evaluation harness.
-  2. Accuracy-vs-time curves for rest/tap through rest/thumb/other and finer schemes, on 44
-     subjects across two devices.
+  2. Accuracy-vs-time curves for rest/tap through rest/thumb/other and finer schemes, on 24
+     subjects (fixed order, with the shortcut measured) and one designed recording (balanced
+     order).
   3. A measurement of how much zero-phase filtering and random k-fold inflate accuracy.
   4. Confound controls: rest decay, predecessor and pre-onset nulls.
 
 ### II. Data and real-time pipeline (~0.9 page)
 
-- **A. Datasets.** One table, the dataset table above in compressed form. One sentence on why
-  each dataset can or cannot test finger labels.
+- **A. Datasets.** One table, the dataset table above in compressed form. Two or three sentences
+  on the finger order: Scout's is fixed, so its finger-level scores are an upper bound that may be
+  the predecessor shortcut; the own recording's balanced order removes it.
 - **B. Pipeline.** One figure, a strip diagram: raw → OD → MBLL → causal filter → window → features
   → classifier, with each stage's group delay written on it. State that all processing is causal
   and that offline replay equals live processing, and cite the processing latency per sample (a
@@ -340,7 +378,8 @@ motor classification on existing finger-tapping data.*
 
 This is the methods core of a data-science paper.
 
-- **Split**: Sport2 rounds 1–3 for calibration, rounds 4 and 5 for test; Scout held-out run.
+- **Split**: Scout train on run 1, test on run 2; own recording train on sessions 1–2, test on
+  session 3.
 - **Selection**: one configuration for all subjects, chosen on development splits (run 1 → 3 and
   3 → 1) and tested once on run 1 → 2, with the same search budget for every model.
   Model-internal regularisation is tuned inside calibration, leaving out one group of trials at a
@@ -355,8 +394,9 @@ This is the methods core of a data-science paper.
 ### IV. Results (~1.6 pages)
 
 1. **What and when** (signature figure): balanced accuracy against t, one panel per label scheme,
-   chance dashed, round 4 and round 5 as separate lines in the finger panels. Answers RQ1, RQ2
-   and the predecessor control at once.
+   chance dashed; in the finger panels, the own recording as a solid line and Scout as a dashed
+   "fixed order" line with its pre-onset null. Answers RQ1, RQ2 and the predecessor
+   control at once.
 2. **The cost of causality**: one table or a grouped bar chart. Causal chronological against
    zero-phase against random k-fold, at t = 3, 6 and 10 s.
 3. **Preprocessing**: one scatter of accuracy against group delay over the sweep, with the
@@ -370,10 +410,15 @@ This is the methods core of a data-science paper.
 ### V. Discussion and conclusion (~0.6 page)
 
 - Compare your numbers with Khan 2021 (and why they differ), BenchNIRS's Bak numbers and Cui's
-  latencies.
+  latencies. **Khan 2021 used this same dataset**, with its fixed finger order. So Scout's
+  pre-onset null and its gap above the own recording bear directly on Khan's 77%: they show how
+  much of a finger score on this data the order alone can give. Phrase it as a fact about the
+  data, not as blame (same lab).
 - What the granularity curve says about somatotopy at 3 cm spacing (Ejaz).
-- **Limitations**: no short channels; template positions; test rounds are always last; a fixed
-  sequence shared by all subjects; small test sets.
+- **Limitations**: no short channels; template positions; a fixed sequence shared by all
+  subjects; small test sets. **The main one for RQ1**: Scout's fixed finger order, so its
+  finger-level scores can be the predecessor shortcut. State how far its pre-onset null sits
+  above chance, and that the granularity conclusion rests on one subject with a balanced order.
 - **Future work**, one sentence: pretrained fNIRS encoders and dynamic stopping.
 
 ### References (~0.5 page)
@@ -404,8 +449,7 @@ into the dataset table ("20 pairs, C3/C4, 3 cm, template positions").
 4. **Sweep and selection** (RQ4, RQ6): preprocessing × features × hyperparameters × models,
    chosen on run 3 and tested once on run 1 → 2 ([sweep plan](sweep-plan.md)). The tools refuse
    two kinds of grid: delays that aren't whole steps apart (at a 1 s step, D = 4.5 and 5 s
-   together), and steps over 1 s. Within Sport2's run, calibration ends the grid's longest window
-   before round 4, so a longer window costs every configuration some calibration windows.
+   together), and steps over 1 s.
 5. **RQ1+RQ2** with the selected configurations: figure 1 as reported.
 6. RQ3 regimes, each tuned the same way: zero-phase, random k-fold, and the online runs.
 7. Timestral and MtReNIRS side experiments, as time allows.
@@ -414,18 +458,19 @@ In parallel, in the lab: the LSL pilot, the stimulus script and the
 [own recording](own-recording-protocol.md) sessions.
 
 **Experiments don't wait for the other datasets.** RQ1–RQ4 run now on finger-tapping-2025 alone,
-so the analysis and the recording proceed in parallel; Sport2 waits for an answer on its markers
-([decision](#decisions)). Each experiment is built so that Sport2 and the own recording are one
-more dataset entry each, not new code: a launcher lists its datasets, and each says how its splits
-are cut and which label schemes it can test. Records, the evidence map and the paper fill in
-finger-tapping-2025's numbers and keep a placeholder for the other two, filled in for the final
-paper. The exception is an experiment that mainly validates on the own recording, such as the
+so the analysis and the recording proceed in parallel. Sport2 is [on hold](#on-hold-sport2).
+Each experiment is built so that the own recording (and Sport2, if it comes back) is one more
+dataset entry, not new code: a launcher lists its datasets, and each says how its splits are cut
+and which label schemes it can test. Records, the evidence map and the paper fill in
+finger-tapping-2025's numbers and keep a placeholder for the own recording, filled in for the
+final paper. The exception is an experiment that mainly validates on the own recording, such as the
 confound controls its design handles (RQ5); it waits for the data.
 
 ## Corrections for the library README
 
 - The README's structure assumes 5-finger early decision ("blocks 4 and 5", "fingers for
-  prosthetics"). Re-aim it at label granularity. The round 4/5 analysis applies to Sport2 only.
+  prosthetics"). Re-aim it at label granularity. The round 4/5 analysis applies to Sport2 only, which is
+  [on hold](#on-hold-sport2).
 - When citing Khan 2021's 77%, add its majority-class floor (≈0.57–0.59, from its own SVM row)
   and its zero-phase filtering.
 
