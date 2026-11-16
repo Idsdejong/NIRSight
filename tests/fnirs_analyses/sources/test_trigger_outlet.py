@@ -36,6 +36,22 @@ def test_a_value_outside_1_to_255_is_refused() -> None:
 
 
 @pytest.mark.lsl
+def test_its_stream_is_what_discovery_finds() -> None:
+    trigger = TriggerOutlet(f"test-trigger-{uuid4().hex}")
+    try:
+        found = []
+
+        def listed() -> bool:
+            found[:] = [s for s in discover(1.0) if s.name == trigger.name]
+            return bool(found)
+
+        helpers.wait_for(listed, timeout_seconds=10.0)
+        assert found == [trigger.stream]
+    finally:
+        trigger.close()
+
+
+@pytest.mark.lsl
 def test_a_trigger_loops_back_through_the_marker_inlet() -> None:
     key = uuid4().hex
     data_info = StreamInfo(f"test-data-{key}", "NIRS", 2, 4.0, "float64", f"data-{key}")

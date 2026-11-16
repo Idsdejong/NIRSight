@@ -42,6 +42,7 @@ from fnirs_analyses.app.selection import SharedPairs
 from fnirs_analyses.app.tabs import TABS
 from fnirs_analyses.app.tabs.base import AppFolders, Tab, TabContext
 from fnirs_analyses.app.theme import TOKENS, Tokens, stylesheet
+from fnirs_analyses.app.triggers import Triggers
 from fnirs_analyses.app.views.common import Status
 from fnirs_analyses.app.views.header import header_view
 from fnirs_analyses.app.views.messages import MessageView, message_view
@@ -87,6 +88,7 @@ class MainWindow(QMainWindow):
         *,
         opener: Callable[..., SessionRunner] = open_session,
         interval_ms: int = 100,
+        triggers: Triggers | None = None,
     ) -> None:
         super().__init__()
         self.setWindowTitle(APP_TITLE)
@@ -113,6 +115,7 @@ class MainWindow(QMainWindow):
         self._tabs.setTabBar(TabBar())
         self._pairs = SharedPairs(self)
         self._tabs.tabBar().setDrawBase(False)
+        self._triggers = triggers or Triggers()
         context = TabContext(
             self._submit,
             self.open_source,
@@ -121,9 +124,13 @@ class MainWindow(QMainWindow):
             pairs=self._pairs,
             show_tab=self.show_tab,
             report=lambda text: self._show_error(text, self._latest()),
+            triggers=self._triggers,
         )
         for name, factory in TABS.items():
             self._tabs.addTab(factory(context), name)
+        app = QApplication.instance()
+        if app is not None:  # after the tabs, so a run is aborted before its stream closes
+            app.aboutToQuit.connect(self._triggers.close)
         initial = INITIAL_TAB if runner is not None else BLANK_TAB
         if initial in TABS:
             self._tabs.setCurrentIndex(list(TABS).index(initial))

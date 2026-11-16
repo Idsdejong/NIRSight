@@ -12,6 +12,7 @@ from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QScrollArea, QVBoxLay
 
 from fnirs_analyses.app.selection import SharedPairs
 from fnirs_analyses.app.theme import TOKENS
+from fnirs_analyses.app.triggers import Triggers
 from fnirs_analyses.app.widgets.labels import label, page_title
 from fnirs_analyses.session.commands import Command
 from fnirs_analyses.session.factory import SourceSpec
@@ -47,6 +48,7 @@ class TabContext:
     - ``pairs``: app-only selection shared by Signals, Quality and Response.
     - ``show_tab``: selects a named tab (for links back to Session).
     - ``report``: shows an error of the app's own in the message bar.
+    - ``triggers``: the trigger stream, shared by Session (Connect reads it) and Experiment.
     """
 
     submit: Callable[[Command], None]
@@ -56,6 +58,7 @@ class TabContext:
     pairs: SharedPairs = field(default_factory=SharedPairs, kw_only=True)
     show_tab: Callable[[str], None] = field(default=lambda name: None, kw_only=True)
     report: Callable[[str], None] = field(default=lambda text: None, kw_only=True)
+    triggers: Triggers = field(default_factory=Triggers, kw_only=True)
 
 
 class Tab(QWidget):

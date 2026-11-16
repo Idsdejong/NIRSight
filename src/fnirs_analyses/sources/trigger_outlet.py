@@ -10,6 +10,8 @@ from __future__ import annotations
 import numpy as np
 from mne_lsl.lsl import StreamInfo, StreamOutlet, local_clock
 
+from fnirs_analyses.sources.lsl import LslStream
+
 STREAM_TYPE = "Markers"
 
 
@@ -23,11 +25,19 @@ class TriggerOutlet:
         self._name = name
         info = StreamInfo(name, STREAM_TYPE, 1, 0.0, "int32", source_id or f"nirsight-{name}")
         self._outlet: StreamOutlet | None = StreamOutlet(info)
+        sent = self._outlet.get_sinfo()
+        self._stream = LslStream(name, STREAM_TYPE, sent.source_id, sent.hostname, 1, 0.0)
 
     @property
     def name(self) -> str:
         """Return the stream's name."""
         return self._name
+
+    @property
+    def stream(self) -> LslStream:
+        """Return the stream as discovery lists it, so a session can read it without a
+        discovery first."""
+        return self._stream
 
     @property
     def has_consumers(self) -> bool:

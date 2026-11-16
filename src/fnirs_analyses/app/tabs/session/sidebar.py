@@ -49,6 +49,7 @@ class SourceSidebar(QFrame):
         self.marker_buttons: dict[MarkerMode, QRadioButton] = {}
         group = QButtonGroup(self)
         for mode, text in (
+            (MarkerMode.EXPERIMENT, "Experiment tab's triggers"),
             (MarkerMode.SAME_HOST, "Same host (automatic)"),
             (MarkerMode.PICK, "Pick from the table"),
             (MarkerMode.NONE, "None"),

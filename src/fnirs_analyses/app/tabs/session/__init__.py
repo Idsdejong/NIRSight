@@ -52,6 +52,7 @@ from fnirs_analyses.app.views.session.streams import (
 from fnirs_analyses.app.widgets.responsive import ResponsiveRow
 from fnirs_analyses.core.channels import pairs
 from fnirs_analyses.core.montage import Montage
+from fnirs_analyses.core.stimulus import StimulusConfig
 from fnirs_analyses.session.commands import SetPositions
 from fnirs_analyses.session.dataset import (
     PositionsFacts,
@@ -67,8 +68,9 @@ from fnirs_analyses.session.dataset import (
     save_positions,
     subject_facts,
 )
-from fnirs_analyses.session.factory import FileSpec, LslSpec, SourceSpec
+from fnirs_analyses.session.factory import FileSpec, LslSpec, LslStream, SourceSpec
 from fnirs_analyses.session.snapshot import Snapshot
+from fnirs_analyses.session.stimulus import load_designs
 
 CARDS_BREAKPOINT_PX = 920  # the Markers card and the other cards side by side from this width
 RECORDING_FILTER = "Recordings (*.nirs *.snirf)"
@@ -118,6 +120,7 @@ class SessionTab(Tab):
         self._results = Discovery()
         self._searched = False
         self._choice = StreamChoice()
+        self._marker_picked = False  # until the user picks a marker mode, it follows the dataset
         self._datasets: tuple[Path, ...] = ()
         self._dataset: Path | None = None
         self._recordings: tuple[Path, ...] = ()
@@ -169,11 +172,13 @@ class SessionTab(Tab):
         if source != self._source:
             self._source = source
             self._kind = "lsl" if isinstance(source, LslSpec) else "file"
-            self._choice = default_choice(self._results.streams, source)
             if isinstance(source, FileSpec):
                 self._show_dataset(dataset_of(source.path), Path(source.path).absolute())
             else:
                 self._show_dataset(dataset_of(source.recording))
+            self._choice = default_choice(
+                self._results.streams, source, self._own(), self._marker_mode()
+            )
             self.streams.fields.refresh()  # a capture or a finalized one takes a run
             self._positions = self._read_positions()
         self._editing.follow(snapshot.settings.markers)
@@ -223,9 +228,49 @@ class SessionTab(Tab):
                     self._recordings,
                     self._chosen,
                     self._positions,
+                    self._own(),
                 ),
             )
         )
+
+    def _own(self) -> LslStream | None:
+        """Return the program's trigger stream, None when it is closed."""
+        outlet = self._context.triggers.outlet
+        return None if outlet is None else outlet.stream
+
+    def _designs(self) -> StimulusConfig | None:
+        """Return the sidebar dataset's run designs; None without a dataset or a readable
+        ``stimulus.json``."""
+        if self._dataset is None:
+            return None
+        try:
+            return load_designs(self._dataset)
+        except OSError, ValueError:
+            return None
+
+    def _marker_mode(self) -> MarkerMode:
+        """Return the marker mode picked, else the Experiment tab's triggers for a dataset with
+        run designs and same host for one without."""
+        if self._marker_picked:
+            return self._choice.marker_mode
+        designs = self._designs()
+        return MarkerMode.EXPERIMENT if designs and designs.designs else MarkerMode.SAME_HOST
+
+    def _follow_dataset(self) -> None:
+        """Choose the marker mode for the dataset now shown and open its trigger stream when
+        it is the Experiment tab's."""
+        self._choice = replace(self._choice, marker_mode=self._marker_mode())
+        self._open_triggers()
+
+    def _open_triggers(self) -> None:
+        """Open the dataset's trigger stream when a stream's markers are to be the Experiment
+        tab's triggers; say why when it can't be opened."""
+        if self._kind != "lsl" or self._choice.marker_mode is not MarkerMode.EXPERIMENT:
+            return
+        designs = self._designs() or StimulusConfig()
+        triggers = self._context.triggers
+        if triggers.open(designs.trigger_stream) is None:
+            self._context.report(triggers.error)
 
     # actions
 
@@ -310,6 +355,7 @@ class SessionTab(Tab):
     def _choose_dataset(self, index: int) -> None:
         if 0 <= index < len(self._datasets):
             self._show_dataset(self._datasets[index])
+            self._follow_dataset()
             self._show()
 
     def _choose_recording(self, row: int) -> None:
@@ -320,14 +366,17 @@ class SessionTab(Tab):
         dialog = NewDatasetDialog(self._create_dataset, self)
         if dialog.exec() and dialog.dataset is not None:
             self._show_dataset(dialog.dataset)
+            self._follow_dataset()
             self._show()
 
     def _choose_kind(self, index: int) -> None:
         self._kind = "lsl" if index else "file"
         if not index and not self._datasets:
             self._show_dataset(self._dataset)
-        if index and not self._searched:
-            self._discover()
+        if index:
+            self._follow_dataset()
+            if not self._searched:
+                self._discover()
         self._show()
 
     def _discover(self) -> None:
@@ -339,7 +388,9 @@ class SessionTab(Tab):
     def _discovered(self, result: Discovery) -> None:
         self._results = result
         if self._choice.data is None:
-            self._choice = default_choice(result.streams, self._context.source())
+            self._choice = default_choice(
+                result.streams, self._context.source(), self._own(), self._marker_mode()
+            )
         self._show()
 
     def _choose_stream(self, row: int) -> None:
@@ -347,12 +398,16 @@ class SessionTab(Tab):
         self._show()
 
     def _choose_markers(self, mode: MarkerMode) -> None:
+        self._marker_picked = True
         self._choice = replace(self._choice, marker_mode=mode)
+        self._open_triggers()
         self._show()
 
     def _connect_stream(self) -> None:
-        """Open the chosen streams, captured into the recording set on the Streams card."""
-        chosen = chosen_streams(self._choice, self._results.streams)
+        """Open the chosen streams, captured into the recording set on the Streams card; the
+        Experiment tab's triggers are opened first when they are the markers."""
+        self._open_triggers()
+        chosen = chosen_streams(self._choice, self._results.streams, self._own())
         fields = self.streams.fields
         facts = fields.facts
         if chosen is None or facts is None or not fields.view.ready:

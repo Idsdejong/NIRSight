@@ -107,15 +107,34 @@ def test_why_start_is_off() -> None:
     broken = setup_view(replace(READY, config=StimulusConfig(), config_error="bad file"))
     unnamed = setup_view(replace(READY, markers=MarkerMap(MARKERS.entries[:2])))
     closed = setup_view(replace(READY, outlet=OutletState("Trigger")))
+    unread = setup_view(replace(READY, session_markers="Aurora Triggers"))
+    no_markers = setup_view(replace(READY, session_markers=None))
 
-    assert not any(view.start_enabled for view in (no_dataset, no_designs, broken, unnamed, closed))
+    off = (no_dataset, no_designs, broken, unnamed, closed, unread, no_markers)
+    assert not any(view.start_enabled for view in off)
     assert no_dataset.start_note == "Choose a dataset."
     assert "stimulus.json" in no_designs.start_note
     assert broken.error == "bad file" and "bad file" in broken.start_note
     assert "condition 3" in unnamed.start_note
-    assert "open the trigger stream" in closed.start_note
+    assert closed.start_note == "Start is off: the trigger stream is closed."
     assert closed.stream.status is None
     assert closed.stream.value == "closed"
+    assert unread.start_note.startswith(
+        "Start is off: the capture is not reading the trigger stream Trigger."
+    )
+    assert "Experiment tab's triggers" in no_markers.start_note
+    assert [(line.status, line.value) for line in unread.recording] == [
+        (Status.GOOD, "sub-01_task-motor_run-03"),
+        (Status.BAD, "The session is not reading the trigger stream"),
+    ]
+
+
+def test_a_failed_open_says_why() -> None:
+    view = setup_view(replace(READY, outlet=OutletState("Trigger", error="address in use")))
+
+    assert view.stream.status is Status.BAD
+    assert view.stream.value == "closed: address in use"
+    assert view.stream_name == "Trigger"
 
 
 def test_the_test_trigger_is_off_while_a_capture_runs() -> None:
@@ -127,13 +146,15 @@ def test_the_test_trigger_is_off_while_a_capture_runs() -> None:
     assert idle.test_enabled
 
 
-def test_warnings_without_a_capture_or_the_trigger_stream_never_block() -> None:
-    view = setup_view(replace(READY, capture=None, session_markers="Other"))
+def test_a_dry_run_without_a_capture_can_start() -> None:
+    view = setup_view(replace(READY, capture=None, session_markers=None))
 
     assert view.start_enabled
     assert [(line.status, line.value) for line in view.recording] == [
-        (Status.WARNING, "No capture is running"),
-        (Status.WARNING, "The session is not reading the trigger stream"),
+        (
+            Status.WARNING,
+            "No capture is running: the triggers go out but are not recorded here",
+        ),
     ]
 
 

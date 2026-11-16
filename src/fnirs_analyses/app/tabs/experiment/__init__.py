@@ -5,8 +5,10 @@ words from its marker map. Start draws the run and plays it (``run.Player``) in 
 screen on a chosen monitor; the log is written at Start and when the run completes or is aborted
 (Esc, Stop, or the app quitting).
 
-The outlet is opened by its button, never at construction, and closed when the app quits. The
-tab works without a session: the window sends no snapshot before one exists.
+The trigger stream is the app's (``TabContext.triggers``): this tab opens it, under the name in
+``stimulus.json``, once the chosen dataset has run designs, and the app closes it when it quits.
+Start stays off while a capture runs that doesn't read it. The tab works without a session: the
+window sends no snapshot before one exists.
 """
 
 from __future__ import annotations
@@ -45,8 +47,6 @@ STATUS_MS = 500  # how often the outlet's reader state is shown again
 THIS_TAB = "This tab"
 SETUP, CUES, OPERATOR = range(3)
 
-OutletFactory = Callable[[str], TriggerOutlet]
-
 
 @dataclass(frozen=True, slots=True)
 class _Ended:
@@ -68,16 +68,13 @@ class ExperimentTab(Tab):
         self,
         context: TabContext,
         *,
-        open_outlet: OutletFactory = TriggerOutlet,
         clock: Callable[[], float] = time.monotonic,
         now: Callable[[], datetime] = lambda: datetime.now(UTC),
         tick_ms: int = 2,
     ) -> None:
         super().__init__()
         self._context = context
-        self._open_outlet = open_outlet
         self._now = now
-        self._outlet: TriggerOutlet | None = None
         self._snapshot: Snapshot | None = None
         self._designs = DatasetDesigns()
         self._followed: Path | None = None
@@ -107,6 +104,7 @@ class ExperimentTab(Tab):
         )
         self._status_timer = QTimer(self)
         self._status_timer.setInterval(STATUS_MS)
+        self._status_timer.start()
         self._connect()
         app = QApplication.instance()
         if app is not None:
@@ -123,7 +121,7 @@ class ExperimentTab(Tab):
     @property
     def outlet(self) -> TriggerOutlet | None:
         """Return the open trigger outlet, or None."""
-        return self._outlet
+        return self._context.triggers.outlet
 
     @property
     def running(self) -> bool:
@@ -152,7 +150,7 @@ class ExperimentTab(Tab):
 
     def start(self) -> None:
         """Draw the run shown, write its log and play it."""
-        view, outlet, dataset = self._view, self._outlet, self._designs.dataset
+        view, outlet, dataset = self._view, self.outlet, self._designs.dataset
         if view is None or not view.start_enabled or outlet is None or self.player.running:
             return
         design = self._designs.config.design(view.design or "")
@@ -186,9 +184,10 @@ class ExperimentTab(Tab):
         self.player.stop(LogState.ABORTED)
 
     def shut_down(self) -> None:
-        """Abort a run and close the outlet (the app quits)."""
+        """Abort a run and close the trigger stream (the app quits)."""
         self.abort()
-        self._close_outlet()
+        self._status_timer.stop()
+        self._context.triggers.close()
 
     def _ask_abort(self) -> None:
         if not self.player.running:
@@ -240,7 +239,6 @@ class ExperimentTab(Tab):
         for spin in (sidebar.seed, sidebar.run, sidebar.runs):
             spin.valueChanged.connect(lambda _: self._render())
         sidebar.balanced.clicked.connect(self._next_balanced_seed)
-        sidebar.open.clicked.connect(self._toggle_outlet)
         sidebar.test.clicked.connect(self._send_test)
         self.setup.start_button.clicked.connect(self.start)
         self.operator.stop_button.clicked.connect(self._ask_abort)
@@ -286,8 +284,11 @@ class ExperimentTab(Tab):
         self._reloaded()
 
     def _reloaded(self) -> None:
-        if self._outlet is None:
-            self.sidebar.stream_name.setText(self._designs.config.trigger_stream)
+        """Open the dataset's trigger stream once it has run designs; another open stream (of a
+        dataset without designs) stays open, since a capture may read it."""
+        config = self._designs.config
+        if config.designs and not self._designs.error and not self.player.running:
+            self._context.triggers.open(config.trigger_stream)
         self._render()
 
     def _next_balanced_seed(self) -> None:
@@ -305,28 +306,10 @@ class ExperimentTab(Tab):
         else:
             self.sidebar.seed.setValue(seed)
 
-    def _toggle_outlet(self) -> None:
-        if self._outlet is not None:
-            self._close_outlet()
-        else:
-            name = self.sidebar.stream_name.text().strip()
-            try:
-                self._outlet = self._open_outlet(name)
-            except (RuntimeError, ValueError, OSError) as error:
-                self._context.report(f"Could not open the trigger stream {name}: {error}")
-            else:
-                self._status_timer.start()
-        self._render()
-
-    def _close_outlet(self) -> None:
-        outlet, self._outlet = self._outlet, None
-        self._status_timer.stop()
-        if outlet is not None:
-            outlet.close()
-
     def _send_test(self) -> None:
-        if self._outlet is not None and self._capture() is None:
-            self._outlet.send(self.sidebar.test_value.value())
+        outlet = self.outlet
+        if outlet is not None and self._capture() is None:
+            outlet.send(self.sidebar.test_value.value())
 
     def _refresh(self) -> None:
         if self.isVisible() and not self.player.running:
@@ -355,8 +338,8 @@ class ExperimentTab(Tab):
         return len(snapshot.markers) - ended.markers_at_start
 
     def _render(self) -> None:
-        sidebar, outlet = self.sidebar, self._outlet
-        sidebar.set_stream(outlet is not None)
+        sidebar, triggers = self.sidebar, self._context.triggers
+        outlet = triggers.outlet
         self._markers = self._markers_shown()
         capture = self._capture()
         view = setup_view(
@@ -369,9 +352,10 @@ class ExperimentTab(Tab):
                 runs_in_session=sidebar.runs.value(),
                 markers=self._markers,
                 outlet=OutletState(
-                    sidebar.stream_name.text().strip() if outlet is None else outlet.name,
+                    self._designs.config.trigger_stream if outlet is None else outlet.name,
                     outlet is not None,
                     outlet is not None and outlet.has_consumers,
+                    triggers.error,
                 ),
                 capture=None if capture is None else Path(capture).name,
                 session_markers=None

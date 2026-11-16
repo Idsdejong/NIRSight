@@ -41,6 +41,23 @@ def test_default_choices_and_marker_modes() -> None:
     assert chosen_streams(StreamChoice(), STREAMS) is None
 
 
+def test_the_experiment_tabs_triggers_need_no_discovery() -> None:
+    own = LslStream("Trigger", "Markers", "nirsight-Trigger", "host", 1, 0.0)
+    choice = StreamChoice(DATA, MarkerMode.EXPERIMENT)
+
+    assert chosen_streams(choice, STREAMS, own) == (DATA, own)
+    assert chosen_streams(choice, STREAMS) is None  # the trigger stream is closed
+    assert default_choice(STREAMS, None, own, MarkerMode.EXPERIMENT).marker_mode is (
+        MarkerMode.EXPERIMENT
+    )
+    connected = default_choice(STREAMS, LslSpec(DATA, own, TARGET), own)
+    assert connected.marker_mode is MarkerMode.EXPERIMENT
+    view = streams_view(Discovery((*STREAMS, own)), choice, own)
+    assert view.enabled
+    assert view.table.rows[-1].cells[0].text == "Marker stream · this program"
+    assert not streams_view(Discovery(STREAMS), choice).enabled
+
+
 def test_streams_view_connection_and_context() -> None:
     choice = StreamChoice(DATA)
     found = streams_view(Discovery(STREAMS), choice)

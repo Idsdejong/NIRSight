@@ -15,19 +15,23 @@ from fnirs_analyses.app.discovery import StreamDiscovery
 from fnirs_analyses.app.main import MainWindow
 from fnirs_analyses.app.tabs.base import TabContext
 from fnirs_analyses.app.tabs.session import SessionTab
+from fnirs_analyses.app.triggers import Triggers
 from fnirs_analyses.app.views.common import Status
 from fnirs_analyses.app.views.header import StreamTransportView, header_view
 from fnirs_analyses.app.views.session.streams import Discovery, MarkerMode
+from fnirs_analyses.core.stimulus import Phase, RunDesign, StimulusConfig, TrialOrder
 from fnirs_analyses.formats.bids.paths import capture_path, recording_path
 from fnirs_analyses.session.capture import Capture, CaptureStatus
 from fnirs_analyses.session.factory import FileSpec, LslSpec, LslStream
 from fnirs_analyses.session.snapshot import RunState
+from fnirs_analyses.session.stimulus import save_designs
 from fnirs_analyses.sources.file import FileSource
 from tests.fnirs_analyses import helpers
 
 pytestmark = pytest.mark.qt
 DATA = LslStream("data", "NIRS", "data-id", "host", 8, 4.0)
 MARKERS = LslStream("events", "Markers", "marker-id", "host", 1, 0.0)
+DESIGN = RunDesign("short", Phase(1, 5.0), ((3, 1),), 10.0, None, TrialOrder.LISTED)
 
 
 class FakeDiscovery(QObject):
@@ -145,6 +149,44 @@ def test_connect_captures_into_the_next_run_of_the_subject(qtbot, themed, folder
 
     target = recording_path(dataset, "01", "motor", 3).absolute()
     assert opened == [LslSpec(DATA, None, str(target))]  # sub-01's age is in participants.tsv
+
+
+class FakeOutlet:
+    def __init__(self, name: str) -> None:
+        self.name = name
+        self.stream = LslStream(name, "Markers", f"nirsight-{name}", "host", 1, 0.0)
+        self.closed = False
+
+    def close(self) -> None:
+        self.closed = True
+
+
+def test_connect_reads_the_experiment_tabs_triggers_for_a_dataset_with_designs(
+    qtbot, themed, folders, dataset
+) -> None:
+    save_designs(dataset, StimulusConfig("Trigger", (DESIGN,)))
+    source = FileSpec(str(recording_path(dataset, "01", "motor", 1).absolute()))
+    opened = []
+    triggers = Triggers(FakeOutlet)
+    tab = SessionTab(
+        TabContext(lambda c: None, opened.append, lambda: source, folders, triggers=triggers),
+        discovery=FakeDiscovery(),
+    )
+    qtbot.addWidget(tab)
+    current = snapshot()
+    tab.update_snapshot(replace(current, source=replace(current.source, kind="file")))
+    tab.show()
+    assert triggers.outlet is None  # a file source needs no trigger stream
+
+    tab.sidebar.kinds.button(1).click()
+
+    assert tab.sidebar.marker_buttons[MarkerMode.EXPERIMENT].isChecked()
+    assert triggers.outlet is not None and triggers.outlet.name == "Trigger"
+    tab.streams.table.row_activated.emit(0)
+    tab.streams.fields.subject.textEdited.emit("01")
+    tab.streams.connect_button.click()
+    target = recording_path(dataset, "01", "motor", 3).absolute()
+    assert opened == [LslSpec(DATA, triggers.outlet.stream, str(target))]
 
 
 def test_freeze_keeps_analysis_still_and_session_live(qtbot, themed, folders, dataset) -> None:

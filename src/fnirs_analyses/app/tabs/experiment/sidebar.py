@@ -67,10 +67,12 @@ class ExperimentSidebar(QFrame):
 
         column.addWidget(section_label("Trigger stream"))
         self.stream_name = QLineEdit()
-        self.stream_name.setToolTip("Must equal the recorder's Trigger In name exactly")
+        self.stream_name.setReadOnly(True)
+        self.stream_name.setToolTip(
+            "From the dataset's stimulus.json; the recorder's Trigger In name must equal it. "
+            "It opens once the dataset has run designs."
+        )
         column.addWidget(self.stream_name)
-        self.open = PushButton("Open")
-        column.addWidget(self.open)
         self.stream = StatusList()
         column.addWidget(self.stream)
         test = QGridLayout()
@@ -107,11 +109,6 @@ class ExperimentSidebar(QFrame):
         items = list(names)
         _set_items(self.screen, items, items[min(chosen, len(items) - 1)])
 
-    def set_stream(self, opened: bool) -> None:
-        """Lock the stream name while the outlet is open, and label the button Open or Close."""
-        self.stream_name.setEnabled(not opened)
-        self.open.setText("Close" if opened else "Open")
-
     def update_view(self, view: SetupView) -> None:
         """Show the designs, the draw's summary and balance, and the state lines."""
         if view == self._view:
@@ -122,6 +119,7 @@ class ExperimentSidebar(QFrame):
         self.summary.setText(view.summary)
         self.balance.setText(view.balance)
         self.balanced.setEnabled(view.balance_enabled)
+        self.stream_name.setText(view.stream_name)
         self.stream.update_view((view.stream,))
         self.test.setEnabled(view.test_enabled)
         self.test_note.setText(view.test_note)

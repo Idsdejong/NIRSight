@@ -42,12 +42,14 @@ ORDER_TEXT = {
 
 @dataclass(frozen=True, slots=True)
 class OutletState:
-    """The trigger outlet: the stream name typed, whether it is open, whether a reader is
-    connected."""
+    """The trigger outlet: its name (the open one's, else the dataset's), whether it is open,
+    whether a reader is connected and why it couldn't be opened (``""``: it could, or wasn't
+    tried)."""
 
     name: str
     open: bool = False
     readers: bool = False
+    error: str = ""
 
 
 @dataclass(frozen=True, slots=True)
@@ -83,7 +85,8 @@ class SetupView:
     - ``designs`` for the combo and ``design``, the one used (None without designs); its
       ``summary`` ("49 steps · 11:08") and drawn ``steps``.
     - ``order``: the steps as a table; ``balance``: whether the session's runs have every pair.
-    - ``stream`` and ``recording``: status lines; ``test_enabled``/``test_note`` for the test
+    - ``stream_name``, the trigger stream's name; ``stream`` and ``recording``: status lines;
+      ``test_enabled``/``test_note`` for the test
       trigger, ``start_enabled``/``start_note`` for Start (each note says why it is off).
     - ``error``: why the designs or the draw failed, ``""`` when they didn't.
     """
@@ -95,6 +98,7 @@ class SetupView:
     order: TableView
     balance: str
     balance_enabled: bool
+    stream_name: str
     stream: StatusLineView
     recording: tuple[StatusLineView, ...]
     test_enabled: bool
@@ -161,12 +165,17 @@ def setup_view(inputs: SetupInputs) -> SetupView:
         balance_enabled=(
             design is not None and design.order is not TrialOrder.LISTED and not error
         ),
+        stream_name=inputs.outlet.name,
         stream=_stream(inputs.outlet),
         recording=_recording(inputs),
         test_enabled=inputs.outlet.open and inputs.capture is None,
         test_note=_test_note(inputs),
         start_enabled=(
-            inputs.dataset is not None and bool(steps) and not unnamed and inputs.outlet.open
+            inputs.dataset is not None
+            and bool(steps)
+            and not unnamed
+            and inputs.outlet.open
+            and not _unread(inputs)
         ),
         start_note=_start_note(inputs, design, error, unnamed),
         error=error,
@@ -217,32 +226,40 @@ def _balance(design: RunDesign | None, inputs: SetupInputs) -> str:
 
 def _stream(outlet: OutletState) -> StatusLineView:
     if not outlet.open:
+        if outlet.error:
+            return StatusLineView(Status.BAD, "State", f"closed: {outlet.error}")
         return StatusLineView(None, "State", "closed")
     if outlet.readers:
         return StatusLineView(Status.GOOD, "State", "open · a reader is connected")
     return StatusLineView(Status.WARNING, "State", "open · no reader yet")
 
 
+def _unread(inputs: SetupInputs) -> bool:
+    """Return whether a capture runs that doesn't read the trigger stream."""
+    return inputs.capture is not None and inputs.session_markers != inputs.outlet.name
+
+
 def _recording(inputs: SetupInputs) -> tuple[StatusLineView, ...]:
-    capture = (
-        StatusLineView(Status.WARNING, "Capture", "No capture is running")
-        if inputs.capture is None
-        else StatusLineView(Status.GOOD, "Capture", inputs.capture.removesuffix("_nirs.snirf"))
-    )
-    reads = inputs.session_markers == inputs.outlet.name
-    markers = (
-        StatusLineView(Status.GOOD, "Markers", f"the session reads {inputs.outlet.name}")
-        if reads
-        else StatusLineView(
-            Status.WARNING, "Markers", "The session is not reading the trigger stream"
+    if inputs.capture is None:
+        return (
+            StatusLineView(
+                Status.WARNING,
+                "Capture",
+                "No capture is running: the triggers go out but are not recorded here",
+            ),
         )
+    capture = StatusLineView(Status.GOOD, "Capture", inputs.capture.removesuffix("_nirs.snirf"))
+    markers = (
+        StatusLineView(Status.BAD, "Markers", "The session is not reading the trigger stream")
+        if _unread(inputs)
+        else StatusLineView(Status.GOOD, "Markers", f"the session reads {inputs.outlet.name}")
     )
     return capture, markers
 
 
 def _test_note(inputs: SetupInputs) -> str:
     if not inputs.outlet.open:
-        return "Open the trigger stream to send a test trigger."
+        return "The trigger stream is closed: choose a dataset with run designs."
     if inputs.capture is not None:
         return "No test while a capture runs: an unmapped marker would end the baseline."
     return "Sends the value once, e.g. for the recorder's trigger test."
@@ -264,7 +281,13 @@ def _start_note(
         values = ", ".join(str(value) for value in unnamed)
         return f"Start is off: name condition {values} in the marker map (Session)."
     if not inputs.outlet.open:
-        return "Start is off: open the trigger stream first."
+        return "Start is off: the trigger stream is closed."
+    if _unread(inputs):
+        return (
+            f"Start is off: the capture is not reading the trigger stream {inputs.outlet.name}. "
+            "Discard it on the Session tab, then Connect again with markers set to the "
+            "Experiment tab's triggers."
+        )
     return "Esc on the cue screen stops the run."
 
 

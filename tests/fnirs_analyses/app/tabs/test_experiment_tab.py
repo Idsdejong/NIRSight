@@ -13,6 +13,7 @@ from pytestqt.qtbot import QtBot
 
 from fnirs_analyses.app.tabs.base import AppFolders
 from fnirs_analyses.app.tabs.experiment import CUES, SETUP, ExperimentTab
+from fnirs_analyses.app.triggers import Triggers
 from fnirs_analyses.core.events import MarkerEntry, MarkerMap, Role
 from fnirs_analyses.core.json_files import read_json
 from fnirs_analyses.core.stimulus import Phase, RunDesign, StimulusConfig, TrialOrder
@@ -83,8 +84,7 @@ def make_tab(qtbot: QtBot, folders: AppFolders, dataset: Path) -> tuple[Experime
     spec = FileSpec(str(recording_path(dataset, "01", "motor", 1)))
     clock = Clock()
     tab = ExperimentTab(
-        replace(context(folders), source=lambda: spec),
-        open_outlet=open_outlet,
+        replace(context(folders), source=lambda: spec, triggers=Triggers(open_outlet)),
         clock=clock,
         now=lambda: datetime(2026, 11, 16, 10, 0, tzinfo=UTC),
         tick_ms=10_000,
@@ -102,10 +102,9 @@ def test_a_run_completes_with_its_log(
 
     assert tab.sidebar.dataset.currentText() == "study"
     assert tab.view is not None and tab.view.summary == "3 steps · 0:17 · listed order"
-    assert not tab.setup.start_button.isEnabled()
-    assert "open the trigger stream" in tab.setup.start_note.text()
+    # the dataset has run designs, so its trigger stream opened without a click
+    assert [outlet.name for outlet in outlets] == ["Trigger"]
     assert tab.sidebar.stream_name.text() == "Trigger"
-    tab.sidebar.open.click()
     assert tab.setup.start_button.isEnabled()
     assert tab.sidebar.test.isEnabled()  # no capture runs
 
@@ -137,7 +136,6 @@ def test_a_late_tick_sends_every_step_it_missed(
     qtbot: QtBot, themed: QApplication, folders: AppFolders, ready: Path
 ) -> None:
     tab, outlets = make_tab(qtbot, folders, ready)
-    tab.sidebar.open.click()
     tab.setup.start_button.click()
 
     tab.clock.now = 16.0
@@ -151,7 +149,6 @@ def test_abort_writes_an_aborted_log_and_quitting_closes_the_outlet(
     qtbot: QtBot, themed: QApplication, folders: AppFolders, ready: Path
 ) -> None:
     tab, outlets = make_tab(qtbot, folders, ready)
-    tab.sidebar.open.click()
     tab.setup.start_button.click()
     tab.clock.now = 6.0
     tab.tick()
@@ -169,7 +166,8 @@ def test_abort_writes_an_aborted_log_and_quitting_closes_the_outlet(
 def test_a_dataset_without_designs_says_so(
     qtbot: QtBot, themed: QApplication, folders: AppFolders, dataset: Path
 ) -> None:
-    tab, _ = make_tab(qtbot, folders, dataset)
+    tab, outlets = make_tab(qtbot, folders, dataset)
 
     assert tab.view is not None and tab.view.designs == ()
     assert "stimulus.json" in tab.setup.start_note.text()
+    assert outlets == [] and tab.outlet is None  # nothing to send, so no trigger stream

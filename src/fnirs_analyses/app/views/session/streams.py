@@ -11,15 +11,17 @@ from fnirs_analyses.app.views.common import Align, TableCell, TableRow, TableVie
 from fnirs_analyses.session.factory import LslSpec, LslStream, SourceSpec, same_host_markers
 
 MARKER_NOTE = (
-    "The same-host option picks an irregular stream on the data stream's host, "
-    "preferring type Markers. Without markers, signals and predictions still run; "
-    "the baseline-markers rule and scoring need markers."
+    "The Experiment tab's triggers are the stream this program sends, named in the dataset's "
+    "stimulus.json; the default for a dataset with run designs. The same-host option picks an "
+    "irregular stream on the data stream's host, preferring type Markers. Without markers, "
+    "signals and predictions still run; the baseline-markers rule and scoring need markers."
 )
 
 
 class MarkerMode(StrEnum):
     """How a marker stream is chosen."""
 
+    EXPERIMENT = "experiment"
     SAME_HOST = "same_host"
     PICK = "pick"
     NONE = "none"
@@ -61,19 +63,27 @@ class StreamsView:
     discovering: bool
 
 
-def default_choice(streams: Sequence[LslStream], source: SourceSpec | None) -> StreamChoice:
-    """Choose the connected stream, else the first regular result."""
+def default_choice(
+    streams: Sequence[LslStream],
+    source: SourceSpec | None,
+    own: LslStream | None = None,
+    mode: MarkerMode = MarkerMode.SAME_HOST,
+) -> StreamChoice:
+    """Choose the connected stream and its markers (``own``: the program's trigger stream, None
+    when closed), else the first regular result with marker mode ``mode``."""
     if isinstance(source, LslSpec):
         automatic = same_host_markers(source.stream, streams)
-        mode = (
+        connected = (
             MarkerMode.NONE
             if source.markers is None
+            else MarkerMode.EXPERIMENT
+            if source.markers == own
             else MarkerMode.SAME_HOST
             if source.markers == automatic
             else MarkerMode.PICK
         )
-        return StreamChoice(source.stream, mode, source.markers)
-    return StreamChoice(next((s for s in streams if not s.irregular), None))
+        return StreamChoice(source.stream, connected, source.markers)
+    return StreamChoice(next((s for s in streams if not s.irregular), None), mode)
 
 
 def choose_row(choice: StreamChoice, streams: Sequence[LslStream], row: int) -> StreamChoice:
@@ -87,14 +97,18 @@ def choose_row(choice: StreamChoice, streams: Sequence[LslStream], row: int) -> 
 
 
 def chosen_streams(
-    choice: StreamChoice, streams: Sequence[LslStream]
+    choice: StreamChoice, streams: Sequence[LslStream], own: LslStream | None = None
 ) -> tuple[LslStream, LslStream | None] | None:
     """Return the data and marker streams to connect, or None; Pick mode requires an irregular
-    marker selection."""
+    marker selection, the Experiment tab's triggers an open trigger stream (``own``)."""
     if choice.data is None or choice.data.irregular:
         return None
     marker = None
-    if choice.marker_mode is MarkerMode.SAME_HOST:
+    if choice.marker_mode is MarkerMode.EXPERIMENT:
+        if own is None:
+            return None
+        marker = own
+    elif choice.marker_mode is MarkerMode.SAME_HOST:
         marker = same_host_markers(choice.data, streams)
     elif choice.marker_mode is MarkerMode.PICK:
         marker = choice.marker
@@ -103,9 +117,12 @@ def chosen_streams(
     return choice.data, marker
 
 
-def streams_view(discovery: Discovery, choice: StreamChoice) -> StreamsView:
-    """Format discovery and selections without opening a stream."""
-    chosen = chosen_streams(choice, discovery.streams)
+def streams_view(
+    discovery: Discovery, choice: StreamChoice, own: LslStream | None = None
+) -> StreamsView:
+    """Format discovery and selections without opening a stream; ``own`` is the program's
+    trigger stream, None when closed."""
+    chosen = chosen_streams(choice, discovery.streams, own)
     context = (
         "Discovering…"
         if discovery.searching
@@ -117,11 +134,10 @@ def streams_view(discovery: Discovery, choice: StreamChoice) -> StreamsView:
         if stream == choice.data:
             used = "Data stream"
         elif chosen is not None and stream == chosen[1]:
-            used = (
-                "Marker stream · same host"
-                if choice.marker_mode is MarkerMode.SAME_HOST
-                else "Marker stream"
-            )
+            used = {
+                MarkerMode.EXPERIMENT: "Marker stream · this program",
+                MarkerMode.SAME_HOST: "Marker stream · same host",
+            }.get(choice.marker_mode, "Marker stream")
         cells = (
             TableCell(used),
             TableCell(stream.name, mono=True),

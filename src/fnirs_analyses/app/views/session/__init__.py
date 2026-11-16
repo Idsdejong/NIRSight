@@ -36,7 +36,7 @@ from fnirs_analyses.app.views.session.streams import (
 )
 from fnirs_analyses.core.channels import pairs, wavelengths
 from fnirs_analyses.session.dataset import PositionsFacts
-from fnirs_analyses.session.factory import FileSpec, LslSpec, SourceSpec
+from fnirs_analyses.session.factory import FileSpec, LslSpec, LslStream, SourceSpec
 from fnirs_analyses.session.snapshot import Snapshot, SourceInfo
 
 TITLE = "Session"
@@ -80,6 +80,7 @@ class SessionInputs:
     recordings: tuple[Path, ...] = ()
     chosen: Path | None = None
     positions: PositionsFacts | None = None
+    own: LslStream | None = None  # the program's trigger stream, None when closed
 
 
 @dataclass(frozen=True, slots=True)
@@ -143,7 +144,7 @@ def session_view(
         markers=None if snapshot is None else markers_view(snapshot, inputs.draft),
         baseline=None if snapshot is None else baseline_view(snapshot),
         method_settings=None if snapshot is None else method_settings_view(snapshot),
-        streams=streams_view(inputs.discovery, inputs.choice) if live else None,
+        streams=streams_view(inputs.discovery, inputs.choice, inputs.own) if live else None,
         positions=(
             None
             if snapshot is None or inputs.positions is None
