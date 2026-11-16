@@ -102,6 +102,7 @@ def test_onsets_start_at_zero_and_add_up() -> None:
     steps = (Step(1, 5.0, False), Step(3, 10.0, True), Step(2, 12.0, False))
 
     assert onsets(steps) == (0.0, 5.0, 15.0)
+    assert onsets(()) == ()
 
 
 def test_the_config_round_trips_through_json() -> None:

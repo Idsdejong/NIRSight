@@ -304,7 +304,9 @@ def draw_run(design: RunDesign, seed: int, run: int) -> tuple[Step, ...]:
 
 
 def onsets(steps: Sequence[Step]) -> tuple[float, ...]:
-    """Return each step's onset in s from the run's start (the first is 0)."""
+    """Return each step's onset in s from the run's start (the first is 0; none for no steps)."""
+    if not steps:
+        return ()
     return tuple(accumulate((step.seconds for step in steps[:-1]), initial=0.0))
 
 

@@ -110,6 +110,10 @@ class Tokens:
     map_positive_high: str = "#f6d55c"
     map_negative_low: str = "#3f6fd1"
     map_negative_high: str = "#5fd3e6"
+    # The Experiment tab's cue screen: white words on black, the same for every condition.
+    stimulus_bg: str = "#000000"
+    stimulus_text: str = "#ffffff"
+    stimulus_px: int = 96
 
 
 TOKENS = Tokens()
@@ -159,7 +163,8 @@ def stylesheet(tokens: Tokens = TOKENS) -> str:
     """Return the app's QSS: colors, borders, radii and paddings, by object name and property.
 
     Object names: ``header``, ``transport``, ``card``, ``chip``, ``tile``, ``sidebar``,
-    ``segmented``, ``messageBar``, ``page``, ``iconButton``, ``hoverBox``. Label property ``tone``:
+    ``segmented``, ``messageBar``, ``page``, ``iconButton``, ``hoverBox``,
+    ``stimulus`` (the cue screen). Label property ``tone``:
     ``secondary`` or ``muted``; button properties ``compact``, ``primary`` and ``emphasis``
     (outlined main actions). Inputs and icon buttons with ``cell`` are the marker editor's
     compact cells; an input with ``invalid`` keeps its ``bad`` border even when focused.
@@ -198,6 +203,8 @@ QFrame#chip {{
 }}
 QFrame#tile {{ background: {t.bg_input}; border-radius: {t.control_radius}px; }}
 QFrame#messageBar {{ background: {t.bg_card}; border-top: 1px solid {t.border}; }}
+QFrame#stimulus {{ background: {t.stimulus_bg}; border: 0; }}
+QFrame#stimulus QLabel {{ color: {t.stimulus_text}; }}
 QPushButton, QToolButton {{
     background: {t.bg_input};
     color: {t.text};

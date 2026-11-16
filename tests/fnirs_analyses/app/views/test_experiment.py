@@ -1,0 +1,139 @@
+"""Tests for app/views/experiment.py: the cue text, why Start and the test trigger are off, the
+recording warnings, the order table and the balance line."""
+
+from __future__ import annotations
+
+from dataclasses import replace
+
+from fnirs_analyses.app.views.common import Status
+from fnirs_analyses.app.views.experiment import (
+    OutletState,
+    SetupInputs,
+    clock_text,
+    cue_text,
+    progress_text,
+    setup_view,
+)
+from fnirs_analyses.core.events import MarkerEntry, MarkerMap, Role
+from fnirs_analyses.core.stimulus import Gap, Phase, RunDesign, Step, StimulusConfig
+
+MARKERS = MarkerMap(
+    (
+        MarkerEntry("1", "start", Role.BASELINE),
+        MarkerEntry("2", "pause", Role.IGNORE),
+        MarkerEntry("3", "task a", Role.TASK),
+        MarkerEntry("4", "task b", Role.TASK),
+        MarkerEntry("8", "end", Role.IGNORE),
+    )
+)
+SHUFFLED = RunDesign(
+    "shuffled",
+    Phase(1, 30.0),
+    ((3, 2), (4, 2)),
+    10.0,
+    Gap(2, 12.0, 20.0),
+    shuffle=True,
+    end=Phase(8, 30.0),
+)
+FIXED = RunDesign("fixed", Phase(1, 5.0), ((3, 1),), 10.0, None, False, end=Phase(8, 5.0))
+CONFIG = StimulusConfig("Trigger", (SHUFFLED, FIXED))
+READY = SetupInputs(
+    dataset="study",
+    config=CONFIG,
+    design="fixed",
+    seed=1,
+    run=1,
+    runs_in_session=3,
+    markers=MARKERS,
+    outlet=OutletState("Trigger", open=True, readers=True),
+    capture="sub-01_task-motor_run-03_nirs.snirf",
+    session_markers="Trigger",
+)
+
+
+def test_a_cue_shows_its_name_in_capitals_and_a_gap_the_cross() -> None:
+    assert cue_text(Step(3, 10.0, True), MARKERS) == "TASK A"
+    assert cue_text(Step(9, 10.0, True), MARKERS) == "9"
+    assert cue_text(Step(2, 12.0, False), MARKERS) == "+"
+
+
+def test_times_read_as_minutes_and_seconds() -> None:
+    assert clock_text(668.0) == "11:08"
+    assert clock_text(59.6) == "1:00"
+
+
+def test_progress_names_the_step_time_and_last_trigger() -> None:
+    steps = (Step(1, 5.0, False), Step(3, 10.0, True), Step(8, 5.0, False))
+
+    assert progress_text(1, steps, 6.2, 3, MARKERS) == (
+        "Step 2 of 3 · 0:06 of 0:20 · last trigger 3 · task a"
+    )
+    assert progress_text(0, steps, 0.0, None, MARKERS).endswith("last trigger none yet")
+
+
+def test_a_ready_setup_can_start_and_shows_the_order() -> None:
+    view = setup_view(READY)
+
+    assert view.start_enabled
+    assert view.designs == ("shuffled", "fixed")
+    assert view.design == "fixed"
+    assert view.summary == "3 steps · 0:20"
+    assert [row.cells[2].text for row in view.order.rows] == ["+", "TASK A", "+"]
+    assert [row.cells[0].text for row in view.order.rows] == ["0", "5", "15"]
+    assert view.order.rows[1].cells[1].text == "3 · task a"
+    assert view.stream.status is Status.GOOD
+    assert [line.status for line in view.recording] == [Status.GOOD, Status.GOOD]
+    assert view.recording[0].value == "sub-01_task-motor_run-03"
+    assert not view.balance_enabled
+    assert view.error == ""
+
+
+def test_a_missing_design_falls_back_to_the_first() -> None:
+    view = setup_view(replace(READY, design="gone"))
+
+    assert view.design == "shuffled"
+    assert view.balance_enabled
+    assert view.balance.startswith(("Balanced", "Not balanced"))
+
+
+def test_why_start_is_off() -> None:
+    no_dataset = setup_view(replace(READY, dataset=None))
+    no_designs = setup_view(replace(READY, config=StimulusConfig()))
+    broken = setup_view(replace(READY, config=StimulusConfig(), config_error="bad file"))
+    unnamed = setup_view(replace(READY, markers=MarkerMap(MARKERS.entries[:2])))
+    closed = setup_view(replace(READY, outlet=OutletState("Trigger")))
+
+    assert not any(view.start_enabled for view in (no_dataset, no_designs, broken, unnamed, closed))
+    assert no_dataset.start_note == "Choose a dataset."
+    assert "stimulus.json" in no_designs.start_note
+    assert broken.error == "bad file" and "bad file" in broken.start_note
+    assert "condition 3" in unnamed.start_note
+    assert "open the trigger stream" in closed.start_note
+    assert closed.stream.status is None
+    assert closed.stream.value == "Trigger · closed"
+
+
+def test_the_test_trigger_is_off_while_a_capture_runs() -> None:
+    capturing = setup_view(READY)
+    idle = setup_view(replace(READY, capture=None))
+
+    assert not capturing.test_enabled
+    assert "capture runs" in capturing.test_note
+    assert idle.test_enabled
+
+
+def test_warnings_without_a_capture_or_the_trigger_stream_never_block() -> None:
+    view = setup_view(replace(READY, capture=None, session_markers="Other"))
+
+    assert view.start_enabled
+    assert [(line.status, line.value) for line in view.recording] == [
+        (Status.WARNING, "No capture is running"),
+        (Status.WARNING, "The session is not reading the trigger stream"),
+    ]
+
+
+def test_an_open_stream_without_a_reader_warns() -> None:
+    view = setup_view(replace(READY, outlet=OutletState("Trigger", open=True)))
+
+    assert view.stream.status is Status.WARNING
+    assert view.stream.value == "Trigger · open · no reader yet"
