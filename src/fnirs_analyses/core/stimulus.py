@@ -1,0 +1,423 @@
+"""Run designs for the stimulus screen, and the seeded draw of a run's steps from one.
+
+A run design is data in the dataset's ``stimulus.json``: an optional start phase, the conditions
+(a marker value with its repetitions) of ``trial_seconds`` each, a gap between trials of a whole
+number of steps between two lengths, and an optional end phase. Marker values are integers 1–255,
+the range a trigger can carry. ``draw_run`` turns a design, a seed and a run number into the
+steps the screen shows; the same three always give the same steps.
+
+The file::
+
+    {"format": "fnirs-analyses/stimulus", "version": 1, "trigger_stream": "Trigger",
+     "designs": [{"name": "random", "start": {"value": 1, "seconds": 30},
+                  "conditions": [{"value": 3, "repetitions": 4}, …], "trial_seconds": 10,
+                  "gap": {"value": 2, "min_seconds": 12, "max_seconds": 20, "step_seconds": 1},
+                  "shuffle": true, "max_in_a_row": 2, "gap_around": false,
+                  "end": {"value": 8, "seconds": 30}}]}
+"""
+
+from __future__ import annotations
+
+import bisect
+import math
+from collections import Counter
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
+from itertools import accumulate, pairwise
+
+import numpy as np
+
+from fnirs_analyses.core.json_files import (
+    check_header,
+    check_keys,
+    header,
+    require_list,
+    require_number,
+    require_object,
+    require_text,
+)
+
+FORMAT = "fnirs-analyses/stimulus"
+VERSION = 1
+MAX_VALUE = 255
+SHUFFLE_TRIES = 10_000
+_STEP_TOLERANCE = 1e-9
+
+
+@dataclass(frozen=True, slots=True)
+class Phase:
+    """A fixed stretch with one marker ``value``, ``seconds`` long (the start or the end)."""
+
+    value: int
+    seconds: float
+
+    def __post_init__(self) -> None:
+        _check_value(self.value, "A phase")
+        _check_seconds(self.seconds, "A phase")
+
+    def to_dict(self) -> dict[str, object]:
+        """Return ``{"value": …, "seconds": …}``."""
+        return {"value": self.value, "seconds": self.seconds}
+
+    @classmethod
+    def from_dict(cls, data: Mapping[str, object], what: str) -> Phase:
+        """Return the phase in ``data``; ``what`` names it in errors."""
+        check_keys(data, ("value", "seconds"), what)
+        return cls(_integer(data["value"], f"{what} value"), _number(data["seconds"], what))
+
+
+@dataclass(frozen=True, slots=True)
+class Gap:
+    """The stretch between trials, with marker ``value``: ``min_seconds`` plus a whole number of
+    ``step_seconds``, up to ``max_seconds``, each length equally likely."""
+
+    value: int
+    min_seconds: float
+    max_seconds: float
+    step_seconds: float = 1.0
+
+    def __post_init__(self) -> None:
+        _check_value(self.value, "The gap")
+        _check_seconds(self.min_seconds, "The gap's minimum")
+        _check_seconds(self.step_seconds, "The gap's step")
+        if not (math.isfinite(self.max_seconds) and self.max_seconds >= self.min_seconds):
+            raise ValueError(
+                f"The gap's maximum must be at least its minimum {self.min_seconds} s; "
+                f"got {self.max_seconds}"
+            )
+        steps = (self.max_seconds - self.min_seconds) / self.step_seconds
+        if abs(steps - round(steps)) > _STEP_TOLERANCE:
+            raise ValueError(
+                f"The gap's {self.min_seconds}–{self.max_seconds} s is not a whole number of "
+                f"{self.step_seconds} s steps; change the step or the bounds"
+            )
+
+    @property
+    def lengths(self) -> int:
+        """Return how many lengths the gap can take."""
+        return round((self.max_seconds - self.min_seconds) / self.step_seconds) + 1
+
+    def to_dict(self) -> dict[str, object]:
+        """Return the gap's JSON object."""
+        return {
+            "value": self.value,
+            "min_seconds": self.min_seconds,
+            "max_seconds": self.max_seconds,
+            "step_seconds": self.step_seconds,
+        }
+
+    @classmethod
+    def from_dict(cls, data: Mapping[str, object]) -> Gap:
+        """Return the gap in ``data``."""
+        check_keys(data, ("value", "min_seconds", "max_seconds"), "The gap", ("step_seconds",))
+        return cls(
+            _integer(data["value"], "The gap's value"),
+            _number(data["min_seconds"], "The gap's min_seconds"),
+            _number(data["max_seconds"], "The gap's max_seconds"),
+            _number(data.get("step_seconds", 1.0), "The gap's step_seconds"),
+        )
+
+
+@dataclass(frozen=True, slots=True)
+class RunDesign:
+    """One kind of run.
+
+    - ``conditions``: ``(marker value, repetitions)``, in the order a fixed-order run cycles
+      through them (each value once per round, while it has repetitions left).
+    - ``shuffle``: a seeded shuffle of the trials, with no value more than ``max_in_a_row``
+      times in a row; else the listed order, cycled.
+    - ``gap``: between consecutive trials; with ``gap_around`` also before the first and after
+      the last. None puts trials back to back.
+    """
+
+    name: str
+    start: Phase | None
+    conditions: tuple[tuple[int, int], ...]
+    trial_seconds: float
+    gap: Gap | None
+    shuffle: bool
+    max_in_a_row: int = 2
+    gap_around: bool = False
+    end: Phase | None = None
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "conditions", tuple(tuple(pair) for pair in self.conditions))
+        if not self.name.strip():
+            raise ValueError("A run design needs a name")
+        what = f"Design {self.name}"
+        values = [value for value, _ in self.conditions]
+        for value, repetitions in self.conditions:
+            _check_value(value, f"{what}: a condition")
+            if not (isinstance(repetitions, int) and repetitions >= 1):
+                raise ValueError(f"{what}: condition {value} needs 1 or more repetitions")
+        repeated = sorted(value for value, count in Counter(values).items() if count > 1)
+        if repeated:
+            raise ValueError(f"{what}: condition {repeated[0]} is listed twice; list it once")
+        _check_seconds(self.trial_seconds, f"{what}: a trial")
+        if not (isinstance(self.max_in_a_row, int) and self.max_in_a_row >= 1):
+            raise ValueError(f"{what}: max_in_a_row must be 1 or more; got {self.max_in_a_row}")
+        if self.start is None and self.end is None and not self.conditions:
+            raise ValueError(f"{what} has no start, no conditions and no end; give it one")
+
+    @property
+    def values(self) -> tuple[int, ...]:
+        """Return the condition values in the listed order."""
+        return tuple(value for value, _ in self.conditions)
+
+    @property
+    def trials(self) -> int:
+        """Return the number of trials in a run."""
+        return sum(repetitions for _, repetitions in self.conditions)
+
+    def to_dict(self) -> dict[str, object]:
+        """Return the design's JSON object."""
+        return {
+            "name": self.name,
+            "start": None if self.start is None else self.start.to_dict(),
+            "conditions": [
+                {"value": value, "repetitions": repetitions}
+                for value, repetitions in self.conditions
+            ],
+            "trial_seconds": self.trial_seconds,
+            "gap": None if self.gap is None else self.gap.to_dict(),
+            "shuffle": self.shuffle,
+            "max_in_a_row": self.max_in_a_row,
+            "gap_around": self.gap_around,
+            "end": None if self.end is None else self.end.to_dict(),
+        }
+
+    @classmethod
+    def from_dict(cls, data: Mapping[str, object]) -> RunDesign:
+        """Return the design in ``data``; raise ``ValueError`` saying what is wrong."""
+        name = require_text(data.get("name"), "A design's name")
+        what = f"Design {name}"
+        check_keys(
+            data,
+            ("name", "conditions", "trial_seconds", "shuffle"),
+            what,
+            ("start", "gap", "max_in_a_row", "gap_around", "end"),
+        )
+        conditions = []
+        for item in require_list(data["conditions"], f"{what}'s conditions"):
+            item = require_object(item, f"{what}: a condition")
+            check_keys(item, ("value", "repetitions"), f"{what}: a condition")
+            conditions.append(
+                (
+                    _integer(item["value"], f"{what}: a condition's value"),
+                    _integer(item["repetitions"], f"{what}: a condition's repetitions"),
+                )
+            )
+        return cls(
+            name=name,
+            start=_optional_phase(data.get("start"), f"{what}'s start"),
+            conditions=tuple(conditions),
+            trial_seconds=_number(data["trial_seconds"], f"{what}'s trial_seconds"),
+            gap=(
+                None
+                if data.get("gap") is None
+                else Gap.from_dict(require_object(data["gap"], f"{what}'s gap"))
+            ),
+            shuffle=_flag(data["shuffle"], f"{what}'s shuffle"),
+            max_in_a_row=_integer(data.get("max_in_a_row", 2), f"{what}'s max_in_a_row"),
+            gap_around=_flag(data.get("gap_around", False), f"{what}'s gap_around"),
+            end=_optional_phase(data.get("end"), f"{what}'s end"),
+        )
+
+
+@dataclass(frozen=True, slots=True)
+class StimulusConfig:
+    """A dataset's ``stimulus.json``: the LSL name of the trigger stream and the run designs."""
+
+    trigger_stream: str = "Trigger"
+    designs: tuple[RunDesign, ...] = ()
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "designs", tuple(self.designs))
+        if not self.trigger_stream.strip():
+            raise ValueError("The trigger stream needs a name")
+        names = [design.name for design in self.designs]
+        repeated = sorted(name for name, count in Counter(names).items() if count > 1)
+        if repeated:
+            raise ValueError(f"Two designs are named {repeated[0]}; rename one")
+
+    def design(self, name: str) -> RunDesign | None:
+        """Return the design called ``name``, or None."""
+        return next((design for design in self.designs if design.name == name), None)
+
+    def to_dict(self) -> dict[str, object]:
+        """Return the file's content, with its format header."""
+        return {
+            **header(FORMAT, VERSION),
+            "trigger_stream": self.trigger_stream,
+            "designs": [design.to_dict() for design in self.designs],
+        }
+
+    @classmethod
+    def from_dict(cls, data: Mapping[str, object]) -> StimulusConfig:
+        """Return the config in ``data``; raise ``ValueError`` for another format or version."""
+        check_header(data, FORMAT, VERSION)
+        check_keys(data, ("format", "version", "designs"), "stimulus.json", ("trigger_stream",))
+        designs = tuple(
+            RunDesign.from_dict(require_object(item, "A design"))
+            for item in require_list(data["designs"], "designs")
+        )
+        return cls(
+            require_text(data.get("trigger_stream", "Trigger"), "trigger_stream"),
+            designs,
+        )
+
+
+@dataclass(frozen=True, slots=True)
+class Step:
+    """One screen of a run: the marker ``value`` sent when it shows, how many ``seconds`` it
+    lasts, and whether it is a trial's ``cue`` (else a phase or a gap)."""
+
+    value: int
+    seconds: float
+    cue: bool
+
+
+def draw_run(design: RunDesign, seed: int, run: int) -> tuple[Step, ...]:
+    """Return the steps of run ``run`` of ``design`` drawn with ``seed``.
+
+    One generator, ``numpy.random.default_rng([seed, run])``, draws the trial order and then the
+    gaps, so the same seed, run and design always give the same steps. Raise ``ValueError`` when
+    no order within ``max_in_a_row`` turns up in ``SHUFFLE_TRIES`` shuffles.
+    """
+    rng = np.random.default_rng([seed, run])
+    order = _shuffled(design, rng) if design.shuffle else _cycled(design)
+    gaps = _gap_lengths(design, len(order), rng)
+    steps = [] if design.start is None else [Step(design.start.value, design.start.seconds, False)]
+    gap_value = 0 if design.gap is None else design.gap.value
+    lengths = iter(gaps)
+    if design.gap_around and gaps:
+        steps.append(Step(gap_value, next(lengths), False))
+    for index, value in enumerate(order):
+        if index > 0 and design.gap is not None:
+            steps.append(Step(gap_value, next(lengths), False))
+        steps.append(Step(value, design.trial_seconds, True))
+    if design.gap_around and gaps:
+        steps.append(Step(gap_value, next(lengths), False))
+    if design.end is not None:
+        steps.append(Step(design.end.value, design.end.seconds, False))
+    return tuple(steps)
+
+
+def onsets(steps: Sequence[Step]) -> tuple[float, ...]:
+    """Return each step's onset in s from the run's start (the first is 0)."""
+    return tuple(accumulate((step.seconds for step in steps[:-1]), initial=0.0))
+
+
+def run_seconds(steps: Sequence[Step]) -> float:
+    """Return a run's length in s: the sum of its steps."""
+    return float(sum(step.seconds for step in steps))
+
+
+def due_steps(onsets: Sequence[float], sent: int, elapsed: float) -> range:
+    """Return the indices of the steps due by ``elapsed`` s that weren't sent: from ``sent`` (the
+    count sent so far) to the last onset at or before ``elapsed``. A late or skipped tick gets
+    every step it missed, in order."""
+    due = bisect.bisect_right(onsets, elapsed)
+    return range(sent, max(due, sent))
+
+
+def pair_counts(runs: Sequence[Sequence[Step]]) -> dict[tuple[int, int], int]:
+    """Return how often each ordered pair of conditions follows each other, trial after trial
+    within a run (gaps between them don't count), over ``runs``."""
+    counts: Counter[tuple[int, int]] = Counter()
+    for steps in runs:
+        cues = [step.value for step in steps if step.cue]
+        counts.update(pairwise(cues))
+    return dict(counts)
+
+
+def balanced(design: RunDesign, runs: Sequence[Sequence[Step]]) -> bool:
+    """Return whether every ordered pair of ``design``'s conditions (a value after itself too)
+    occurs in ``runs``."""
+    counts = pair_counts(runs)
+    return all(counts.get((a, b), 0) > 0 for a in design.values for b in design.values)
+
+
+def balanced_seed(
+    design: RunDesign, n_runs: int, first_seed: int, *, tries: int = 10_000
+) -> int | None:
+    """Return the first seed from ``first_seed`` on whose runs 1 to ``n_runs`` have every
+    ordered pair of conditions; None when none of ``tries`` seeds has. A fixed-order design
+    draws the same order for every seed, so only ``first_seed`` is tried."""
+    if n_runs < 1:
+        raise ValueError(f"A session has 1 or more runs; got {n_runs}")
+    for seed in range(first_seed, first_seed + (tries if design.shuffle else 1)):
+        if balanced(design, [draw_run(design, seed, run) for run in range(1, n_runs + 1)]):
+            return seed
+    return None
+
+
+def _cycled(design: RunDesign) -> list[int]:
+    rounds = max((repetitions for _, repetitions in design.conditions), default=0)
+    return [
+        value
+        for round_index in range(rounds)
+        for value, repetitions in design.conditions
+        if round_index < repetitions
+    ]
+
+
+def _shuffled(design: RunDesign, rng: np.random.Generator) -> list[int]:
+    trials = np.array([value for value, count in design.conditions for _ in range(count)])
+    for _ in range(SHUFFLE_TRIES):
+        order = rng.permutation(trials).tolist()
+        if _longest_streak(order) <= design.max_in_a_row:
+            return order
+    raise ValueError(
+        f"Design {design.name}: no order with at most {design.max_in_a_row} of a condition in a "
+        f"row turned up in {SHUFFLE_TRIES} shuffles; allow more in a row or balance the "
+        "repetitions"
+    )
+
+
+def _longest_streak(order: Sequence[int]) -> int:
+    longest = streak = 0
+    for index, value in enumerate(order):
+        streak = streak + 1 if index > 0 and value == order[index - 1] else 1
+        longest = max(longest, streak)
+    return longest
+
+
+def _gap_lengths(design: RunDesign, n_trials: int, rng: np.random.Generator) -> list[float]:
+    gap = design.gap
+    if gap is None or n_trials == 0:
+        return []
+    count = n_trials - 1 + (2 if design.gap_around else 0)
+    steps = rng.integers(0, gap.lengths, size=count)
+    return [float(gap.min_seconds + gap.step_seconds * step) for step in steps]
+
+
+def _check_value(value: object, what: str) -> None:
+    if isinstance(value, bool) or not isinstance(value, int) or not 1 <= value <= MAX_VALUE:
+        raise ValueError(f"{what}'s marker value must be a whole number 1–{MAX_VALUE}; got {value}")
+
+
+def _check_seconds(seconds: float, what: str) -> None:
+    if not (math.isfinite(seconds) and seconds > 0):
+        raise ValueError(f"{what} must last more than 0 s; got {seconds}")
+
+
+def _number(value: object, what: str) -> float:
+    return require_number(value, what)
+
+
+def _integer(value: object, what: str) -> int:
+    number = require_number(value, what)
+    if not number.is_integer():
+        raise ValueError(f"{what} must be a whole number; got {value!r}")
+    return int(number)
+
+
+def _flag(value: object, what: str) -> bool:
+    if not isinstance(value, bool):
+        raise ValueError(f"{what} must be true or false; got {value!r}")
+    return value
+
+
+def _optional_phase(value: object, what: str) -> Phase | None:
+    return None if value is None else Phase.from_dict(require_object(value, what), what)
