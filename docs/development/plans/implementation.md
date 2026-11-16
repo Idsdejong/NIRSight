@@ -7,7 +7,7 @@ or deferred.
 **Priority:** live classification results first (M0–M6), then the other views, LSL and research
 tooling. Every milestone ends with something you can run.
 
-This is the preserved M0–M13 task record. Completed tasks describe their implementation
+This is the preserved M0–M14 task record. Completed tasks describe their implementation
 at that milestone; later tasks can supersede an earlier API, number or format version.
 Use [program docs](../../program/overview.md) for current behavior.
 Tool paths in this record now follow the completed code separation.
@@ -39,6 +39,7 @@ Response → [M12 plan](response.md). These replace the former sections of `spec
 | M11 | GRU, leave-one-run-out, TS comparison | |
 | M12 | Response tab and positions | live event averages, the GLM map and channel table; choose and edit a subject's positions |
 | M13 | Dataset-owned BIDS experiments | import a file or capture LSL into a BIDS dataset; replay equals live |
+| M14 | Experiment tab | show a run's cues and send its triggers to Aurora and the capture |
 
 ### M0 Groundwork
 
@@ -1107,6 +1108,49 @@ milestone removes; re-plan them after M13.
     `fnirs_streaming`'s replay of S01R1 captured into run 2, stopped and replayed gives identical
     taps, markers and baseline flags, and the validator still finds 0 errors; a discarded capture
     leaves no file and run 3 stays free. The app starts offscreen on the launcher's recording.
+
+### M14 Experiment tab
+
+The stimulus screen for the own recording ([protocol](../../../reports/own-recording-protocol.md)):
+a setup screen and a cue screen that sends a trigger to LSL on every change, with the run design
+as data in the dataset. The interface (the three questions, the files and signatures) was agreed
+in plan mode before any code, and the user asked for M14 in one go, a commit per task. Behaviour:
+[specification](../../program/specification.md#stimulus), [UI](../../program/ui.md#experiment-m14),
+[formats](../../program/formats.md#file-formats).
+
+- [x] **M14.1 Run designs and the draw** (`core/stimulus.py`): `Phase`, `Gap`, `RunDesign`,
+  `StimulusConfig` (JSON with format and version), `Step`, `draw_run`, `onsets`, `due_steps`,
+  `pair_counts`, `balanced_seed`.
+  - Done (2026-11-16). Gaps are whole steps (1 s) between their bounds, uniform: the label timing
+    decision needs markers on whole steps after the baseline, and the protocol said only
+    "uniform". About 1 seed in 120 balances a session of three random runs, so the seed is
+    searched, not redrawn by hand.
+- [x] **M14.2 Trigger outlet, designs file and run log** (`sources/trigger_outlet.py`,
+  `session/stimulus.py`).
+  - Done (2026-11-16). Same-host marker selection now skips streams of more than one channel:
+    Aurora's two-column echo (`NIRStarTriggers`) could be picked and every marker dropped
+    without a visible error. `.bidsignore` lists `stimulus.json`. A trigger looped back through
+    the session's marker inlet arrives at the time `send` returned, within the clock
+    correction's microseconds.
+- [x] **M14.3 The own NIRSport2 dataset** (`tools/datasets/own_nirsport2.py`): the marker map
+  (2 pause, ignore; 9 rest, the cued rest trials, rest) and the designs (random, pilot, fixed
+  order, resting state).
+  - Done (2026-11-16).
+- [x] **M14.4 Theme tokens and the view model** (`stimulus_bg`, `stimulus_text`, `stimulus_px`;
+  `app/views/experiment.py`).
+  - Done (2026-11-16).
+- [x] **M14.5 The tab** (`app/tabs/experiment/`): the setup page and sidebar, the cue panel in the
+  tab or full screen on a monitor, the run player, the `TABS` entry.
+  - Done (2026-11-16). The plan's "if time allows" items are in: after a run, "the session
+    received 49 of 49" (the growth of the session's markers against the triggers sent, while the
+    capture is the same), and a balance line on the setup screen instead of a pair-count table.
+    The tab module was split (designs, pages, run, screen, sidebar) to stay near 300 lines.
+    Dry run without the device, by script (offscreen, a synthetic 10 Hz `S1_D1` stream for the
+    data, the tab's real outlet as the session's marker stream, one capture per design): the
+    pilot (25 steps) and the fixed-order run (33 steps) completed, every trigger reached
+    `events.tsv` with its value and at its LSL time, and each went out at most 6 ms after its
+    planned onset. Not checked there: the second monitor and Esc's question, which need a
+    display (the unit tests cover abort).
 
 ### Found along the way
 

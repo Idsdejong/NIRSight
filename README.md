@@ -22,7 +22,10 @@ A model with a Riemannian tangent-space step needs `pyriemann`: `uv sync --locke
 The app starts with nothing open, on the Session tab. The program works in BIDS datasets under
 `data/bids/`: in the Session tab, open one of a dataset's recordings, import a `.nirs` or `.snirf`
 file into one, or capture an LSL stream into one. A recording opens with its dataset's settings
-and model (fitted with the [training tools](tools/README.md#training-and-evaluation)). See [setup](docs/program/setup.md) and
+and model (fitted with the [training tools](tools/README.md#training-and-evaluation)). The
+Experiment tab shows a run's cue words from the dataset's `stimulus.json` and sends a trigger to
+LSL on every screen change, for Aurora and the capture
+([usage](docs/program/usage.md#experiment)). See [setup](docs/program/setup.md) and
 [usage](docs/program/usage.md).
 
 ## Documentation

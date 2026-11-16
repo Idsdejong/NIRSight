@@ -6,7 +6,7 @@ tools without test/lint dependencies, use `uv sync --locked --no-dev --group too
 
 | Directory | Responsibility |
 |---|---|
-| `datasets/` | Dataset discovery, exceptions, demographics, the label schemes, each dataset's fixed protocol, the conversions to BIDS and the position presets |
+| `datasets/` | Dataset discovery, exceptions, demographics, the label schemes, each dataset's fixed protocol, the conversions to BIDS, the position presets, and the own NIRSport2 dataset with its run designs (`own_nirsport2`) |
 | `turbosatori/` | Export and acquisition audits, the `.ntc` and GLM export readers and the GLM comparison; numerical compatibility code stays in `src/` |
 | `training/` | Models fitted on dataset recordings and tested in a headless session; see [training and evaluation](../docs/development/tools.md#training-and-evaluation) |
 | `experiments/` | Questions answered with `training/`; see [experiments](../docs/development/tools.md#experiments) |

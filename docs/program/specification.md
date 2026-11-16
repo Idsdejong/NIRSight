@@ -88,7 +88,8 @@ its contrasts; the engine fits the GLM on all data so far (the fit at *t* uses d
     float64 copies, independent of the inlet's reusable buffers. Live input is never exhausted.
   - Channel names come from the full stream description, falling back to "channel k" when absent.
     Unparsed names give raw data only; no Aurora-specific naming or position guesses.
-  - Same-host marker selection considers every irregular stream, prefers type Markers, then name.
+  - Same-host marker selection considers every irregular single-channel stream (never Aurora's
+    two-column trigger echo, whose markers would all be dropped), prefers type Markers, then name.
     Markers accept numeric whole numbers or integer text, including whitespace; decimal text and
     other values are dropped with a logged warning. Marker timestamps are not snapped to samples.
   - The data clock offset is refreshed at most every 5 s on the reader thread and read safely by
@@ -458,3 +459,23 @@ state and no backfill.
   raw samples, markers, taps and predictions. A synthetic test covers this with a scripted LSL
   feed, and an `lsl`-marked test with a real outlet (the S01R2 reference test is suspended until
   training returns). LSL marker times are preserved.
+
+## Stimulus
+
+The Experiment tab (M14) shows a run's cues and sends a trigger on every screen change; the run
+design and its draw are in [formats](formats.md#file-formats) (`stimulus.json`).
+
+- **The outlet** (`sources/trigger_outlet.py`): `TriggerOutlet(name)` is an LSL stream of type
+  `Markers`, one int32 channel, irregular rate, source_id `nirsight-<name>`. `send(value)` pushes a
+  value 1–255 stamped with `local_clock()` and returns that stamp. The recorder (Aurora's Trigger
+  In) and the session can both read it; read as the session's marker stream, the capture holds
+  the same markers at the program's push times, on the data's clock.
+- **Timing.** Onsets are counted from Start on the monotonic clock: step *i* is due at the sum of
+  the steps before it. A 2 ms precise timer checks; each step due is shown (the text set and the
+  screen painted at once) and then its value pushed, and the offset from Start is logged with the
+  LSL stamp. A late check sends every step it missed, in order, so lateness never accumulates
+  and every trigger goes out. The run ends after its last step's duration.
+- **Ending.** A run completes, or is aborted by Esc (after a question), Stop, a failed send or the
+  app quitting; the log says which and holds every trigger sent. The outlet closes when the app
+  quits.
+- The test trigger is off while a capture runs: an unmapped value would end the baseline.

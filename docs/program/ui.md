@@ -35,6 +35,7 @@ stylesheet is generated from the tokens.
 | `map_positive_low` / `map_positive_high` | `#c4553f` / `#f6d55c` | positive statistic, from the minimum to the maximum (warm) |
 | `map_negative_low` / `map_negative_high` | `#3f6fd1` / `#5fd3e6` | negative statistic, from the minimum to the maximum (cool) |
 | `good` / `warning` / `bad` | `#0ca30c` / `#fab219` / `#d03b3b` | status only, always with an icon and words |
+| `stimulus_bg` / `stimulus_text` / `stimulus_px` | `#000000` / `#ffffff` / 96 | the Experiment tab's cue screen (`QFrame#stimulus`): white words on black, the same for every condition |
 
 **Gradients and states.** Gradient tokens are immutable `(position, colour)` tuples, shared by
 the stylesheet and Qt brushes; `app/theme.py` stays free of Qt imports.
@@ -97,7 +98,7 @@ Class identities keep the established `DATA_COLORS` slots: `#3987e5`, `#d95926`,
 ├ transport row ────────────────────────────────────────────────────────────────┤
 │ [❚❚] [↺] [1×|2×|10×|Max]  ━━━━━━━━━━━━━━━━━━━━━━──────── 215.0 / 349.7 s  Playing · backlog 0.0 s │
 ├ tabs ─────────────────────────────────────────────────────────────────────────┤
-│ Session  Signals  Pipeline  Quality  Response  Classify                       │
+│ Session  Signals  Pipeline  Quality  Response  Classify  Experiment           │
 ├ sidebar (240 px, ┬ main (scrolls) ─────────────────────────────────────────────┤
 │ scrolls)         │                                                            │
 │ settings for     │ page title + context line                                  │
@@ -546,6 +547,41 @@ refits; a weight only re-tests the latest fit.
   them in Session"; "Needs markers: …"; "No task markers: give a marker value the task role in
   Session" with "Set them in Session"; "Waiting for the baseline: …". Without ROI pairs each panel
   says "Select channels in the Channels table".
+
+### Experiment (M14)
+
+Built from `app/views/experiment.py` and `app/tabs/experiment/` (the sidebar, the setup and
+operator pages, the cue panel, the dataset's designs and the run player). The tab doesn't freeze
+and works without a session. Behaviour and timing: [specification](specification.md#stimulus);
+files: [formats](formats.md#file-formats).
+
+- **Sidebar:**
+  - Dataset: a combo of the datasets; it follows the open source's dataset.
+  - Design: the dataset's designs, a mono summary ("49 steps · 11:08") and **Reload designs**
+    (reads `stimulus.json` again; there is no editor).
+  - Draw: Seed, Run and Runs in session; **Next balanced seed** (off for a fixed order) and a
+    muted line: "Balanced: all 36 pairs of conditions occur in runs 1–3 of seed 123" or "Not
+    balanced: 4 of 36 pairs never occur …".
+  - Show cues on: "This tab" or a monitor ("Monitor 2: DISPLAY2 · 1920×1080", Qt's screen name).
+  - Trigger stream: the name (from `stimulus.json`; locked while open), **Open**/**Close**, a
+    status line ("closed"; "open · no reader yet" with a warning; "open · a reader is connected"
+    with a check), the test value (1–255) and **Send test trigger**, off while a capture runs with
+    "No test while a capture runs: an unmapped marker would end the baseline."
+  - Recording, from the session and never typed again, with warnings that never block: "Capture
+    sub-01_task-tapping_run-03" or "No capture is running"; "the session reads Trigger" or "The
+    session is not reading the trigger stream". A muted note says subject and run are set on
+    Session.
+- **Main:** the title "Experiment" with "cue words from the marker map", the primary **Start** and
+  a muted line on why it is off ("Choose a dataset.", the designs' or the draw's error, "name
+  condition 9 in the marker map (Session)", "open the trigger stream first") or "Esc on the cue
+  screen stops the run."; after a run, "Last run completed: 49 of 49 triggers sent · log … · the
+  session received 49 of 49"; then the **Order** card: Onset (s), Marker (`3 · thumb`), Screen
+  (`THUMB` bold, or `+`) and Seconds per step, the summary as context.
+- **During a run** the setup is hidden. In the tab, the cue screen fills it: `QFrame#stimulus`,
+  one centred label at `stimulus_px`, no cursor. On a monitor, the cue screen is a full-screen
+  window there, and the tab shows "Running", a mono line ("Step 12 of 49 · 2:31 of 11:08 · last
+  trigger 3 · thumb", once a second) and **Stop**. Esc on the cue screen and Stop ask "Stop the run
+  now? Its log will say it was aborted." The run's end returns to the setup.
 
 ## States when information is missing
 

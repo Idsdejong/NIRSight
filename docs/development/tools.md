@@ -464,3 +464,12 @@ subject (the original numbers each subject's only run by the subject). The origi
 The 2026-11-02 run carried every file and lost no key or column. The official validator reported
 no errors and 705 warnings: recommended fields the dataset doesn't have, and the original
 `optodes.json` redefining the x, y and z columns.
+
+`tools/datasets/own_nirsport2.py` holds the own NIRSport2 recording's
+([protocol](../../reports/own-recording-protocol.md)) marker map (`MARKERS`: finger-tapping-2025's
+values with 2 the pause between trials, role ignore, and 9 a cued rest trial, role rest) and its
+run designs (`DESIGNS`: random, pilot, fixed order, resting state). `uv run python -m
+tools.datasets.own_nirsport2` creates `data/bids/own-nirsport2` with `nirsight.json` and
+`stimulus.json`, each only when absent, so a hand edit stays; then it prints, for `SEED`, how
+often each condition follows each other one over `RUNS` random runs, and the first seed from
+`SEED` on with every pair. The Experiment tab draws the same runs from the same seed.

@@ -24,7 +24,7 @@ development documentation.
 | Capture | Connect means capture (M13.13): a live session writes raw data and markers to SNIRF (own writer) in the dataset's `sourcedata/nirsight/`, nothing else; Stop finalizes it into a BIDS recording, Discard deletes it, and there is no Reconnect or late start. A write error stops the run. The finalized recording replays to the live result exactly. |
 | Live and offline | One set of causal processing code. File, LSL, training and batch go through the same path. |
 | Speed | A test tool, not hard real time. Input is buffered; when processing lags, the app shows by how much. |
-| UI | PySide6 and pyqtgraph. Tabs: Session, Signals, Pipeline, Quality, Response, Classify. It replaces the Textual monitor. |
+| UI | PySide6 and pyqtgraph. Tabs: Session, Signals, Pipeline, Quality, Response, Classify, Experiment. It replaces the Textual monitor. |
 
 ## Grading (2026-11-04)
 

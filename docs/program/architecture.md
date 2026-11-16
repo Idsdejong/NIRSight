@@ -8,8 +8,8 @@ contracts in [formats](formats.md).
 
 | Component | Responsibility |
 |---|---|
-| `core/` | Channels, time-indexed history, events (markers, blocks, the marker map, conditions), epochs (event averages), montages and baseline rules |
-| `formats/`, `sources/` | Read/write recordings and BIDS datasets (`formats/bids/`); feed file or LSL samples into the engine |
+| `core/` | Channels, time-indexed history, events (markers, blocks, the marker map, conditions), epochs (event averages), montages, baseline rules and run designs (`core/stimulus.py`) |
+| `formats/`, `sources/` | Read/write recordings and BIDS datasets (`formats/bids/`); feed file or LSL samples into the engine; send the Experiment tab's triggers (`sources/trigger_outlet.py`) |
 | `processing/` | Stateful causal stages, presets, chain validation and frequency response |
 | `analysis/` | Raw-signal quality metrics and frozen baseline flags; the response GLM (`analysis/response/`) |
 | `classify/` | The model file, windows, features, supported model identifiers, inference and scoring |
@@ -37,7 +37,7 @@ enforces it (M0.2).
 | `analysis` | core, processing | numpy, scipy |
 | `classify` | core, processing, analysis | sklearn, xgboost, joblib; pyriemann only inside `riemann.py` (the `riemann` extra); torch only inside the GRU adapter |
 | `session` | core, formats, sources, processing, analysis, classify | — |
-| `app` | core, session. Anything else the GUI needs (checks, scores) reaches it through `session.snapshot`, preset editing through `session.presets`, and datasets (listing them, their recordings and models, `nirsight.json`, importing a file) through `session.dataset`; other files are opened by sending a command with the path | PySide6, pyqtgraph |
+| `app` | core, session. Anything else the GUI needs (checks, scores) reaches it through `session.snapshot`, preset editing through `session.presets`, and datasets (listing them, their recordings and models, `nirsight.json`, importing a file) through `session.dataset`, the trigger outlet, `stimulus.json` and the run logs through `session.stimulus`; other files are opened by sending a command with the path | PySide6, pyqtgraph |
 | program launchers | runtime layers, never tools | runtime dependencies |
 
 Never: `fnirs_streaming` imports in analysis layers, Qt outside runtime `app/`,
@@ -71,6 +71,9 @@ GUI actions → runner.submit(Command) → applied at the start of the next step
   history views, and the session publishes the latest finished fit. The worker fits at most a third
   of the time, since a fit holds the GIL for much of its run and the GUI would stall.
 - Stream discovery runs on a short-lived app daemon thread and emits a frozen result to Qt.
+- The Experiment tab's trigger outlet lives on the GUI thread: a 2 ms precise timer shows each
+  step and pushes its trigger there ([stimulus](specification.md#stimulus)). The session reads the
+  outlet back like any marker stream, on its reader thread.
   Opening an already discovered stream uses the GUI thread with the wait cursor, as file opening does.
 - `Session` is synchronous and has no threads; tests and batch call `step()` directly with a
   `SyncFeed`.

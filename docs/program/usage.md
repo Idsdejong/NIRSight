@@ -151,3 +151,31 @@ A capture write error (a full disk) stops the run and shows the error; the parti
 to be stopped (finalized) or discarded. A failed finalization leaves the capture in
 `sourcedata/nirsight/`; `fnirs_analyses.session.dataset.finish_capture(recording)` finishes it
 from a script.
+
+## Experiment
+
+The **Experiment** tab shows a run's cues, one word in white on black (the marker's name from the
+marker map, in capitals, and `+` between trials), and sends a trigger to LSL on every change. Its
+run designs are the dataset's `stimulus.json` ([format](formats.md#file-formats)); for the own
+NIRSport2 recording, `uv run python -m tools.datasets.own_nirsport2` creates the dataset with its
+marker map and designs. Choose the dataset (it follows the open source's), a design, the seed and
+run (**Next balanced seed** finds a seed whose session has every ordered pair of conditions) and
+where cues show: this tab, or full screen on another monitor, with progress and **Stop** in the
+tab. **Open** the trigger stream; **Start** stays off until the design is valid, every condition
+has a name in the marker map and the stream is open. Esc on the cue screen asks to stop the run.
+Each run's log (the draw and every trigger's planned and sent time) goes to
+`sourcedata/nirsight/` beside the capture.
+
+Checklist for a recording with Aurora on the same computer:
+
+1. Windows: display sleep and notifications off.
+2. Experiment: choose the dataset, **Open** the trigger stream.
+3. Aurora: Trigger In = `Trigger`; press Test connection, then **Send test trigger**.
+4. Aurora: start recording (Aurora stores triggers only while it records).
+5. Session: Discover, pick the data stream, markers same host (or Pick → `Trigger`), subject and
+   run, **Connect**. Connect starts the capture.
+6. Experiment: design, seed, run, **Start**.
+7. **Stop** in the program (finalizes the capture), then stop Aurora.
+
+For a dry run without the device, stream `src/fnirs_streaming/mock_stream.py` as the data and
+pick `Trigger` as the marker stream (the mock has its own).

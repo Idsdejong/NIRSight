@@ -18,6 +18,7 @@ Completed milestones are history, not instructions to rerun or reimplement them.
 | Training again: model format v2 (training data, held-out time), the model on the session's signal, SVM and XGBoost examples | Complete (2026-11-03) | [Training and evaluation](tools.md#training-and-evaluation) |
 | Experiments again: run to run on finger-tapping-2025 | Complete (2026-11-04) | [Results](experiments/run-to-run.md) |
 | M13: dataset-owned BIDS experiments (import, LSL capture, replay = live; removes the global libraries and training tools) | Complete (2026-11-03) | [Design](plans/bids-datasets.md), [tasks](plans/implementation.md#m13-dataset-owned-bids-experiments) |
+| M14: Experiment tab (cue screen, triggers to Aurora and the capture, run designs per dataset) | Complete (2026-11-16) | [Tasks](plans/implementation.md#m14-experiment-tab), [usage](../program/usage.md#experiment) |
 
 ## Later
 

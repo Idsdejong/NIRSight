@@ -84,6 +84,54 @@ or the model change; a missing file is written with the defaults and the first r
   `derivatives/nirsight/models/`, or null.
 - It is written through a temporary file, so a failed write keeps the old one.
 
+**`stimulus.json`** (M14), in a dataset's root and listed in `.bidsignore`: the run designs the
+Experiment tab draws from (`core/stimulus.py`). The app only reads it (Reload reads it again); a
+dataset tool writes it (`tools.datasets.own_nirsport2`) and it is edited by hand. A dataset
+without it has no designs.
+
+```json
+{
+  "format": "fnirs-analyses/stimulus",
+  "version": 1,
+  "trigger_stream": "Trigger",
+  "designs": [
+    {"name": "random", "start": {"value": 1, "seconds": 30},
+     "conditions": [{"value": 3, "repetitions": 4}, {"value": 9, "repetitions": 4}],
+     "trial_seconds": 10,
+     "gap": {"value": 2, "min_seconds": 12, "max_seconds": 20, "step_seconds": 1},
+     "shuffle": true, "max_in_a_row": 2, "gap_around": false,
+     "end": {"value": 8, "seconds": 30}}
+  ]
+}
+```
+
+- Another `format` or `version` is an error; so are unknown keys. `trigger_stream` (default
+  `Trigger`) is the LSL name of the outlet, which must equal the recorder's Trigger In name.
+- A design: `start` and `end` (a marker value and seconds, or null), the `conditions` (a marker
+  value and its repetitions, each value once), `trial_seconds`, the `gap` between trials (null:
+  trials back to back), `shuffle`, `max_in_a_row` (default 2) and `gap_around` (default false: a
+  gap before the first and after the last trial too). Marker values are whole numbers 1–255,
+  durations > 0 s. A gap is `min_seconds` plus a whole number of `step_seconds` (default 1) up to
+  `max_seconds`, each equally likely; the bounds must be whole steps apart. A design with no
+  conditions is its phases (a resting state).
+- **The draw** (`draw_run(design, seed, run)`): one generator, `numpy.random.default_rng([seed,
+  run])`, draws the trial order and then the gaps, so a seed, a run and a design always give the
+  same steps. A shuffled order is redrawn until no condition comes more than `max_in_a_row` times
+  in a row; a fixed order lists each condition once per round while it has repetitions left.
+  The steps are: start, (gap), trial, gap, trial, …, (gap), end.
+
+**Stimulus log** (M14): one per run, in `sourcedata/nirsight/` beside the captures, as
+`<recording>_stimulus_<UTC start>.json` (e.g. `sub-01_task-tapping_run-03_stimulus_20261116T101500Z.json`),
+or `stimulus_<UTC start>.json` when no capture runs. Written at Start and rewritten when the run
+ends, through a temporary file. Format `fnirs-analyses/stimulus-log`, version 1:
+
+- `design` (as in `stimulus.json`), `seed`, `run`, `runs_in_session`, `trigger_stream`,
+  `started_utc` (ISO 8601), `capture` (the capture's file name, or null) and `state` (`running`,
+  `completed` or `aborted`);
+- `steps`, one per step: `value`, `cue`, `seconds`, `planned_onset_seconds` from the run's start,
+  and once sent `sent_offset_seconds` (on the monotonic clock, from Start) and `lsl_time` (the
+  trigger's LSL time stamp); both null for a step not sent.
+
 **Recordings** (`.nirs`, `.snirf`; incremental SNIRF writing in formats/snirf_writer.py):
 
 - **Marker values.** One rule serves both formats (`formats/conditions.py`). A condition's value
@@ -126,16 +174,17 @@ only NIRS, and only the files below. It is the app's working context from M13.11
 <dataset>/
   dataset_description.json        Name, BIDSVersion 1.10.0, DatasetType raw
   participants.tsv / .json        participant_id, age (years; n/a when unknown)
-  .bidsignore                     nirsight.json
+  .bidsignore                     nirsight.json, stimulus.json
   sub-01/sub-01_scans.tsv         filename, acq_time
   sub-01/nirs/
     sub-01_task-<task>_run-01_nirs.snirf
     sub-01_task-<task>_run-01_nirs.json / _channels.tsv / _events.tsv / _events.json
     sub-01_optodes.tsv / sub-01_coordsystem.json
-  sourcedata/nirsight/            LSL captures until they are finalized
+  sourcedata/nirsight/            LSL captures until they are finalized; the stimulus logs
   derivatives/nirsight/dataset_description.json
   derivatives/nirsight/models/<name>.json and <name>.joblib   the dataset's models
   nirsight.json                   the program's settings (above)
+  stimulus.json                   the run designs (above), when the dataset has any
 ```
 
 - **Names.** A recording is `sub-<label>[_ses-<label>]_task-<label>[_acq-<label>]_run-<index>_nirs.snirf`.

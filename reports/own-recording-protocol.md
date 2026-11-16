@@ -1,6 +1,6 @@
 # Own recording: one subject, NIRSport2, 16–17 November 2026
 
-Status 2026-11-15: planned, not recorded. Ethics is settled.
+Status 2026-11-16: planned, not recorded; the stimulus script and the dataset are ready. Ethics is settled.
 
 What it adds to the [paper plan](paper-structure.md#research-questions):
 
@@ -18,8 +18,8 @@ passes.
 
 | # | What | Done when |
 |---|---|---|
-| 1 | **Stimulus script.** It doesn't exist yet; its [requirements](#the-stimulus-script) are below. | It runs both run types end to end without the device. |
-| 2 | **Dataset.** A new dataset (e.g. `data/bids/own-nirsport2`) with the marker map below, so captures land in the dataset-owned layout. | The app opens it. |
+| 1 | **Stimulus script.** Done 2026-11-16: the app's Experiment tab ([below](#the-stimulus-script)). Without the device, the pilot and the fixed-order run went end to end into a capture: every trigger in `events.tsv` with its value, onsets equal to the triggers' LSL times, each sent at most 6 ms after its planned onset. | It runs both run types end to end without the device. |
+| 2 | **Dataset.** `data/bids/own-nirsport2`, with the marker map below and the run designs, so captures land in the dataset-owned layout: `uv run python -m tools.datasets.own_nirsport2`. Done 2026-11-16: the app lists it. | The app opens it. |
 | 3 | **Pilot run, 5 min.** NIRSport2 → Aurora → LSL → the app has never been verified ([lab record](../docs/development/lab-environment.md)). Record a short random run on the cap. | The app captures the signal and the marker stream; every marker is there with the right value; marker times agree with Aurora's own file to within one sample (0.1 s); a replay of the capture runs. |
 | 4 | **Lab record.** Fill in what the pilot verified (stream name, network, firewall). | [lab-environment.md](../docs/development/lab-environment.md) is updated. |
 
@@ -35,10 +35,10 @@ passes.
 | Value | Meaning |
 |---|---|
 | 1 | Initial rest |
-| 2 | Rest between trials |
+| 2 | Pause between trials (name `pause`, role ignore) |
 | 3–7 | Thumb, index, middle, ring, little |
 | 8 | Final rest |
-| 9 | Cued rest trial |
+| 9 | Cued rest trial (name `rest`, role rest: the rest class) |
 
 - **Instruction**, read out before every session: "Tap the finger named on the screen on the
   table, at your own pace, about two taps a second, for as long as its name is shown. Keep the
@@ -51,7 +51,7 @@ passes.
 |---|---|---|
 | Trials | 24 of 10 s: each finger 4 times and 4 cued rest trials ("REST" on screen) | A cued rest has an onset, so rest vs tap at t seconds after onset compares like with like, not a tap with a decaying tap. |
 | Order | A seeded shuffle per run, redrawn if a condition comes three times in a row | The previous trial no longer predicts the label, so the predecessor shortcut is gone. |
-| Rest between trials | 12–20 s, uniform, a cross on screen | Less overlap with the previous response, and no fixed cycle to read the label from. |
+| Rest between trials | 12–20 s in whole seconds, uniform, a cross on screen | Less overlap with the previous response, and no fixed cycle to read the label from. |
 | Cue | One word, in the same place, size and colour for all six conditions | The cue's visual response is the same for every class. |
 | Initial and final rest | 30 s each | The baseline window, and clean rest. |
 
@@ -108,15 +108,23 @@ against 24 for L4. The split, the label schemes and the statistics for one subje
 
 ## The stimulus script
 
-- **Two run types**: the random run and the fixed-order run above.
-- **Seeded.** It takes a seed per run and saves the seed, the trial order and the rest lengths
-  next to the recording.
-- **Balance check.** After drawing a session's runs it prints how often each condition follows
-  each other one. Over all runs each of the 36 pairs should occur about 4 times (two sessions) or
-  6 times (three); redraw a session in which a pair never occurs.
-- **Screen.** One word per trial (THUMB, INDEX, MIDDLE, RING, LITTLE, REST), a cross between
-  trials.
-- **Markers** over LSL with the values above, sent when the screen changes.
+It is the app's Experiment tab ([usage and the recording checklist](../docs/program/usage.md#experiment)),
+with the run designs in the dataset's `stimulus.json`.
+
+- **Two run types**: the random run and the fixed-order run above (designs `random` and
+  `fixed order`), plus `pilot` (the random run with each condition twice, about 6 min) and
+  `resting state` (300 s).
+- **Seeded.** It takes a seed and a run number, and writes the seed, the trial order and the rest
+  lengths to a log next to the capture (`sourcedata/nirsight/…_stimulus_<UTC>.json`).
+- **Balance check.** The setup screen says whether the session's runs (seed, runs 1 to N) have
+  every one of the 36 pairs, and **Next balanced seed** finds the next seed that does (about 1 in
+  120 for three runs; seed 123 is the first from 1). `uv run python -m tools.datasets.own_nirsport2`
+  prints the pair counts for a seed.
+- **Screen.** One word per trial (THUMB, INDEX, MIDDLE, RING, LITTLE, REST, the marker names in
+  capitals), a cross between trials, white on black, in the tab or full screen on a second
+  monitor.
+- **Markers** over LSL (stream `Trigger`, values above), sent when the screen changes; Aurora's
+  Trigger In and the app's capture both read them.
 
 ## If time allows
 
