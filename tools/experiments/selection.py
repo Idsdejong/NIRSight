@@ -4,8 +4,10 @@ Two rules, both pure functions of the stored curves, so neither needs retraining
 
 - **Development selection** (``development_selection``), the rule the sweeps use: per label
   scheme, the configuration of each model with the best mean objective on the development splits,
-  and the best across the scheme's models (``OVERALL``). Each subject's objective is first
-  averaged over its splits, then over subjects, so a subject with two splits counts once. The test
+  and the best across the scheme's models (``OVERALL``). Given each configuration's total delay,
+  the tie-breaker takes the one with the smallest delay within ``DELAY_MARGIN`` of the best. Each
+  subject's objective is first averaged over its splits, then over subjects, so a subject with
+  two splits counts once. The test
   splits are scored after the choice is committed; their curves are what is reported, and they
   never enter the choice.
 - **Nested leave-one-subject-out** (``nested_selection``): for each target subject, the
@@ -19,6 +21,7 @@ in which one subject's split is graded on different trials at a time of the obje
 
 from __future__ import annotations
 
+import math
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
 
@@ -34,6 +37,9 @@ from fnirs_analyses.classify.scoring import (
 from tools.experiments.splits import ALL_TRIALS
 
 OVERALL = "overall"  # the pool of every model of a label scheme
+# Development selection's tie-breaker: within this much of a pool's best objective (balanced
+# accuracy, so 1 pp), the configuration with the smallest total delay is chosen.
+DELAY_MARGIN = 0.01
 
 
 @dataclass(frozen=True, slots=True, eq=False)
@@ -206,12 +212,20 @@ def objectives_of(
     return objectives
 
 
-def choose(objectives: Sequence[Objective]) -> list[Choice]:
-    """Return, per label scheme, the best configuration of each model in the order given, then the
-    best of all of them (``OVERALL``).
+def choose(
+    objectives: Sequence[Objective],
+    delays: Mapping[tuple[str, str, str], float | None] | None = None,
+    margin: float = DELAY_MARGIN,
+) -> list[Choice]:
+    """Return, per label scheme, the chosen configuration of each model in the order given, then
+    the chosen one of all of them (``OVERALL``).
 
-    A tie goes to the configuration first in order, the grid's first, so the result is the same
-    every time.
+    Without ``delays``, the chosen one is the best. With them (each configuration's total delay in
+    s by ``(scheme, model, configuration)``; None when it isn't known), the chosen one is the one
+    with the smallest total delay among those within ``margin`` of the pool's best objective. One
+    whose delay isn't known can't win on delay: it is chosen only when nothing within the margin
+    has a known delay. Equal delays go to the better objective. A tie goes to the configuration
+    first in order, the grid's first, so the result is the same every time.
     """
     choices = []
     for scheme in dict.fromkeys(objective.scheme for objective in objectives):
@@ -221,9 +235,32 @@ def choose(objectives: Sequence[Objective]) -> list[Choice]:
             for model in dict.fromkeys(objective.model for objective in members)
         ]
         for pool, candidates in [*pools, (OVERALL, members)]:
-            best = candidates[int(np.argmax([item.mean for item in candidates]))]
+            best = _chosen(candidates, delays, margin)
             choices.append(Choice(scheme, pool, best.model, best.configuration, best.mean))
     return choices
+
+
+def total_delay_seconds(group_delay_seconds: float | None, window_seconds: float) -> float | None:
+    """Return a configuration's total delay: its filter's group delay plus half its window, which a
+    window mean lags by; None when the filter's delay isn't known (a linear detrend)."""
+    return None if group_delay_seconds is None else group_delay_seconds + window_seconds / 2
+
+
+def _chosen(
+    candidates: Sequence[Objective],
+    delays: Mapping[tuple[str, str, str], float | None] | None,
+    margin: float,
+) -> Objective:
+    best = candidates[int(np.argmax([item.mean for item in candidates]))]
+    if delays is None:
+        return best
+    close = [item for item in candidates if item.mean >= best.mean - margin]
+
+    def key(item: Objective) -> tuple[float, float]:
+        delay = delays[item.scheme, item.model, item.configuration]
+        return (math.inf if delay is None else delay, -item.mean)
+
+    return min(close, key=key)  # min keeps the first of equals, the grid's first
 
 
 def with_test_scores(choices: Sequence[Choice], test: Sequence[ConfigurationScore]) -> list[Choice]:
@@ -245,8 +282,10 @@ def development_selection(
     development: Sequence[ConfigurationScore],
     test: Sequence[ConfigurationScore] = (),
     seconds: tuple[float, float] = OBJECTIVE_SECONDS,
+    delays: Mapping[tuple[str, str, str], float | None] | None = None,
 ) -> list[Choice]:
-    """Return the choices made on ``development`` (``choose``), each with its scores on ``test``.
+    """Return the choices made on ``development`` (``choose``, with ``delays`` for its
+    tie-breaker), each with its scores on ``test``.
 
     ``test`` plays no part in the choice. Raise ``ValueError`` when a subject's split is in both,
     or for anything ``development_objectives`` refuses; the test scores must be graded on the
@@ -259,7 +298,7 @@ def development_selection(
         raise ValueError(
             f"Splits {sorted(shared)} are both development and test; choose on other data"
         )
-    choices = choose(development_objectives(development, seconds))
+    choices = choose(development_objectives(development, seconds), delays)
     if not test:
         return choices
     check_same_trials(test, seconds)

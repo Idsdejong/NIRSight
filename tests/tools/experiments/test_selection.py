@@ -17,12 +17,14 @@ from fnirs_analyses.session.settings import SessionSettings
 from tests.fnirs_analyses import helpers
 from tools.experiments.batch_scoring import score_groups
 from tools.experiments.selection import (
+    DELAY_MARGIN,
     OVERALL,
     ConfigurationScore,
     check_same_trials,
     development_objectives,
     development_selection,
     nested_selection,
+    total_delay_seconds,
 )
 from tools.experiments.splits import ALL_TRIALS
 
@@ -270,6 +272,49 @@ def test_a_development_tie_goes_to_the_first_configuration_of_the_grid() -> None
     scores = [score(subject, name, 0.7) for subject in ("01", "02") for name in ("first", "then")]
 
     assert {item.configuration for item in development_selection(scores)} == {"first"}
+
+
+def test_within_the_margin_the_smallest_total_delay_is_chosen() -> None:
+    levels = {"best": 0.72, "close": 0.715, "quick": 0.711, "quickest": 0.70}
+    scores = [
+        score(subject, name, level) for subject in ("01", "02") for name, level in levels.items()
+    ]
+    delays = {
+        ("L1", "lda", "best"): 6.9,
+        ("L1", "lda", "close"): 4.9,
+        ("L1", "lda", "quick"): 3.9,
+        ("L1", "lda", "quickest"): 1.0,  # 2 pp below the best: outside the margin
+    }
+
+    lda, overall = development_selection(scores, delays=delays)
+
+    assert DELAY_MARGIN == 0.01
+    assert (lda.configuration, overall.configuration) == ("quick", "quick")
+    assert lda.objective_on_dev == pytest.approx(0.711)
+    assert development_selection(scores)[0].configuration == "best"  # no delays: the best
+
+
+def test_an_unknown_delay_never_wins_on_delay_and_equal_delays_go_to_the_better() -> None:
+    levels = {"detrend": 0.72, "slower": 0.715, "same": 0.712, "better": 0.714}
+    scores = [
+        score(subject, name, level) for subject in ("01", "02") for name, level in levels.items()
+    ]
+    delays = {
+        ("L1", "lda", "detrend"): None,
+        ("L1", "lda", "slower"): 5.0,
+        ("L1", "lda", "same"): 3.0,
+        ("L1", "lda", "better"): 3.0,
+    }
+
+    assert development_selection(scores, delays=delays)[0].configuration == "better"
+    alone = {("L1", "lda", "detrend"): None}
+    only = [item for item in scores if item.configuration == "detrend"]
+    assert development_selection(only, delays=alone)[0].configuration == "detrend"
+
+
+def test_the_total_delay_is_the_group_delay_plus_half_the_window() -> None:
+    assert total_delay_seconds(1.9, 8.0) == pytest.approx(5.9)
+    assert total_delay_seconds(None, 8.0) is None
 
 
 def test_a_split_in_both_development_and_test_is_refused() -> None:

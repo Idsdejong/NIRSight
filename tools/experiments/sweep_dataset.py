@@ -4,7 +4,8 @@
         --stage develop --grid screen --out reports/experiments/data/<record>
 
 - ``--stage develop``: every development split under the grid. Development selection chooses per
-  model and across models (``selection.py``), and the record's ``chosen.csv`` holds the choice.
+  model and across models (``selection.py``), with each configuration's total delay for its
+  tie-breaker, and the record's ``chosen.csv`` holds the choice.
   Development records are exploratory: look at them, change the grid and rerun as often as needed.
 - ``--stage test --development <record>``: the test splits, scored once, after the development
   record is committed. It refuses a dirty tree, an uncommitted development record, one of another
@@ -29,6 +30,7 @@ checked to share no data with a test split (``check_no_leak``). The policy and i
 from __future__ import annotations
 
 import argparse
+import itertools
 import json
 import subprocess
 from collections.abc import Callable, Mapping, Sequence
@@ -41,7 +43,7 @@ from fnirs_analyses.classify.scoring import selection_objective
 from fnirs_analyses.processing.base import PipelineContext
 from fnirs_analyses.session.dataset import prepare_recording
 from tools.datasets.finger_tapping import L1, TAPS_PER_GROUP, LabelScheme
-from tools.experiments.grid import BASE, MODELS, SPACE, Grid, group_delay_seconds
+from tools.experiments.grid import BASE, MODELS, SPACE, Grid, Value, group_delay_seconds
 from tools.experiments.results import (
     CHOSEN_FILE,
     OBJECTIVES_FILE,
@@ -58,6 +60,7 @@ from tools.experiments.selection import (
     choose,
     development_selection,
     objectives_of,
+    total_delay_seconds,
     with_test_scores,
 )
 from tools.experiments.splits import ALL_TRIALS, Split, between_runs_split, run_number
@@ -148,11 +151,40 @@ DATASETS = {
 }
 SCREEN_SAMPLE = 100  # random points per model on top of the one-factor-at-a-time ones
 GRID_SEED = 0
+# The refine round's factorial around each model's base point: the two axes that moved the screen's
+# objective most, each alone (reports/sweep-plan.md#search-procedure).
+REFINE: dict[str, tuple[Value, ...]] = {
+    "high_pass": (0.01, 0.02),
+    "window_seconds": SPACE["window_seconds"],
+}
+
+
+def refined(grid: Grid) -> list[Configuration]:
+    """Return the screen grid's configurations, unchanged and in order, then each model's points of
+    the ``REFINE`` factorial around its base point that the screen doesn't already hold."""
+    screen = grid.configurations(random_per_model=SCREEN_SAMPLE, seed=GRID_SEED)
+    seen = {(item.model, item.id) for item in screen}
+    added = []
+    for model in grid.models:
+        for values in itertools.product(*REFINE.values()):
+            point = grid.normalise(
+                model, {**grid.base_of(model), **dict(zip(REFINE, values, strict=True))}
+            )
+            if point is None:
+                continue
+            configuration = grid.configuration(model, point)
+            if (model.name, configuration.id) not in seen:
+                seen.add((model.name, configuration.id))
+                added.append(configuration)
+    return [*screen, *added]
+
+
 GRIDS: dict[str, Callable[[Grid], list[Configuration]]] = {
     # Each model at the program's defaults.
     "default": lambda grid: grid.configurations(one_at_a_time=False),
     "one-at-a-time": lambda grid: grid.configurations(),
     "screen": lambda grid: grid.configurations(random_per_model=SCREEN_SAMPLE, seed=GRID_SEED),
+    "refine": refined,
 }
 SEED = 0
 REPLAYS = 5
@@ -293,6 +325,19 @@ def group_delays(configurations: Sequence[Configuration], path: Path) -> dict[st
     return delays
 
 
+def total_delays(
+    configurations: Sequence[Configuration], group_delays: Mapping[str, float | None]
+) -> dict[tuple[str, str, str], float | None]:
+    """Return each configuration's total delay by ``(scheme, model, id)``, the key selection's
+    tie-breaker reads: its group delay (``group_delays``, by name) plus half its window."""
+    return {
+        (item.scheme, item.model, item.id): total_delay_seconds(
+            group_delays[item.name], item.setup.window.window_seconds
+        )
+        for item in configurations
+    }
+
+
 def check_development_record(
     folder: Path, dataset: SweepDataset, grid_name: str, configurations: Sequence[Configuration]
 ) -> list[Choice]:
@@ -319,7 +364,13 @@ def check_development_record(
     if recorded != json.loads(json.dumps(expected)):
         raise ValueError(f"{folder}'s configurations aren't this grid's; the grid changed")
     chosen = read_chosen(folder)
-    again = choose(objectives_of(read_objectives(folder)))
+    delays = {
+        (item["scheme"], item["model"], item["id"]): total_delay_seconds(
+            item["group_delay_seconds"], item["window"]["window_seconds"]
+        )
+        for item in settings["configurations"]
+    }
+    again = choose(objectives_of(read_objectives(folder)), delays)
     if [_choice_key(item) for item in again] != [_choice_key(item) for item in chosen]:
         raise ValueError(f"{folder}'s {OBJECTIVES_FILE} doesn't give its {CHOSEN_FILE}")
     return chosen
@@ -433,7 +484,9 @@ def main(arguments: Sequence[str] | None = None) -> int:
     delays = group_delays(configurations, splits[0].train.path)
     try:
         if parsed.stage == DEVELOP:
-            choices = development_selection(results.scores)
+            choices = development_selection(
+                results.scores, delays=total_delays(configurations, delays)
+            )
         else:
             check_same_trials(results.scores)
             choices = with_test_scores(chosen, results.scores)

@@ -26,7 +26,7 @@ compared on the same data, the more the winner's score is inflated by chance (Ca
 | What is reported | All 22 on run 1 → 2 as the primary result; the six with good signal next to them, as a subgroup whose rule was fixed in advance. |
 | Models | Compared here and nowhere else: each model's chosen configuration on the test split, paired per subject. |
 | Additions | Every filter, feature and model that adds **no delay** is built and swept. That excludes the Kalman and HRF filters. |
-| Objective | The mean balanced accuracy over t = 1–10 s, as before. A tie goes to the grid's first configuration. |
+| Objective | The mean balanced accuracy over t = 1–10 s, as before. **Tie-breaker on delay:** among the configurations within 1 pp of the best objective, the one with the smallest total delay (the filter's group delay at 0.1 Hz plus W/2) is chosen. A configuration whose delay isn't known (a linear detrend) can't win on delay. A tie goes to the grid's first configuration. |
 
 ## Data policy: choices never see the reported test
 
@@ -73,7 +73,11 @@ test:     train R1 → score R2                            (all 22, scored once)
   subjects count.
 - **The choice.** Per model, the configuration with the best mean development objective: each
   subject is first averaged over its two splits, then the 16 are averaged. Overall, the best
-  across models.
+  across models. Within 1 pp of a pool's best, the smallest total delay wins (the
+  [tie-breaker](#decisions)). The screen showed why: once high-pass is 0.02 Hz, windows of 5–10 s
+  score within about 1 pp of each other, a difference well inside the noise of choosing the best
+  of many, while a shorter window answers sooner, which matters for a real-time pipeline. The
+  margin was fixed before the refine round's record was scored.
 - **Across subjects, not within one.** Within a single subject, a few trials per fold would
   mostly fit noise, so the choice rests on all 16 subjects' splits.
 - **What a model tunes itself** (shrinkage, regularisation) is tuned inside the training run,
@@ -129,6 +133,13 @@ in the tools, unused here.
      few axes matter (Bergstra & Bengio 2012).
 3. **Refine (development).** A factorial over the axes that mattered. More rounds are allowed,
    each its own development record.
+   - **On finger-tapping-2025** (grid `refine`): the screen showed two axes that each raised the
+     linear models' objective on their own, high-pass 0.02 Hz (+3 to +4 pp) and windows of 5–6 s
+     (+2 to +3 pp), but never tried them together at the base point. The refine grid is the screen
+     grid, unchanged, plus the factorial high-pass {0.01, 0.02} Hz × every window length around
+     each model's base point: the 6 points per model it doesn't already hold, 48 in all, so every
+     model keeps the same budget (157). Selection and the test run on the whole refine grid, so
+     the screen's points still compete.
 4. **Freeze.** Commit the record with the chosen configurations, per model and overall. That
    commit is the pre-registration.
 5. **Test once.** Score every configuration of the final grid on the test splits. The chosen ones
@@ -214,7 +225,7 @@ then a random sample up to the same count. A model's first setting is the progra
   `reports/experiments/data/<name>/`. The development rounds are exploratory; the test is
   confirmatory against the committed choice.
 - The launcher runs a stage:
-  `uv run python -m tools.experiments.sweep_dataset --dataset finger-tapping-2025 --stage develop --grid screen --out <record>`.
+  `uv run python -m tools.experiments.sweep_dataset --dataset finger-tapping-2025 --stage develop --grid refine --out <record>`.
   The test stage (`--stage test --development <record>`) refuses to run until the development
   record is committed and the tree is clean.
 - The tools are described in [tools.md](../docs/development/tools.md#experiments): the grid, the

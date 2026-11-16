@@ -189,8 +189,10 @@ A `ConfigurationScore` is one split of a subject under one configuration.
   label scheme, the configuration of each model with the best mean objective on the development
   splits, and the best across models (`OVERALL`). Each is a `Choice` with its `objective_on_dev`
   and its scores on `test`. A subject's objective is averaged over its splits first, so it counts
-  once. The test scores never enter the choice, and a split in both is refused. A tie goes to the
-  first configuration of the grid.
+  once. The test scores never enter the choice, and a split in both is refused. Given `delays`
+  (each configuration's total delay, `total_delay_seconds`: the group delay plus W/2), the
+  tie-breaker chooses the smallest delay within `DELAY_MARGIN` (1 pp) of a pool's best; one whose
+  delay isn't known can't win on delay. A tie goes to the first configuration of the grid.
   - It is `development_objectives` (each configuration's `Objective`), then `choose`, then
     `with_test_scores`. `objectives_of` computes the objectives from `ScoredObjective` rows, as a
     record's `objectives.csv` holds them, so the test stage can recompute a committed choice.
@@ -364,8 +366,10 @@ dataset is one more entry.
 stages on a BIDS dataset:
 
 - `--stage develop` scores every development split under a named grid (`GRIDS`: `default`,
-  `one-at-a-time`, `screen`), applies `development_selection` and writes a record whose
-  `chosen.csv` is the choice. Development records are exploratory.
+  `one-at-a-time`, `screen`, and `refine`: the screen plus the `REFINE` factorial around each
+  model's base point), applies `development_selection` with each configuration's total delay and
+  writes a record whose `chosen.csv` is the choice. Development records are exploratory.
+  `--stage test` recomputes the choice from the record's own recorded delays.
 - `--stage test --development <record>` scores the test splits once, from a clean tree, after the
   development record is committed. It refuses a record of another stage, dataset or grid, a grid
   whose configurations differ from the record's, and a `chosen.csv` that its `objectives.csv`
