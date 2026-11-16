@@ -37,7 +37,7 @@ def test_a_new_dataset_has_its_description_participants_and_derivatives(dataset:
 
     assert description == {"Name": "study", "BIDSVersion": "1.10.0", "DatasetType": "raw"}
     assert lines(dataset / "participants.tsv") == ["participant_id\tage"]
-    assert lines(dataset / ".bidsignore") == ["nirsight.json"]
+    assert lines(dataset / ".bidsignore") == ["nirsight.json", "stimulus.json"]
     assert (dataset / "derivatives" / "nirsight" / "dataset_description.json").is_file()
     with pytest.raises(FileExistsError, match="already a BIDS dataset"):
         create_dataset(dataset, "again")

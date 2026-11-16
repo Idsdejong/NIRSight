@@ -66,7 +66,9 @@ def create_dataset(root: PathLike, name: str) -> Path:
         root / "participants.json",
         {"age": {"Description": "Age of the participant", "Units": "year"}},
     )
-    (root / ".bidsignore").write_text("nirsight.json\n", encoding="utf-8", newline="\n")
+    (root / ".bidsignore").write_text(
+        "nirsight.json\nstimulus.json\n", encoding="utf-8", newline="\n"
+    )
     write_json(
         derivatives / DESCRIPTION,
         {

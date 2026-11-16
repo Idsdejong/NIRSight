@@ -83,6 +83,12 @@ def test_same_host_markers_prefer_type_then_name() -> None:
     assert same_host_markers(DATA, [other]) == other
 
 
+def test_same_host_markers_never_pick_a_two_channel_stream() -> None:
+    echo = LslStream("NIRStarTriggers", "Markers", "echo", "host", 2, 0)
+    assert same_host_markers(DATA, [DATA, echo]) is None
+    assert same_host_markers(DATA, [DATA, echo, MARKERS]) == MARKERS
+
+
 def test_poll_drains_copies_drops_times_and_refreshes_clock(monkeypatch, caplog) -> None:
     monkeypatch.setattr(lsl, "PULL_SAMPLES", 3)
     values = np.arange(6, dtype=np.float32).reshape(3, 2)

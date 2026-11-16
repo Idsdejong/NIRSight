@@ -53,8 +53,13 @@ def discover(timeout_seconds: float = 1.0) -> tuple[LslStream, ...]:
 
 
 def same_host_markers(data: LslStream, streams: Sequence[LslStream]) -> LslStream | None:
-    """Return an irregular same-host stream, preferring type Markers, then name."""
-    candidates = [s for s in streams if s.irregular and s.hostname == data.hostname]
+    """Return an irregular single-channel same-host stream, preferring type Markers, then name.
+
+    A stream of more channels (Aurora's two-column trigger echo) is never chosen: every one of
+    its markers would be dropped."""
+    candidates = [
+        s for s in streams if s.irregular and s.hostname == data.hostname and s.n_channels == 1
+    ]
     return min(
         candidates, key=lambda s: (s.stype.lower() != "markers", s.name, s.source_id), default=None
     )
