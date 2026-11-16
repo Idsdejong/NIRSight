@@ -127,13 +127,18 @@ its runs, and the session recomputes Hb at once, also during a capture.
 
 ## Live input
 
-For live input, choose **Session → LSL stream → Discover**, choose a regular data stream and
-same-host, picked or no markers, and the dataset in the sidebar. Then fill in the new recording
-below the table: the subject, the run (the next free one unless you pick another), the age for a
-new participant. A subject without optode files streams without Hb until the Positions card
-sets them (below), also during the capture. **Connect** stays off until the recording can be made. Channel names come from the
-sender and must read `S#_D# <nm>`; markers may be text or numbers. Both inlets use clocksync
-only, so timestamp gaps stay visible. The old Textual monitor and live plot have been retired.
+For live input, choose **Session → LSL stream**, the dataset in the sidebar and a regular data
+stream in the table (Discover searches again), and the markers: the Experiment tab's triggers
+(the default for a dataset with run designs: the program's own trigger stream, opened at once
+and read without a discovery), same host, picked from the table, or none. Then fill in the new
+recording below the table: the subject, the run (the next free one unless you pick another), the
+age for a new participant. A subject without optode files streams without Hb until the Positions
+card sets them (below), also during the capture. **Connect** stays off until the recording can
+be made. Channel names come from the sender and must read `S#_D# <nm>` (also `S1-D1:760` or
+`S1 - D1 760`); when a stream mixes raw wavelength channels with others, such as Aurora's frame
+counter, HbO and HbR, only the raw ones are read, and "What the source provides" counts the
+rest as ignored. Markers may be text or numbers. Both inlets use clocksync only, so timestamp
+gaps stay visible. The old Textual monitor and live plot have been retired.
 
 Connecting starts the capture: raw samples and markers go to
 `sourcedata/nirsight/<recording name>` in the dataset as they arrive, in session seconds and
@@ -162,21 +167,41 @@ marker map and designs. Choose the dataset (it follows the open source's), a des
 line names the trial order, e.g. "shuffled rounds"), the seed and run (**Next balanced seed**
 finds a seed whose session has every required ordered pair of conditions) and
 where cues show: this tab, or full screen on another monitor, with progress and **Stop** in the
-tab. **Open** the trigger stream; **Start** stays off until the design is valid, every condition
-has a name in the marker map and the stream is open. Esc on the cue screen asks to stop the run.
-Each run's log (the draw and every trigger's planned and sent time) goes to
-`sourcedata/nirsight/` beside the capture.
+tab. The trigger stream (named in `stimulus.json`, `Trigger` by default) opens by itself once the
+dataset has run designs, and stays open until the app quits. **Start** stays off until the design
+is valid, every condition has a name in the marker map and the stream is open, and while a
+capture runs that doesn't read the trigger stream (Discard it and Connect again with the
+Experiment tab's triggers). Without a capture a run still starts, as a dry run. Esc on the cue
+screen asks to stop the run. Each run's log (the draw and every trigger's planned and sent time)
+goes to `sourcedata/nirsight/` beside the capture.
 
-Checklist for a recording with Aurora on the same computer:
+Checklist for a recording, with Aurora and the program on the same computer (the steps in
+brackets are the rehearsal's, below):
 
-1. Windows: display sleep and notifications off.
-2. Experiment: choose the dataset, **Open** the trigger stream.
-3. Aurora: Trigger In = `Trigger`; press Test connection, then **Send test trigger**.
-4. Aurora: start recording (Aurora stores triggers only while it records).
-5. Session: Discover, pick the data stream, markers same host (or Pick → `Trigger`), subject and
-   run, **Connect**. Connect starts the capture.
-6. Experiment: design, seed, run, **Start**.
-7. **Stop** in the program (finalizes the capture), then stop Aurora.
+1. Windows: display sleep and notifications off. Start the program and choose the dataset on the
+   Session tab: the trigger stream opens.
+2. Aurora: Trigger In = `Trigger`, press Test connection, start recording (Aurora stores triggers
+   only while it records). [Start the simulator.]
+3. Session → LSL stream: the data stream `Aurora`, markers the Experiment tab's triggers, subject
+   and run, **Connect**. Connect starts the capture.
+4. Experiment: design, seed, run, **Start**.
+5. **Stop** in the program (finalizes the capture), then stop Aurora. [**Discard**, or Stop to
+   keep the rehearsal, then Ctrl+C in the simulator.]
 
-For a dry run without the device, stream `src/fnirs_streaming/mock_stream.py` as the data and
-pick `Trigger` as the marker stream (the mock has its own).
+### Rehearsal without the device
+
+`fnirs_streaming.replay_stream` stands in for Aurora: it streams a recorded file as `Aurora` in
+Aurora's column layout (a frame counter, the two raw wavelength blocks, HbO and HbR as zeros),
+reads `Trigger` as Aurora's Trigger In does, echoes each trigger on `NIRStarTriggers`, and on
+Ctrl+C writes the triggers it read with their frames to `recordings/aurora_simulator_<UTC>_triggers.tsv`.
+It starts at once and loops; the file is its first argument (default: the Sport2 recording of
+Sub1, run 1).
+
+```powershell
+uv run python -m fnirs_streaming.replay_stream
+```
+
+Each trigger's `frame_lsl_time` in that file and its `lsl_time` in the run's stimulus log agree to
+within one frame, as the pilot checks against Aurora's own file. Run one copy of the program and of
+the simulator at a time: two outlets of the same name (two `Trigger`s, two `Aurora`s) make a
+reader pick either.

@@ -323,8 +323,12 @@ the marker-map draft, discovery and choices, and the datasets with the chosen on
     - A muted note on what Import does, then Cancel and **Import**, enabled while nothing is
       missing. Import runs `session.dataset.import_file` and opens the new recording; an error
       (an existing recording, an unreadable file) shows in the message bar.
-  - For LSL: the marker-stream choice (same host, pick from the table, none).
-  - "What the source provides": channels ("96 · 48 pairs at 760 and 850 nm"), rate, length,
+  - For LSL: the marker-stream choice (the Experiment tab's triggers, same host, pick from the
+    table, none). The Experiment tab's triggers are the default for a dataset with run designs,
+    same host for one without, until the user picks one; choosing them opens the trigger stream
+    named in `stimulus.json`, and Connect reads it without a discovery.
+  - "What the source provides": channels ("96 · 48 pairs at 760 and 850 nm"), for a stream the
+    columns ignored when present ("97 stream columns that are not raw wavelengths"), rate, length,
     positions ("48 pairs", or "none: no Hb"), participant age ("30 years" or "unknown"), markers
     ("21 so far, values 1, 3, 2", "none yet" or "no marker stream").
 - **Main:** the Markers card beside a column of the other cards from 920 px, stacked below.
@@ -332,9 +336,11 @@ the marker-map draft, discovery and choices, and the datasets with the chosen on
     Type, Host, Channels, Rate). Discovery runs off the GUI thread, the first time LSL is chosen,
     and again on Discover. Context says "Discovering?", the number found, or the error. Selecting
     a regular row chooses data; in Pick mode an irregular row chooses markers. It never opens a
-    source. Below the table, the new recording's fields, as in the import dialog (subject, run,
-    age, where positions come from, the recording's name and what is missing), then a muted
-    note and **Connect**, enabled once a data stream (and in Pick mode a marker stream) is chosen
+    source. The program's trigger stream is "Marker stream · this program" when listed. Below the
+    table, the new recording's fields, as in the import dialog (subject, run, age, where
+    positions come from, the recording's name and what is missing), then a muted note and
+    **Connect**, enabled once a data stream (in Pick mode a marker stream, with the Experiment
+    tab's triggers an open trigger stream) is chosen
     and the recording can be made. Connect starts a new session that captures the stream into
     that recording (`LslSpec` with its path and the age for a new participant); the run moves on
     to the next free one. A stream without positions gets them on the Positions card.
@@ -565,18 +571,22 @@ files: [formats](formats.md#file-formats).
     balanced: 2 of 30 pairs never occur …" (30 pairs for six conditions in rounds, 36 for a
     shuffle that allows a repeat; [formats](formats.md#file-formats)).
   - Show cues on: "This tab" or a monitor ("Monitor 2: DISPLAY2 · 1920×1080", Qt's screen name).
-  - Trigger stream: the name (from `stimulus.json`; locked while open), **Open**/**Close**, a
-    status line ("closed"; "open · no reader yet" with a warning; "open · a reader is connected"
-    with a check), the test value (1–255) and **Send test trigger**, off while a capture runs with
-    "No test while a capture runs: an unmapped marker would end the baseline."
-  - Recording, from the session and never typed again, with warnings that never block: "Capture
-    sub-01_task-tapping_run-03" or "No capture is running"; "the session reads Trigger" or "The
-    session is not reading the trigger stream". A muted note says subject and run are set on
-    Session.
+  - Trigger stream: the name (from `stimulus.json`, read-only; it opens once the dataset has run
+    designs, with no button), a status line ("closed"; "closed: <why it couldn't open>" with a
+    cross; "open · no reader yet" with a warning; "open · a reader is connected" with a check),
+    the test value (1–255) and **Send test trigger**, off while a capture runs with "No test while
+    a capture runs: an unmapped marker would end the baseline."
+  - Recording, from the session and never typed again: without a capture one warning, "No
+    capture is running: the triggers go out but are not recorded here" (a dry run still starts);
+    with one, "Capture sub-01_task-tapping_run-03" and "the session reads Trigger", or "The
+    session is not reading the trigger stream" with a cross. A muted note says subject and run
+    are set on Session.
 - **Main:** the title "Experiment" with "cue words from the marker map", the primary **Start** and
   a muted line on why it is off ("Choose a dataset.", the designs' or the draw's error, "name
-  condition 9 in the marker map (Session)", "open the trigger stream first") or "Esc on the cue
-  screen stops the run."; after a run, "Last run completed: 49 of 49 triggers sent · log … · the
+  condition 9 in the marker map (Session)", "the trigger stream is closed", or "the capture is
+  not reading the trigger stream Trigger. Discard it on the Session tab, then Connect again with
+  markers set to the Experiment tab's triggers.") or "Esc on the cue screen stops the run."; after
+  a run, "Last run completed: 49 of 49 triggers sent · log … · the
   session received 49 of 49"; then the **Order** card: Onset (s), Marker (`3 · thumb`), Screen
   (`THUMB` bold, or `+`) and Seconds per step, the summary as context.
 - **During a run** the setup is hidden. In the tab, the cue screen fills it: `QFrame#stimulus`,

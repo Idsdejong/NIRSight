@@ -87,7 +87,11 @@ its contrasts; the engine fits the GLM on all data so far (the fit at *t* uses d
   - Inlets drain non-blocking pulls of at most 1024 until fewer arrive. Values and times are
     float64 copies, independent of the inlet's reusable buffers. Live input is never exhausted.
   - Channel names come from the full stream description, falling back to "channel k" when absent.
-    Unparsed names give raw data only; no Aurora-specific naming or position guesses.
+    A pair is `S1_D1`, `S1-D1` or `S1 - D1`, and a colon may separate the wavelength
+    (`S1-D1:760`). When some columns but not all are raw wavelength channels, only those are read,
+    renamed `S1_D1 760`, and the others (Aurora's frame counter, HbO and HbR) are counted as
+    ignored; otherwise every column is read as named. Unparsed names give raw data only; no
+    Aurora-specific naming or position guesses.
   - Same-host marker selection considers every irregular single-channel stream (never Aurora's
     two-column trigger echo, whose markers would all be dropped), prefers type Markers, then name.
     Markers accept numeric whole numbers or integer text, including whitespace; decimal text and
@@ -469,7 +473,13 @@ design and its draw are in [formats](formats.md#file-formats) (`stimulus.json`).
   `Markers`, one int32 channel, irregular rate, source_id `nirsight-<name>`. `send(value)` pushes a
   value 1–255 stamped with `local_clock()` and returns that stamp. The recorder (Aurora's Trigger
   In) and the session can both read it; read as the session's marker stream, the capture holds
-  the same markers at the program's push times, on the data's clock.
+  the same markers at the program's push times, on the data's clock. Its `stream` is the
+  `LslStream` discovery would list, so Connect reads it without a discovery.
+- **One trigger stream** (`app/triggers.py`): the app holds at most one outlet, shared by the
+  Session and Experiment tabs. The Experiment tab opens it under the dataset's `trigger_stream`
+  once the dataset has run designs; Connect opens it too when the markers are the Experiment
+  tab's triggers. Opening another name closes the old one first. Start is off while a capture
+  runs whose marker stream is not this one.
 - **Timing.** Onsets are counted from Start on the monotonic clock: step *i* is due at the sum of
   the steps before it. A 2 ms precise timer checks; each step due is shown (the text set and the
   screen painted at once) and then its value pushed, and the offset from Start is logged with the

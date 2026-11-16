@@ -125,7 +125,10 @@ with the run designs in the dataset's `stimulus.json`.
   capitals), a cross between trials, white on black, in the tab or full screen on a second
   monitor.
 - **Markers** over LSL (stream `Trigger`, values above), sent when the screen changes; Aurora's
-  Trigger In and the app's capture both read them.
+  Trigger In and the app's capture both read them. The app opens the stream once the dataset is
+  chosen and its capture reads it by default; Start stays off while a capture runs that doesn't.
+- **Rehearsal.** `fnirs_streaming.replay_stream` stands in for Aurora (its data stream, Trigger In
+  and trigger echo), so a rehearsal takes the steps of a recording.
 
 ## If time allows
 

@@ -19,6 +19,7 @@ Completed milestones are history, not instructions to rerun or reimplement them.
 | Experiments again: run to run on finger-tapping-2025 | Complete (2026-11-04) | [Results](experiments/run-to-run.md) |
 | M13: dataset-owned BIDS experiments (import, LSL capture, replay = live; removes the global libraries and training tools) | Complete (2026-11-03) | [Design](plans/bids-datasets.md), [tasks](plans/implementation.md#m13-dataset-owned-bids-experiments) |
 | M14: Experiment tab (cue screen, triggers to Aurora and the capture, run designs per dataset) | Complete (2026-11-16) | [Tasks](plans/implementation.md#m14-experiment-tab), [usage](../program/usage.md#experiment) |
+| M15: one recording flow (the trigger stream opens by itself, Start blocked without it, Aurora's layout, an Aurora simulator) | Complete (2026-11-16) | [Tasks](plans/implementation.md#m15-one-recording-flow), [rehearsal](../program/usage.md#rehearsal-without-the-device) |
 
 ## Later
 

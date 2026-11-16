@@ -7,7 +7,7 @@ or deferred.
 **Priority:** live classification results first (M0–M6), then the other views, LSL and research
 tooling. Every milestone ends with something you can run.
 
-This is the preserved M0–M14 task record. Completed tasks describe their implementation
+This is the preserved M0–M15 task record. Completed tasks describe their implementation
 at that milestone; later tasks can supersede an earlier API, number or format version.
 Use [program docs](../../program/overview.md) for current behavior.
 Tool paths in this record now follow the completed code separation.
@@ -40,6 +40,7 @@ Response → [M12 plan](response.md). These replace the former sections of `spec
 | M12 | Response tab and positions | live event averages, the GLM map and channel table; choose and edit a subject's positions |
 | M13 | Dataset-owned BIDS experiments | import a file or capture LSL into a BIDS dataset; replay equals live |
 | M14 | Experiment tab | show a run's cues and send its triggers to Aurora and the capture |
+| M15 | One recording flow | rehearse a recording against an Aurora simulator with the steps of the real one |
 
 ### M0 Groundwork
 
@@ -1163,6 +1164,37 @@ in plan mode before any code, and the user asked for M14 in one go, a commit per
     and with no recording yet, was deleted and written again by the tool. A test pins the
     "shuffled" draw, which is unchanged. For three rounds runs 114 of 1000 seeds balance (seed 10
     is the first from 1).
+
+### M15 One recording flow
+
+A rehearsal on the recording day showed the flow around M14 was fragile: the trigger stream had
+to be opened before Discover, "same host" could pick the replay's `Aurora Triggers`, a wrong
+marker stream cost a Discard and a new Connect, the replay needed edited constants and Enter, and
+Aurora's documented layout (a frame counter, HbO and HbR beside the raw columns) would fail the
+capture's channel check. Decided with the user in plan mode: the replay becomes an Aurora
+simulator, the trigger stream opens by itself, Start is blocked rather than asked about, and the
+reader takes Aurora's layout last.
+
+- [x] **M15.1 The trigger stream opens by itself** (`app/triggers.py`, `TabContext.triggers`):
+  one outlet for the app; the Experiment tab opens it once the dataset has run designs (the
+  Open button goes); the marker mode "Experiment tab's triggers", the default for such a
+  dataset, opens it and Connect reads it without a discovery (`TriggerOutlet.stream`).
+- [x] **M15.2 Start is blocked** while a capture runs that doesn't read the trigger stream; the
+  note says to Discard and Connect again. Without a capture a dry run starts.
+  - Done (2026-11-16), with M15.1 in one commit.
+- [x] **M15.3 Aurora's layout** (`core/channels.py`, `sources/lsl.py`): `S1-D1:760` and
+  `S1 - D1 760` parse; a stream that mixes raw wavelength columns with others is read as its raw
+  columns only, and the rest is counted as ignored.
+  - Done (2026-11-16). The rule is generic, not Aurora's: any stream with some raw wavelength
+    columns. Aurora's real labels are still unobserved; the lab record says what to check first.
+- [x] **M15.4 The Aurora simulator** (`fnirs_streaming/replay_stream.py`): Aurora's data stream
+  layout, Trigger In, the `NIRStarTriggers` echo and a trigger file; starts at once.
+  - Done (2026-11-16). By script, without the GUI: the simulator on 20 s of the Sport2 file
+    (81 columns), the program's `LslSource` on it with its own trigger outlet as the markers. The
+    source kept 40 columns and ignored 41; four triggers reached the session at their send
+    times and the simulator at frames within 0.041 s of them. Two programs with the same stream
+    name on one computer (an app and a test both opening `Trigger`) make a reader pick either;
+    usage says to run one copy of each.
 
 ### Found along the way
 

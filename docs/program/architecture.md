@@ -71,9 +71,11 @@ GUI actions → runner.submit(Command) → applied at the start of the next step
   history views, and the session publishes the latest finished fit. The worker fits at most a third
   of the time, since a fit holds the GIL for much of its run and the GUI would stall.
 - Stream discovery runs on a short-lived app daemon thread and emits a frozen result to Qt.
-- The Experiment tab's trigger outlet lives on the GUI thread: a 2 ms precise timer shows each
-  step and pushes its trigger there ([stimulus](specification.md#stimulus)). The session reads the
-  outlet back like any marker stream, on its reader thread.
+- The trigger outlet lives on the GUI thread, held by `app/triggers.py` (`Triggers`, passed to
+  every tab in `TabContext.triggers`, closed when the app quits): the Experiment tab's 2 ms
+  precise timer shows each step and pushes its trigger there
+  ([stimulus](specification.md#stimulus)). The session reads the outlet back like any marker
+  stream, on its reader thread.
   Opening an already discovered stream uses the GUI thread with the wait cursor, as file opening does.
 - `Session` is synchronous and has no threads; tests and batch call `step()` directly with a
   `SyncFeed`.
