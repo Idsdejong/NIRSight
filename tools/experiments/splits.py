@@ -2,7 +2,10 @@
 
 Two kinds, both from the recordings' own markers, never from hard-coded times:
 
-- **Between runs** (``between_runs_split``): train on one whole run, test on another.
+- **Between runs** (``between_runs_split``): train on one whole run, test on another. The test
+  run starts with its own baseline, and no window ends before the baseline's end + W, so for a
+  sweep the trials that start less than W_max − ½ s after it aren't scored: a longer window would
+  grade them later than a shorter one.
 - **Within a run** (``within_run_split``): the run's task markers fall into groups of a set size;
   the first groups calibrate and the rest are the test. A run with no other run has held-out time
   instead of a held-out run. Training stops the grid's longest window W_max before the onset of the
@@ -40,6 +43,9 @@ WITHIN_RUN_END_RULE = (
     "the onset of the first test group's first task minus the grid's longest window"
 )
 BETWEEN_RUNS_END_RULE = "the whole training run"
+# A trial between runs counts from W_max − this after the test run's baseline ends: 1 s (the
+# objective's first t) minus the half step of the first window end (step ≤ 1 s).
+FIRST_TRIAL_MARGIN_SECONDS = 0.5
 _NAME = re.compile(r"[A-Za-z0-9_.-]+")
 
 
@@ -109,20 +115,51 @@ def run_number(path: str | Path) -> str:
     return str(int(run)) if run.isdigit() else run
 
 
-def between_runs_split(subject: str, train: Path, test: Path, group_size: int) -> Split:
-    """Return a split that trains on the whole run ``train`` and tests all of the run ``test``,
-    named ``"run-<train>-to-<test>"``."""
+def between_runs_split(
+    subject: str,
+    train: Path,
+    test: Path,
+    group_size: int,
+    longest_window_seconds: float | None = None,
+) -> Split:
+    """Return a split that trains on the whole run ``train`` and tests the run ``test``, named
+    ``"run-<train>-to-<test>"``.
+
+    With ``longest_window_seconds``, W_max of the grid, a test trial counts only when it starts at
+    least ``first_gradable_offset`` after the test run's baseline ends, so every window length has
+    a prediction by 1 s after its onset and every configuration is graded on the same trials.
+    Without it, every marker of the test run counts, which is right for one window length only.
+    """
     train_run = prepare_recording(train)
     test_run = prepare_recording(test)
+    markers = test_run.translated_markers
+    if longest_window_seconds is not None:
+        start = test_run.baseline.end + first_gradable_offset(longest_window_seconds)
+        markers = tuple(marker for marker in markers if marker.time >= start)
     return Split(
         subject,
         f"run-{run_number(train)}-to-{run_number(test)}",
         train_run.ref.dataset,
         TrainingItem(train),
         Path(test),
-        {ALL_TRIALS: test_run.translated_markers},
+        {ALL_TRIALS: markers},
         tuple(float(onset) for onset in group_onsets(train_run, group_size)),
     )
+
+
+def first_gradable_offset(longest_window_seconds: float) -> float:
+    """Return how long after a run's baseline ends a trial must start for every window length up
+    to W_max to have a prediction by 1 s after its onset: W_max − ½ s.
+
+    No window ends before the baseline's end + W, and the first end is ``WindowSpec.first_end``:
+    the baseline's end + W + ½ step when W and the label delay are whole steps, as the grid makes
+    them (``check_window_grids``). With a step of at most 1 s that is at most W_max + ½ s, so a
+    trial from W_max − ½ s on is graded from t = 1 s. The ½ s margin also keeps marker jitter of a
+    few ms from moving a trial in or out.
+    """
+    if not longest_window_seconds > 0:
+        raise ValueError(f"The grid's longest window must be > 0 s; got {longest_window_seconds}")
+    return longest_window_seconds - FIRST_TRIAL_MARGIN_SECONDS
 
 
 def within_run_split(

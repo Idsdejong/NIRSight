@@ -18,6 +18,7 @@ from tools.experiments.splits import (
     BETWEEN_RUNS_END_RULE,
     WITHIN_RUN_END_RULE,
     between_runs_split,
+    first_gradable_offset,
     group_onsets,
     leave_one_group_out,
     run_number,
@@ -146,6 +147,26 @@ def test_a_split_between_runs_tests_every_trial_of_the_second(
     assert split.train_group_starts == (30.0, 130.0, 230.0, 330.0, 430.0)
     assert split.name == "run-1-to-2"
     assert between_runs_split("01", second, first, TAPS_PER_ROUND).name == "run-2-to-1"
+
+
+def test_a_split_between_runs_for_a_grid_leaves_out_trials_near_the_baseline(
+    tmp_path: Path, rng: np.random.Generator
+) -> None:
+    folder = rounds.new_dataset(tmp_path)
+    first = rounds.add_run(folder, "01", 1, rounds.tap_recording(rng))
+    second = rounds.add_run(folder, "01", 2, rounds.tap_recording(rng))
+    prepared = prepare_recording(second)
+    start = prepared.baseline.end + first_gradable_offset(LONGEST_WINDOW)
+
+    split = between_runs_split("01", first, second, TAPS_PER_ROUND, LONGEST_WINDOW)
+
+    kept = split.test_trials[ALL_TRIALS]
+    assert start == prepared.baseline.end + 9.5
+    assert kept == tuple(m for m in prepared.translated_markers if m.time >= start)
+    assert 0 < len(kept) < len(prepared.translated_markers)
+    assert split.test_start_seconds is None  # the whole run is still test data
+    with pytest.raises(ValueError, match="must be > 0 s"):
+        first_gradable_offset(0.0)
 
 
 def test_a_split_is_named_by_its_runs_and_groups(run: Path) -> None:

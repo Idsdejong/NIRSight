@@ -116,9 +116,15 @@ own markers, never from hard-coded times.
   first task (`TrainingItem.until_seconds`: 320 s on Sport2 with W_max = 10 s, round 4's first tap
   being at 330 s). `Split.test_trials` holds the test trials together (`ALL_TRIALS`) and per group
   (`"4"`, `"5"`), so round 5, which breaks the predecessor pattern, is scored apart from round 4.
-- `between_runs_split(subject, train, test, group_size)`: train on one whole run, test on all of
-  another (finger-tapping-2025: run 1, then run 2, rest vs tapping only, since its fixed finger order
-  makes finger labels untestable).
+- `between_runs_split(subject, train, test, group_size, longest_window_seconds=None)`: train on
+  one whole run, test on another (finger-tapping-2025: run 1, then run 2, rest vs tapping only,
+  since its fixed finger order makes finger labels untestable). The test run starts with its own
+  baseline and no window ends before the baseline's end + W, so a longer window grades a trial near
+  it later. With W_max, a test trial counts only from `first_gradable_offset(W_max)` = W_max − ½ s
+  after the baseline's end, where every window length has a prediction by 1 s after its onset.
+  Without it every marker counts, which is right for one window length only. On
+  finger-tapping-2025 the first trial starts at the baseline's end and the second 10 s later, which
+  is why the grid's windows stop at 10 s.
 - A split has a `name`, from its runs and groups: `"run-1-to-3"` between runs,
   `"run-1-from-group-4"` within one (`run_number` reads the BIDS run). A subject can have several
   splits in one sweep, such as the development splits run 1 → 3 and 3 → 1.
@@ -229,6 +235,10 @@ A `ConfigurationScore` is one split of a subject under one configuration.
   headless session (at least one, or the sweep refuses to run). Any prediction that differs raises
   `SessionMismatch` and fails the run. `SweepResults.replayed` names each as (subject, split,
   configuration).
+- `progress=True` prints each subject's job about every 5 % of its configurations, with the time
+  so far and an estimate of what is left for that subject, and joblib's line as each subject ends.
+  It silences sklearn's warnings about constant features (`SelectKBest` on a pair filled with one
+  value, which it ranks last), so the lines stay readable.
 - A `Regime` produces the test predictions: `CAUSAL` is the program's own, and another way to
   produce them (zero-phase filtering, random k-fold) is one more `Regime`, with `replayable=False`
   when no session can reproduce it. None of those regimes exists yet.
@@ -362,6 +372,14 @@ stages on a BIDS dataset:
   doesn't give. It scores every configuration, for the specification curve, and `selected.csv`
   holds the chosen ones.
 - `--dry-run` prints `dry_run`'s estimate and writes nothing.
+- Before either stage, `check_graded_trials` scores the first subject's splits with the first model
+  at its base point under every window length and label delay of the grid
+  (`graded_trial_checks`; which trials a configuration grades depends only on its windows), and
+  refuses the run unless they grade the same trials. Selection checks this too, but only once every
+  configuration is scored. Its scores are thrown away.
+- The sweep runs with `progress`. When selection refuses the scores at the end, the launcher still
+  writes the record, without a choice and marked exploratory, and then fails, so hours of scores
+  aren't lost.
 - A `SweepDataset` is one dataset: its folder, schemes, a subject's development and test splits
   from its runs by number, the runs the inclusion rule reads, the subjects the rule must give (a
   guard against data or settings changing without notice) and the rest class spatial PCA fits
@@ -371,8 +389,9 @@ stages on a BIDS dataset:
 - `check_no_leak` refuses a development split that trains on or scores what a test split of its
   subject scores: a whole test run, or the part of a run from its first test trial on.
 - `data` tests check that finger-tapping-2025's development splits never read run 2, that the rule
-  keeps the six, and that the default LDA on the test splits gives the run-to-run record's 0.748
-  (the six) and 0.672 (all 22).
+  keeps the six, that every window length and label delay of the screen grid grades the same trials
+  on the development splits, and that the default LDA on the test splits gives the run-to-run
+  record's 0.748 (the six) and 0.672 (all 22).
 
 ## Batch and experiments (removed)
 

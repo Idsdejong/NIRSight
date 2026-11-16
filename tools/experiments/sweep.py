@@ -25,6 +25,8 @@ from __future__ import annotations
 
 import re
 import tempfile
+import time
+import warnings
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -53,6 +55,7 @@ from tools.training.training import (
 )
 
 DEFAULT_REPLAYS = 5
+PROGRESS_REPORTS = 20  # lines per subject's job with ``progress``
 GRID_TOLERANCE_SECONDS = 1e-9
 _ID = re.compile(r"[A-Za-z0-9_.-]+")
 
@@ -263,6 +266,7 @@ def sweep(
     replays: int = DEFAULT_REPLAYS,
     regime: Regime = CAUSAL,
     n_jobs: int = 1,
+    progress: bool = False,
 ) -> SweepResults:
     """Return every split's curves under every configuration.
 
@@ -270,7 +274,10 @@ def sweep(
     configuration pairs, chosen from ``seed``, are replayed in a session (at most all of them); a
     replayable regime needs at least one, so no run goes unchecked. Subjects run in parallel on
     ``n_jobs`` processes, one job per subject for all of its splits, with ``seed`` passed to every
-    estimator. Raise ``ValueError`` for a grid that breaks the budget or cuts windows on different
+    estimator. With ``progress``, each job prints how far it is, about every 5 % of its
+    configurations, and sklearn's warnings about constant features (``SelectKBest`` on a pair
+    filled with one value; it ranks them last) are silenced so the lines stay readable.
+    Raise ``ValueError`` for a grid that breaks the budget or cuts windows on different
     grids, and for splits not cut for this grid, of several datasets or named twice for a subject;
     ``SessionMismatch`` when a session differs.
     """
@@ -305,10 +312,17 @@ def sweep(
             seed,
             times_seconds,
             regime,
+            progress,
         )
         for subject in subjects
     )
-    per_subject = Parallel(n_jobs=n_jobs)(jobs)
+    if progress:
+        print(
+            f"Scoring {len(subjects)} subjects, {len(ordered)} splits × {len(configurations)} "
+            f"configurations, on {n_jobs} processes",
+            flush=True,
+        )
+    per_subject = Parallel(n_jobs=n_jobs, verbose=10 if progress else 0)(jobs)
     return SweepResults(
         datasets.pop(),
         regime.name,
@@ -358,14 +372,48 @@ def _score_subject(
     seed: int,
     times_seconds: np.ndarray,
     regime: Regime,
+    progress: bool = False,
 ) -> list[ConfigurationScore]:
     """Return one subject's score on each of its splits under every configuration; one job of a
     sweep. ``replayed`` holds the (split name, configuration index) pairs to replay."""
+    with warnings.catch_warnings():
+        if progress:
+            for message in (r"Features .* are constant", "invalid value encountered in divide"):
+                warnings.filterwarnings(
+                    "ignore", message=message, module=r"sklearn\.feature_selection"
+                )
+        return _score_subject_splits(
+            splits, configurations, replayed, seed, times_seconds, regime, progress
+        )
+
+
+def _score_subject_splits(
+    splits: Sequence[Split],
+    configurations: Sequence[Configuration],
+    replayed: frozenset[tuple[str, int]],
+    seed: int,
+    times_seconds: np.ndarray,
+    regime: Regime,
+    progress: bool,
+) -> list[ConfigurationScore]:
     signals = SignalCache()
     scores = []
+    total = len(splits) * len(configurations)
+    every = max(1, total // PROGRESS_REPORTS)
+    start = time.perf_counter()
     with tempfile.TemporaryDirectory() as folder:
         for split in splits:
             for index, configuration in enumerate(configurations):
+                done = len(scores)
+                if progress and done and done % every == 0:
+                    elapsed = time.perf_counter() - start
+                    left = elapsed / done * (total - done)
+                    print(
+                        f"  sub-{split.subject} {split.name}: {done} of {total} scored "
+                        f"({100 * done / total:.0f} %), {elapsed / 60:.0f} min so far, about "
+                        f"{left / 60:.0f} min left for this subject",
+                        flush=True,
+                    )
                 try:
                     output = regime.predict(split, configuration, signals, seed)
                 except ValueError as error:

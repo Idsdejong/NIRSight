@@ -469,7 +469,9 @@ SPACE: dict[str, tuple[Value, ...]] = {
     "common_average": (OFF, ON),
     "cbsi": (OFF, ON),
     "quality": (DATASET_THRESHOLDS, *QUALITY),
-    "window_seconds": (10.0, 2.0, 3.0, 4.0, 5.0, 6.0, 8.0, 12.0),
+    # At most 10 s: finger-tapping-2025's second trial starts 10 s after the baseline ends, and a
+    # longer window would grade it later than the others do (splits.first_gradable_offset).
+    "window_seconds": (10.0, 2.0, 3.0, 4.0, 5.0, 6.0, 8.0),
     "delay_seconds": (0.0, 1.0, 2.0, 3.0, 4.0),
     "measures": ("hbo+hbr", "hbo", "hbr", "hbt"),
     "features": (

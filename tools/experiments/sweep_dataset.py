@@ -14,6 +14,11 @@
 - ``--dry-run``: times one split under the first configuration and estimates the whole stage;
   it writes nothing.
 
+Before a stage runs, ``check_graded_trials`` scores the first subject's splits under every window
+length and label delay of the grid and refuses the run unless they grade the same trials, which
+selection would otherwise find only after hours. The sweep prints its progress per subject. When
+selection refuses the scores at the end, they are still written, with no choice, and the run fails.
+
 Each dataset is one ``SweepDataset``: its BIDS folder, its label schemes, how a subject's
 development and test splits are cut from its runs, and which runs the inclusion rule reads.
 Inclusion decides only what is reported, never who informs the choice. Every development split is
@@ -110,15 +115,15 @@ def _finger_tapping_develop(subject: str, runs: Mapping[str, Path], longest: flo
     if not {"1", "3"} <= set(runs):
         return []
     return [
-        between_runs_split(subject, runs["1"], runs["3"], TAPS_PER_GROUP),
-        between_runs_split(subject, runs["3"], runs["1"], TAPS_PER_GROUP),
+        between_runs_split(subject, runs["1"], runs["3"], TAPS_PER_GROUP, longest),
+        between_runs_split(subject, runs["3"], runs["1"], TAPS_PER_GROUP, longest),
     ]
 
 
 def _finger_tapping_test(subject: str, runs: Mapping[str, Path], longest: float) -> list[Split]:
     if not {"1", "2"} <= set(runs):
         return []
-    return [between_runs_split(subject, runs["1"], runs["2"], TAPS_PER_GROUP)]
+    return [between_runs_split(subject, runs["1"], runs["2"], TAPS_PER_GROUP, longest)]
 
 
 # EDIT THESE CONSTANTS
@@ -225,6 +230,50 @@ def check_no_leak(develop: Sequence[Split], test: Sequence[Split]) -> None:
                 or any(marker.time >= start for marker in chosen.test_trials[ALL_TRIALS])
             ):
                 raise ValueError(f"{name}: development scores the test data")
+
+
+def graded_trial_checks(
+    dataset: SweepDataset, configurations: Sequence[Configuration]
+) -> list[Configuration]:
+    """Return, per label scheme, the first model at its base point under each window length and
+    label delay of ``configurations``: which trials a configuration grades depends only on its
+    windows, so these grade what the whole grid does."""
+    found: dict[str, Configuration] = {}
+    for grid in grids(dataset):
+        model = grid.models[0]
+        base = grid.base_of(model)
+        windows = sorted(
+            {
+                (item.values["window_seconds"], item.values["delay_seconds"])
+                for item in configurations
+                if item.scheme == grid.scheme
+            }
+        )
+        for window, delay in windows:
+            point = grid.normalise(model, {**base, "window_seconds": window, "delay_seconds": delay})
+            configuration = grid.configuration(model, point)
+            found.setdefault(configuration.name, configuration)
+    return list(found.values())
+
+
+def check_graded_trials(
+    dataset: SweepDataset,
+    configurations: Sequence[Configuration],
+    splits: Sequence[Split],
+) -> None:
+    """Raise ``ValueError`` unless every window length and label delay of the grid grades the
+    same trials on the first subject's splits, before hours of sweep: selection checks this only
+    once every configuration is scored. Its scores are thrown away; only the trials are compared.
+    """
+    first = [split for split in splits if split.subject == splits[0].subject]
+    checks = graded_trial_checks(dataset, configurations)
+    print(
+        f"Checking that {len(checks)} window lengths and delays grade the same trials on "
+        f"sub-{first[0].subject}",
+        flush=True,
+    )
+    results = sweep(first, checks, seed=SEED, replays=1)  # one subject: one job
+    check_same_trials(results.scores)
 
 
 def group_delays(configurations: Sequence[Configuration], path: Path) -> dict[str, float | None]:
@@ -360,12 +409,10 @@ def main(arguments: Sequence[str] | None = None) -> int:
         chosen = check_development_record(parsed.development, dataset, parsed.grid, configurations)
     inclusions = inclusion(dataset)
     included = [item.subject for item in included_subjects(inclusions)]
-    results = sweep(splits, configurations, seed=SEED, replays=REPLAYS, n_jobs=parsed.n_jobs)
-    if parsed.stage == DEVELOP:
-        choices = development_selection(results.scores)
-    else:
-        check_same_trials(results.scores)
-        choices = with_test_scores(chosen, results.scores)
+    check_graded_trials(dataset, configurations, splits)
+    results = sweep(
+        splits, configurations, seed=SEED, replays=REPLAYS, n_jobs=parsed.n_jobs, progress=True
+    )
     constants: dict[str, object] = {
         "stage": parsed.stage,
         "grid": parsed.grid,
@@ -383,6 +430,18 @@ def main(arguments: Sequence[str] | None = None) -> int:
             "record": parsed.development.resolve().relative_to(REPO_ROOT.resolve()).as_posix(),
             "chosen_commit": _git("log", "-1", "--format=%H", "--", str(parsed.development)),
         }
+    delays = group_delays(configurations, splits[0].train.path)
+    try:
+        if parsed.stage == DEVELOP:
+            choices = development_selection(results.scores)
+        else:
+            check_same_trials(results.scores)
+            choices = with_test_scores(chosen, results.scores)
+    except ValueError:
+        # Keep hours of scores: the record without a choice, marked exploratory.
+        write_record(parsed.out, results, state, constants, exploratory=True, group_delays=delays)
+        print(f"Selection refused; the scores are in {parsed.out}, with no choice", flush=True)
+        raise
     write_record(
         parsed.out,
         results,
@@ -390,7 +449,7 @@ def main(arguments: Sequence[str] | None = None) -> int:
         constants,
         choices,
         exploratory=parsed.stage == DEVELOP,
-        group_delays=group_delays(configurations, splits[0].train.path),
+        group_delays=delays,
     )
     print(f"Replayed in a session, identical: {len(results.replayed)}")
     if parsed.stage == DEVELOP:

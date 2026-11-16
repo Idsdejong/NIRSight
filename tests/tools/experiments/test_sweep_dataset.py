@@ -15,6 +15,7 @@ import numpy as np
 import pytest
 
 from fnirs_analyses.classify.scoring import selection_objective
+from fnirs_analyses.session.dataset import prepare_recording
 from tests.fnirs_analyses.helpers import REPO_ROOT
 from tests.tools.experiments import rounds
 from tools.datasets.finger_tapping import L1, TAPS_PER_GROUP
@@ -24,13 +25,16 @@ from tools.experiments.grid import MODELS
 from tools.experiments.paper_numbers import read_rows
 from tools.experiments.results import read_chosen
 from tools.experiments.splits import ALL_TRIALS, between_runs_split, within_run_split
-from tools.experiments.sweep import sweep
+from tools.experiments.sweep import longest_window_seconds, sweep
 from tools.experiments.sweep_dataset import (
     DATASETS,
     DEVELOP,
+    GRIDS,
     TEST,
     SweepDataset,
+    check_graded_trials,
     check_no_leak,
+    graded_trial_checks,
     grids,
     inclusion,
     stage_splits,
@@ -182,8 +186,8 @@ def test_finger_tappings_splits_develop_on_run_3_and_test_run_1_to_2() -> None:
         pytest.skip(f"needs the dataset {FINGER_TAPPING}")
     dataset = DATASETS["finger-tapping-2025"]
 
-    develop = stage_splits(dataset, DEVELOP, 12.0)
-    test = stage_splits(dataset, TEST, 12.0)
+    develop = stage_splits(dataset, DEVELOP, 10.0)
+    test = stage_splits(dataset, TEST, 10.0)
 
     assert sorted({item.subject for item in develop}) == sorted(THREE_RUNS)
     assert len(develop) == 32
@@ -194,6 +198,23 @@ def test_finger_tappings_splits_develop_on_run_3_and_test_run_1_to_2() -> None:
     assert len(test) == 22 and {item.name for item in test} == {"run-1-to-2"}
     check_no_leak(develop, test)
     assert [item.subject for item in inclusion(dataset) if item.included] == list(INCLUDED)
+
+
+@pytest.mark.data
+def test_every_window_length_of_the_screen_grid_grades_the_same_trials() -> None:
+    if not FINGER_TAPPING.is_dir():
+        pytest.skip(f"needs the dataset {FINGER_TAPPING}")
+    dataset = DATASETS["finger-tapping-2025"]
+    configurations = [item for grid in grids(dataset) for item in GRIDS["screen"](grid)]
+    develop = stage_splits(dataset, DEVELOP, longest_window_seconds(configurations))
+    checks = graded_trial_checks(dataset, configurations)
+
+    check_graded_trials(dataset, configurations, develop)  # raises on a difference
+
+    assert len(checks) == 7 * 5  # every window length × every label delay
+    for split in develop:  # the trial at the baseline's end is left out, the one 10 s on kept
+        end = prepare_recording(split.test).baseline.end
+        assert split.test_trials[ALL_TRIALS][0].time - end == pytest.approx(10.0, abs=0.05)
 
 
 @pytest.mark.data

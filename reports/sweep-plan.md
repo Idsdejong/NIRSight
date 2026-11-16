@@ -171,7 +171,7 @@ One preset per combination, processed once per run.
 
 | Axis | Values | Source |
 |---|---|---|
-| Window W | 2, 3, 4, 5, 6, 8, 10, 12 s | L6, L12; Benerradi et al. 2023; Hong, Naseer & Kim 2015 |
+| Window W | 2, 3, 4, 5, 6, 8, 10 s. Not 12 s: every run's second trial starts 10 s after the baseline ends, and a 12 s window would grade it later than the others do. A trial that starts less than W_max − ½ s after the test run's baseline ends isn't scored, so every window length grades the same trials (the first trial, at the baseline's end, is left out; the default never graded it within 1–10 s) | L6, L12; Benerradi et al. 2023; Hong, Naseer & Kim 2015 |
 | Label delay D | 0–4 s, whole seconds | Training names the class D s before a window's end, so a model switches about D s after each onset. D = 0 is the default ([tools](../docs/development/tools.md#experiments)). |
 | Step | 1 s, fixed | The tools refuse > 1 s |
 
