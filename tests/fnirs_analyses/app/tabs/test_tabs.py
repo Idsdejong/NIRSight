@@ -22,7 +22,15 @@ def context(folders: AppFolders) -> TabContext:
 
 
 def test_the_tabs_come_in_the_guides_order() -> None:
-    assert list(TABS) == ["Session", "Signals", "Pipeline", "Quality", "Response", "Classify"]
+    assert list(TABS) == [
+        "Session",
+        "Signals",
+        "Pipeline",
+        "Quality",
+        "Response",
+        "Classify",
+        "Experiment",
+    ]
 
 
 @pytest.mark.parametrize("name", list(TABS))

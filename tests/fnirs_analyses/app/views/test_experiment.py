@@ -4,6 +4,7 @@ recording warnings, the order table and the balance line."""
 from __future__ import annotations
 
 from dataclasses import replace
+from datetime import UTC, datetime
 
 from fnirs_analyses.app.views.common import Status
 from fnirs_analyses.app.views.experiment import (
@@ -11,11 +12,13 @@ from fnirs_analyses.app.views.experiment import (
     SetupInputs,
     clock_text,
     cue_text,
+    last_run_text,
     progress_text,
     setup_view,
 )
 from fnirs_analyses.core.events import MarkerEntry, MarkerMap, Role
 from fnirs_analyses.core.stimulus import Gap, Phase, RunDesign, Step, StimulusConfig
+from fnirs_analyses.session.stimulus import LogState, RunLog, SentTrigger
 
 MARKERS = MarkerMap(
     (
@@ -110,7 +113,7 @@ def test_why_start_is_off() -> None:
     assert "condition 3" in unnamed.start_note
     assert "open the trigger stream" in closed.start_note
     assert closed.stream.status is None
-    assert closed.stream.value == "Trigger · closed"
+    assert closed.stream.value == "closed"
 
 
 def test_the_test_trigger_is_off_while_a_capture_runs() -> None:
@@ -136,4 +139,26 @@ def test_an_open_stream_without_a_reader_warns() -> None:
     view = setup_view(replace(READY, outlet=OutletState("Trigger", open=True)))
 
     assert view.stream.status is Status.WARNING
-    assert view.stream.value == "Trigger · open · no reader yet"
+    assert view.stream.value == "open · no reader yet"
+
+
+def test_the_last_run_line_counts_what_the_session_received() -> None:
+    steps = (Step(1, 5.0, False), Step(3, 10.0, True), Step(8, 5.0, False))
+    log = RunLog(
+        FIXED,
+        1,
+        1,
+        1,
+        "Trigger",
+        datetime(2026, 11, 16, tzinfo=UTC),
+        None,
+        LogState.COMPLETED,
+        steps,
+        tuple(SentTrigger(float(n), 100.0 + n) for n in range(3)),
+    )
+
+    assert last_run_text(log, "x.json", None) == (
+        "Last run completed: 3 of 3 triggers sent · log x.json"
+    )
+    assert last_run_text(log, "x.json", 2).endswith("· the session received 2 of 3")
+    assert last_run_text(log, "x.json", 5).endswith("· the session received 3 of 3")

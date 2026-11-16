@@ -10,6 +10,7 @@ from collections.abc import Callable
 
 from fnirs_analyses.app.tabs.base import Tab, TabContext
 from fnirs_analyses.app.tabs.classify import ClassifyTab
+from fnirs_analyses.app.tabs.experiment import ExperimentTab
 from fnirs_analyses.app.tabs.pipeline import PipelineTab
 from fnirs_analyses.app.tabs.quality import QualityTab
 from fnirs_analyses.app.tabs.response import ResponseTab
@@ -26,4 +27,5 @@ TABS: dict[str, TabFactory] = {
     "Quality": QualityTab,
     "Response": ResponseTab,
     "Classify": ClassifyTab,
+    "Experiment": ExperimentTab,
 }

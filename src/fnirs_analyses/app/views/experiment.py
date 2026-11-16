@@ -28,6 +28,7 @@ from fnirs_analyses.core.stimulus import (
     pair_counts,
     run_seconds,
 )
+from fnirs_analyses.session.stimulus import RunLog
 
 FIXATION = "+"
 
@@ -106,6 +107,17 @@ def clock_text(seconds: float) -> str:
     """Return a duration as minutes and seconds: ``"11:08"``."""
     minutes, rest = divmod(round(seconds), 60)
     return f"{minutes}:{rest:02d}"
+
+
+def last_run_text(log: RunLog, log_name: str, received: int | None) -> str:
+    """Return the line about the last run: ``"Last run completed: 49 of 49 triggers sent · log
+    x.json · the session received 49 of 49"``. ``received`` counts the markers the session got
+    since the run's Start (None: no capture, or another one now)."""
+    sent = len(log.sent)
+    text = f"Last run {log.state}: {sent} of {len(log.steps)} triggers sent · log {log_name}"
+    if received is None:
+        return text
+    return f"{text} · the session received {min(received, sent)} of {sent}"
 
 
 def progress_text(
@@ -192,12 +204,10 @@ def _balance(design: RunDesign | None, inputs: SetupInputs) -> str:
 
 def _stream(outlet: OutletState) -> StatusLineView:
     if not outlet.open:
-        return StatusLineView(None, "Trigger stream", f"{outlet.name} · closed")
+        return StatusLineView(None, "State", "closed")
     if outlet.readers:
-        return StatusLineView(
-            Status.GOOD, "Trigger stream", f"{outlet.name} · open · a reader is connected"
-        )
-    return StatusLineView(Status.WARNING, "Trigger stream", f"{outlet.name} · open · no reader yet")
+        return StatusLineView(Status.GOOD, "State", "open · a reader is connected")
+    return StatusLineView(Status.WARNING, "State", "open · no reader yet")
 
 
 def _recording(inputs: SetupInputs) -> tuple[StatusLineView, ...]:
