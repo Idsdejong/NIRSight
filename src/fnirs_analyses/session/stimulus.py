@@ -36,7 +36,7 @@ __all__ = [
 ]
 
 STIMULUS_NAME = "stimulus.json"
-LOG_FORMAT, LOG_VERSION = "fnirs-analyses/stimulus-log", 1
+LOG_FORMAT, LOG_VERSION = "fnirs-analyses/stimulus-log", 2
 LOG_FOLDER = Path("sourcedata") / "nirsight"
 _RECORDING_SUFFIX = "_nirs"
 

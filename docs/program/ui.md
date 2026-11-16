@@ -557,11 +557,13 @@ files: [formats](formats.md#file-formats).
 
 - **Sidebar:**
   - Dataset: a combo of the datasets; it follows the open source's dataset.
-  - Design: the dataset's designs, a mono summary ("49 steps · 11:08") and **Reload designs**
+  - Design: the dataset's designs, a mono summary with the trial order ("49 steps · 11:08 ·
+    shuffled rounds"; "listed order", "all trials shuffled") and **Reload designs**
     (reads `stimulus.json` again; there is no editor).
-  - Draw: Seed, Run and Runs in session; **Next balanced seed** (off for a fixed order) and a
-    muted line: "Balanced: all 36 pairs of conditions occur in runs 1–3 of seed 123" or "Not
-    balanced: 4 of 36 pairs never occur …".
+  - Draw: Seed, Run and Runs in session; **Next balanced seed** (off for a listed order) and a
+    muted line: "Balanced: all 30 pairs of conditions occur in runs 1–3 of seed 10" or "Not
+    balanced: 2 of 30 pairs never occur …" (30 pairs for six conditions in rounds, 36 for a
+    shuffle that allows a repeat; [formats](formats.md#file-formats)).
   - Show cues on: "This tab" or a monitor ("Monitor 2: DISPLAY2 · 1920×1080", Qt's screen name).
   - Trigger stream: the name (from `stimulus.json`; locked while open), **Open**/**Close**, a
     status line ("closed"; "open · no reader yet" with a warning; "open · a reader is connected"

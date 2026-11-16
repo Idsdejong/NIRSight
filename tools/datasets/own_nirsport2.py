@@ -4,8 +4,13 @@ designs, and the dataset they go in.
 ``main()`` creates ``data/bids/own-nirsport2`` with ``nirsight.json`` (the marker map, the
 baseline-markers rule) and ``stimulus.json`` (the designs), each only when absent, so a hand
 edit stays. Then it prints, for ``SEED``, how often each condition follows each other one over a
-session of ``RUNS`` random runs, and the first balanced seed from ``SEED`` on. The Experiment tab
-reads the designs and draws the same runs from the same seed.
+session of ``RUNS`` random runs, how many of ``RATE_SEEDS`` seeds from ``SEED`` give a balanced
+session, and the first of them. The Experiment tab reads the designs and draws the same runs from
+the same seed.
+
+The random run and the pilot use shuffled rounds (every condition once per round, never the same
+cue twice in a row), so a balanced session has the 30 pairs of different conditions; the
+fixed-order run and the resting state are listed orders.
 
 Run with ``uv run python -m tools.datasets.own_nirsport2``.
 """
@@ -21,6 +26,8 @@ from fnirs_analyses.core.stimulus import (
     Phase,
     RunDesign,
     StimulusConfig,
+    TrialOrder,
+    balanced,
     balanced_seed,
     draw_run,
     pair_counts,
@@ -37,6 +44,7 @@ NAME = "own-nirsport2"
 TASK = "tapping"
 SEED = 1
 RUNS = 3
+RATE_SEEDS = 1000
 
 # The values of finger-tapping-2025, with 2 the pause between trials and 9 a cued rest trial. The
 # rest class is the cued rest trials (reports/paper-structure.md), so the pauses are ignored.
@@ -63,8 +71,8 @@ RANDOM = RunDesign(
     tuple((value, 4) for value in (*FINGERS, CUED_REST)),
     10.0,
     Gap(2, 12.0, 20.0),
-    shuffle=True,
-    max_in_a_row=2,
+    order=TrialOrder.ROUNDS,
+    max_in_a_row=1,
     end=Phase(8, 30.0),
 )
 PILOT = RunDesign(
@@ -73,8 +81,8 @@ PILOT = RunDesign(
     tuple((value, 2) for value in RANDOM.values),
     RANDOM.trial_seconds,
     RANDOM.gap,
-    shuffle=True,
-    max_in_a_row=2,
+    order=TrialOrder.ROUNDS,
+    max_in_a_row=1,
     end=RANDOM.end,
 )
 FIXED_ORDER = RunDesign(
@@ -83,12 +91,12 @@ FIXED_ORDER = RunDesign(
     tuple((value, 3) for value in FINGERS),
     10.0,
     Gap(2, 10.0, 10.0),
-    shuffle=False,
+    order=TrialOrder.LISTED,
     gap_around=True,
     end=Phase(8, 20.0),
 )
 RESTING_STATE = RunDesign(
-    "resting state", Phase(1, 300.0), (), 10.0, None, shuffle=False, end=Phase(8, 2.0)
+    "resting state", Phase(1, 300.0), (), 10.0, None, TrialOrder.LISTED, end=Phase(8, 2.0)
 )
 DESIGNS = StimulusConfig("Trigger", (RANDOM, PILOT, FIXED_ORDER, RESTING_STATE))
 
@@ -126,13 +134,19 @@ def pair_table(design: RunDesign, seed: int, runs: int) -> list[str]:
 
 
 def main() -> int:
-    """Create the dataset and print the pair table for ``SEED`` and the next balanced seed."""
+    """Create the dataset; print the pair table for ``SEED``, how often a session balances and
+    the first balanced seed."""
     print("\n".join(create(ROOT)))
     print(f"\n{RANDOM.name}, seed {SEED}, runs 1–{RUNS}: row followed by column")
     print("\n".join(pair_table(RANDOM, SEED, RUNS)))
+    found = sum(
+        balanced(RANDOM, [draw_run(RANDOM, seed, run) for run in range(1, RUNS + 1)])
+        for seed in range(SEED, SEED + RATE_SEEDS)
+    )
+    print(f"\nBalanced sessions: {found} of {RATE_SEEDS} seeds from {SEED}")
     seed = balanced_seed(RANDOM, RUNS, SEED)
     print(
-        f"\nFirst seed from {SEED} with every pair: "
+        f"First seed from {SEED} with every pair: "
         + ("none in 10 000" if seed is None else str(seed))
     )
     return 0

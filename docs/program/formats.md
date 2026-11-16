@@ -92,38 +92,54 @@ without it has no designs.
 ```json
 {
   "format": "fnirs-analyses/stimulus",
-  "version": 1,
+  "version": 2,
   "trigger_stream": "Trigger",
   "designs": [
     {"name": "random", "start": {"value": 1, "seconds": 30},
      "conditions": [{"value": 3, "repetitions": 4}, {"value": 9, "repetitions": 4}],
      "trial_seconds": 10,
      "gap": {"value": 2, "min_seconds": 12, "max_seconds": 20, "step_seconds": 1},
-     "shuffle": true, "max_in_a_row": 2, "gap_around": false,
+     "order": "rounds", "max_in_a_row": 1, "gap_around": false,
      "end": {"value": 8, "seconds": 30}}
   ]
 }
 ```
 
-- Another `format` or `version` is an error; so are unknown keys. `trigger_stream` (default
+- Another `format` or `version` is an error (version 1, with its `shuffle` flag, is not
+  read); so are unknown keys. `trigger_stream` (default
   `Trigger`) is the LSL name of the outlet, which must equal the recorder's Trigger In name.
 - A design: `start` and `end` (a marker value and seconds, or null), the `conditions` (a marker
   value and its repetitions, each value once), `trial_seconds`, the `gap` between trials (null:
-  trials back to back), `shuffle`, `max_in_a_row` (default 2) and `gap_around` (default false: a
-  gap before the first and after the last trial too). Marker values are whole numbers 1–255,
+  trials back to back), `order` (required: `"listed"`, `"rounds"` or `"shuffled"`; another value is
+  an error naming the three), `max_in_a_row` (default 2) and `gap_around` (default false: a gap
+  before the first and after the last trial too). Marker values are whole numbers 1–255,
   durations > 0 s. A gap is `min_seconds` plus a whole number of `step_seconds` (default 1) up to
   `max_seconds`, each equally likely; the bounds must be whole steps apart. A design with no
   conditions is its phases (a resting state).
 - **The draw** (`draw_run(design, seed, run)`): one generator, `numpy.random.default_rng([seed,
   run])`, draws the trial order and then the gaps, so a seed, a run and a design always give the
-  same steps. A shuffled order is redrawn until no condition comes more than `max_in_a_row` times
-  in a row; a fixed order lists each condition once per round while it has repetitions left.
-  The steps are: start, (gap), trial, gap, trial, …, (gap), end.
+  same steps. A round lists each condition once, in the listed order, while it has repetitions
+  left (so unequal repetitions give shrinking rounds).
+  - `"listed"`: the rounds as listed, one after another; `max_in_a_row` is ignored.
+  - `"rounds"`: the same rounds, each shuffled on its own, so every condition comes once before
+    any comes again. With equal repetitions a streak is at most 2 (a round's last and the next
+    round's first), so `max_in_a_row: 1` never shows the same cue twice in a row.
+  - `"shuffled"`: all trials shuffled together.
+
+  A random order is redrawn whole until no condition comes more than `max_in_a_row` times in a
+  row, at most 10 000 times, then the draw is an error. The steps are: start, (gap), trial, gap,
+  trial, …, (gap), end.
+- **Balance** (`required_pairs`, `balanced`, `balanced_seed`): a session's runs 1 to N are
+  balanced when every required ordered pair of conditions follows each other at least once:
+  every pair of different conditions, and a condition after itself only for `"shuffled"` with
+  `max_in_a_row` 2 or more (36 pairs of six conditions, else 30). A listed order is the same for
+  every seed, so the seed search tries one.
 
 **Stimulus log** (M14): one per run, in `sourcedata/nirsight/` beside the captures, as
 `<recording>_stimulus_<UTC start>.json` (e.g. `sub-01_task-tapping_run-03_stimulus_20261116T101500Z.json`),
 or `stimulus_<UTC start>.json` when no capture runs. Written at Start and rewritten when the run
-ends, through a temporary file. Format `fnirs-analyses/stimulus-log`, version 1:
+ends, through a temporary file. Format `fnirs-analyses/stimulus-log`, version 2 (it embeds the
+version 2 design):
 
 - `design` (as in `stimulus.json`), `seed`, `run`, `runs_in_session`, `trigger_stream`,
   `started_utc` (ISO 8601), `capture` (the capture's file name, or null) and `state` (`running`,

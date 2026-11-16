@@ -6,7 +6,7 @@ from pathlib import Path
 
 from fnirs_analyses.core.baseline import BaselineMarkers
 from fnirs_analyses.core.events import Role
-from fnirs_analyses.core.stimulus import draw_run, run_seconds
+from fnirs_analyses.core.stimulus import TrialOrder, draw_run, run_seconds
 from fnirs_analyses.session.dataset import list_datasets, load_config
 from fnirs_analyses.session.stimulus import load_designs, save_designs
 from tools.datasets.own_nirsport2 import (
@@ -69,3 +69,13 @@ def test_the_pair_table_has_a_row_and_column_per_condition() -> None:
     assert lines[0].split() == ["thumb", "index", "middle", "ring", "little", "rest"]
     total = sum(int(cell) for line in lines[1:] for cell in line.split()[1:])
     assert total == 3 * 23
+
+
+def test_the_random_runs_use_rounds_that_never_repeat_a_cue() -> None:
+    assert RANDOM.order is TrialOrder.ROUNDS and RANDOM.max_in_a_row == 1
+    assert PILOT.order is TrialOrder.ROUNDS and PILOT.max_in_a_row == 1
+    assert FIXED_ORDER.order is RESTING_STATE.order is TrialOrder.LISTED
+    lines = pair_table(RANDOM, 1, 3)
+    diagonal = [int(line.split()[index]) for index, line in enumerate(lines[1:], start=1)]
+
+    assert diagonal == [0] * 6

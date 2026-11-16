@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 
 from fnirs_analyses.core.json_files import read_json, write_json
-from fnirs_analyses.core.stimulus import Phase, RunDesign, Step, StimulusConfig
+from fnirs_analyses.core.stimulus import Phase, RunDesign, Step, StimulusConfig, TrialOrder
 from fnirs_analyses.session.stimulus import (
     LOG_FORMAT,
     LogState,
@@ -20,7 +20,9 @@ from fnirs_analyses.session.stimulus import (
     write_log,
 )
 
-DESIGN = RunDesign("short", Phase(1, 5.0), ((3, 1),), 10.0, None, False, end=Phase(8, 2.0))
+DESIGN = RunDesign(
+    "short", Phase(1, 5.0), ((3, 1),), 10.0, None, TrialOrder.LISTED, end=Phase(8, 2.0)
+)
 STARTED = datetime(2026, 11, 16, 10, 15, 0, tzinfo=UTC)
 
 
@@ -77,7 +79,7 @@ def test_the_log_holds_the_draw_and_each_step(tmp_path: Path) -> None:
     write_log(path, log)
 
     data = read_json(path)
-    assert data["format"] == LOG_FORMAT
+    assert (data["format"], data["version"]) == (LOG_FORMAT, 2)
     assert data["design"] == DESIGN.to_dict()
     assert (data["seed"], data["run"], data["runs_in_session"]) == (7, 2, 3)
     assert data["started_utc"] == "2026-11-16T10:15:00+00:00"

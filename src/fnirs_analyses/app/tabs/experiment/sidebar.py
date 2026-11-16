@@ -35,7 +35,7 @@ class ExperimentSidebar(QFrame):
         column.addWidget(section_label("Design"))
         self.design = ComboBox()
         column.addWidget(self.design)
-        self.summary = label(tone="muted", px=small, mono=True)
+        self.summary = label(tone="muted", px=small, mono=True, wrap=True)
         column.addWidget(self.summary)
         self.reload = PushButton("Reload designs")
         self.reload.setToolTip("Read the dataset's stimulus.json again")

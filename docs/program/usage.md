@@ -158,8 +158,9 @@ The **Experiment** tab shows a run's cues, one word in white on black (the marke
 marker map, in capitals, and `+` between trials), and sends a trigger to LSL on every change. Its
 run designs are the dataset's `stimulus.json` ([format](formats.md#file-formats)); for the own
 NIRSport2 recording, `uv run python -m tools.datasets.own_nirsport2` creates the dataset with its
-marker map and designs. Choose the dataset (it follows the open source's), a design, the seed and
-run (**Next balanced seed** finds a seed whose session has every ordered pair of conditions) and
+marker map and designs. Choose the dataset (it follows the open source's), a design (its summary
+line names the trial order, e.g. "shuffled rounds"), the seed and run (**Next balanced seed**
+finds a seed whose session has every required ordered pair of conditions) and
 where cues show: this tab, or full screen on another monitor, with progress and **Stop** in the
 tab. **Open** the trigger stream; **Start** stays off until the design is valid, every condition
 has a name in the marker map and the stream is open. Esc on the cue screen asks to stop the run.

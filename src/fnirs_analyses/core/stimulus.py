@@ -8,11 +8,11 @@ steps the screen shows; the same three always give the same steps.
 
 The file::
 
-    {"format": "fnirs-analyses/stimulus", "version": 1, "trigger_stream": "Trigger",
+    {"format": "fnirs-analyses/stimulus", "version": 2, "trigger_stream": "Trigger",
      "designs": [{"name": "random", "start": {"value": 1, "seconds": 30},
                   "conditions": [{"value": 3, "repetitions": 4}, …], "trial_seconds": 10,
                   "gap": {"value": 2, "min_seconds": 12, "max_seconds": 20, "step_seconds": 1},
-                  "shuffle": true, "max_in_a_row": 2, "gap_around": false,
+                  "order": "rounds", "max_in_a_row": 1, "gap_around": false,
                   "end": {"value": 8, "seconds": 30}}]}
 """
 
@@ -23,6 +23,7 @@ import math
 from collections import Counter
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from enum import StrEnum
 from itertools import accumulate, pairwise
 
 import numpy as np
@@ -38,7 +39,7 @@ from fnirs_analyses.core.json_files import (
 )
 
 FORMAT = "fnirs-analyses/stimulus"
-VERSION = 1
+VERSION = 2
 MAX_VALUE = 255
 SHUFFLE_TRIES = 10_000
 _STEP_TOLERANCE = 1e-9
@@ -118,14 +119,25 @@ class Gap:
         )
 
 
+class TrialOrder(StrEnum):
+    """How a run orders its trials: the listed order cycled, rounds of every condition once
+    each shuffled on its own, or all trials shuffled together."""
+
+    LISTED = "listed"
+    ROUNDS = "rounds"
+    SHUFFLED = "shuffled"
+
+
 @dataclass(frozen=True, slots=True)
 class RunDesign:
     """One kind of run.
 
-    - ``conditions``: ``(marker value, repetitions)``, in the order a fixed-order run cycles
-      through them (each value once per round, while it has repetitions left).
-    - ``shuffle``: a seeded shuffle of the trials, with no value more than ``max_in_a_row``
-      times in a row; else the listed order, cycled.
+    - ``conditions``: ``(marker value, repetitions)``, in the order the rounds list them (each
+      value once per round, while it has repetitions left).
+    - ``order``: ``LISTED`` cycles the rounds as listed; ``ROUNDS`` shuffles each round on its
+      own, so every condition comes once before any comes again; ``SHUFFLED`` shuffles all
+      trials together. The two random orders are redrawn until no value comes more than
+      ``max_in_a_row`` times in a row; ``LISTED`` ignores it.
     - ``gap``: between consecutive trials; with ``gap_around`` also before the first and after
       the last. None puts trials back to back.
     """
@@ -135,7 +147,7 @@ class RunDesign:
     conditions: tuple[tuple[int, int], ...]
     trial_seconds: float
     gap: Gap | None
-    shuffle: bool
+    order: TrialOrder
     max_in_a_row: int = 2
     gap_around: bool = False
     end: Phase | None = None
@@ -145,6 +157,7 @@ class RunDesign:
         if not self.name.strip():
             raise ValueError("A run design needs a name")
         what = f"Design {self.name}"
+        object.__setattr__(self, "order", _trial_order(self.order, what))
         values = [value for value, _ in self.conditions]
         for value, repetitions in self.conditions:
             _check_value(value, f"{what}: a condition")
@@ -180,7 +193,7 @@ class RunDesign:
             ],
             "trial_seconds": self.trial_seconds,
             "gap": None if self.gap is None else self.gap.to_dict(),
-            "shuffle": self.shuffle,
+            "order": str(self.order),
             "max_in_a_row": self.max_in_a_row,
             "gap_around": self.gap_around,
             "end": None if self.end is None else self.end.to_dict(),
@@ -193,7 +206,7 @@ class RunDesign:
         what = f"Design {name}"
         check_keys(
             data,
-            ("name", "conditions", "trial_seconds", "shuffle"),
+            ("name", "conditions", "trial_seconds", "order"),
             what,
             ("start", "gap", "max_in_a_row", "gap_around", "end"),
         )
@@ -217,7 +230,7 @@ class RunDesign:
                 if data.get("gap") is None
                 else Gap.from_dict(require_object(data["gap"], f"{what}'s gap"))
             ),
-            shuffle=_flag(data["shuffle"], f"{what}'s shuffle"),
+            order=_trial_order(data["order"], what),
             max_in_a_row=_integer(data.get("max_in_a_row", 2), f"{what}'s max_in_a_row"),
             gap_around=_flag(data.get("gap_around", False), f"{what}'s gap_around"),
             end=_optional_phase(data.get("end"), f"{what}'s end"),
@@ -282,10 +295,10 @@ def draw_run(design: RunDesign, seed: int, run: int) -> tuple[Step, ...]:
 
     One generator, ``numpy.random.default_rng([seed, run])``, draws the trial order and then the
     gaps, so the same seed, run and design always give the same steps. Raise ``ValueError`` when
-    no order within ``max_in_a_row`` turns up in ``SHUFFLE_TRIES`` shuffles.
+    no random order within ``max_in_a_row`` turns up in ``SHUFFLE_TRIES`` draws.
     """
     rng = np.random.default_rng([seed, run])
-    order = _shuffled(design, rng) if design.shuffle else _cycled(design)
+    order = _cycled(design) if design.order is TrialOrder.LISTED else _random(design, rng)
     gaps = _gap_lengths(design, len(order), rng)
     steps = [] if design.start is None else [Step(design.start.value, design.start.seconds, False)]
     gap_value = 0 if design.gap is None else design.gap.value
@@ -333,46 +346,63 @@ def pair_counts(runs: Sequence[Sequence[Step]]) -> dict[tuple[int, int], int]:
     return dict(counts)
 
 
+def required_pairs(design: RunDesign) -> tuple[tuple[int, int], ...]:
+    """Return the ordered pairs of conditions a balanced session has: every pair of different
+    conditions, and a condition after itself only when the order is ``SHUFFLED`` and allows it
+    (``max_in_a_row`` 2 or more). Rounds almost never repeat a condition, so they need 30 pairs
+    of six conditions where a shuffle needs 36."""
+    repeats = design.order is TrialOrder.SHUFFLED and design.max_in_a_row >= 2
+    return tuple((a, b) for a in design.values for b in design.values if a != b or repeats)
+
+
 def balanced(design: RunDesign, runs: Sequence[Sequence[Step]]) -> bool:
-    """Return whether every ordered pair of ``design``'s conditions (a value after itself too)
-    occurs in ``runs``."""
+    """Return whether every pair of ``required_pairs(design)`` occurs in ``runs``."""
     counts = pair_counts(runs)
-    return all(counts.get((a, b), 0) > 0 for a in design.values for b in design.values)
+    return all(counts.get(pair, 0) > 0 for pair in required_pairs(design))
 
 
 def balanced_seed(
     design: RunDesign, n_runs: int, first_seed: int, *, tries: int = 10_000
 ) -> int | None:
-    """Return the first seed from ``first_seed`` on whose runs 1 to ``n_runs`` have every
-    ordered pair of conditions; None when none of ``tries`` seeds has. A fixed-order design
-    draws the same order for every seed, so only ``first_seed`` is tried."""
+    """Return the first seed from ``first_seed`` on whose runs 1 to ``n_runs`` have every pair
+    of ``required_pairs``; None when none of ``tries`` seeds has. A listed order is the same for
+    every seed, so only ``first_seed`` is tried."""
     if n_runs < 1:
         raise ValueError(f"A session has 1 or more runs; got {n_runs}")
-    for seed in range(first_seed, first_seed + (tries if design.shuffle else 1)):
+    listed = design.order is TrialOrder.LISTED
+    for seed in range(first_seed, first_seed + (1 if listed else tries)):
         if balanced(design, [draw_run(design, seed, run) for run in range(1, n_runs + 1)]):
             return seed
     return None
 
 
-def _cycled(design: RunDesign) -> list[int]:
-    rounds = max((repetitions for _, repetitions in design.conditions), default=0)
+def _rounds(design: RunDesign) -> list[list[int]]:
+    count = max((repetitions for _, repetitions in design.conditions), default=0)
     return [
-        value
-        for round_index in range(rounds)
-        for value, repetitions in design.conditions
-        if round_index < repetitions
+        [value for value, repetitions in design.conditions if round_index < repetitions]
+        for round_index in range(count)
     ]
 
 
-def _shuffled(design: RunDesign, rng: np.random.Generator) -> list[int]:
+def _cycled(design: RunDesign) -> list[int]:
+    return [value for values in _rounds(design) for value in values]
+
+
+def _draw_order(design: RunDesign, rng: np.random.Generator) -> list[int]:
+    if design.order is TrialOrder.ROUNDS:
+        return [value for values in _rounds(design) for value in rng.permutation(values).tolist()]
     trials = np.array([value for value, count in design.conditions for _ in range(count)])
+    return rng.permutation(trials).tolist()
+
+
+def _random(design: RunDesign, rng: np.random.Generator) -> list[int]:
     for _ in range(SHUFFLE_TRIES):
-        order = rng.permutation(trials).tolist()
+        order = _draw_order(design, rng)
         if _longest_streak(order) <= design.max_in_a_row:
             return order
     raise ValueError(
         f"Design {design.name}: no order with at most {design.max_in_a_row} of a condition in a "
-        f"row turned up in {SHUFFLE_TRIES} shuffles; allow more in a row or balance the "
+        f"row turned up in {SHUFFLE_TRIES} draws; allow more in a row or balance the "
         "repetitions"
     )
 
@@ -419,6 +449,14 @@ def _flag(value: object, what: str) -> bool:
     if not isinstance(value, bool):
         raise ValueError(f"{what} must be true or false; got {value!r}")
     return value
+
+
+def _trial_order(value: object, what: str) -> TrialOrder:
+    try:
+        return TrialOrder(value)
+    except ValueError:
+        orders = ", ".join(f'"{order}"' for order in TrialOrder)
+        raise ValueError(f"{what}: order must be one of {orders}; got {value!r}") from None
 
 
 def _optional_phase(value: object, what: str) -> Phase | None:

@@ -1151,6 +1151,18 @@ in plan mode before any code, and the user asked for M14 in one go, a commit per
     `events.tsv` with its value and at its LSL time, and each went out at most 6 ms after its
     planned onset. Not checked there: the second monitor and Esc's question, which need a
     display (the unit tests cover abort).
+- [x] **M14.6 Shuffled rounds.** `RunDesign.shuffle` becomes `order` (`TrialOrder`: listed,
+  rounds, shuffled); "rounds" shuffles each round of the listed order on its own, so every
+  condition comes once before any comes again. `required_pairs` sets the balance rule: a
+  condition after itself counts only for "shuffled" with `max_in_a_row` 2 or more. The setup
+  summary names the order. `stimulus.json` and the stimulus log go to version 2, with no reader
+  for version 1.
+  - Done (2026-11-16). Asked for on the recording day, after the question whether every finger
+    comes once a round. The own dataset's random and pilot designs use rounds with
+    `max_in_a_row` 1 (never the same cue twice in a row); its version 1 `stimulus.json`, unedited
+    and with no recording yet, was deleted and written again by the tool. A test pins the
+    "shuffled" draw, which is unchanged. For three rounds runs 114 of 1000 seeds balance (seed 10
+    is the first from 1).
 
 ### Found along the way
 

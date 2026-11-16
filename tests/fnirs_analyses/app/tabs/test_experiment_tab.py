@@ -15,7 +15,7 @@ from fnirs_analyses.app.tabs.base import AppFolders
 from fnirs_analyses.app.tabs.experiment import CUES, SETUP, ExperimentTab
 from fnirs_analyses.core.events import MarkerEntry, MarkerMap, Role
 from fnirs_analyses.core.json_files import read_json
-from fnirs_analyses.core.stimulus import Phase, RunDesign, StimulusConfig
+from fnirs_analyses.core.stimulus import Phase, RunDesign, StimulusConfig, TrialOrder
 from fnirs_analyses.formats.bids.paths import recording_path
 from fnirs_analyses.session.dataset import load_config, save_config
 from fnirs_analyses.session.factory import FileSpec
@@ -24,7 +24,9 @@ from tests.fnirs_analyses.app.tabs.test_tabs import context
 
 pytestmark = pytest.mark.qt
 
-DESIGN = RunDesign("short", Phase(1, 5.0), ((3, 1),), 10.0, None, False, end=Phase(8, 2.0))
+DESIGN = RunDesign(
+    "short", Phase(1, 5.0), ((3, 1),), 10.0, None, TrialOrder.LISTED, end=Phase(8, 2.0)
+)
 MARKERS = MarkerMap(
     (
         MarkerEntry("1", "start", Role.BASELINE),
@@ -99,7 +101,7 @@ def test_a_run_completes_with_its_log(
     tab, outlets = make_tab(qtbot, folders, ready)
 
     assert tab.sidebar.dataset.currentText() == "study"
-    assert tab.view is not None and tab.view.summary == "3 steps · 0:17"
+    assert tab.view is not None and tab.view.summary == "3 steps · 0:17 · listed order"
     assert not tab.setup.start_button.isEnabled()
     assert "open the trigger stream" in tab.setup.start_note.text()
     assert tab.sidebar.stream_name.text() == "Trigger"

@@ -3,6 +3,9 @@ designs, due steps and the pair balance."""
 
 from __future__ import annotations
 
+from dataclasses import replace
+from itertools import pairwise
+
 import pytest
 
 from fnirs_analyses.core.stimulus import (
@@ -12,12 +15,14 @@ from fnirs_analyses.core.stimulus import (
     RunDesign,
     Step,
     StimulusConfig,
+    TrialOrder,
     balanced,
     balanced_seed,
     draw_run,
     due_steps,
     onsets,
     pair_counts,
+    required_pairs,
     run_seconds,
 )
 
@@ -27,7 +32,7 @@ RANDOM = RunDesign(
     tuple((value, 4) for value in (3, 4, 5, 6, 7, 9)),
     10.0,
     Gap(2, 12.0, 20.0),
-    shuffle=True,
+    order=TrialOrder.SHUFFLED,
     max_in_a_row=2,
     end=Phase(8, 30.0),
 )
@@ -37,7 +42,7 @@ FIXED = RunDesign(
     tuple((value, 3) for value in (3, 4, 5, 6, 7)),
     10.0,
     Gap(2, 10.0, 10.0),
-    shuffle=False,
+    order=TrialOrder.LISTED,
     gap_around=True,
     end=Phase(8, 20.0),
 )
@@ -56,6 +61,17 @@ def test_the_random_run_has_its_trials_gaps_and_phases() -> None:
     assert all(step.seconds == 10.0 for step in cues)
     assert len(gaps) == 23
     assert all(step.seconds.is_integer() and 12 <= step.seconds <= 20 for step in gaps)
+
+
+def test_the_shuffled_draw_is_pinned() -> None:
+    steps = draw_run(RANDOM, 7, 1)
+
+    assert [step.value for step in steps if step.cue] == [
+        7, 9, 5, 3, 5, 6, 7, 9, 3, 4, 4, 3, 5, 5, 4, 6, 7, 3, 4, 7, 9, 6, 9, 6
+    ]  # fmt: skip
+    assert [step.seconds for step in steps if not step.cue and step.value == 2] == [
+        13, 19, 20, 15, 16, 15, 16, 16, 19, 13, 16, 18, 15, 16, 18, 16, 16, 12, 12, 15, 14, 13, 16
+    ]  # fmt: skip
 
 
 def test_the_random_run_never_has_three_in_a_row() -> None:
@@ -93,7 +109,7 @@ def test_the_fixed_order_run_cycles_the_conditions_with_gaps_around() -> None:
 
 
 def test_a_design_without_trials_is_its_phases() -> None:
-    rest = RunDesign("rest", Phase(1, 300.0), (), 10.0, None, False, end=Phase(8, 2.0))
+    rest = RunDesign("rest", Phase(1, 300.0), (), 10.0, None, TrialOrder.LISTED, end=Phase(8, 2.0))
 
     assert draw_run(rest, 0, 1) == (Step(1, 300.0, False), Step(8, 2.0, False))
 
@@ -135,11 +151,14 @@ def test_an_unknown_key_is_refused() -> None:
         (lambda: Phase(1, 0.0), "more than 0 s"),
         (lambda: Gap(2, 12.0, 11.0), "at least its minimum"),
         (lambda: Gap(2, 12.0, 20.5), "whole number"),
-        (lambda: RunDesign("x", None, ((3, 0),), 10.0, None, True), "repetitions"),
-        (lambda: RunDesign("x", None, ((3, 1), (3, 2)), 10.0, None, True), "listed twice"),
-        (lambda: RunDesign("x", None, ((3, 1),), -1.0, None, True), "more than 0 s"),
-        (lambda: RunDesign("x", None, (), 10.0, None, True), "no start"),
-        (lambda: RunDesign(" ", None, ((3, 1),), 10.0, None, True), "name"),
+        (lambda: RunDesign("x", None, ((3, 0),), 10.0, None, TrialOrder.SHUFFLED), "repetitions"),
+        (
+            lambda: RunDesign("x", None, ((3, 1), (3, 2)), 10.0, None, TrialOrder.SHUFFLED),
+            "listed twice",
+        ),
+        (lambda: RunDesign("x", None, ((3, 1),), -1.0, None, TrialOrder.SHUFFLED), "more than 0 s"),
+        (lambda: RunDesign("x", None, (), 10.0, None, TrialOrder.SHUFFLED), "no start"),
+        (lambda: RunDesign(" ", None, ((3, 1),), 10.0, None, TrialOrder.SHUFFLED), "name"),
         (lambda: StimulusConfig("Trigger", (FIXED, FIXED)), "Two designs"),
     ],
 )
@@ -149,7 +168,9 @@ def test_invalid_designs_raise(make: object, match: str) -> None:
 
 
 def test_an_impossible_shuffle_raises() -> None:
-    lopsided = RunDesign("x", None, ((3, 5), (4, 1)), 10.0, None, True, max_in_a_row=1)
+    lopsided = RunDesign(
+        "x", None, ((3, 5), (4, 1)), 10.0, None, TrialOrder.SHUFFLED, max_in_a_row=1
+    )
 
     with pytest.raises(ValueError, match="in a row"):
         draw_run(lopsided, 0, 1)
@@ -186,3 +207,74 @@ def test_balanced_seed_finds_a_session_with_every_pair() -> None:
 
 def test_a_fixed_order_design_is_never_balanced() -> None:
     assert balanced_seed(FIXED, 3, 0) is None
+
+
+ROUNDS = replace(RANDOM, name="rounds", order=TrialOrder.ROUNDS, max_in_a_row=1)
+
+
+def test_rounds_give_every_condition_once_per_round() -> None:
+    for seed in range(20):
+        cues = [step.value for step in draw_run(ROUNDS, seed, 1) if step.cue]
+
+        assert len(cues) == 24
+        for start in range(0, 24, 6):
+            assert sorted(cues[start : start + 6]) == [3, 4, 5, 6, 7, 9]
+        assert all(a != b for a, b in pairwise(cues))
+
+
+def test_rounds_draw_the_same_order_for_the_same_seed_and_run() -> None:
+    assert draw_run(ROUNDS, 3, 2) == draw_run(ROUNDS, 3, 2)
+    assert draw_run(ROUNDS, 3, 2) != draw_run(ROUNDS, 3, 1)
+
+
+def test_unequal_repetitions_give_shrinking_rounds() -> None:
+    design = replace(ROUNDS, conditions=((3, 3), (4, 2), (5, 1)), gap=None, end=None)
+
+    for seed in range(20):
+        cues = [step.value for step in draw_run(design, seed, 1) if step.cue]
+
+        assert sorted(cues[:3]) == [3, 4, 5]
+        assert sorted(cues[3:5]) == [3, 4]
+        assert cues[5] == 3
+        assert all(a != b for a, b in pairwise(cues))
+
+
+def test_an_unknown_order_lists_the_three() -> None:
+    with pytest.raises(ValueError, match='"listed", "rounds", "shuffled"'):
+        RunDesign("x", None, ((3, 1),), 10.0, None, "random")  # type: ignore[arg-type]
+    with pytest.raises(ValueError, match="order must be one of"):
+        RunDesign.from_dict(RANDOM.to_dict() | {"order": "blocks"})
+
+
+def test_a_version_1_file_is_refused() -> None:
+    data = StimulusConfig("Trigger", (RANDOM,)).to_dict() | {"version": 1}
+
+    with pytest.raises(ValueError, match="version 1 is not supported"):
+        StimulusConfig.from_dict(data)
+
+
+def test_the_old_shuffle_key_is_unknown() -> None:
+    data = {key: value for key, value in RANDOM.to_dict().items() if key != "order"}
+
+    with pytest.raises(ValueError, match=r"unknown keys \['shuffle'\]"):
+        RunDesign.from_dict(data | {"shuffle": True})
+
+
+def test_required_pairs_for_the_three_orders() -> None:
+    pairs = set(required_pairs(RANDOM))
+    no_repeats = replace(RANDOM, max_in_a_row=1)
+
+    assert len(pairs) == 36 and (3, 3) in pairs
+    assert len(required_pairs(no_repeats)) == 30
+    assert len(required_pairs(ROUNDS)) == 30
+    assert len(required_pairs(replace(ROUNDS, max_in_a_row=2))) == 30
+    assert set(required_pairs(FIXED)) == {
+        (a, b) for a in range(3, 8) for b in range(3, 8) if a != b
+    }
+
+
+def test_balanced_seed_finds_a_rounds_session() -> None:
+    seed = balanced_seed(ROUNDS, 3, 0)
+
+    assert seed is not None
+    assert balanced(ROUNDS, [draw_run(ROUNDS, seed, run) for run in (1, 2, 3)])

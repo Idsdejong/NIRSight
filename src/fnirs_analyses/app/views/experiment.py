@@ -23,14 +23,21 @@ from fnirs_analyses.core.stimulus import (
     RunDesign,
     Step,
     StimulusConfig,
+    TrialOrder,
     draw_run,
     onsets,
     pair_counts,
+    required_pairs,
     run_seconds,
 )
 from fnirs_analyses.session.stimulus import RunLog
 
 FIXATION = "+"
+ORDER_TEXT = {
+    TrialOrder.LISTED: "listed order",
+    TrialOrder.ROUNDS: "shuffled rounds",
+    TrialOrder.SHUFFLED: "all trials shuffled",
+}
 
 
 @dataclass(frozen=True, slots=True)
@@ -147,11 +154,13 @@ def setup_view(inputs: SetupInputs) -> SetupView:
     return SetupView(
         designs=names,
         design=None if design is None else design.name,
-        summary=_summary(steps),
+        summary=_summary(design, steps),
         steps=steps,
         order=_order(steps, inputs.markers),
         balance=_balance(design, inputs) if steps else "",
-        balance_enabled=design is not None and design.shuffle and not error,
+        balance_enabled=(
+            design is not None and design.order is not TrialOrder.LISTED and not error
+        ),
         stream=_stream(inputs.outlet),
         recording=_recording(inputs),
         test_enabled=inputs.outlet.open and inputs.capture is None,
@@ -164,8 +173,11 @@ def setup_view(inputs: SetupInputs) -> SetupView:
     )
 
 
-def _summary(steps: tuple[Step, ...]) -> str:
-    return f"{len(steps)} steps · {clock_text(run_seconds(steps))}" if steps else ""
+def _summary(design: RunDesign | None, steps: tuple[Step, ...]) -> str:
+    if design is None or not steps:
+        return ""
+    text = f"{len(steps)} steps · {clock_text(run_seconds(steps))}"
+    return f"{text} · {ORDER_TEXT[design.order]}" if design.conditions else text
 
 
 def _order(steps: tuple[Step, ...], markers: MarkerMap) -> TableView:
@@ -194,8 +206,9 @@ def _balance(design: RunDesign | None, inputs: SetupInputs) -> str:
         return ""
     runs = range(1, inputs.runs_in_session + 1)
     counts = pair_counts([draw_run(design, inputs.seed, run) for run in runs])
-    pairs = len(design.values) ** 2
-    missing = sum(counts.get((a, b), 0) == 0 for a in design.values for b in design.values)
+    required = required_pairs(design)
+    pairs = len(required)
+    missing = sum(counts.get(pair, 0) == 0 for pair in required)
     span = f"runs 1–{inputs.runs_in_session}" if inputs.runs_in_session > 1 else "run 1"
     if missing == 0:
         return f"Balanced: all {pairs} pairs of conditions occur in {span} of seed {inputs.seed}"

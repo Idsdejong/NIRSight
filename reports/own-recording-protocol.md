@@ -50,7 +50,7 @@ passes.
 | Element | Value | Why |
 |---|---|---|
 | Trials | 24 of 10 s: each finger 4 times and 4 cued rest trials ("REST" on screen) | A cued rest has an onset, so rest vs tap at t seconds after onset compares like with like, not a tap with a decaying tap. |
-| Order | A seeded shuffle per run, redrawn if a condition comes three times in a row | The previous trial no longer predicts the label, so the predecessor shortcut is gone. |
+| Order | Shuffled rounds, seeded per run: each of the six conditions once per round, every round in its own random order, never the same cue twice in a row | The previous trial no longer predicts the label, so the predecessor shortcut is gone. A round's last cue follows from the five before it, the price for spreading the conditions evenly over the run. |
 | Rest between trials | 12–20 s in whole seconds, uniform, a cross on screen | Less overlap with the previous response, and no fixed cycle to read the label from. |
 | Cue | One word, in the same place, size and colour for all six conditions | The cue's visual response is the same for every class. |
 | Initial and final rest | 30 s each | The baseline window, and clean rest. |
@@ -117,9 +117,10 @@ with the run designs in the dataset's `stimulus.json`.
 - **Seeded.** It takes a seed and a run number, and writes the seed, the trial order and the rest
   lengths to a log next to the capture (`sourcedata/nirsight/…_stimulus_<UTC>.json`).
 - **Balance check.** The setup screen says whether the session's runs (seed, runs 1 to N) have
-  every one of the 36 pairs, and **Next balanced seed** finds the next seed that does (about 1 in
-  120 for three runs; seed 123 is the first from 1). `uv run python -m tools.datasets.own_nirsport2`
-  prints the pair counts for a seed.
+  every one of the 30 ordered pairs of different conditions (a cue never follows itself), and
+  **Next balanced seed** finds the next seed that does (114 of 1000 seeds for three runs, about 1
+  in 9; seed 10 is the first from 1). `uv run python -m tools.datasets.own_nirsport2` prints the
+  pair counts for a seed.
 - **Screen.** One word per trial (THUMB, INDEX, MIDDLE, RING, LITTLE, REST, the marker names in
   capitals), a cross between trials, white on black, in the tab or full screen on a second
   monitor.

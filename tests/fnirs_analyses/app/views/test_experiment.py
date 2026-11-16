@@ -17,7 +17,7 @@ from fnirs_analyses.app.views.experiment import (
     setup_view,
 )
 from fnirs_analyses.core.events import MarkerEntry, MarkerMap, Role
-from fnirs_analyses.core.stimulus import Gap, Phase, RunDesign, Step, StimulusConfig
+from fnirs_analyses.core.stimulus import Gap, Phase, RunDesign, Step, StimulusConfig, TrialOrder
 from fnirs_analyses.session.stimulus import LogState, RunLog, SentTrigger
 
 MARKERS = MarkerMap(
@@ -35,10 +35,12 @@ SHUFFLED = RunDesign(
     ((3, 2), (4, 2)),
     10.0,
     Gap(2, 12.0, 20.0),
-    shuffle=True,
+    order=TrialOrder.SHUFFLED,
     end=Phase(8, 30.0),
 )
-FIXED = RunDesign("fixed", Phase(1, 5.0), ((3, 1),), 10.0, None, False, end=Phase(8, 5.0))
+FIXED = RunDesign(
+    "fixed", Phase(1, 5.0), ((3, 1),), 10.0, None, TrialOrder.LISTED, end=Phase(8, 5.0)
+)
 CONFIG = StimulusConfig("Trigger", (SHUFFLED, FIXED))
 READY = SetupInputs(
     dataset="study",
@@ -80,7 +82,7 @@ def test_a_ready_setup_can_start_and_shows_the_order() -> None:
     assert view.start_enabled
     assert view.designs == ("shuffled", "fixed")
     assert view.design == "fixed"
-    assert view.summary == "3 steps · 0:20"
+    assert view.summary == "3 steps · 0:20 · listed order"
     assert [row.cells[2].text for row in view.order.rows] == ["+", "TASK A", "+"]
     assert [row.cells[0].text for row in view.order.rows] == ["0", "5", "15"]
     assert view.order.rows[1].cells[1].text == "3 · task a"
@@ -162,3 +164,17 @@ def test_the_last_run_line_counts_what_the_session_received() -> None:
     )
     assert last_run_text(log, "x.json", 2).endswith("· the session received 2 of 3")
     assert last_run_text(log, "x.json", 5).endswith("· the session received 3 of 3")
+
+
+def test_the_summary_names_the_order_and_rounds_need_no_repeats() -> None:
+    rounds = replace(SHUFFLED, name="rounds", order=TrialOrder.ROUNDS, max_in_a_row=1)
+    config = StimulusConfig("Trigger", (rounds, SHUFFLED, FIXED))
+
+    view = setup_view(replace(READY, config=config, design="rounds", runs_in_session=1))
+    shuffled = setup_view(replace(READY, config=config, design="shuffled"))
+
+    assert view.summary.endswith(" · shuffled rounds")
+    assert shuffled.summary.endswith(" · all trials shuffled")
+    assert view.balance_enabled and shuffled.balance_enabled
+    assert "all 2 pairs" in view.balance or "of 2 pairs" in view.balance
+    assert "all 4 pairs" in shuffled.balance or "of 4 pairs" in shuffled.balance
