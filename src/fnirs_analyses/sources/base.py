@@ -31,6 +31,8 @@ class SourceInfo:
     - ``marker_source``: ``"file"``, a marker stream's name, or None when no markers can come.
     - ``length_seconds``: the recording's length for files, None for streams.
     - ``participant_age_years``: from the dataset's ``participants.tsv``; None when unknown.
+    - ``ignored_columns``: the stream's columns left out of ``channels`` because they are not raw
+      wavelength channels (a frame counter, HbO and HbR).
     """
 
     name: str
@@ -41,6 +43,7 @@ class SourceInfo:
     marker_source: str | None
     length_seconds: float | None
     participant_age_years: int | None = None
+    ignored_columns: int = 0
 
 
 @dataclass(frozen=True, slots=True, eq=False)

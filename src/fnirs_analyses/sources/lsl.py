@@ -1,7 +1,9 @@
 """LSL discovery and non-blocking input. Only this source layer imports mne-lsl.
 
-Names and markers come from the sender. No device-specific interpretation is applied.
-Inlets can be supplied directly to ``LslSource`` for tests without a network.
+Names and markers come from the sender. One rule picks the columns: when a stream mixes raw
+wavelength channels with others (Aurora's frame counter, HbO and HbR), only the raw ones are
+read (``raw_channels``). Inlets can be supplied directly to ``LslSource`` for tests without a
+network.
 """
 
 from __future__ import annotations
@@ -17,7 +19,7 @@ from typing import Any
 import numpy as np
 from mne_lsl.lsl import StreamInlet, resolve_streams
 
-from fnirs_analyses.core.channels import describe_channels
+from fnirs_analyses.core.channels import ChannelInfo, describe_channels, parse_pair
 from fnirs_analyses.sources.base import Chunk, SourceInfo
 
 CLOCK_FLAGS = ("clocksync",)
@@ -100,6 +102,21 @@ def _marker_text(item: object) -> str:
     return str(int(number)) if number.is_integer() else repr(number)
 
 
+def raw_channels(names: Sequence[str]) -> tuple[tuple[ChannelInfo, ...], tuple[int, ...] | None]:
+    """Return the channels a stream's columns give, and which columns they are (None: all).
+
+    When some columns but not all are raw wavelength channels (a pair and a wavelength, such as
+    ``S1-D1:760``), only those are kept, renamed ``S1_D1 760``: Aurora's stream adds a frame
+    counter, HbO and HbR to the raw ones. Otherwise every column is kept as named.
+    """
+    channels = describe_channels(names)
+    raw = [c for c in channels if parse_pair(c.pair) is not None and c.wavelength_nm is not None]
+    if not raw or len(raw) == len(channels):
+        return channels, None
+    kept = describe_channels([f"{c.pair} {c.measure}" for c in raw])
+    return kept, tuple(c.index for c in raw)
+
+
 def _inlet(stream: LslStream, timeout: float) -> Any:
     found = resolve_streams(
         timeout=timeout,
@@ -131,10 +148,13 @@ class LslSource:
         markers: Any = None,
         *,
         clock: Callable[[], float] = time.monotonic,
+        columns: Sequence[int] | None = None,
     ) -> None:
+        """``columns``: the stream columns ``info.channels`` describe, in order; None for all."""
         self.info = info
         self._inlet = inlet
         self._markers = markers
+        self._columns = None if columns is None else np.asarray(columns, dtype=np.intp)
         self._clock = clock
         self._last_time = -math.inf
         self._offset: float | None = None
@@ -164,18 +184,20 @@ class LslSource:
                 names[k] if k < len(names) and names[k] else f"channel {k + 1}"
                 for k in range(stream.n_channels)
             ]
+            channels, columns = raw_channels(names)
             if markers is not None:
                 marker_inlet = _inlet(markers, timeout_seconds)
             info = SourceInfo(
                 stream.name,
                 "lsl",
-                describe_channels(names),
+                channels,
                 stream.sfreq,
                 None,
                 None if markers is None else markers.name,
                 None,
+                ignored_columns=0 if columns is None else len(names) - len(columns),
             )
-            return cls(info, inlet, marker_inlet, clock=clock)
+            return cls(info, inlet, marker_inlet, clock=clock, columns=columns)
         except Exception:
             inlet.close_stream()
             if marker_inlet is not None:
@@ -223,7 +245,8 @@ class LslSource:
                     )
                 if np.any(kept):
                     times.append(stamps[kept])
-                    values.append(np.array(data, dtype=np.float64, copy=True)[kept])
+                    pulled = np.array(data, dtype=np.float64, copy=True)[kept]
+                    values.append(pulled if self._columns is None else pulled[:, self._columns])
                     self._last_time = float(stamps[kept][-1])
             if len(stamps) < PULL_SAMPLES:
                 break

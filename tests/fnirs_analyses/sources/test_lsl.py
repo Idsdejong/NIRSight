@@ -12,6 +12,7 @@ import pytest
 from mne_lsl.lsl import StreamInfo, StreamOutlet, local_clock
 
 from fnirs_analyses.core.channels import describe_channels
+from fnirs_analyses.session.capture import Capture
 from fnirs_analyses.sources import lsl
 from fnirs_analyses.sources.base import SourceInfo
 from fnirs_analyses.sources.lsl import (
@@ -120,18 +121,51 @@ def test_poll_drains_copies_drops_times_and_refreshes_clock(monkeypatch, caplog)
 
 
 def test_open_info_names_and_refusals(monkeypatch) -> None:
-    inlet = Inlet(names=["S1_D1 760", ""])
+    inlet = Inlet(names=["S1_D1 760", "S1_D1 850"])
     monkeypatch.setattr(lsl, "_inlet", lambda stream, timeout: inlet)
     source = LslSource.open(DATA, None)
-    assert source.info.channels[1].name == "channel 2"
+    assert [c.name for c in source.info.channels] == ["S1_D1 760", "S1_D1 850"]
     assert source.info.channels[0].pair == "S1_D1"
     assert source.info.montage is None and source.info.kind == "lsl"
+    assert source.info.ignored_columns == 0
+    inlet.names = ["", None]
+    assert [c.name for c in LslSource.open(DATA, None).info.channels] == [
+        "channel 1",
+        "channel 2",
+    ]
     with pytest.raises(ValueError, match="irregular"):
         LslSource.open(MARKERS, None)
     inlet.dtype = "string"
     with pytest.raises(ValueError, match="text"):
         LslSource.open(DATA, None)
     assert inlet.closed
+
+
+def test_aurora_columns_keep_only_the_raw_wavelengths(monkeypatch, tmp_path) -> None:
+    pairs = ("S1-D1", "S2-D1")
+    names = ["Frame Counter"] + [
+        f"{pair}:{measure}" for measure in ("760", "850", "HbO", "HbR") for pair in pairs
+    ]
+    stream = LslStream("Aurora", "NIRS", "aurora-id", "host", len(names), 10.0)
+    row = np.arange(len(names), dtype=np.float32)
+    inlet = Inlet([(np.stack([row, row + 100]), [1.0, 1.1])], names=names)
+    monkeypatch.setattr(lsl, "_inlet", lambda stream, timeout: inlet)
+
+    source = LslSource.open(stream, None)
+    chunk = source.poll()
+
+    info = source.info
+    assert [c.name for c in info.channels] == ["S1_D1 760", "S2_D1 760", "S1_D1 850", "S2_D1 850"]
+    assert [c.index for c in info.channels] == [0, 1, 2, 3]
+    assert info.ignored_columns == 5
+    np.testing.assert_array_equal(chunk.values, [[1, 2, 3, 4], [101, 102, 103, 104]])
+    Capture(tmp_path / "capture_nirs.snirf", info, "01").close()  # it accepts the channels
+
+
+def test_a_stream_without_raw_wavelengths_keeps_every_column() -> None:
+    hb = ["S1_D1 hbo", "S1_D1 hbr"]
+    assert lsl.raw_channels(hb)[1] is None
+    assert lsl.raw_channels(["S1_D1 760", "S1_D1 850"])[1] is None
 
 
 def test_open_uses_only_clocksync(monkeypatch) -> None:

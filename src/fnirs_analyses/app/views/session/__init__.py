@@ -167,8 +167,19 @@ def _provides(snapshot: Snapshot) -> tuple[Definition, ...]:
     positions = f"{len(info.montage.pairs)} pairs" if info.montage is not None else "none: no Hb"
     age = "unknown" if info.participant_age_years is None else f"{info.participant_age_years} years"
     length = "live stream" if info.length_seconds is None else seconds(info.length_seconds)
+    ignored = (
+        (
+            Definition(
+                "Ignored",
+                f"{info.ignored_columns} stream columns that are not raw wavelengths",
+            ),
+        )
+        if info.ignored_columns
+        else ()
+    )
     return (
         Definition("Channels", _channels(info)),
+        *ignored,
         Definition("Rate", f"{info.sfreq:.2f} Hz"),
         Definition("Length", length),
         Definition("Positions", positions),

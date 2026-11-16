@@ -79,3 +79,7 @@ def test_a_stream_session_shows_its_streams_and_has_no_positions() -> None:
     assert composed.source.kind == "LSL stream"
     assert composed.streams is not None
     assert composed.source.provides[3].text == "none: no Hb"
+    assert "Ignored" not in [line.term for line in composed.source.provides]
+    aurora = replace(stream, source=replace(stream.source, ignored_columns=97))
+    provides = session_view(aurora, SessionInputs(LslSpec(DATA, MARKERS, TARGET), kind="lsl"))
+    assert provides.source.provides[1].text == "97 stream columns that are not raw wavelengths"

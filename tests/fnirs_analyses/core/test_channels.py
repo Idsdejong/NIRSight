@@ -27,6 +27,11 @@ from fnirs_analyses.core.channels import (
         ("S1_D1 762.5 nm", "S1_D1", "762.5"),
         ("S2_D1 HbO", "S2_D1", "hbo"),
         ("  S2_D1 hbr ", "S2_D1", "hbr"),
+        ("S23-D06:750", "S23_D6", "750"),  # the XDF NIRS metadata's example label
+        ("S1 - D1 760", "S1_D1", "760"),
+        ("S1-D1: HbO", "S1_D1", "hbo"),
+        ("S1_D1760", "S1_D1760", ""),
+        ("Frame Counter", "Frame Counter", ""),
         ("aux-1", "aux-1", ""),
         ("S1_D1", "S1_D1", ""),
         ("S1_D1 dOD", "S1_D1 dOD", ""),

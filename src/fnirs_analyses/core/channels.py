@@ -1,7 +1,9 @@
 """Channel descriptions: what each column of a values array is.
 
 A channel name such as ``S1_D3 760`` is parsed into its source–detector pair (``S1_D3``) and its
-measure: a wavelength in nm (``760``) or a haemoglobin species (``hbo``, ``hbr``, ``hbt``). Names
+measure: a wavelength in nm (``760``) or a haemoglobin species (``hbo``, ``hbr``, ``hbt``). The
+pair may be written ``S1-D3`` or ``S1 - D3``, and a colon may separate the measure
+(``S1-D3:760``). Names
 that don't follow this convention keep their name as the pair and an empty measure.
 ``wavelength_columns()`` finds each pair's channel per wavelength, for every stage that combines a
 pair's wavelengths (Beer–Lambert, quality).
@@ -18,7 +20,8 @@ import numpy as np
 HB_MEASURES = ("hbo", "hbr", "hbt")
 _HB_LABELS = {"hbo": "HbO", "hbr": "HbR", "hbt": "HbT"}
 
-_CHANNEL_NAME = re.compile(r"^S(\d+)[_-]D(\d+)\s+(.+)$", re.IGNORECASE)
+# also "S1-D1:760" (the XDF NIRS metadata's example label) and "S1 - D1 760"
+_CHANNEL_NAME = re.compile(r"^S(\d+)\s*[_-]\s*D(\d+)\s*[:\s]\s*(.+)$", re.IGNORECASE)
 _PAIR = re.compile(r"^S(\d+)[_-]D(\d+)$", re.IGNORECASE)
 _WAVELENGTH = re.compile(r"^(\d+(?:\.\d+)?)\s*(?:nm)?$", re.IGNORECASE)
 
