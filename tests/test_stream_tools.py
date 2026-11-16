@@ -12,7 +12,17 @@ from fnirs_streaming.check_network import is_virtual_adapter
 from fnirs_streaming.markers import load_triggers, marker_stream_info
 from fnirs_streaming.mock_stream import mock_trigger, synthetic_sample
 from fnirs_streaming.record_stream import _write_stimuli, parse_snirf_channels
-from fnirs_streaming.replay_stream import load_fnirs_data, triggers_by_sample
+from fnirs_streaming.replay_stream import (
+    FALLBACK_TRIGGER,
+    Received,
+    aurora_layout,
+    aurora_sample,
+    load_fnirs_data,
+    trigger_frame,
+    trigger_value,
+    triggers_by_sample,
+    write_triggers,
+)
 from fnirs_streaming.session_start import consumer_summary, wait_for_start
 from fnirs_streaming.stream_info import stream_summary
 from fnirs_streaming.validate_aurora import parse_nirs_channel
@@ -167,6 +177,62 @@ def test_read_nirs_names_channels_from_measurement_list(tmp_path: Path) -> None:
     assert data.dtype == np.float32
     np.testing.assert_array_equal(data, intensity)
     assert np.isclose(sfreq, 1 / 0.256)
+
+
+# ---------------------------------------------------------------------------
+# replay_stream — the Aurora simulator
+# ---------------------------------------------------------------------------
+
+
+def test_aurora_layout_groups_wavelengths_and_adds_the_other_columns() -> None:
+    names = ["S1_D1 760", "S1_D1 850", "S2_D1 760", "S2_D1 850"]
+
+    order, labels = aurora_layout(names)
+    sample = aurora_sample(7, np.array([1.0, 2.0, 3.0, 4.0]), order)
+
+    assert order.tolist() == [0, 2, 1, 3]
+    assert labels == [
+        "Frame Counter",
+        "S1-D1:760",
+        "S2-D1:760",
+        "S1-D1:850",
+        "S2-D1:850",
+        "S1-D1:HbO",
+        "S2-D1:HbO",
+        "S1-D1:HbR",
+        "S2-D1:HbR",
+    ]
+    assert sample.tolist() == [7, 1, 3, 2, 4, 0, 0, 0, 0]
+
+
+def test_aurora_layout_refuses_what_it_cannot_lay_out() -> None:
+    with pytest.raises(ValueError, match="S2_D1 has no 850"):
+        aurora_layout(["S1_D1 760", "S1_D1 850", "S2_D1 760"])
+    with pytest.raises(ValueError, match="LAYOUT = 'file'"):
+        aurora_layout(["S1_D1 hbo", "S1_D1 hbr"])
+
+
+def test_trigger_values_and_frames_follow_aurora() -> None:
+    assert [trigger_value(raw) for raw in (3, 3.0, "9", 0, 255)] == [3, 3, 9, 0, 255]
+    assert {trigger_value(raw) for raw in (256, -1, 2.5, "rest", None, float("nan"))} == {
+        FALLBACK_TRIGGER
+    }
+    assert trigger_frame(100.0 + 12.34, 100.0, 10.0) == 123
+    assert trigger_frame(99.0, 100.0, 10.0) == 0
+
+
+def test_write_triggers_writes_one_row_per_trigger(tmp_path: Path) -> None:
+    from datetime import UTC, datetime
+
+    rows = [Received(12, 1.2, 101.2, 101.23, 3)]
+
+    path = write_triggers(rows, tmp_path, datetime(2026, 11, 16, 9, 0, tzinfo=UTC))
+
+    assert path.name == "aurora_simulator_20261116T090000Z_triggers.tsv"
+    assert path.read_text(encoding="utf-8").splitlines() == [
+        "frame\tseconds\tframe_lsl_time\tsent_lsl_time\tvalue",
+        "12\t1.200\t101.200000\t101.230000\t3",
+    ]
 
 
 # ---------------------------------------------------------------------------
