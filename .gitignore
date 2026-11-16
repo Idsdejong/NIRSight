@@ -28,6 +28,8 @@ bundles/
 /diagnostics/
 logs/
 outputs/
+# The stream recorder's output (fnirs_streaming/record_stream.py), trigger files included
+recordings/
 *.xdf
 *.snirf
 *.nirs
