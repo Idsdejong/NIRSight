@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import warnings
 from dataclasses import replace
 from pathlib import Path
 
@@ -30,6 +31,7 @@ from tools.experiments.sweep import (
     check_window_grids,
     longest_window_seconds,
     predict_causal,
+    quiet_constant_features,
     sweep,
 )
 from tools.experiments.sweep_estimate import dry_run
@@ -701,3 +703,22 @@ def test_the_dry_run_keeps_to_the_budget_rule() -> None:
 
 def test_the_causal_regime_is_replayable() -> None:
     assert CAUSAL.replayable and CAUSAL.name == "causal"
+
+
+def test_progress_silences_constant_features_even_when_their_list_wraps() -> None:
+    from sklearn.feature_selection import SelectKBest, f_classif
+
+    features = np.random.default_rng(0).normal(size=(40, 200))
+    features[:, ::2] = 1.0  # 100 constant features: numpy wraps their list onto several lines
+    classes = np.repeat([0, 1], 20)
+
+    with warnings.catch_warnings(record=True) as seen:
+        warnings.simplefilter("always")
+        quiet_constant_features()
+        SelectKBest(f_classif, k=10).fit(features, classes)
+    with warnings.catch_warnings(record=True) as unfiltered:
+        warnings.simplefilter("always")
+        SelectKBest(f_classif, k=10).fit(features, classes)
+
+    assert any("\n" in str(item.message) for item in unfiltered)  # the case that leaked
+    assert seen == []

@@ -365,6 +365,16 @@ def _replay_sample(
     return {(int(pick) // n_configurations, int(pick) % n_configurations) for pick in picks}
 
 
+def quiet_constant_features() -> None:
+    """Ignore sklearn's warnings about constant features from here on (``SelectKBest`` on a pair
+    filled with one value; it ranks them last); call it inside ``warnings.catch_warnings``.
+
+    The message lists the features as a numpy array, which wraps onto several lines when there
+    are many, so its pattern must match across newlines."""
+    for message in (r"(?s)Features .* are constant", "invalid value encountered in divide"):
+        warnings.filterwarnings("ignore", message=message, module=r"sklearn\.feature_selection")
+
+
 def _score_subject(
     splits: Sequence[Split],
     configurations: Sequence[Configuration],
@@ -378,10 +388,7 @@ def _score_subject(
     sweep. ``replayed`` holds the (split name, configuration index) pairs to replay."""
     with warnings.catch_warnings():
         if progress:
-            for message in (r"Features .* are constant", "invalid value encountered in divide"):
-                warnings.filterwarnings(
-                    "ignore", message=message, module=r"sklearn\.feature_selection"
-                )
+            quiet_constant_features()
         return _score_subject_splits(
             splits, configurations, replayed, seed, times_seconds, regime, progress
         )
