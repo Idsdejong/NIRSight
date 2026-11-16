@@ -1,0 +1,71 @@
+"""Tests for tools/datasets/own_nirsport2.py: the marker map, the designs, and the dataset."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+from fnirs_analyses.core.baseline import BaselineMarkers
+from fnirs_analyses.core.events import Role
+from fnirs_analyses.core.stimulus import draw_run, run_seconds
+from fnirs_analyses.session.dataset import list_datasets, load_config
+from fnirs_analyses.session.stimulus import load_designs, save_designs
+from tools.datasets.own_nirsport2 import (
+    DESIGNS,
+    FIXED_ORDER,
+    MARKERS,
+    PILOT,
+    RANDOM,
+    RESTING_STATE,
+    create,
+    pair_table,
+)
+
+
+def test_the_marker_map_names_every_value_and_rests_on_the_cued_trials() -> None:
+    assert [entry.value for entry in MARKERS.entries] == [str(v) for v in range(1, 10)]
+    assert MARKERS.values_with_role(Role.BASELINE) == ("1",)
+    assert MARKERS.values_with_role(Role.REST) == ("9",)
+    assert MARKERS.values_with_role(Role.TASK) == ("3", "4", "5", "6", "7")
+    assert MARKERS.name("9") == "rest"
+
+
+def test_every_design_draws_and_names_only_mapped_values() -> None:
+    mapped = {int(entry.value) for entry in MARKERS.entries}
+    for design in DESIGNS.designs:
+        steps = draw_run(design, 1, 1)
+
+        assert {step.value for step in steps} <= mapped
+
+
+def test_the_run_lengths_follow_the_protocol() -> None:
+    assert len(draw_run(RANDOM, 1, 1)) == 49
+    assert 30 + 240 + 23 * 12 + 30 <= run_seconds(draw_run(RANDOM, 1, 1)) <= 30 + 240 + 23 * 20 + 30
+    assert sum(step.cue for step in draw_run(PILOT, 1, 1)) == 12
+    assert run_seconds(draw_run(FIXED_ORDER, 1, 1)) == 350.0
+    assert run_seconds(draw_run(RESTING_STATE, 1, 1)) == 302.0
+
+
+def test_create_makes_the_dataset_once_and_keeps_a_hand_edit(tmp_path: Path) -> None:
+    lines = create(tmp_path, "own")
+
+    dataset = tmp_path / "own"
+    assert list_datasets(tmp_path) == [dataset]
+    config = load_config(dataset)
+    assert config.settings.markers == MARKERS
+    assert config.settings.baseline_rule == BaselineMarkers()
+    assert load_designs(dataset) == DESIGNS
+    assert lines[0].startswith("Created")
+    edited = type(DESIGNS)("Other", DESIGNS.designs[:1])
+    save_designs(dataset, edited)
+
+    assert create(tmp_path, "own") == [f"{dataset} exists", "Kept its stimulus.json"]
+    assert load_designs(dataset) == edited
+
+
+def test_the_pair_table_has_a_row_and_column_per_condition() -> None:
+    lines = pair_table(RANDOM, 1, 3)
+
+    assert len(lines) == 7
+    assert lines[0].split() == ["thumb", "index", "middle", "ring", "little", "rest"]
+    total = sum(int(cell) for line in lines[1:] for cell in line.split()[1:])
+    assert total == 3 * 23

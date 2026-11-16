@@ -1,0 +1,142 @@
+"""The own NIRSport2 recording (reports/own-recording-protocol.md): its marker map, its run
+designs, and the dataset they go in.
+
+``main()`` creates ``data/bids/own-nirsport2`` with ``nirsight.json`` (the marker map, the
+baseline-markers rule) and ``stimulus.json`` (the designs), each only when absent, so a hand
+edit stays. Then it prints, for ``SEED``, how often each condition follows each other one over a
+session of ``RUNS`` random runs, and the first balanced seed from ``SEED`` on. The Experiment tab
+reads the designs and draws the same runs from the same seed.
+
+Run with ``uv run python -m tools.datasets.own_nirsport2``.
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+from fnirs_analyses.core.baseline import BaselineMarkers
+from fnirs_analyses.core.events import MarkerEntry, MarkerMap, Role
+from fnirs_analyses.core.stimulus import (
+    Gap,
+    Phase,
+    RunDesign,
+    StimulusConfig,
+    balanced_seed,
+    draw_run,
+    pair_counts,
+)
+from fnirs_analyses.session.dataset import CONFIG_NAME, DatasetConfig, new_dataset, save_config
+from fnirs_analyses.session.settings import SessionSettings
+from fnirs_analyses.session.stimulus import STIMULUS_NAME, save_designs
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
+
+# EDIT THESE CONSTANTS
+ROOT = REPO_ROOT / "data" / "bids"
+NAME = "own-nirsport2"
+TASK = "tapping"
+SEED = 1
+RUNS = 3
+
+# The values of finger-tapping-2025, with 2 the pause between trials and 9 a cued rest trial. The
+# rest class is the cued rest trials (reports/paper-structure.md), so the pauses are ignored.
+MARKERS = MarkerMap(
+    (
+        MarkerEntry("1", "initial rest", Role.BASELINE),
+        MarkerEntry("2", "pause", Role.IGNORE),
+        MarkerEntry("3", "thumb", Role.TASK),
+        MarkerEntry("4", "index", Role.TASK),
+        MarkerEntry("5", "middle", Role.TASK),
+        MarkerEntry("6", "ring", Role.TASK),
+        MarkerEntry("7", "little", Role.TASK),
+        MarkerEntry("8", "final rest", Role.IGNORE),
+        MarkerEntry("9", "rest", Role.REST),
+    )
+)
+
+FINGERS = (3, 4, 5, 6, 7)
+CUED_REST = 9
+
+RANDOM = RunDesign(
+    "random",
+    Phase(1, 30.0),
+    tuple((value, 4) for value in (*FINGERS, CUED_REST)),
+    10.0,
+    Gap(2, 12.0, 20.0),
+    shuffle=True,
+    max_in_a_row=2,
+    end=Phase(8, 30.0),
+)
+PILOT = RunDesign(
+    "pilot",
+    RANDOM.start,
+    tuple((value, 2) for value in RANDOM.values),
+    RANDOM.trial_seconds,
+    RANDOM.gap,
+    shuffle=True,
+    max_in_a_row=2,
+    end=RANDOM.end,
+)
+FIXED_ORDER = RunDesign(
+    "fixed order",
+    Phase(1, 20.0),
+    tuple((value, 3) for value in FINGERS),
+    10.0,
+    Gap(2, 10.0, 10.0),
+    shuffle=False,
+    gap_around=True,
+    end=Phase(8, 20.0),
+)
+RESTING_STATE = RunDesign(
+    "resting state", Phase(1, 300.0), (), 10.0, None, shuffle=False, end=Phase(8, 2.0)
+)
+DESIGNS = StimulusConfig("Trigger", (RANDOM, PILOT, FIXED_ORDER, RESTING_STATE))
+
+
+def create(root: Path, name: str = NAME) -> list[str]:
+    """Create the dataset ``root/name`` and its two files, each only when absent; return a line
+    per thing done or kept."""
+    dataset = root / name
+    lines = []
+    if (dataset / "dataset_description.json").is_file():
+        lines.append(f"{dataset} exists")
+    else:
+        new_dataset(root, name, TASK)
+        save_config(dataset, DatasetConfig(TASK, SessionSettings(MARKERS, BaselineMarkers())))
+        lines.append(f"Created {dataset} with {CONFIG_NAME}")
+    if (dataset / STIMULUS_NAME).is_file():
+        lines.append(f"Kept its {STIMULUS_NAME}")
+    else:
+        save_designs(dataset, DESIGNS)
+        lines.append(f"Wrote {STIMULUS_NAME}: {', '.join(d.name for d in DESIGNS.designs)}")
+    return lines
+
+
+def pair_table(design: RunDesign, seed: int, runs: int) -> list[str]:
+    """Return the table of how often each condition (row) is followed by each (column) over
+    runs 1 to ``runs`` drawn with ``seed``, named by ``MARKERS``."""
+    counts = pair_counts([draw_run(design, seed, run) for run in range(1, runs + 1)])
+    names = [MARKERS.name(str(value)) for value in design.values]
+    width = max(len(name) for name in names) + 2
+    lines = [" " * width + "".join(f"{name:>{width}}" for name in names)]
+    for row, before in zip(names, design.values, strict=True):
+        cells = "".join(f"{counts.get((before, after), 0):>{width}}" for after in design.values)
+        lines.append(f"{row:<{width}}{cells}")
+    return lines
+
+
+def main() -> int:
+    """Create the dataset and print the pair table for ``SEED`` and the next balanced seed."""
+    print("\n".join(create(ROOT)))
+    print(f"\n{RANDOM.name}, seed {SEED}, runs 1–{RUNS}: row followed by column")
+    print("\n".join(pair_table(RANDOM, SEED, RUNS)))
+    seed = balanced_seed(RANDOM, RUNS, SEED)
+    print(
+        f"\nFirst seed from {SEED} with every pair: "
+        + ("none in 10 000" if seed is None else str(seed))
+    )
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
