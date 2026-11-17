@@ -22,6 +22,7 @@ from tools.experiments.last_run_held_out import (
 )
 from tools.training.training import (
     TrainingSetup,
+    balanced_logistic_regression,
     fit,
     logistic_regression,
     prepared_windows,
@@ -137,4 +138,15 @@ def test_logistic_regression_fills_a_nan_feature_and_uses_the_seed() -> None:
     model = logistic_regression(3).fit(features, classes)
 
     assert model.predict_proba(features).shape == (4, 2)
+    assert model.steps[-1][1].random_state == 3
+
+
+def test_balanced_logistic_regression_weighs_the_classes_and_fills_a_nan_feature() -> None:
+    features = np.array([[0.0, 1.0], [1.0, np.nan], [0.1, 0.9], [0.9, 0.1], [0.8, 0.2]])
+    classes = np.array([0, 1, 0, 1, 1])
+
+    model = balanced_logistic_regression(3).fit(features, classes)
+
+    assert model.predict_proba(features).shape == (5, 2)
+    assert model.steps[-1][1].class_weight == "balanced"
     assert model.steps[-1][1].random_state == 3

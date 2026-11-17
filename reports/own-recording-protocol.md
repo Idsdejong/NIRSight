@@ -28,6 +28,9 @@ passes.
 - **Device.** NIRSport2 at 10.17 Hz, the 20-pair montage over both motor cortices
   (`data/montages/sport2_optodes.tsv`), right hand. Use short-separation detectors if the lab has
   them: they cost nothing if ignored.
+  **Deviation, 17 November:** session 2's run 2 was recorded with Aurora's 16 × 16 configuration,
+  48 pairs (`sub-01_optodes.tsv`), at 5.09 Hz. A model trained on it needs the same
+  configuration in later sessions.
 - **Signal quality.** Fix optodes in the app until at most 2 of 20 pairs are flagged (SCI < 0.6 or
   CV > 15 %) and no pair over the left motor cortex (C3) is.
 - **Markers**, the values finger-tapping-2025 uses plus one:

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from fnirs_analyses.classify.model import NO_CLASS
 from fnirs_analyses.core.baseline import BaselineMarkers
 from fnirs_analyses.core.events import Role
 from fnirs_analyses.core.stimulus import TrialOrder, draw_run, run_seconds
@@ -15,6 +16,7 @@ from tools.datasets.own_nirsport2 import (
     MARKERS,
     PILOT,
     RANDOM,
+    REST_VS_TAPPING,
     RESTING_STATE,
     create,
     pair_table,
@@ -80,3 +82,11 @@ def test_the_random_runs_use_rounds_that_never_repeat_a_cue() -> None:
     diagonal = [int(line.split()[index]) for index, line in enumerate(lines[1:], start=1)]
 
     assert diagonal == [0] * 6
+
+
+def test_rest_vs_tapping_rests_on_the_cued_trials_only() -> None:
+    assert REST_VS_TAPPING.index_of("still") == 0
+    for finger in ("thumb", "index", "middle", "ring", "little"):
+        assert REST_VS_TAPPING.index_of(finger) == 1
+    for name in ("rest", "initial rest", "final rest"):
+        assert REST_VS_TAPPING.index_of(name) == NO_CLASS

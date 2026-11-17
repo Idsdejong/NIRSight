@@ -19,6 +19,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from fnirs_analyses.classify.model import Classes
 from fnirs_analyses.core.baseline import BaselineMarkers
 from fnirs_analyses.core.events import MarkerEntry, MarkerMap, Role
 from fnirs_analyses.core.stimulus import (
@@ -65,6 +66,12 @@ MARKERS = MarkerMap(
 
 FINGERS = (3, 4, 5, 6, 7)
 CUED_REST = 9
+
+# Rest vs tapping on this dataset: rest is the cued rest trials only (``still``); the rests
+# between trials follow a tap, so they are in no class.
+REST_VS_TAPPING = Classes(
+    (("rest", ("still",)), ("tapping", ("thumb", "index", "middle", "ring", "little")))
+)
 
 RANDOM = RunDesign(
     "random",

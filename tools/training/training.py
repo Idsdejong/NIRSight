@@ -260,6 +260,14 @@ def logistic_regression(seed: int) -> Estimator:
     return _with_imputer(LogisticRegression(C=1.0, max_iter=1000, random_state=seed))
 
 
+def balanced_logistic_regression(seed: int) -> Estimator:
+    """Return an unfitted logistic regression whose classes weigh the same in total
+    (``class_weight="balanced"``), for runs with far fewer windows of one class."""
+    return _with_imputer(
+        LogisticRegression(C=1.0, class_weight="balanced", max_iter=1000, random_state=seed)
+    )
+
+
 def xgboost(seed: int) -> Estimator:
     """Return unfitted gradient-boosted trees (XGBoost)."""
     # Imported here so that loading the module doesn't load xgboost. One thread keeps it
