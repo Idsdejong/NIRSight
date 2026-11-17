@@ -487,3 +487,24 @@ def test_another_datasets_recording_opens_with_that_datasets_settings_and_model(
     assert window.dataset == other.absolute()
     assert load_config(dataset).settings == SETTINGS  # saved once more before switching
     window.close()
+
+
+@pytest.mark.parametrize("restart", [False, True])
+def test_without_a_snapshot_a_dataset_source_opens_with_the_saved_settings(
+    qtbot: QtBot, folders: AppFolders, recording: Recording, dataset: Path, restart: bool
+) -> None:
+    # A session that never made a snapshot (a stream not sending yet, a file that failed) has no
+    # settings to carry over: the next one in its dataset gets the saved ones, not the defaults,
+    # which the first save would write over them.
+    save_config(dataset, DatasetConfig("motor", SETTINGS))
+    first, second = list_recordings(dataset)[:2]
+    opener = FakeOpener(recording)
+    window = MainWindow(None, FileSpec(first, MAX_SPEED), folders, opener=opener, interval_ms=10)
+    qtbot.addWidget(window)
+
+    window.open_source(None if restart else FileSpec(second, MAX_SPEED))
+
+    assert opener.calls[0][1] == SETTINGS
+    qtbot.waitUntil(lambda: window.shown >= 1, timeout=TIMEOUT_MS)
+    assert load_config(dataset).settings == SETTINGS
+    window.close()

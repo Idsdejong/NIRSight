@@ -189,20 +189,26 @@ class MainWindow(QMainWindow):
     def open_source(self, source: SourceSpec | None) -> None:
         """Start a new session on ``source`` (None: the current source again from the start, at
         the current speed); the old session stops. Within a dataset the settings and model carry
-        over; a recording of another dataset opens with that dataset's. A capture running
-        until then is finalized (Stop). With no session yet, None does nothing."""
+        over; a recording of another dataset opens with that dataset's. Without a snapshot to
+        carry over (none yet, or the session failed before its first), a dataset's source opens
+        with the dataset's saved settings, never the defaults: the first save would write those
+        over them. A capture running until then is finalized (Stop). With no session yet, None
+        does nothing."""
         if source is None and self._source is None:
             return
         latest = self._latest()
         settings = DEFAULT_SETTINGS if latest is None else latest.settings
         model = None if latest is None or latest.model is None else latest.model.path
         dataset, task = self._dataset, self._task
-        if source is not None and _dataset(source) not in (None, self._dataset):
-            dataset = _dataset(source)
+        target = self._dataset if source is None else _dataset(source)
+        loaded = target is not None and (latest is None or target != self._dataset)
+        if loaded:
+            dataset = target
             try:
                 config = load_config(dataset)
             except (OSError, ValueError) as error:
-                self._show_error(f"Could not open {source.label}: {error}", latest)
+                label = (self._source if source is None else source).label
+                self._show_error(f"Could not open {label}: {error}", latest)
                 return
             if latest is not None:
                 self._save_config(latest, force=True)
@@ -225,7 +231,7 @@ class MainWindow(QMainWindow):
             QApplication.restoreOverrideCursor()
         old, self._runner, self._source = self._runner, runner, source
         captured, self._capture = self._capture, source if isinstance(source, LslSpec) else None
-        if dataset != self._dataset:
+        if loaded:
             self._dataset, self._task, self._saved = dataset, task, None
         self._app_message = None
         self._seen = None
