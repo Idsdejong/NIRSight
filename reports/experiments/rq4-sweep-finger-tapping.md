@@ -1,12 +1,14 @@
 # RQ4 sweep on finger-tapping-2025: which choices matter for rest vs tap
 
-_Development done and its choice committed; the test hasn't run. The answer goes here once it has._
+_On the test, the configuration chosen on development scores the same as the program's default:
+0.673 against 0.672 for the 22 (paired difference +0.001, 95 % CI −0.022 to +0.024). The gain
+seen on development didn't carry over._
 
-- **Status:** development done; test pending
+- **Status:** done
 - **RQ:** RQ4 (the model comparison included); its chosen configuration feeds RQ1–RQ3
 - **Paper elements:** C4, F2 (rest-vs-tap panel), F3, R1, R2, R3
 - **Plan committed:** _this commit_
-- **Run:** development 2026-11-17 at `0795000`, clean tree; test –
+- **Run:** development 2026-11-17 at `0795000`, clean tree; test 2026-11-17 at `27b2380`, clean tree
 - **Command, development:** `uv run --extra riemann python -m tools.experiments.sweep_dataset --dataset finger-tapping-2025 --stage develop --grid refine --n-jobs 8 --out reports/experiments/data/rq4-sweep-finger-tapping/develop`
 - **Command, test:** `uv run --extra riemann python -m tools.experiments.sweep_dataset --dataset finger-tapping-2025 --stage test --grid refine --n-jobs 8 --development reports/experiments/data/rq4-sweep-finger-tapping/develop --out reports/experiments/data/rq4-sweep-finger-tapping/test`
 - **Data:** `reports/experiments/data/rq4-sweep-finger-tapping/develop/` and `.../test/`
@@ -106,7 +108,95 @@ Range of the development objective over each axis's values, the others at the mo
 
 ## Results
 
-_To be filled after the test stage._
+Run on 2026-11-17 at `27b2380` from a clean tree, against the choice committed in `8d08e0c`:
+1256 configurations on the 22 test splits. The five replayed pairs matched exactly. The default
+reproduces the run-to-run record (0.672 for the 22, 0.748 for the six).
+
+- **Chosen vs default, the 22: no difference.** 0.673 against 0.672, a paired difference of
+  +0.001 (t 95 % CI −0.022 to +0.024, Wilcoxon p = 0.87). On development the chosen
+  configuration was 3.9 pp above its model's default (0.710 against 0.671); that didn't hold.
+- **The six with good signal:** 0.777 against 0.748, +0.029 (t CI −0.014 to +0.071, bootstrap
+  +0.001 to +0.057, p = 0.16). With n = 6 this can't carry a claim.
+- **At 3 and 6 s:** for the 22 the chosen configuration is a little below the default (0.736 and
+  0.737 against 0.749 and 0.748), for the six above it (0.827 and 0.899 against 0.792 and
+  0.866). Its shorter window doesn't make the mean curve rise sooner: at t = 2 s it is 0.673
+  against the default's 0.714. It stays higher from t = 7 s on.
+- **Models (F3b):** for the 22, LDA, the linear SVM and XGBoost are within 1 pp of the overall
+  choice, none significant. The Riemannian model (−0.096, Holm p = 0.001) and MiniRocket
+  (−0.059, Holm p = 0.024) are below it; the RBF SVM and kNN are below too, but not after Holm.
+- **Specification curve (F3a):** over the 1256 configurations the test objective runs from 0.489
+  to 0.696 (median 0.572). Development and test means correlate with r = 0.94, so the sweep ranks
+  configurations consistently, but the default already sits near the top: the best configuration
+  on the test is 2.4 pp above it.
+
+The tables come from `tools.experiments.sweep_report`; the paper's numbers are in `numbers.tex`.
+
+| Pool | Group | n | Mean over 1–10 s (95 % CI) | t = 3 s | t = 6 s |
+|---|---|---:|---|---|---|
+| lda | all | 22 | 0.678 (0.626–0.730) | 0.749 (0.693–0.805) | 0.738 (0.653–0.824) |
+| lda | included | 6 | 0.780 (0.724–0.836) | 0.850 (0.777–0.922) | 0.899 (0.856–0.943) |
+| logistic | all | 22 | 0.673 (0.619–0.727) | 0.736 (0.680–0.791) | 0.737 (0.653–0.821) |
+| logistic | included | 6 | 0.777 (0.718–0.837) | 0.827 (0.700–0.955) | 0.899 (0.814–0.985) |
+| svm | all | 22 | 0.663 (0.610–0.717) | 0.705 (0.649–0.762) | 0.742 (0.658–0.825) |
+| svm | included | 6 | 0.776 (0.716–0.836) | 0.799 (0.706–0.891) | 0.911 (0.808–1.013) |
+| xgboost | all | 22 | 0.682 (0.629–0.736) | 0.726 (0.667–0.785) | 0.762 (0.683–0.840) |
+| xgboost | included | 6 | 0.766 (0.711–0.820) | 0.805 (0.691–0.919) | 0.911 (0.826–0.996) |
+| rbf_svm | all | 22 | 0.647 (0.588–0.706) | 0.722 (0.656–0.788) | 0.696 (0.595–0.797) |
+| rbf_svm | included | 6 | 0.752 (0.688–0.817) | 0.789 (0.653–0.925) | 0.866 (0.754–0.979) |
+| knn | all | 22 | 0.636 (0.593–0.678) | 0.682 (0.627–0.738) | 0.690 (0.627–0.753) |
+| knn | included | 6 | 0.721 (0.653–0.790) | 0.771 (0.676–0.867) | 0.810 (0.705–0.916) |
+| riemann | all | 22 | 0.577 (0.539–0.614) | 0.589 (0.543–0.636) | 0.614 (0.545–0.682) |
+| riemann | included | 6 | 0.622 (0.539–0.706) | 0.587 (0.448–0.725) | 0.715 (0.588–0.841) |
+| minirocket | all | 22 | 0.614 (0.581–0.646) | 0.609 (0.556–0.662) | 0.646 (0.590–0.702) |
+| minirocket | included | 6 | 0.668 (0.612–0.723) | 0.672 (0.568–0.776) | 0.743 (0.724–0.763) |
+| overall | all | 22 | 0.673 (0.619–0.727) | 0.736 (0.680–0.791) | 0.737 (0.653–0.821) |
+| overall | included | 6 | 0.777 (0.718–0.837) | 0.827 (0.700–0.955) | 0.899 (0.814–0.985) |
+| default | all | 22 | 0.672 (0.629–0.716) | 0.749 (0.702–0.796) | 0.748 (0.677–0.819) |
+| default | included | 6 | 0.748 (0.687–0.810) | 0.792 (0.688–0.897) | 0.866 (0.816–0.916) |
+
+Paired, on the mean over t = 1–10 s; Wilcoxon two-sided, Holm over the model comparisons within each group:
+
+| Comparison | Group | n | Mean difference | t 95 % CI | Bootstrap 95 % CI | p | p (Holm) |
+|---|---|---:|---:|---|---|---:|---:|
+| overall minus default | all | 22 | +0.001 | -0.022 to +0.024 | -0.020 to +0.022 | 0.871 | 0.871 |
+| lda minus overall | all | 22 | +0.005 | -0.009 to +0.019 | -0.008 to +0.018 | 0.495 | 0.989 |
+| svm minus overall | all | 22 | -0.010 | -0.021 to +0.002 | -0.020 to +0.001 | 0.101 | 0.303 |
+| xgboost minus overall | all | 22 | +0.009 | -0.019 to +0.038 | -0.016 to +0.038 | 0.987 | 0.989 |
+| rbf_svm minus overall | all | 22 | -0.026 | -0.050 to -0.002 | -0.049 to -0.006 | 0.038 | 0.189 |
+| knn minus overall | all | 22 | -0.037 | -0.070 to -0.004 | -0.068 to -0.007 | 0.048 | 0.190 |
+| riemann minus overall | all | 22 | -0.096 | -0.136 to -0.057 | -0.134 to -0.062 | 0.000 | 0.001 |
+| minirocket minus overall | all | 22 | -0.059 | -0.093 to -0.026 | -0.091 to -0.029 | 0.004 | 0.024 |
+| overall minus default | included | 6 | +0.029 | -0.014 to +0.071 | +0.001 to +0.057 | 0.156 | 0.156 |
+| lda minus overall | included | 6 | +0.003 | -0.050 to +0.056 | -0.030 to +0.043 | 1.000 | 1.000 |
+| svm minus overall | included | 6 | -0.001 | -0.035 to +0.033 | -0.023 to +0.021 | 0.938 | 1.000 |
+| xgboost minus overall | included | 6 | -0.012 | -0.066 to +0.043 | -0.041 to +0.031 | 0.438 | 1.000 |
+| rbf_svm minus overall | included | 6 | -0.025 | -0.071 to +0.022 | -0.057 to +0.009 | 0.312 | 1.000 |
+| knn minus overall | included | 6 | -0.056 | -0.106 to -0.006 | -0.092 to -0.023 | 0.062 | 0.312 |
+| riemann minus overall | included | 6 | -0.155 | -0.267 to -0.043 | -0.235 to -0.080 | 0.031 | 0.219 |
+| minirocket minus overall | included | 6 | -0.109 | -0.190 to -0.029 | -0.170 to -0.057 | 0.031 | 0.219 |
+
+Mean balanced accuracy against time since onset:
+
+| t (s) | overall_all | default_all | overall_included | default_included |
+|---:|---:|---:|---:|---:|
+| -5 | 0.245 | 0.231 | 0.111 | 0.110 |
+| -4 | 0.266 | 0.256 | 0.111 | 0.139 |
+| -3 | 0.290 | 0.319 | 0.106 | 0.197 |
+| -2 | 0.337 | 0.366 | 0.189 | 0.254 |
+| -1 | 0.418 | 0.455 | 0.341 | 0.376 |
+| 0 | 0.492 | 0.514 | 0.442 | 0.467 |
+| 1 | 0.606 | 0.609 | 0.598 | 0.597 |
+| 2 | 0.673 | 0.714 | 0.715 | 0.765 |
+| 3 | 0.736 | 0.749 | 0.827 | 0.792 |
+| 4 | 0.741 | 0.775 | 0.860 | 0.854 |
+| 5 | 0.760 | 0.775 | 0.899 | 0.894 |
+| 6 | 0.737 | 0.748 | 0.899 | 0.866 |
+| 7 | 0.714 | 0.682 | 0.905 | 0.810 |
+| 8 | 0.667 | 0.635 | 0.827 | 0.748 |
+| 9 | 0.582 | 0.547 | 0.665 | 0.625 |
+| 10 | 0.514 | 0.488 | 0.575 | 0.530 |
+
+Specification curve, 1256 configurations, mean test objective over all subjects: min 0.489, median 0.572, max 0.696; Pearson r between development and test means 0.94.
 
 ## Deviations
 
@@ -146,4 +236,11 @@ _To be filled after the test stage._
 
 ## Limits
 
-_To be filled after the test stage._
+- **Fixed timing.** Before onset (t = −5 … 0 s) the chosen configuration's curve is below chance
+  (0.25 to 0.49), as the default's is (0.23 to 0.51), and at t = 1 s both are at 0.61. Nothing
+  there suggests it scores by tracking the 20 s cycle, and its 4 s window is shorter than the
+  default's 10 s. Step 5 checks the choice on jittered timing.
+- **The six.** With n = 6 a Wilcoxon test can't go below p = 0.031; their results are descriptive.
+- **Development and test share people and a run.** The 16 development subjects are among the 22,
+  and run 1 is the training run in both stages; only the scored run (2, not 3) is new.
+- **One dataset and one label scheme** (L1, rest vs tap).
