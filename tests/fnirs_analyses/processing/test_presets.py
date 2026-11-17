@@ -20,6 +20,7 @@ from fnirs_analyses.processing.moving_average import MovingAverageParams
 from fnirs_analyses.processing.presets import (
     BUILT_IN_PRESETS,
     REFERENCE,
+    SWEEP,
     TS_INSPIRED,
     Preset,
     StageSettings,
@@ -59,7 +60,17 @@ def test_reference_is_the_spec_chain() -> None:
     ]
     assert BEER_LAMBERT.params == BeerLambertParams("prahl", ((760, 6), (850, 6)))
     assert REFERENCE.stages[2].params == BandPassParams(0.01, 0.2, 2)
-    assert BUILT_IN_PRESETS == {"Reference": REFERENCE, "TS-inspired": TS_INSPIRED}
+    assert BUILT_IN_PRESETS == {
+        "Reference": REFERENCE,
+        "TS-inspired": TS_INSPIRED,
+        "Sweep preset": SWEEP,
+    }
+
+
+def test_the_sweep_preset_is_reference_with_the_high_pass_at_0_02_hz() -> None:
+    assert SWEEP.stages[:2] == REFERENCE.stages[:2]
+    assert (SWEEP.stages[2].kind, SWEEP.stages[2].method) == ("butterworth", "standard")
+    assert SWEEP.stages[2].params == BandPassParams(0.02, 0.2, 2)
 
 
 def test_ts_inspired_is_ts_default_preprocessing() -> None:

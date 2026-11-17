@@ -108,6 +108,10 @@ stage sits where its kind allows. The pipeline exposes four taps, each with its 
   - `TS_INSPIRED`: TS 2.2's default preprocessing: optical density's and Beer–Lambert's
     `ts_implementation` (scale 200, distances from the positions, the age required), the moving average (low-pass
     order 2 at 0.4 Hz, high-pass order 2 at 0.03 Hz).
+  - `SWEEP` ("Sweep preset"): `REFERENCE` with the band-pass at 0.02–0.2 Hz, SOS order 2: the
+    signal the [RQ4 sweep](../../reports/experiments/rq4-sweep-finger-tapping.md) chose on
+    finger-tapping-2025's development runs. On its test runs that choice scored the same as the
+    default.
 - **Preset editing** (`processing/preset_editing.py`, for the Pipeline tab): pure functions from a
   preset to a changed one (insert, remove, move, enable, method, parameter; the kinds that may be
   inserted at a position). A change that breaks the chain raises `ValueError`; a new method keeps

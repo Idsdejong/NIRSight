@@ -108,7 +108,7 @@ baseline controls. The bar at the bottom shows the session's newest message. Res
 placeholder for its later milestone.
 
 Pipeline edits the view preset. It starts with the view preset, or with a built-in (Reference,
-TS-inspired) chosen under "Start from". Each stage card picks a method (Standard, TS implementation,
+TS-inspired, Sweep preset) chosen under "Start from". Each stage card picks a method (Standard, TS implementation,
 DSPFilters) and shows its parameters, its status (standard, verified, unverified) and its
 assumed parts. Add, move, turn off or remove filter stages; optical density and Beer–Lambert
 always stay. The frequency response shows each filter's gain and the whole chain's, against the

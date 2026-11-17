@@ -67,8 +67,9 @@ def test_the_tab_starts_with_the_view_preset(tab: PipelineTab) -> None:
     assert [button.entry.name for button in tab.sidebar.buttons()] == [
         "Reference",
         "TS-inspired",
+        "Sweep preset",
     ]
-    assert [button.isChecked() for button in tab.sidebar.buttons()] == [True, False]
+    assert [button.isChecked() for button in tab.sidebar.buttons()] == [True, False, False]
     assert not tab.actions.apply_button.isEnabled()
     assert len(tab.frequency_response.plot.curves) == 2
 
@@ -84,7 +85,7 @@ def test_starting_from_a_built_in_and_editing_it_then_apply_sends_it(
     draft = tab.editing.draft
     assert draft.preset.name == "TS-inspired (edited)"
     assert draft.preset.stages[2].params.high_pass_hz == 0.05
-    assert [button.isChecked() for button in tab.sidebar.buttons()] == [False, False]
+    assert [button.isChecked() for button in tab.sidebar.buttons()] == [False, False, False]
     tab.actions.apply_button.click()
     assert sent == [SetViewPreset(draft.preset)]
 
@@ -143,5 +144,5 @@ def test_revert_goes_back_to_the_view_preset(tab: PipelineTab) -> None:
     tab.actions.revert_button.click()
 
     assert tab.editing.draft.preset == REFERENCE
-    assert [button.isChecked() for button in tab.sidebar.buttons()] == [True, False]
+    assert [button.isChecked() for button in tab.sidebar.buttons()] == [True, False, False]
     assert not tab.actions.revert_button.isEnabled()

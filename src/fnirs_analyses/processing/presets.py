@@ -21,6 +21,7 @@ from fnirs_analyses.core.json_files import (
     require_text,
 )
 from fnirs_analyses.processing.base import Method, PipelineContext, Stage, TapInfo
+from fnirs_analyses.processing.filters import BandPassParams
 from fnirs_analyses.processing.params import params_from_dict, params_to_dict
 from fnirs_analyses.processing.registry import StageKind, stage_kind
 
@@ -206,4 +207,16 @@ TS_INSPIRED = Preset(
         StageSettings("moving_average"),
     ),
 )
-BUILT_IN_PRESETS: dict[str, Preset] = {preset.name: preset for preset in (REFERENCE, TS_INSPIRED)}
+# The signal the RQ4 sweep chose (docs/program/methods.md): Reference with the high-pass at
+# 0.02 Hz. On the sweep's test runs it scored the same as the default; a choice, not an optimum.
+SWEEP = Preset(
+    "Sweep preset",
+    (
+        StageSettings("optical_density"),
+        StageSettings("beer_lambert"),
+        StageSettings("butterworth", params=BandPassParams(0.02, 0.2, 2)),
+    ),
+)
+BUILT_IN_PRESETS: dict[str, Preset] = {
+    preset.name: preset for preset in (REFERENCE, TS_INSPIRED, SWEEP)
+}

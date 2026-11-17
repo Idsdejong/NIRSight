@@ -50,6 +50,7 @@ def test_the_built_ins_are_listed_with_the_draft_and_the_view_preset(snapshot: S
     assert [(entry.name, entry.detail, entry.selected) for entry in view.start_from] == [
         ("Reference", "3 stages · view preset", False),
         ("TS-inspired", "3 stages", True),
+        ("Sweep preset", "3 stages", False),
     ]
     assert view.note.endswith(
         "recomputes the whole history (50.0 s) as a live run with it would have."

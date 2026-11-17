@@ -461,7 +461,7 @@ Built from `app/views/pipeline/` (`draft`, `sidebar`, `stages`, `frequency_respo
 - **The draft** starts as the session's view preset. Nothing reaches the session until "Apply and
   recompute" (`SetViewPreset`), which recomputes the history. Revert goes back to the view preset.
   The first edit that changes a built-in's stages names it "<name> (edited)".
-- **Sidebar:** "Start from" lists the built-in presets (Reference, TS-inspired), each with a muted
+- **Sidebar:** "Start from" lists the built-in presets (Reference, TS-inspired, Sweep preset), each with a muted
   detail ("3 stages · view preset", "1 unverified"); the one the draft equals is outlined.
   Choosing one replaces the draft. A note says that applying recomputes the history. The design's "Open in TS" box is dropped: the exports answered its questions, and each stage
   card shows its assumed parts.

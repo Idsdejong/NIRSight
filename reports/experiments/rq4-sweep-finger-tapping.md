@@ -130,6 +130,9 @@ reproduces the run-to-run record (0.672 for the 22, 0.748 for the six).
   on the test is 2.4 pp above it.
 
 The tables come from `tools.experiments.sweep_report`; the paper's numbers are in `numbers.tex`.
+The chosen signal (Butterworth 0.02–0.2 Hz, order 2) is the program's built-in "Sweep preset"
+(`SWEEP` in `processing/presets.py`); the window, features and classifier belong to a model, not
+a preset.
 
 | Pool | Group | n | Mean over 1–10 s (95 % CI) | t = 3 s | t = 6 s |
 |---|---|---:|---|---|---|
