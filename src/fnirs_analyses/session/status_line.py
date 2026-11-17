@@ -87,7 +87,7 @@ def _marker(snapshot: Snapshot) -> str:
 
 def _model(model: ModelStatus) -> list[str]:
     """Return the model's parts: why it can't run, its warm-up, or its prediction (the last one
-    while it waits for the baseline) and scores."""
+    while it waits for the baseline or between trials) and scores."""
     if model.state is ModelState.BLOCKED:
         return [f"model blocked: {model.blocked_reason}"]
     if model.state is ModelState.WARMING_UP:
@@ -96,11 +96,14 @@ def _model(model: ModelStatus) -> list[str]:
         return [f"warming up, first prediction at {model.first_prediction_seconds:.1f} s"]
     parts = ["stopped"] if model.state is ModelState.STOPPED else []
     names = model.info.classes.names
-    if model.state is ModelState.WAITING:
+    if model.state in (ModelState.WAITING, ModelState.BETWEEN_TRIALS):
         now = model.now
-        parts.append("waiting for the baseline")
-        name = names[now.predicted]
-        parts.append(f"last {name} P {now.probability:.2f} at {now.end_seconds:.1f} s")
+        parts.append(
+            "waiting for the baseline" if model.state is ModelState.WAITING else "between trials"
+        )
+        if now is not None:
+            name = names[now.predicted]
+            parts.append(f"last {name} P {now.probability:.2f} at {now.end_seconds:.1f} s")
     elif model.now is not None:
         now = model.now
         parts.append(

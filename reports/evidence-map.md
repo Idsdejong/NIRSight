@@ -60,7 +60,7 @@ Steps are those of the plan's [order of work](paper-structure.md#order-of-work).
 | M5 | All processing causal; everything learned is fitted on training data only | L4 | Fixed |
 | M6 | Feature selection inside the estimator (`select_best`), fitted on training windows | L4 | Fixed |
 | M7 | RQ3 regimes use the chosen configuration, not retuned | One change at a time; the result is a lower bound | Fixed |
-| M8 | Reported label schemes: L1, L2b and L4, each with a chance level of 50 %; curves from −5 to 10 s, the part before onset as the control | In L2 and L3 the rest class can carry the margin; before onset no response to the current trial exists | Fixed |
+| M8 | Reported label schemes: L1, L2b and L4, each with a chance level of 50 %; curves from −5 to 10 s, the part before onset as the control, computed offline on every window (the app predicts only during trials) | In L2 and L3 the rest class can carry the margin; before onset no response to the current trial exists | Fixed |
 
 ## Literature claims
 

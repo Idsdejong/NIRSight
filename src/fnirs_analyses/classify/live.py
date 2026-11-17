@@ -5,6 +5,11 @@ model classifies that signal. A ``WindowCutter`` cuts the windows, as in trainin
 window gives one prediction, appended to a ``PredictionLog`` and never revised. A model never
 predicts over its training data: on a recording it was trained on, it starts at
 ``ModelInfo.held_out_from``.
+
+With markers, a model predicts only during trials: on the ends whose marker in force has a name in
+one of its classes (``windows.in_trial``), the windows it was trained on. A window still holds the
+W s before its end, so one early in a trial reads some of the time before the onset, as in
+training. Without markers it predicts on every end.
 """
 
 from __future__ import annotations
@@ -17,7 +22,9 @@ import numpy as np
 from fnirs_analyses.classify.feature_stream import WindowCutter
 from fnirs_analyses.classify.model import Model
 from fnirs_analyses.classify.predictions import PredictionLog, Predictions
+from fnirs_analyses.classify.windows import in_trial
 from fnirs_analyses.core.channels import ChannelInfo
+from fnirs_analyses.core.events import Marker
 
 
 class LiveModel:
@@ -26,9 +33,9 @@ class LiveModel:
 
     ``tap_channels`` are the channels of the tap the model reads, in column order. Only ends
     ``≥ from_seconds`` are issued (held-out time: the end of the recording's trained span + W).
-    A rebuild (a new baseline window, a recomputed signal, unblocked) gets the previous log and
-    the tap's history again; only ends after the log's last end are issued. Raises what
-    ``WindowCutter`` raises.
+    ``push`` with markers issues only the ends in a trial. A rebuild (a new baseline window, a
+    recomputed signal, unblocked) gets the previous log and the tap's history again; only ends
+    after the log's last end are issued. Raises what ``WindowCutter`` raises.
     """
 
     def __init__(
@@ -81,14 +88,21 @@ class LiveModel:
         *,
         arrival_times: np.ndarray | None = None,
         now: float = math.nan,
+        markers: Sequence[Marker] | None = None,
     ) -> Predictions:
         """Push the tap's ``times (k,)`` and ``rows (k, n_tap_channels)``.
 
         Return the predictions this chunk completed, also appended to the log. ``arrival_times``
         ``(k,)`` and ``now`` are on the session clock; the lag of a prediction is ``now`` minus
         the arrival of the first sample with ``t ≥ e``. Without them the lag is NaN.
+
+        ``markers`` (translated, in time order) limit the predictions to the ends in a trial; the
+        others are skipped for good. None predicts on every end.
         """
         ends, features = self._cutter.push(times, rows)
+        if markers is not None and len(ends):
+            keep = in_trial(self._model.info.classes, markers, ends)
+            ends, features = ends[keep], features[keep]
         if len(ends) == 0:
             return Predictions.empty(self._log.n_classes)
         if self._mask.any():

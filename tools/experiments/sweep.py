@@ -17,6 +17,10 @@ chooses from the stored curves with no retraining; the launcher applies it.
   (``SignalCache``), and kept for that subject's job only, so its splits share them.
 - **Identity:** in every run, a seeded random sample of split × configuration pairs is replayed
   in a headless session; any prediction that differs fails the run.
+- **Every window:** the sweep predicts on every window and scores from −5 s
+  (``within_trial=False``), as when its record was committed: the pre-onset part is its
+  fixed-timing check. A session with markers predicts only during trials, so the replay compares
+  those; on rest vs tap the two scorings agree over t = 1–10 s.
 - **Regimes:** ``CAUSAL`` is the program's own. Another way to produce test predictions is one more
   ``Regime``; one with no session to compare with sets ``replayable`` False.
 """
@@ -148,7 +152,8 @@ def predict_causal(
         _estimator_factory(configuration, train, split),
         seed,
     )
-    return RegimeOutput(held_out_predictions(model, signals.windows(split.test, setup)), model)
+    test = signals.windows(split.test, setup)
+    return RegimeOutput(held_out_predictions(model, test, every_window=True), model)
 
 
 CAUSAL = Regime("causal", predict_causal, replayable=True)
@@ -348,8 +353,16 @@ def replay_pair(
     configuration exactly."""
     setup = configuration.setup
     status = replay(output.model, split.test, setup, folder)
+    windows = signals.windows(split.test, setup)
+    predictions = output.predictions
+    issued = np.isin(predictions.ends, windows.ends[windows.in_trial])  # what a session issues
     check_against_session(
-        output.predictions,
+        Predictions(
+            predictions.ends[issued],
+            predictions.probabilities[issued],
+            predictions.issued_times[issued],
+            predictions.lag_seconds[issued],
+        ),
         status,
         setup.classes,
         signals.prepared(split.test, setup).translated_markers,
@@ -434,6 +447,7 @@ def _score_subject_splits(
                     configuration.setup.classes,
                     split.test_trials,
                     times_seconds,
+                    within_trial=False,
                 )
                 scores.append(
                     ConfigurationScore(

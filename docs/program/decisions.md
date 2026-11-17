@@ -17,7 +17,7 @@ development documentation.
 | Datasets | A BIDS dataset under `data/bids/` is the working context (M13.11): its recordings, its program settings in `nirsight.json`, its models in `derivatives/nirsight/models/`. The session stays dataset-free; the app loads a dataset's config to open a recording and saves it when the settings or the model change. |
 | Presets | Built-in presets in code (`REFERENCE`, `TS_INSPIRED`, `SWEEP`), read-only. There are no preset files (M13.5): the Pipeline tab edits the view preset, starting from it or a built-in. A preset is one ordered list of stages, optical density and Beer–Lambert included; each stage has a kind and a method (`standard`, `ts_implementation`, `dspfilters`, …) with its own parameters. A `ts_implementation` method computes what Turbo-Satori 2.2.2 computes where TS's algorithm differs from our standard one; until a method is written it is a placeholder. The view preset drives Signals and Response; quality uses raw intensities, so its flags don't depend on the preset. The model classifies the view preset's signal, the one shown; the preset in its model file records what it was trained with, and a different view preset gives a warning. |
 | Turbo-Satori | **Naming:** the Turbo-Satori name appears in code and the GUI only where we follow TS's specification and our own method differs (method `ts_implementation`, module `<kind>_ts_implementation.py`), and for TS's preset (`TS_INSPIRED`). Where TS's algorithm is the only one we have, it carries the plain name: the moving average, the EMA and the linear detrend are the `standard` methods of their kinds and are the same as TS's; only these docs say so ([method rules](methods.md#method-rules)). The methods that follow TS reproduce its deliberate behaviour, odd constants and float32 settings included, and are checked against TS exports. Where TS's code shows nothing, a method uses the published default and lists it as assumed. A TS bug is not reproduced unless the user asks for it as a separate method. The participant's age comes from `participants.tsv` and the processing sample rate is a session setting. There is no default age and no fixed distance (M13.6): without an age, Beer–Lambert's TS implementation is unavailable, and distances always come from the positions. |
-| Classification | Training happens in Python (scripts and batch). The app loads **one model at a time** and predicts every step. Loading another model replaces it. The engine keeps one `LiveModel` per model, so several can run at once later. |
+| Classification | Training happens in Python (scripts and batch). The app loads **one model at a time** and predicts every step. Loading another model replaces it. The engine keeps one `LiveModel` per model, so several can run at once later. With markers it predicts only during trials ([below](#predictions-only-during-trials-2026-11-17)). |
 | Model checks | A mismatch the model can't run with blocks it: channels, wavelengths, rate, a view pipeline without the model's tap. A setting that shapes the signal differently from training (the baseline rule, the view preset, the processing sample rate) gives a warning and the model runs: one pipeline per session, and the user picks a preset that fits the model. Channels flagged bad at baseline do not block: they are filled from training statistics and listed. A model never tests on its trained time: it records the recordings and spans it was trained on, and on such a recording it predicts only after the span; when nothing is left, it is blocked. Recordings are matched on the dataset folder name and the BIDS entities, nothing more. |
 | Scoring | Whenever the markers, translated by the marker map, include names in the model's classes; otherwise off with a message, and Classify shows predictions only. |
 | Label timing | A window's label is read at `e − D`, and those label times sit half a step off the baseline end, `b + (k + ½)·S`. Experiments put markers on whole steps after the baseline, so no label time lands on a marker, where sample snapping would decide the label by chance (M9.1; see [reference-run evidence](../development/experiments/reference-run.md)). It is a rule of the grid, not a model setting. |
@@ -32,6 +32,22 @@ Grading is trial-locked from the onset everywhere: the app, the headless status 
 experiment tools score with one set of functions. The app's balanced accuracy is the objective
 experiments select by, so the app and a paper show the same number, and the own recording's online
 runs are graded exactly as the replays are. See [scoring](specification.md#classification).
+
+## Predictions only during trials (2026-11-17)
+
+With a marker source (a marker stream, or a file with markers), a model predicts only on the window
+ends where the marker in force has a name in one of its classes: the windows it was trained on.
+Between trials (a rest in no class, the initial and final rest, before the first trial) there is
+no right answer, so nothing is predicted and nothing is scored. A trial is scored from its own
+predictions only, from its onset to its end. Without a marker source the model predicts every
+window and scoring is off, as before. The marker map in force when a window completes decides;
+predictions are never revised, so a map change applies to later windows only.
+
+The paper's pre-onset control (a score before the onset measures what the order or the timing
+gives away) needs predictions outside trials, so it stays offline: the experiment tools can
+predict on every window and score from −5 s (`every_window`, `within_trial=False`). The RQ4 sweep
+does both, as when its record was committed; on rest vs tap the two scorings agree over
+t = 1–10 s.
 
 ## Repository separation (2026-10-30)
 

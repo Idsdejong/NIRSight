@@ -363,6 +363,15 @@ issues a prediction per grid end and
 appends it (end time, probabilities, issued time on the session clock, lag) to a prediction log,
 which is never revised (rule 6).
 
+- **Only during trials, with markers.** When the session has a marker source (a marker stream, or
+  a file with markers), the model predicts only on the ends where the marker in force, translated
+  by the marker map, has a name in one of its classes (`windows.in_trial`): the windows it was
+  trained on. Between trials, before the first trial and in a rest in no class, it issues nothing
+  and the model's state is "between trials". A window still holds the W s before its end, so one
+  early in a trial reads some time before the onset, as in training. Without a marker source it
+  predicts on every end. The map in force when a window completes decides, so a map change applies
+  to later windows only ([decision](decisions.md#predictions-only-during-trials-2026-11-17)).
+
 - **Trained time is never tested.** A file replay knows its recording by the dataset's folder
   name and the file's BIDS entities (`recording_ref`); a stream has none. On a recording the
   model was trained on, the live model issues only ends `e ≥ until + W` (the trained span's end
@@ -379,8 +388,8 @@ which is never revised (rule 6).
 - A model predicts one window at a time, since BLAS rounds a batch of rows differently from single
   rows; so a window's probabilities don't depend on the chunking.
 
-**Warm-up.** No prediction until the baseline is complete and the first window is full: the first
-prediction is at the first grid end (30.5 s for a 20 s baseline, a 10 s window, a 1 s step and a
+**Warm-up.** No prediction until the baseline is complete and the first window is full (and, with
+markers, a trial has begun): the first prediction is at the first grid end (30.5 s for a 20 s baseline, a 10 s window, a 1 s step and a
 5 s delay). On a recording the model was trained on, it is the first grid end at or after the
 trained span's end + W (260.5 s for a span ending at 250 s). The snapshot has both: the first grid
 end (`first_end_seconds`, the grid's anchor) and the first prediction
@@ -394,15 +403,20 @@ without markers, or when no name matches, scoring is off and says why.
 Grading is trial-locked from the onset, in the app and in the experiment tools alike
 ([decision](decisions.md#grading-2026-11-04)).
 
-- **Trials** (`score_trials`): every marker whose name is in a class is a trial. At `t` s since its
-  onset (−5 … 15 s in 1 s steps) it takes the latest prediction with end `≤ onset + t`, which is
-  what a live user had at that moment. A trial counts at `t` once such a prediction exists and the
-  log has reached `onset + t`, so the number of trials per `t` can differ: a trial near the first
-  prediction or at the end of the log counts at some times only. Per `t`: the balanced accuracy
-  (mean recall over the classes with a trial at that `t`; NaN without one), the recall per class
-  and the number of trials. It doesn't read the block rule, so a trial is scored past its next
-  marker too. This is one definition for the app and the experiment tools
-  ([development tools](../development/tools.md#experiments)).
+- **Trials** (`score_trials`): every marker whose name is in a class is a trial; it ends at the
+  next strictly later marker of any name. At `t` s since its onset (−5 … 15 s in 1 s steps) it
+  takes the latest prediction with end `≤ onset + t`, which is what a live user had at that moment.
+  A trial counts at `t` only with a prediction issued during it (`onset ≤ end < next onset`) and
+  for `t` up to its length rounded to whole seconds (markers snap to samples: a 10 s block lasts
+  9.97–10.23 s at 3.91 Hz), so nothing before the onset or after the trial is scored. A running
+  trial counts up to the log's newest end; a completed one's predictions are final, so it counts
+  past it too. So the number of trials per `t` can differ: a trial near the first prediction or
+  at the end of the log counts at some times only. Per `t`: the balanced accuracy (mean recall over
+  the classes with a trial at that `t`; NaN without one), the recall per class and the number of
+  trials. This is one definition for the app and the experiment tools
+  ([development tools](../development/tools.md#experiments)). The paper's pre-onset control is
+  offline only (`within_trial=False`): any latest prediction, from −5 s and past the trial, over
+  predictions on every window.
 - **The objective** (`selection_objective`): the mean of that balanced accuracy over t = 1–10 s, both
   included; NaN while a time in it has no trial. It is the app's balanced accuracy, and what
   experiments select by. Chance is 1 / number of classes.
@@ -422,7 +436,8 @@ Grading is trial-locked from the onset, in the app and in the experiment tools a
   `e_i` and at the next end `e_{i+1}` (which may lie past the block); the value is `e_i − onset`.
   The search starts at the onset itself.
   - "already ⟨class⟩" when the switch is found at the block's first end and the prediction at the
-    last end before the onset was already the expected class.
+    last end before the onset was already the expected class, in the block right before (not in
+    an earlier trial across a rest without predictions).
   - "never" when the block is complete and no such end exists; "pending" while it may still come.
   - The median switch delay uses the numeric values of completed blocks only.
 

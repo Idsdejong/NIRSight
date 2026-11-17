@@ -201,13 +201,17 @@ class QualityStatus:
 
 
 class ModelState(StrEnum):
-    """Where the loaded model is: blocked, warming up, running, waiting or stopped."""
+    """Where the loaded model is: blocked, warming up, running, between trials, waiting or
+    stopped."""
 
     BLOCKED = "blocked"  # a model check failed
     WARMING_UP = "warming up"  # no prediction yet
     # predictions began, then the baseline window became unknown: nothing is predicted until it
     # resolves; earlier predictions and scores stay
     WAITING = "waiting for the baseline"
+    # with markers, past the warm-up, and the marker in force now is in no class: the model
+    # predicts again at the next trial
+    BETWEEN_TRIALS = "between trials"
     RUNNING = "running"
     STOPPED = "stopped"  # by StopModel; its predictions stay
 
@@ -257,6 +261,7 @@ class ModelStatus:
     - ``scoring_off``: why there are no scores (no markers, or none whose name is a class
       label).
     - ``behaviour``: the share per class and the switches; None without predictions.
+    - ``gated``: the session has markers, so the model predicts only during trials.
     """
 
     info: ModelInfo
@@ -273,6 +278,7 @@ class ModelStatus:
     scoring_off: str | None
     scores: Scores | None
     behaviour: Behaviour | None
+    gated: bool = False
 
 
 @dataclass(frozen=True, slots=True, eq=False)

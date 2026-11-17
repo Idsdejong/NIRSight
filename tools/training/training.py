@@ -56,7 +56,7 @@ from fnirs_analyses.classify.model import (
 )
 from fnirs_analyses.classify.riemann import TangentSpaceFeatures
 from fnirs_analyses.classify.steps import SpatialPCA
-from fnirs_analyses.classify.windows import WindowSpec, expected_classes
+from fnirs_analyses.classify.windows import WindowSpec, expected_classes, in_trial
 from fnirs_analyses.core.baseline import BaselineMarkers, BaselineRule
 from fnirs_analyses.processing.pipeline import Tap
 from fnirs_analyses.processing.presets import REFERENCE, Preset
@@ -134,6 +134,8 @@ class RecordingWindows:
     - ``classes``: ``(m,)`` class index at ``e − D``; ``NO_CLASS`` for a window in no class.
     - ``imputed``: the pairs the input reads that the run's baseline flagged bad.
     - ``feature_input``, ``sfreq`` and ``wavelengths_nm``: what the windows were cut from.
+    - ``in_trial``: ``(m,)`` bool, the ends a session predicts on: in a trial at ``e``
+      (``windows.in_trial``).
     """
 
     recording: RecordingRef
@@ -144,6 +146,7 @@ class RecordingWindows:
     feature_input: FeatureInput
     sfreq: float
     wavelengths_nm: tuple[float, ...]
+    in_trial: np.ndarray
 
     def used(self, until_seconds: float | None = None) -> RecordingWindows:
         """Return the windows with a class whose end is ≤ ``until_seconds`` (None: any end)."""
@@ -159,6 +162,7 @@ class RecordingWindows:
             self.feature_input,
             self.sfreq,
             self.wavelengths_nm,
+            self.in_trial[keep],
         )
 
     def trained(self, window_seconds: float) -> TrainedRecording:
@@ -203,8 +207,10 @@ def cut_windows(prepared: PreparedRun, signal: ViewPipeline, setup: TrainingSetu
 def label_windows(
     prepared: PreparedRun, cut: CutWindows, classes: Classes, delay_seconds: float
 ) -> RecordingWindows:
-    """Return ``cut`` with the class of each end at ``e − delay_seconds``."""
-    labels = expected_classes(classes, prepared.translated_markers, cut.ends, delay_seconds)
+    """Return ``cut`` with the class of each end at ``e − delay_seconds``, and which ends lie in a
+    trial."""
+    markers = prepared.translated_markers
+    labels = expected_classes(classes, markers, cut.ends, delay_seconds)
     return RecordingWindows(
         prepared.ref,
         cut.ends,
@@ -214,6 +220,7 @@ def label_windows(
         cut.feature_input,
         prepared.recording.sfreq,
         prepared.recording.wavelengths,
+        in_trial(classes, markers, cut.ends),
     )
 
 

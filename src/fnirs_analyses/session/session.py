@@ -338,6 +338,7 @@ class Session:
             self._post,
             recording=self._recording_ref,
             length_seconds=self.info.length_seconds,
+            gated=self.info.marker_source is not None,
         )
         info = model.info
         names = " vs ".join(info.classes.names)
@@ -425,7 +426,9 @@ class Session:
             return
         flags = None if self._tracker is None else self._tracker.baseline
         rule = self._settings.baseline_rule
-        self._model.update(self._view, rule, flags, self._intake, start, self._clock())
+        self._model.update(
+            self._view, rule, flags, self._intake, start, self._clock(), self._settings.markers
+        )
 
     # messages
 

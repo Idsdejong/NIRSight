@@ -422,8 +422,12 @@ def test_the_objective_is_the_trial_locked_score_whatever_the_delay(splits: list
     for delay in (0.0, 2.0, 5.0):
         configuration = with_delay(delay)
         output = predict_causal(split, configuration, signals, 0)
+        # The sweep scores as its record was committed: from −5 s, on every window.
         direct = score_trials(
-            output.predictions, configuration.setup.classes, split.test_trials[ALL_TRIALS]
+            output.predictions,
+            configuration.setup.classes,
+            split.test_trials[ALL_TRIALS],
+            within_trial=False,
         )
         score = sweep(splits[:2], (configuration,), replays=1).scores[0]
 

@@ -22,7 +22,7 @@ from fnirs_analyses.classify.model import Model, RecordingRef, TrainedRecording
 from fnirs_analyses.classify.predictions import Predictions
 from fnirs_analyses.classify.scoring import behaviour, objective_trials
 from fnirs_analyses.core.baseline import BaselineMarkers, BaselineRule, FirstSeconds
-from fnirs_analyses.core.events import MarkerMap
+from fnirs_analyses.core.events import MarkerEntry, MarkerMap, Role
 from fnirs_analyses.core.recording import Recording
 from fnirs_analyses.processing.presets import TS_INSPIRED
 from fnirs_analyses.session.commands import LoadModel, SetMarkers, StopModel
@@ -118,7 +118,9 @@ def test_a_model_trained_on_the_recording_warms_up_until_after_that_time(
         "time trained on is full."
     )
     assert predicting.definitions[0] == Definition(
-        "Predicting", "every 1 s since 70.5 s", "· after the time trained on and a 10 s window"
+        "Predicting",
+        "every 1 s during trials since 70.5 s",
+        "· after the time trained on and a 10 s window",
     )
 
 
@@ -191,7 +193,7 @@ def test_running_shows_the_prediction_and_the_expected_class(running: Snapshot) 
     assert now.definitions == (
         Definition(
             "Predicting",
-            "every 1 s since 30.5 s",
+            "every 1 s during trials since 30.5 s",
             "· after the baseline (0.0–20.0 s) and the first 10 s window",
         ),
     )
@@ -378,6 +380,41 @@ def test_a_stopped_model_keeps_its_last_prediction(
     assert (view.sidebar.state, view.sidebar.can_stop) == ("Stopped", False)
 
 
+def test_between_trials_the_card_says_so_and_shows_the_last_prediction(
+    recording: Recording, first_20_model: Path
+) -> None:
+    # The rest blocks (value 2) named "pause", in no class: at 62 s the 55 s pause is in force.
+    only_task = MarkerMap(
+        (
+            MarkerEntry("1", "baseline", Role.BASELINE),
+            MarkerEntry("2", "pause", Role.REST),
+            MarkerEntry("3", "task", Role.TASK),
+        )
+    )
+    snapshot = with_model(
+        recording, 62.0, SessionSettings(only_task, FirstSeconds(20.0)), first_20_model
+    )
+    model = snapshot.model
+
+    view = classify_view(snapshot)
+
+    name = model.info.classes.names[model.now.predicted]
+    assert view.now.kind is NowKind.BETWEEN_TRIALS
+    assert view.now.headline == "Between trials"
+    assert view.now.subline == (
+        "marker 2 · pause at 55.0 s is in no class; predicts again at the next trial"
+    )
+    # Only the task trial 45–55 s was predicted: ends 45.5–54.5.
+    assert view.now.definitions == (
+        Definition(
+            "Last prediction",
+            f"{name} P {model.now.probability:.2f} at 54.5 s",
+            "· 10 predictions",
+        ),
+    )
+    assert view.sidebar.state == "Between trials"
+
+
 def test_a_lost_baseline_makes_the_model_wait(recording: Recording, markers_model: Path) -> None:
     session = helpers.session_until(recording, 60.0, BY_MARKERS, [LoadModel(markers_model)])
     session.step([SetMarkers(MarkerMap())])
@@ -418,7 +455,9 @@ def test_without_mapped_markers_scoring_is_off(recording: Recording, first_20_mo
     )
     assert view.scores.off == off
     assert view.scores.tiles == ()
-    assert view.now.expected == ExpectedLine("–", off, None, "")
+    # No marker is in a class, so the model never predicts; the Now card says why.
+    assert view.now.kind is NowKind.BETWEEN_TRIALS
+    assert view.now.subline == off
     assert view.sidebar.scoring == off
     assert [row.label for row in view.strip.rows] == ["Predicted", "Confidence"]
 

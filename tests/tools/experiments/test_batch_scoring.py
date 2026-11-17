@@ -13,7 +13,7 @@ from fnirs_analyses.classify.scoring import score_trials
 from fnirs_analyses.processing.presets import TS_INSPIRED, Preset, StageSettings
 from fnirs_analyses.session.dataset import load_config, prepare_recording
 from tests.tools.experiments import rounds
-from tools.datasets.finger_tapping import L1
+from tools.datasets.finger_tapping import L1, L2B
 from tools.experiments.batch_scoring import (
     SessionMismatch,
     check_against_session,
@@ -45,7 +45,7 @@ def runs(tmp_path: Path, rng: np.random.Generator) -> tuple[Path, Path]:
     )
 
 
-def test_every_window_is_predicted_on_a_recording_not_trained_on(
+def test_every_window_in_a_trial_is_predicted_on_a_recording_not_trained_on(
     runs: tuple[Path, Path], tmp_path: Path
 ) -> None:
     first, second = runs
@@ -55,10 +55,35 @@ def test_every_window_is_predicted_on_a_recording_not_trained_on(
 
     predictions = held_out_predictions(model, windows)
 
-    np.testing.assert_array_equal(predictions.ends, windows.ends)
-    np.testing.assert_array_equal(predictions.probabilities, model.predict_proba(windows.features))
+    # The final rest is in no class: its windows are skipped.
+    in_trial = windows.in_trial
+    assert 0 < (~in_trial).sum() and windows.ends[~in_trial].min() > windows.ends[in_trial].max()
+    np.testing.assert_array_equal(predictions.ends, windows.ends[in_trial])
+    np.testing.assert_array_equal(
+        predictions.probabilities, model.predict_proba(windows.features[in_trial])
+    )
     status = replay(model, second, SETUP, tmp_path)
     check_against_session(predictions, status, SETUP.classes, prepared.translated_markers)
+
+
+def test_only_windows_in_a_trial_are_predicted_unless_every_window_is_asked_for(
+    runs: tuple[Path, Path], tmp_path: Path
+) -> None:
+    # Thumb vs another finger: the rests are in no class, so a session skips them.
+    setup = TrainingSetup(L2B.classes)
+    first, second = runs
+    model = train([TrainingItem(first)], setup, "m", "lda", shrinkage_lda)
+    prepared = prepare_recording(second)
+    windows = prepared_windows(prepared, setup)
+
+    gated = held_out_predictions(model, windows)
+    every = held_out_predictions(model, windows, every_window=True)
+
+    assert 0 < windows.in_trial.sum() < len(windows.ends)
+    np.testing.assert_array_equal(gated.ends, windows.ends[windows.in_trial])
+    np.testing.assert_array_equal(every.ends, windows.ends)
+    status = replay(model, second, setup, tmp_path)
+    check_against_session(gated, status, setup.classes, prepared.translated_markers)
 
 
 def test_only_windows_after_the_trained_span_are_predicted_on_the_trained_recording(

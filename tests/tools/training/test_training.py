@@ -353,7 +353,7 @@ def test_the_report_and_the_summary_name_the_scores_and_the_spans(
     assert "completed blocks right" in text
 
 
-def test_a_whole_run_model_predicts_an_unlabelled_tail_and_scores_none(
+def test_a_whole_run_model_skips_an_unlabelled_tail_and_scores_none(
     tmp_path: Path, rng: np.random.Generator
 ) -> None:
     folder = dataset(tmp_path, "study")
@@ -368,9 +368,12 @@ def test_a_whole_run_model_predicts_an_unlabelled_tail_and_scores_none(
 
     status = evaluate(first, model_path(folder, "late"))
 
-    assert len(status.predictions) > 0
+    # After the trained span only the tail is left, in no class: nothing is predicted there.
+    assert len(status.predictions) == 0
+    assert status.state is ModelState.BETWEEN_TRIALS
     assert status.scores.trials.n_trials.max() == 0
-    assert report(status).endswith("No trial-locked score: a time within t = 1–10 s has no trial")
+    assert "State: between trials" in report(status)
+    assert report(status).endswith("No predictions")
 
 
 def test_the_evaluation_takes_settings_in_place_of_the_datasets(

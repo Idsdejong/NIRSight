@@ -1,5 +1,5 @@
 """Tests for classify/live.py: predictions on the grid, chunk invariance, imputed pairs, lag and
-rebuilds."""
+rebuilds, gating by trial markers."""
 
 from __future__ import annotations
 
@@ -11,6 +11,7 @@ from fnirs_analyses.classify.live import LiveModel
 from fnirs_analyses.classify.model import Model
 from fnirs_analyses.classify.windows import grid_ends, window_bounds
 from fnirs_analyses.core.baseline import BaselineWindow
+from fnirs_analyses.core.events import Marker
 from fnirs_analyses.core.recording import Recording
 from fnirs_analyses.processing.base import PipelineContext, TapInfo
 from fnirs_analyses.processing.pipeline import Pipeline
@@ -202,3 +203,35 @@ def test_a_rebuild_takes_the_later_of_the_held_out_start_and_the_log(
 
     assert added.ends[0] == first
     assert np.all(np.diff(after.log.view().ends) > 0)
+
+
+def test_with_markers_only_the_ends_in_a_trial_are_predicted(
+    fitted: Model, tap: tuple[TapInfo, np.ndarray], recording: Recording
+) -> None:
+    # A task trial 40–50 s and a rest trial 70–80 s; "pause" is in no class.
+    markers = (
+        Marker(40.0, "task"),
+        Marker(50.0, "pause"),
+        Marker(70.0, "rest"),
+        Marker(80.0, "pause"),
+    )
+    model = live(fitted, tap)
+
+    predictions = model.push(recording.times, tap[1], markers=markers)
+
+    ends, probabilities = oracle(fitted, tap, recording)
+    kept = ((ends >= 40) & (ends < 50)) | ((ends >= 70) & (ends < 80))
+    np.testing.assert_array_equal(predictions.ends, ends[kept])
+    np.testing.assert_array_equal(predictions.probabilities, probabilities[kept])
+    np.testing.assert_array_equal(model.log.view().ends, ends[kept])
+
+
+def test_without_a_trial_marker_nothing_is_predicted(
+    fitted: Model, tap: tuple[TapInfo, np.ndarray], recording: Recording
+) -> None:
+    model = live(fitted, tap)
+
+    predictions = model.push(recording.times, tap[1], markers=(Marker(0.0, "pause"),))
+
+    assert len(predictions) == 0
+    assert len(model.log) == 0

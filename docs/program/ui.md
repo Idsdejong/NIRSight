@@ -212,7 +212,7 @@ widget module per card).
      with "matches" or "differs".
    - **Predicting:** "every 1 s since 30.5 s · after the baseline (0.0–20.0 s) and the first 10 s
      window"; on a recording the model was trained on, "every 1 s since 260.5 s · after the time
-     trained on and a 10 s window".
+     trained on and a 10 s window". With markers it reads "every 1 s during trials since 30.5 s".
    - **Warm-up state:** "Warming up", "first prediction at 30.5 s", a progress bar towards it,
      "Baseline 12.0 of 20.0 s · baseline markers, 1 · initial rest", "First window fills from
      20.5 to 30.5 s". Under the baseline-markers rule, before the baseline ends: "first prediction
@@ -227,6 +227,12 @@ widget module per card).
      tapping P 1.00 at 212.0 s · 186 predictions", and the note "The baseline window is unknown,
      so nothing is predicted; earlier predictions and scores stay." The sidebar state reads
      "Waiting for the baseline".
+   - **Between trials** (with markers, past the warm-up, and the marker in force is in no class):
+     "Between trials", "marker 2 · rest at 305.0 s is in no class; predicts again at the next
+     trial" (or why no marker name matches the model's labels), "Last prediction tapping P 0.83
+     at 302.5 s · 186 predictions", and the note "The model predicts only during trials, the
+     windows it was trained on." The sidebar state reads "Between trials"; the strip has no cells
+     there.
 3. **Checks** card:
    - One status line per model check, with a check, a warning or a cross: "Channels 48 of 48
      matched", "Rate 3.91 Hz, as trained", "Baseline rule baseline markers, as trained", "Preset
@@ -261,7 +267,8 @@ widget module per card).
    - **Completed blocks**, newest first: onset, marker name, expected, predicted, mean P(expected),
      switched after. Wrong blocks are highlighted; six rows, then "13 earlier blocks".
    - **Since onset:** the balanced accuracy against the time since a trial's onset (−5 … 15 s), on
-     a fixed 0–1 axis with chance dashed. A muted note gives the most trials any time has.
+     a fixed 0–1 axis with chance dashed. A trial is scored only while it runs, so the curve is
+     empty before 0 s and after the trials' length. A muted note gives the most trials any time has.
    - When scoring is off the card holds one muted line saying why.
    - **Behaviour** follows, with or without scores (see below).
 

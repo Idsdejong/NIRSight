@@ -9,7 +9,10 @@ and when it is unblocked; while the window is unknown there is none, and the mod
 ``PredictionLog`` belongs to the slot and carries over every rebuild, so issued predictions are
 never revised. On a recording the model was trained on, it predicts only after the trained span
 (``ModelInfo.held_out_from``), so trained time is never tested; blocks without predictions are
-not scored. Scores are pure and cached until the log, the markers or the marker map change.
+not scored. A gated slot (the session has a marker source) predicts only during trials: it hands
+the LiveModel the markers translated with the session's map at each step, so a map change
+applies to later windows only. Scores are pure and cached until the log, the markers or the
+marker map change.
 Scoring translates the markers with the map and compares the names with the model's classes;
 when no marker translates to a class label, scoring is off.
 """
@@ -17,6 +20,8 @@ when no marker translates to a class label, scoring is off.
 from __future__ import annotations
 
 from collections.abc import Callable
+
+import numpy as np
 
 from fnirs_analyses.analysis.quality_tracker import BaselineQuality
 from fnirs_analyses.classify.checks import (
@@ -56,7 +61,8 @@ class ModelSlot:
     from the view tap's history when the model starts, when the view is recomputed and when it is
     unblocked; the log carries over, so issued predictions are never revised. ``post`` adds a
     message to the session's log. ``recording`` is the dataset recording a file replay plays, of
-    ``length_seconds``; None for both in a stream.
+    ``length_seconds``; None for both in a stream. ``gated``: the session has a marker source, so
+    the model predicts only during trials.
     """
 
     def __init__(
@@ -67,8 +73,12 @@ class ModelSlot:
         *,
         recording: RecordingRef | None = None,
         length_seconds: float | None = None,
+        gated: bool = False,
     ) -> None:
         self._model = model
+        self._gated = gated
+        self._translated: tuple[tuple[Marker, ...], MarkerMap, tuple[Marker, ...]] | None = None
+        self._between_trials = False
         self._path = path
         self._post = post
         self._recording = recording
@@ -102,13 +112,16 @@ class ModelSlot:
     @property
     def state(self) -> ModelState:
         """Return stopped, then blocked, waiting (the baseline window became unknown after
-        predictions began), warming up (no prediction yet) or running."""
+        predictions began), between trials (gated, past the warm-up, no trial in force now),
+        warming up (no prediction yet) or running."""
         if self._stopped:
             return ModelState.STOPPED
         if self._blocked_reason() is not None:
             return ModelState.BLOCKED
         if not self._window_known and len(self._log) > 0:
             return ModelState.WAITING
+        if self._between_trials:
+            return ModelState.BETWEEN_TRIALS
         if len(self._log) == 0:
             return ModelState.WARMING_UP
         return ModelState.RUNNING
@@ -126,12 +139,14 @@ class ModelSlot:
         intake: Intake,
         start: int,
         now: float,
+        marker_map: MarkerMap | None = None,
     ) -> None:
         """Check, then build or push the LiveModel with the view tap's rows from index ``start`` on.
 
         ``view`` is the session's, built with its current baseline window; a new one (a
         recompute) rebuilds the LiveModel. ``flags`` are the frozen baseline flags (None while
-        pending or unavailable); ``now`` the session clock.
+        pending or unavailable); ``now`` the session clock. A gated slot translates the intake's
+        markers with ``marker_map`` and predicts only during trials.
         """
         window = view.pipeline.context.baseline
         info = self._model.info
@@ -145,19 +160,22 @@ class ModelSlot:
         if flags is not self._flags:
             self._use_flags(flags)
         self._note_window(window is not None)
+        markers = self._trial_markers(intake, marker_map or MarkerMap())
+        self._between_trials = self._no_trial_now(markers, intake.raw.last_time)
         if self._stopped or self._failed is not None or window is None:
             self._live = None
             return
         had_predictions = len(self._log) > 0
         history = view.history(info.feature_input.tap)
         if self._live is None:
-            self._rebuild(view, window.end, intake, now)
+            self._rebuild(view, window.end, intake, now, markers)
         elif len(history) > start:
             self._live.push(
                 history.times[start:],
                 history.values[start:],
                 arrival_times=intake.arrival_times[start:],
                 now=now,
+                markers=markers,
             )
         if not had_predictions and len(self._log) > 0:
             first_end = self._log.view().ends[0]
@@ -170,8 +188,12 @@ class ModelSlot:
         key = (len(predictions), markers, marker_map)
         if self._cache is None or not _same_key(self._cache_key, key):
             self._cache_key = key
+            onset = None
+            if self._gated and len(predictions):
+                named = marker_in_force(marker_map.translate(markers), float(predictions.ends[-1]))
+                onset = None if named is None else named.time
             self._cache = (
-                _now(predictions),
+                _now(predictions, onset),
                 behaviour(predictions, self._log.n_classes),
                 self._scoring(predictions, marker_map, markers),
             )
@@ -191,6 +213,7 @@ class ModelSlot:
             scoring_off=scoring_off,
             scores=scores,
             behaviour=behaviour_now,
+            gated=self._gated,
         )
 
     # update steps
@@ -229,7 +252,35 @@ class ModelSlot:
             pairs = ", ".join(self._channels.imputed)
             self._post(Level.WARNING, f"Model fills bad channels from training statistics: {pairs}")
 
-    def _rebuild(self, view: ViewPipeline, baseline_end: float, intake: Intake, now: float) -> None:
+    def _trial_markers(self, intake: Intake, marker_map: MarkerMap) -> tuple[Marker, ...] | None:
+        """Return the intake's markers translated with ``marker_map``, for gating; None when the
+        slot isn't gated. The translation is kept until the markers or the map change."""
+        if not self._gated:
+            return None
+        raw = intake.markers.markers
+        cached = self._translated
+        if cached is None or cached[0] is not raw or cached[1] is not marker_map:
+            cached = (raw, marker_map, marker_map.translate(raw))
+            self._translated = cached
+        return cached[2]
+
+    def _no_trial_now(self, markers: tuple[Marker, ...] | None, newest: float | None) -> bool:
+        """Return whether a gated model is past its warm-up with no trial in force at ``newest``."""
+        first = self._first_prediction
+        if markers is None or newest is None or first is None or newest < first:
+            return False
+        named = marker_in_force(markers, newest)
+        classes = self._model.info.classes
+        return classes.index_of(None if named is None else named.value) == NO_CLASS
+
+    def _rebuild(
+        self,
+        view: ViewPipeline,
+        baseline_end: float,
+        intake: Intake,
+        now: float,
+        markers: tuple[Marker, ...] | None,
+    ) -> None:
         """Build a LiveModel on the view's tap and push it the tap's whole history."""
         tap = self._model.info.feature_input.tap
         channels = view.pipeline.tap(tap).channels
@@ -240,7 +291,13 @@ class ModelSlot:
         self._live = live
         history = view.history(tap)
         if len(history):
-            live.push(history.times, history.values, arrival_times=intake.arrival_times, now=now)
+            live.push(
+                history.times,
+                history.values,
+                arrival_times=intake.arrival_times,
+                now=now,
+                markers=markers,
+            )
 
     # status parts
 
@@ -285,15 +342,21 @@ def _same_key(cached: _CacheKey | None, key: _CacheKey) -> bool:
     return cached[0] == key[0] and cached[1] is key[1] and cached[2] is key[2]
 
 
-def _now(predictions: Predictions) -> ModelNow | None:
+def _now(predictions: Predictions, trial_onset: float | None = None) -> ModelNow | None:
+    """Return the newest prediction; with ``trial_onset``, the onset of the trial it lies in,
+    "since" starts no earlier than that trial's first prediction."""
     if len(predictions) == 0:
         return None
     predicted = int(predictions.predicted[-1])
+    since = float(held_since(predictions))
+    if trial_onset is not None:
+        first = int(np.searchsorted(predictions.ends, trial_onset, side="left"))
+        since = max(since, float(predictions.ends[min(first, len(predictions) - 1)]))
     return ModelNow(
         end_seconds=float(predictions.ends[-1]),
         predicted=predicted,
         probability=float(predictions.probabilities[-1, predicted]),
-        since_seconds=float(held_since(predictions)),
+        since_seconds=since,
         lag_seconds=float(predictions.lag_seconds[-1]),
     )
 

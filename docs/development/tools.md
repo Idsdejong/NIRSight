@@ -153,9 +153,15 @@ trials (`check_same_trials`). W_max, the rule and each split's end go to `settin
 for a sweep.
 
 - `held_out_predictions(model, windows)` predicts what a session issues over a recording's windows:
-  all of them, or after the trained span on a recording the model was trained on. It goes through
-  `Model.predict_proba`, the live model's call, one window at a time.
-- `score_groups` scores named sets of trial markers with the program's `score_trials`.
+  those in a trial (a session with markers predicts only during trials), or after the trained span
+  on a recording the model was trained on. It goes through `Model.predict_proba`, the live model's
+  call, one window at a time. `every_window=True` keeps the windows outside trials too, for the
+  paper's pre-onset control.
+- `score_groups` scores named sets of trial markers with the program's `score_trials`;
+  `within_trial=False` scores from −5 s and past each trial, the pre-onset control's rule.
+- The sweep predicts on every window and scores with `within_trial=False`, as when its record was
+  committed; its replay check compares the predictions in trials, what a session issues. On rest
+  vs tap both scorings agree over t = 1–10 s.
 - `replay(model, path, setup, folder)` saves the model and replays the recording in a session
   computing the setup's signal. `check_against_session` raises `SessionMismatch` unless the session
   issued exactly the same predictions and its trial curve is exactly the same; any difference at

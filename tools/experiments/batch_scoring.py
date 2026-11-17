@@ -6,6 +6,10 @@ predict on, through ``Model.predict_proba``, the call the live model makes, one 
 Scoring is the program's own (``score_trials``). ``check_against_session``
 compares the two exactly, on a sample of what a sweep scores, so the paper's claim that its numbers
 are what the app computes stays checked in every run.
+
+A session with markers predicts only during trials, and so does ``held_out_predictions``. The
+paper's pre-onset control is offline only: ``every_window=True`` predicts on every window, and
+``within_trial=False`` scores from −5 s (``score_trials``).
 """
 
 from __future__ import annotations
@@ -32,11 +36,19 @@ class SessionMismatch(RuntimeError):
     """A session's predictions or scores differ from the scoring path's."""
 
 
-def held_out_predictions(model: Model, windows: RecordingWindows) -> Predictions:
-    """Return what a session's model issues over ``windows``, every window of a recording: all of
-    them, or on a recording the model was trained on, those after the trained span."""
+def held_out_predictions(
+    model: Model, windows: RecordingWindows, *, every_window: bool = False
+) -> Predictions:
+    """Return what a session's model issues over ``windows``, every window of a recording: those in
+    a trial, or on a recording the model was trained on, those after the trained span.
+
+    ``every_window`` keeps the windows outside trials too, for the pre-onset control; a session
+    issues those only without markers.
+    """
     start = model.info.held_out_from(windows.recording)
-    keep = np.ones(len(windows.ends), dtype=bool) if start is None else windows.ends >= start
+    keep = np.ones(len(windows.ends), dtype=bool) if every_window else windows.in_trial.copy()
+    if start is not None:
+        keep &= windows.ends >= start
     ends = windows.ends[keep]
     unknown = np.full(len(ends), np.nan)  # no session clock outside a session
     return Predictions(ends, model.predict_proba(windows.features[keep]), unknown, unknown)
@@ -47,10 +59,13 @@ def score_groups(
     classes: Classes,
     trials: Mapping[str, Sequence[Marker]],
     times_seconds: np.ndarray = TRIAL_TIMES_SECONDS,
+    *,
+    within_trial: bool = True,
 ) -> dict[str, TrialScores]:
-    """Return the trial-locked scores of each named set of translated markers."""
+    """Return the trial-locked scores of each named set of translated markers; ``within_trial``
+    as in ``score_trials``."""
     return {
-        name: score_trials(predictions, classes, markers, times_seconds)
+        name: score_trials(predictions, classes, markers, times_seconds, within_trial=within_trial)
         for name, markers in trials.items()
     }
 

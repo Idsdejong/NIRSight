@@ -21,7 +21,7 @@ from fnirs_analyses.core.baseline import (
     BaselineWindow,
     FirstSeconds,
 )
-from fnirs_analyses.core.events import Marker, MarkerMap
+from fnirs_analyses.core.events import Marker, MarkerEntry, MarkerMap, Role
 from fnirs_analyses.core.recording import Recording
 from fnirs_analyses.processing.base import PipelineContext
 from fnirs_analyses.processing.pipeline import Pipeline
@@ -539,15 +539,61 @@ def test_without_mapped_markers_scoring_is_off(recording: Recording, model_path:
     )
     assert model.scores is None
     assert model.expected is None
-    assert model.behaviour.share.sum() == pytest.approx(1.0)
+    # No marker is in a class, so the gated model never predicts.
+    assert model.gated
+    assert len(model.predictions) == 0
+    assert model.behaviour is None
+    assert model.state is ModelState.BETWEEN_TRIALS
 
 
-def test_without_markers_scoring_is_off(recording: Recording, model_path: Path) -> None:
+def test_without_markers_scoring_is_off_and_every_window_is_predicted(
+    recording: Recording, model_path: Path, fitted: Model
+) -> None:
     unmarked = replace(recording, markers=())
     model = steps(loaded(unmarked, [480], model_path), 1)
 
     assert model.scoring_off == "No markers: scoring off"
     assert model.scores is None
+    assert not model.gated
+    assert_same_predictions(model.predictions, live_oracle(fitted, unmarked))
+    assert model.state is ModelState.RUNNING
+    assert model.behaviour.share.sum() == pytest.approx(1.0)
+
+
+# The rest blocks (value 2) named "pause", in no class: task trials 20–30, 45–55, 70–80, 95–105.
+ONLY_TASK = MarkerMap(
+    (
+        MarkerEntry("1", "baseline", Role.BASELINE),
+        MarkerEntry("2", "pause", Role.REST),
+        MarkerEntry("3", "task", Role.TASK),
+    )
+)
+
+
+def test_with_markers_the_model_predicts_only_during_trials(
+    recording: Recording, model_path: Path, fitted: Model
+) -> None:
+    session = loaded(
+        recording, TWO_SECONDS, model_path, settings_with(FirstSeconds(20.0), ONLY_TASK)
+    )
+    states = []
+    for _ in TWO_SECONDS:
+        session.step()
+        states.append((session.snapshot().stream.newest_time, session.snapshot().model.state))
+    model = session.snapshot().model
+
+    every = live_oracle(fitted, recording)
+    during = ((every.ends >= 45) & (every.ends < 55)) | ((every.ends >= 70) & (every.ends < 80))
+    during |= (every.ends >= 95) & (every.ends < 105)
+    np.testing.assert_array_equal(model.predictions.ends, every.ends[during])
+    np.testing.assert_array_equal(model.predictions.probabilities, every.probabilities[during])
+    in_pause = [state for newest, state in states if 60 <= newest < 70]
+    in_task = [state for newest, state in states if 72 <= newest < 80]
+    assert set(in_pause) == {ModelState.BETWEEN_TRIALS}
+    assert set(in_task) == {ModelState.RUNNING}
+    # "since" starts at the trial: the task run before (95.5 s on) doesn't reach back to 79.5 s.
+    assert model.now.since_seconds >= 95.5
+    assert all(block.expected == 1 for block in model.scores.blocks.blocks)
 
 
 def test_markers_named_after_a_class_label_are_scored_without_a_map(
@@ -568,15 +614,15 @@ def test_markers_named_after_a_class_label_are_scored_without_a_map(
 def test_a_marker_map_change_rescores_without_reprocessing(
     recording: Recording, model_path: Path
 ) -> None:
-    session = loaded(recording, [480], model_path, settings_with(FirstSeconds(20.0), MarkerMap()))
+    session = loaded(recording, [480], model_path)
     before = steps(session, 1)
 
-    session.step([SetMarkers(MARKERS)])
+    session.step([SetMarkers(ONLY_TASK)])
     after = session.snapshot().model
 
-    assert before.scores is None
-    assert after.scores is not None
-    assert after.expected.expected != NO_CLASS
+    assert before.expected.expected != NO_CLASS
+    assert after.expected.expected == NO_CLASS
+    assert len(after.scores.trials.onsets) < len(before.scores.trials.onsets)
     assert np.shares_memory(after.predictions.probabilities, before.predictions.probabilities)
     np.testing.assert_array_equal(after.predictions.ends, before.predictions.ends)
 

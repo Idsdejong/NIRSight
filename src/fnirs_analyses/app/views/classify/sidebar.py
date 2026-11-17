@@ -20,6 +20,7 @@ _STATES = {
     ModelState.RUNNING: "Running",
     ModelState.WARMING_UP: "Warming up",
     ModelState.WAITING: "Waiting for the baseline",
+    ModelState.BETWEEN_TRIALS: "Between trials",
     ModelState.STOPPED: "Stopped",
 }
 

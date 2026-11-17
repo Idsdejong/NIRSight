@@ -159,6 +159,18 @@ def test_already_when_the_prediction_before_the_onset_was_right() -> None:
     assert task_block_switch(19.0, [TASK] * 12) == Switch(SwitchKind.ALREADY)
 
 
+def test_not_already_when_the_prediction_before_the_onset_is_from_an_earlier_trial() -> None:
+    # Gated: the task trial at 45 s follows a rest in no class (30–45 s) without predictions;
+    # the latest before it, at 29 s, was task, but in the trial before.
+    markers = (Marker(20.0, "task"), Marker(30.0, "baseline"), Marker(45.0, "task"))
+    ends = np.concatenate([np.arange(20.0, 30.0), np.arange(45.0, 56.0)])
+    predictions = one_hot(ends, np.full(len(ends), TASK))
+
+    found = block(score_blocks(predictions, CLASSES, markers), 45.0).switch
+
+    assert found == Switch(SwitchKind.SECONDS, 0.0)
+
+
 def test_not_already_when_the_prediction_before_the_onset_was_wrong() -> None:
     classes = [REST] + [TASK] * 11  # 19 rest, task from 20
     assert task_block_switch(19.0, classes) == Switch(SwitchKind.SECONDS, 0.0)
@@ -268,13 +280,100 @@ def test_a_trial_takes_the_latest_prediction_at_or_before_onset_plus_t() -> None
 
     trials = score_trials(predictions, CLASSES, (Marker(20.0, "task"),), TIMES)
 
-    # t −1 → the end at 19; t 0 → exactly at 20; t 1.5 → still 21; t 2 → exactly at 22.
-    np.testing.assert_array_equal(trials.predicted, [[REST, TASK, TASK, REST]])
-    np.testing.assert_array_equal(trials.balanced_accuracy, [0.0, 1.0, 1.0, 0.0])
+    # t −1 → before the onset, not scored; t 0 → exactly at 20; t 1.5 → still 21; t 2 → 22.
+    np.testing.assert_array_equal(trials.predicted, [[NO_CLASS, TASK, TASK, REST]])
+    np.testing.assert_array_equal(trials.balanced_accuracy[1:], [1.0, 1.0, 0.0])
+    assert math.isnan(trials.balanced_accuracy[0])
     np.testing.assert_array_equal(trials.onsets, [20.0])
     np.testing.assert_array_equal(trials.expected, [TASK])
-    np.testing.assert_array_equal(trials.n_trials, [1, 1, 1, 1])
+    np.testing.assert_array_equal(trials.n_trials, [0, 1, 1, 1])
     assert trials.chance == 0.5
+
+
+def test_the_pre_onset_control_takes_any_latest_prediction() -> None:
+    predictions = predictions_from(18.0, [REST, REST, TASK, TASK, REST, REST])
+
+    trials = score_trials(predictions, CLASSES, (Marker(20.0, "task"),), TIMES, within_trial=False)
+
+    # t −1 → the end at 19, before the onset.
+    np.testing.assert_array_equal(trials.predicted, [[REST, TASK, TASK, REST]])
+    np.testing.assert_array_equal(trials.n_trials, [1, 1, 1, 1])
+
+
+# Trials with rests in no class between them, as a gated session predicts them: ends k + ½.
+GAPPED = (
+    Marker(0.0, "baseline"),
+    Marker(20.0, "task"),
+    Marker(30.0, "baseline"),
+    Marker(45.0, "rest"),
+    Marker(55.0, "baseline"),
+)
+GAPPED_TIMES = np.arange(-5.0, 16.0)
+
+
+def gapped_predictions() -> Predictions:
+    """Task trial 20.5–29.5 all task, rest trial 45.5–54.5 all rest; nothing in between."""
+    task = 20.5 + np.arange(10.0)
+    rest = 45.5 + np.arange(10.0)
+    return one_hot(np.concatenate([task, rest]), np.array([TASK] * 10 + [REST] * 10))
+
+
+def test_a_trial_is_scored_from_its_onset_to_its_end_only() -> None:
+    trials = score_trials(gapped_predictions(), CLASSES, GAPPED, GAPPED_TIMES)
+
+    during = (GAPPED_TIMES >= 1) & (GAPPED_TIMES <= 10)
+    np.testing.assert_array_equal(trials.n_trials[during], 2)
+    np.testing.assert_array_equal(trials.balanced_accuracy[during], 1.0)
+    # Before the onset, at the onset (no prediction yet) and after the end: nothing is scored,
+    # though the task trial's last prediction is still the latest at t = 11–15.
+    np.testing.assert_array_equal(trials.n_trials[~during], 0)
+
+
+def test_the_pre_onset_control_scores_an_earlier_trial_against_this_one() -> None:
+    trials = score_trials(gapped_predictions(), CLASSES, GAPPED, GAPPED_TIMES, within_trial=False)
+
+    # The rest trial at 45 s at t = −5: the task trial's last prediction, wrong for rest.
+    assert trials.predicted[1, 0] == TASK
+
+
+def test_a_completed_trial_counts_past_the_newest_end() -> None:
+    # Only the task trial so far: the log ends at 29.5, the trial at 30 s (rest in no class).
+    predictions = gapped_predictions().up_to(29.5)
+
+    trials = score_trials(predictions, CLASSES, GAPPED[:3], np.array([10.0]))
+
+    np.testing.assert_array_equal(trials.predicted, [[TASK]])
+
+
+def test_a_trial_ending_a_little_early_still_counts_at_its_whole_length() -> None:
+    # At 3.91 Hz a 10 s block can last 9.97 s; its end at 29.5 is still the latest at t = 10.
+    markers = (Marker(20.0, "task"), Marker(29.97, "baseline"))
+    predictions = gapped_predictions().up_to(29.5)
+
+    trials = score_trials(predictions, CLASSES, markers, np.array([10.0, 11.0]))
+
+    np.testing.assert_array_equal(trials.predicted, [[TASK, NO_CLASS]])
+
+
+def test_without_gaps_both_rules_agree_from_one_to_ten_seconds() -> None:
+    # Rest and task alternate every 10 s and every end predicts; ends k + ½.
+    onsets = np.arange(20.0, 120.0, 10.0)
+    markers = tuple(
+        Marker(float(onset), "task" if i % 2 == 0 else "rest") for i, onset in enumerate(onsets)
+    )
+    ends = np.arange(10.5, 125.0)
+    rng = np.random.default_rng(0)
+    predictions = one_hot(ends, rng.integers(0, 2, len(ends)))
+    times = np.arange(-5.0, 16.0)
+
+    within = score_trials(predictions, CLASSES, markers, times)
+    control = score_trials(predictions, CLASSES, markers, times, within_trial=False)
+
+    objective = (times >= 1) & (times <= 10)
+    np.testing.assert_array_equal(within.predicted[:, objective], control.predicted[:, objective])
+    np.testing.assert_array_equal(
+        within.balanced_accuracy[objective], control.balanced_accuracy[objective]
+    )
 
 
 def test_a_trial_does_not_count_before_the_first_prediction() -> None:
@@ -288,12 +387,12 @@ def test_a_trial_does_not_count_before_the_first_prediction() -> None:
     assert np.isnan(trials.recall[:2]).all()
 
 
-def test_a_trial_does_not_count_past_the_newest_end() -> None:
+def test_a_running_trial_does_not_count_past_the_newest_end() -> None:
     predictions = predictions_from(18.0, [TASK, TASK, TASK])  # ends 18, 19, 20
 
     trials = score_trials(predictions, CLASSES, (Marker(20.0, "task"),), TIMES)
 
-    np.testing.assert_array_equal(trials.n_trials, [1, 1, 0, 0])
+    np.testing.assert_array_equal(trials.n_trials, [0, 1, 0, 0])
 
 
 def test_later_predictions_never_change_what_a_moment_already_had() -> None:

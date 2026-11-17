@@ -1,5 +1,8 @@
 """The Now card: what the model says now, its warm-up, why it waits, or why it can't run.
 
+With markers the model predicts only during trials; between them the card says so and shows the
+last prediction.
+
 Under the baseline-markers rule the baseline ends only at the next non-baseline marker, so until
 then the warm-up can't say when the first prediction comes; it estimates it for first N s only.
 """
@@ -19,6 +22,7 @@ BLOCKED_NOTE = "Load another model, or change the session to match."
 WAITING_NOTE = (
     "The baseline window is unknown, so nothing is predicted; earlier predictions and scores stay."
 )
+BETWEEN_TRIALS_NOTE = "The model predicts only during trials, the windows it was trained on."
 
 
 class NowKind(StrEnum):
@@ -29,6 +33,7 @@ class NowKind(StrEnum):
     STOPPED = "stopped"  # stopped before the first prediction
     WARMING_UP = "warming up"
     WAITING = "waiting"  # the baseline window became unknown after predictions began
+    BETWEEN_TRIALS = "between trials"  # with markers, no trial in force now
     PREDICTING = "predicting"  # running or stopped, with a prediction
 
 
@@ -49,7 +54,7 @@ class NowView:
 
     - ``time``: the newest sample, ``"215.0 s"``.
     - ``headline``: the predicted class, ``"Warming up"``, ``"Waiting for the baseline"``,
-      ``"Blocked"`` or ``"No model"``.
+      ``"Between trials"``, ``"Blocked"`` or ``"No model"``.
     - ``color``, ``probability``, ``since``, ``expected``: with a prediction.
     - ``subline``: ``"first prediction at 30.0 s"``, the blocked reason, …
     - ``progress``: towards the first prediction, 0–1; None when unknown.
@@ -85,6 +90,8 @@ def now_view(snapshot: Snapshot, colors: tuple[str, ...]) -> NowView:
         return NowView(NowKind.BLOCKED, time, "Blocked", subline=reason, note=BLOCKED_NOTE)
     if model.state is ModelState.WAITING:
         return _waiting(snapshot, model, time)
+    if model.state is ModelState.BETWEEN_TRIALS:
+        return _between_trials(snapshot, model, time)
     if model.now is None and model.state is ModelState.STOPPED:
         return NowView(NowKind.STOPPED, time, "Stopped", subline="Stopped before a prediction")
     if model.now is None:
@@ -117,8 +124,11 @@ def _predicting(
                 f"· after the baseline ({baseline.describe()}) and the first "
                 f"{window.window_seconds:g} s window"
             )
+        during = " during trials" if model.gated else ""
         predicting = Definition(
-            "Predicting", f"every {window.step_seconds:g} s since {seconds(float(ends[0]))}", after
+            "Predicting",
+            f"every {window.step_seconds:g} s{during} since {seconds(float(ends[0]))}",
+            after,
         )
     return NowView(
         NowKind.PREDICTING,
@@ -171,6 +181,45 @@ def _waiting(snapshot: Snapshot, model: ModelStatus, time: str) -> NowView:
         subline=subline,
         definitions=(*definitions[:1], last),
         note=WAITING_NOTE,
+    )
+
+
+# between trials
+
+
+def _between_trials(snapshot: Snapshot, model: ModelStatus, time: str) -> NowView:
+    newest = snapshot.stream.newest_time
+    marker = None
+    if newest is not None:
+        marker = next((m for m in reversed(snapshot.markers) if m.time <= newest), None)
+    if model.scoring_off is not None:
+        subline = model.scoring_off
+    elif marker is None:
+        subline = "no marker yet; predicts from the first trial"
+    else:
+        value = marker_text(marker.value, snapshot.settings.markers)
+        subline = (
+            f"marker {value} at {seconds(marker.time)} is in no class; predicts again at the "
+            "next trial"
+        )
+    definitions: tuple[Definition, ...] = ()
+    now = model.now
+    if now is not None:
+        name = model.info.classes.names[now.predicted]
+        definitions = (
+            Definition(
+                "Last prediction",
+                f"{name} {probability(now.probability)} at {seconds(now.end_seconds)}",
+                f"· {len(model.predictions)} predictions",
+            ),
+        )
+    return NowView(
+        NowKind.BETWEEN_TRIALS,
+        time,
+        "Between trials",
+        subline=subline,
+        definitions=definitions,
+        note=BETWEEN_TRIALS_NOTE,
     )
 
 

@@ -155,6 +155,16 @@ def expected_classes(
     return result
 
 
+def in_trial(classes: Classes, markers: Sequence[Marker], ends: np.ndarray) -> np.ndarray:
+    """Return which ends lie in a trial, ``(m,)`` bool: the marker in force at ``e`` has a name in
+    a class. ``markers`` are translated and in time order.
+
+    A model predicts only on these ends when the session has markers (``LiveModel``), and the
+    experiment tools issue the same ones (``held_out_predictions``).
+    """
+    return expected_classes(classes, markers, ends, 0.0) != classes.index_of(None)
+
+
 def marker_in_force(markers: Sequence[Marker], time: float) -> Marker | None:
     """Return the latest marker with time ≤ ``time``; None before the first. Markers in order."""
     times = [marker.time for marker in markers]
