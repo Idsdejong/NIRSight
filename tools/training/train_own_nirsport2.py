@@ -5,8 +5,10 @@ mean and slope of HbO and HbR, logistic regression (C = 1), with balanced class 
 run has 4 cued rests against 20 taps. ``CLASSES`` sets the rest class: the cued rest (``still``,
 ``REST_VS_TAPPING``, the paper's), or also the rests between trials (``ANY_REST_VS_TAPPING``,
 exploratory). The baseline
-rule, processing rate and quality thresholds come from the dataset's ``nirsight.json``. A session
-that predicts with the model needs the Sweep preset and the recording's rate and pairs. Prints the
+is the protocol's, the initial rest (baseline markers), whatever ``nirsight.json`` holds at the
+time (a live test may have set first N s there); the processing rate and quality thresholds come
+from ``nirsight.json``. A session that predicts with the model needs the Sweep preset, the
+baseline-markers rule and the recording's rate and pairs. Prints the
 windows per class, the trained span and the saved files. Exits 0 once saved, 1 when the name is
 taken.
 """
@@ -17,6 +19,7 @@ from dataclasses import replace
 from pathlib import Path
 
 from fnirs_analyses.classify.windows import WindowSpec
+from fnirs_analyses.core.baseline import BaselineMarkers
 from fnirs_analyses.processing.presets import SWEEP
 from tools.datasets import own_nirsport2
 from tools.training.training import (
@@ -46,7 +49,7 @@ def main() -> int:
     """Train on the configured run and save the model; return 1 if the name is taken."""
     item = TrainingItem(DATASET / RECORDING, UNTIL_SECONDS)
     setup = TrainingSetup.from_dataset(DATASET, CLASSES, window=WindowSpec(4.0))
-    setup = replace(setup, preset=SWEEP)
+    setup = replace(setup, preset=SWEEP, baseline_rule=BaselineMarkers())
     windows = [training_windows(item.path, setup, item.until_seconds)]
     model = fit(
         windows, setup, NAME, "logistic_regression (balanced)", balanced_logistic_regression, SEED
