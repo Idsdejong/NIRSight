@@ -11,6 +11,7 @@ from fnirs_analyses.core.stimulus import TrialOrder, draw_run, run_seconds
 from fnirs_analyses.session.dataset import list_datasets, load_config
 from fnirs_analyses.session.stimulus import load_designs, save_designs
 from tools.datasets.own_nirsport2 import (
+    ANY_REST_VS_TAPPING,
     DESIGNS,
     FIXED_ORDER,
     MARKERS,
@@ -90,3 +91,13 @@ def test_rest_vs_tapping_rests_on_the_cued_trials_only() -> None:
         assert REST_VS_TAPPING.index_of(finger) == 1
     for name in ("rest", "initial rest", "final rest"):
         assert REST_VS_TAPPING.index_of(name) == NO_CLASS
+
+
+def test_any_rest_vs_tapping_rests_on_the_cued_trials_and_the_rests_between() -> None:
+    for name in ("still", "rest"):
+        assert ANY_REST_VS_TAPPING.index_of(name) == 0
+    for finger in ("thumb", "index", "middle", "ring", "little"):
+        assert ANY_REST_VS_TAPPING.index_of(finger) == 1
+    for name in ("initial rest", "final rest"):
+        assert ANY_REST_VS_TAPPING.index_of(name) == NO_CLASS
+    assert ANY_REST_VS_TAPPING.names == REST_VS_TAPPING.names

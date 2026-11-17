@@ -72,6 +72,12 @@ CUED_REST = 9
 REST_VS_TAPPING = Classes(
     (("rest", ("still",)), ("tapping", ("thumb", "index", "middle", "ring", "little")))
 )
+# An exploratory alternative: rest is the cued rest trials and the rests between trials. A rest
+# between trials follows a tap, so its first seconds still carry the tap's response; the paper
+# uses REST_VS_TAPPING.
+ANY_REST_VS_TAPPING = Classes(
+    (("rest", ("rest", "still")), ("tapping", ("thumb", "index", "middle", "ring", "little")))
+)
 
 RANDOM = RunDesign(
     "random",

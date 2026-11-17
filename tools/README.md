@@ -37,7 +37,7 @@ and print the checks and the scores. The classes are rest vs tapping. S25 is nev
 | `tools.training.evaluate_finger_tapping` | The same dataset, `sub-01` run-02, `s01r1-svm` | The checks and the scores on the console |
 | `tools.training.train_sport2` | `data/bids/sport2`, `sub-Sub12` run-01, window ends up to 250 s, XGBoost, `sub12-250s-xgboost` | The model in the dataset; windows per class and the trained span on the console |
 | `tools.training.evaluate_sport2` | The same dataset and run, `sub12-250s-xgboost`: scored after the trained span only | The checks and the scores on the console |
-| `tools.training.train_own_nirsport2` | `data/bids/own-nirsport2`, `sub-01` run-02, the whole run, the sweep's choice (Sweep preset, W = 4 s, logistic regression) with balanced class weights, rest = the cued rest `still`, `s01r2-sweep-lr-balanced` | The model in the dataset; windows per class and the trained span on the console |
+| `tools.training.train_own_nirsport2` | `data/bids/own-nirsport2`, `sub-01` run-02, the whole run, the sweep's choice (Sweep preset, W = 4 s, logistic regression) with balanced class weights, rest = the cued rest `still` (`CLASSES`; `ANY_REST_VS_TAPPING` adds the rests between trials), `s01r2-sweep-lr-balanced` | The model in the dataset; windows per class and the trained span on the console |
 
 ## Experiments
 
