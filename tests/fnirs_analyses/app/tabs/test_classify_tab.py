@@ -19,7 +19,13 @@ from fnirs_analyses.app.widgets.class_strip import ClassStrip
 from fnirs_analyses.core.baseline import BaselineMarkers, FirstSeconds
 from fnirs_analyses.core.events import MarkerMap
 from fnirs_analyses.core.recording import Recording
-from fnirs_analyses.session.commands import Command, LoadModel, SetMarkers, StopModel
+from fnirs_analyses.session.commands import (
+    Command,
+    LoadModel,
+    SetMarkers,
+    SetPredictAlways,
+    StopModel,
+)
 from fnirs_analyses.session.dataset import list_recordings, model_path
 from fnirs_analyses.session.factory import FileSpec
 from fnirs_analyses.session.settings import SessionSettings
@@ -187,6 +193,19 @@ def test_stop_sends_stop_model(
     tab.sidebar.stop_button.click()
 
     assert submitted == [StopModel()]
+
+
+def test_the_predict_switch_sends_set_predict_always(
+    tab: ClassifyTab, recording: Recording, model_file: Path, submitted: list
+) -> None:
+    tab.update_snapshot(snapshots(recording, model_file)["running"])
+    switch = tab.sidebar.predict_switch
+    assert switch.isVisibleTo(tab) and switch.selected_index == 0
+
+    switch.button(1).click()
+    switch.button(0).click()
+
+    assert submitted == [SetPredictAlways(True), SetPredictAlways(False)]
 
 
 @pytest.mark.parametrize("width", [400, 1400])

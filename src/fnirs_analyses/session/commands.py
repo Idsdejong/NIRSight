@@ -35,6 +35,7 @@ __all__ = [
     "SetSpeed",
     "SetViewPreset",
     "SetProcessingSampleRate",
+    "SetPredictAlways",
     "StopModel",
 ]
 
@@ -139,6 +140,17 @@ class StopModel:
     """Stop predicting; the model's predictions and scores stay visible."""
 
 
+@dataclass(frozen=True, slots=True)
+class SetPredictAlways:
+    """Predict on every window (``always``), or, with markers, only during trials (the default).
+
+    It applies to later windows and to models loaded later in the session; scoring counts trials
+    either way.
+    """
+
+    always: bool
+
+
 Command = (
     SetMarkers
     | SetBaselineRule
@@ -152,4 +164,5 @@ Command = (
     | Seek
     | LoadModel
     | StopModel
+    | SetPredictAlways
 )

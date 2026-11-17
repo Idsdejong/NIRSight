@@ -41,7 +41,10 @@ Between trials (a rest in no class, the initial and final rest, before the first
 no right answer, so nothing is predicted and nothing is scored. A trial is scored from its own
 predictions only, from its onset to its end. Without a marker source the model predicts every
 window and scoring is off, as before. The marker map in force when a window completes decides;
-predictions are never revised, so a map change applies to later windows only.
+predictions are never revised, so a map change applies to later windows only. For a live test
+without an experiment, Classify's "Predict: Always" switch predicts every window for the rest of
+the session; it starts at "During trials" in every session, so a recorded run is gated unless
+someone chose otherwise.
 
 The paper's pre-onset control (a score before the onset measures what the order or the timing
 gives away) needs predictions outside trials, so it stays offline: the experiment tools can

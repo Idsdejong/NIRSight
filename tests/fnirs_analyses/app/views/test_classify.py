@@ -25,7 +25,7 @@ from fnirs_analyses.core.baseline import BaselineMarkers, BaselineRule, FirstSec
 from fnirs_analyses.core.events import MarkerEntry, MarkerMap, Role
 from fnirs_analyses.core.recording import Recording
 from fnirs_analyses.processing.presets import TS_INSPIRED
-from fnirs_analyses.session.commands import LoadModel, SetMarkers, StopModel
+from fnirs_analyses.session.commands import LoadModel, SetMarkers, SetPredictAlways, StopModel
 from fnirs_analyses.session.model_slot import ModelSlot
 from fnirs_analyses.session.session import Session
 from fnirs_analyses.session.settings import SessionSettings
@@ -413,6 +413,21 @@ def test_between_trials_the_card_says_so_and_shows_the_last_prediction(
         ),
     )
     assert view.sidebar.state == "Between trials"
+
+
+def test_the_sidebar_shows_when_the_model_predicts(
+    recording: Recording, first_20_model: Path
+) -> None:
+    session = helpers.session_until(recording, 40.0, FIRST_20, [LoadModel(first_20_model)])
+    during = classify_view(session.snapshot()).sidebar
+    session.step([SetPredictAlways(True)])
+    always = classify_view(session.snapshot())
+
+    assert during.predict == 0
+    assert during.predict_note.startswith("Only while a trial's marker is in force")
+    assert always.sidebar.predict == 1
+    assert always.sidebar.predict_note.startswith("Every window")
+    assert always.now.definitions[0].text == "every 1 s since 30.5 s"
 
 
 def test_a_lost_baseline_makes_the_model_wait(recording: Recording, markers_model: Path) -> None:

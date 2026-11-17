@@ -1,4 +1,5 @@
-"""The Classify sidebar: the model combo, the model's summary, its state and the scoring rule."""
+"""The Classify sidebar: the model combo, the model's summary, its state, when it predicts and
+the scoring rule."""
 
 from __future__ import annotations
 
@@ -16,6 +17,12 @@ NOTE = (
     "outside the program for now."
 )
 SCORING_NOTE = "Markers are never model input."
+PREDICT_CHOICES = ("During trials", "Always")
+PREDICT_NOTES = (
+    "Only while a trial's marker is in force, the windows the model was trained on; without "
+    "markers, every window.",
+    "Every window, also without an experiment running. Scores still count trials only.",
+)
 _STATES = {
     ModelState.RUNNING: "Running",
     ModelState.WARMING_UP: "Warming up",
@@ -34,6 +41,8 @@ class SidebarView:
     - ``state``: ``"Running"``, ``"Warming up"``, ``"Waiting for the baseline"``,
       ``"Blocked: …"``, ``"Stopped"``; ``""`` without a model.
     - ``scoring``: how the expected class is found, or why scoring is off.
+    - ``predict``: the selected index of ``PREDICT_CHOICES``, None without a model;
+      ``predict_note`` what it means.
     """
 
     model_name: str
@@ -43,6 +52,8 @@ class SidebarView:
     note: str
     scoring: str
     scoring_note: str
+    predict: int | None = None
+    predict_note: str = ""
 
 
 def model_choices(names: Sequence[str], snapshot: Snapshot) -> tuple[tuple[str, ...], int]:
@@ -61,6 +72,7 @@ def sidebar_view(snapshot: Snapshot) -> SidebarView:
     if model is None:
         scoring = "Scores need markers whose names are class labels."
         return SidebarView(NO_MODEL, (), False, "", NOTE, scoring, SCORING_NOTE)
+    predict = 1 if model.predict_always else 0
     return SidebarView(
         model_name=model.info.name,
         definitions=_definitions(model),
@@ -69,6 +81,8 @@ def sidebar_view(snapshot: Snapshot) -> SidebarView:
         note=NOTE,
         scoring=_scoring(model),
         scoring_note=SCORING_NOTE,
+        predict=predict,
+        predict_note=PREDICT_NOTES[predict],
     )
 
 

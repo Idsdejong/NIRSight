@@ -261,7 +261,9 @@ class ModelStatus:
     - ``scoring_off``: why there are no scores (no markers, or none whose name is a class
       label).
     - ``behaviour``: the share per class and the switches; None without predictions.
-    - ``gated``: the session has markers, so the model predicts only during trials.
+    - ``gated``: the model predicts only during trials: the session has markers and
+      ``predict_always`` is off.
+    - ``predict_always``: the user chose to predict on every window (``SetPredictAlways``).
     """
 
     info: ModelInfo
@@ -279,6 +281,7 @@ class ModelStatus:
     scores: Scores | None
     behaviour: Behaviour | None
     gated: bool = False
+    predict_always: bool = False
 
 
 @dataclass(frozen=True, slots=True, eq=False)

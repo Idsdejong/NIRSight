@@ -49,6 +49,7 @@ from fnirs_analyses.session.commands import (
     SetBaselineRule,
     SetMarkers,
     SetPositions,
+    SetPredictAlways,
     SetProcessingSampleRate,
     SetResponse,
     SetSpeed,
@@ -119,6 +120,7 @@ class Session:
         self._progress: Progress | None = None if transport is None else transport.progress
         self._messages = MessageLog()
         self._model: ModelSlot | None = None
+        self._predict_always = False
         self._notes = EventNotes(self._post)
         self._quality_unavailable: str | None = None
         self._now: tuple[float, QualityMetrics | None] | None = None
@@ -271,6 +273,16 @@ class Session:
             case StopModel():
                 self._model.stop()
                 self._post(Level.INFO, "Model stopped")
+            case SetPredictAlways(always=always):
+                self._predict_always = always
+                if self._model is not None:
+                    self._model.set_predict_always(always)
+                self._post(
+                    Level.INFO,
+                    "Model predicts every window"
+                    if always
+                    else "Model predicts during trials only (with markers)",
+                )
             case _:
                 raise ValueError(f"Unknown command {command!r}; add a case in Session._apply()")
 
@@ -338,7 +350,8 @@ class Session:
             self._post,
             recording=self._recording_ref,
             length_seconds=self.info.length_seconds,
-            gated=self.info.marker_source is not None,
+            has_markers=self.info.marker_source is not None,
+            predict_always=self._predict_always,
         )
         info = model.info
         names = " vs ".join(info.classes.names)

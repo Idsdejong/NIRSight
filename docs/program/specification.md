@@ -156,8 +156,8 @@ clock, which stamps each chunk's arrival; the model's issued times and lag are o
   `exhausted` only once none wait, so `finished` still means every chunk was processed.
 - **Commands:** `SetMarkers(markers)` ("Marker map: 8 value(s) mapped"), `SetBaselineRule`,
   `SetViewPreset`, `Pause`, `Resume`, `SetSpeed`,
-  `Seek(position_seconds)`, `LoadModel(path)`, `StopModel()` and
-  `SetProcessingSampleRate(rate_hz)`, `SetResponse(settings)` (the Response GLM) and
+  `Seek(position_seconds)`, `LoadModel(path)`, `StopModel()`, `SetPredictAlways(always)` ("Model
+  predicts every window") and `SetProcessingSampleRate(rate_hz)`, `SetResponse(settings)` (the Response GLM) and
   `SetPositions(montage)`. The rate command recomputes the view ("Processing
   sample rate 4.5 Hz; recomputed N samples"), and the model is checked and rebuilt with it.
   `SetPositions` replaces the source's positions (`snapshot.source.montage`), recomputes the view
@@ -371,6 +371,9 @@ which is never revised (rule 6).
   early in a trial reads some time before the onset, as in training. Without a marker source it
   predicts on every end. The map in force when a window completes decides, so a map change applies
   to later windows only ([decision](decisions.md#predictions-only-during-trials-2026-11-17)).
+  `SetPredictAlways(True)` (Classify's "Predict: Always") predicts on every end anyway, for a live
+  test without an experiment; it applies to later windows and to models loaded later in the
+  session, and scoring still counts trials only.
 
 - **Trained time is never tested.** A file replay knows its recording by the dataset's folder
   name and the file's BIDS entities (`recording_ref`); a stream has none. On a recording the

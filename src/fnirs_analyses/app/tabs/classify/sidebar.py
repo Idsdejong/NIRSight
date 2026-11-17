@@ -1,5 +1,5 @@
 """The Classify sidebar: the model combo (the dataset's models, or None), the model's summary,
-Stop and the state, and the scoring rule."""
+Stop and the state, when it predicts (during trials or always), and the scoring rule."""
 
 from __future__ import annotations
 
@@ -11,12 +11,13 @@ from PySide6.QtWidgets import QFrame, QHBoxLayout, QVBoxLayout, QWidget
 
 from fnirs_analyses.app.tabs.base import TabContext, sidebar_layout
 from fnirs_analyses.app.theme import TOKENS
-from fnirs_analyses.app.views.classify.sidebar import SidebarView, model_choices
+from fnirs_analyses.app.views.classify.sidebar import PREDICT_CHOICES, SidebarView, model_choices
 from fnirs_analyses.app.widgets.combo import ComboBox
 from fnirs_analyses.app.widgets.definitions import Definitions
 from fnirs_analyses.app.widgets.labels import SEMIBOLD, label, section_label
 from fnirs_analyses.app.widgets.outlined import PushButton as QPushButton
-from fnirs_analyses.session.commands import LoadModel, StopModel
+from fnirs_analyses.app.widgets.segmented import Segmented
+from fnirs_analyses.session.commands import LoadModel, SetPredictAlways, StopModel
 from fnirs_analyses.session.dataset import dataset_of, model_path, models
 from fnirs_analyses.session.factory import FileSpec
 from fnirs_analyses.session.snapshot import ModelState, Snapshot
@@ -35,7 +36,8 @@ class ModelCombo(ComboBox):
 
 
 class ClassifySidebar(QFrame):
-    """The sidebar, rendering a ``SidebarView``; choosing a model or Stop sends a command."""
+    """The sidebar, rendering a ``SidebarView``; choosing a model, Stop or when to predict sends a
+    command."""
 
     def __init__(self, context: TabContext, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -58,6 +60,11 @@ class ClassifySidebar(QFrame):
     def stop_button(self) -> QPushButton:
         """Return the Stop button, for tests."""
         return self._stop
+
+    @property
+    def predict_switch(self) -> Segmented:
+        """Return the During trials / Always switch, for tests."""
+        return self._predict
 
     def show_models(self, snapshot: Snapshot) -> None:
         """List the current dataset's models (again when the dataset changed) and show the one in
@@ -87,6 +94,12 @@ class ClassifySidebar(QFrame):
         self._stop.setEnabled(view.can_stop)
         self._stop.setVisible(bool(view.state))
         self._state.setText(view.state)
+        shown = view.predict is not None
+        self._predict_label.setVisible(shown)
+        self._predict.setVisible(shown)
+        self._predict_note.setVisible(shown)
+        self._predict.set_selected(view.predict)
+        self._predict_note.setText(view.predict_note)
         self._note.setText(view.note)
         self._scoring.setText(view.scoring)
         self._scoring_note.setText(view.scoring_note)
@@ -110,6 +123,19 @@ class ClassifySidebar(QFrame):
         state.addWidget(self._stop)
         state.addWidget(self._state, 1)
         section.addLayout(state)
+        predict = QHBoxLayout()
+        predict.setSpacing(10)
+        self._predict_label = label("Predict", tone="secondary")
+        self._predict = Segmented(PREDICT_CHOICES)
+        self._predict.selected.connect(
+            lambda index: self._context.submit(SetPredictAlways(index == 1))
+        )
+        predict.addWidget(self._predict_label)
+        predict.addWidget(self._predict)
+        predict.addStretch(1)
+        section.addLayout(predict)
+        self._predict_note = label(tone="muted", px=TOKENS.small_px, wrap=True)
+        section.addWidget(self._predict_note)
         self._note = label(tone="muted", px=TOKENS.small_px, wrap=True)
         section.addWidget(self._note)
         return section

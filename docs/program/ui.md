@@ -195,7 +195,12 @@ widget module per card).
 - A definition list: classes with their labels (`rest ← rest`, `tapping ← thumb, index, …`),
   trained on (a line per recording: "sport2 sub-Sub5 task-Motor run-01, 35.5–250.0 s", or "–"),
   window and step, label delay, algorithm, preset.
-- Stop, and the state ("Running", "Blocked: …").
+- Stop, and the state ("Running", "Between trials", "Blocked: …").
+- **Predict:** a segmented switch "During trials | Always" (`SetPredictAlways`), with a muted line
+  on what it means. During trials (the default) predicts only while a trial's marker is in force,
+  and every window without markers; Always predicts every window, for a live test without an
+  experiment running. Scores count trials either way. It lasts for the session, also for a model
+  loaded later.
 - Muted text: "One model at a time, from the dataset's derivatives/nirsight/models. Models are
   fitted outside the program for now."
 - A Scoring note: the markers, named by the marker map, and the expected-class rule: the class of

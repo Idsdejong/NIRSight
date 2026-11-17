@@ -9,10 +9,10 @@ and when it is unblocked; while the window is unknown there is none, and the mod
 ``PredictionLog`` belongs to the slot and carries over every rebuild, so issued predictions are
 never revised. On a recording the model was trained on, it predicts only after the trained span
 (``ModelInfo.held_out_from``), so trained time is never tested; blocks without predictions are
-not scored. A gated slot (the session has a marker source) predicts only during trials: it hands
-the LiveModel the markers translated with the session's map at each step, so a map change
-applies to later windows only. Scores are pure and cached until the log, the markers or the
-marker map change.
+not scored. A gated slot (the session has a marker source, and "predict always" is off) predicts
+only during trials: it hands the LiveModel the markers translated with the session's map at each
+step, so a map change or a switch of "predict always" applies to later windows only. Scores are
+pure and cached until the log, the markers or the marker map change.
 Scoring translates the markers with the map and compares the names with the model's classes;
 when no marker translates to a class label, scoring is off.
 """
@@ -61,8 +61,8 @@ class ModelSlot:
     from the view tap's history when the model starts, when the view is recomputed and when it is
     unblocked; the log carries over, so issued predictions are never revised. ``post`` adds a
     message to the session's log. ``recording`` is the dataset recording a file replay plays, of
-    ``length_seconds``; None for both in a stream. ``gated``: the session has a marker source, so
-    the model predicts only during trials.
+    ``length_seconds``; None for both in a stream. ``has_markers``: the session has a marker
+    source, so the model predicts only during trials, unless ``predict_always``.
     """
 
     def __init__(
@@ -73,10 +73,12 @@ class ModelSlot:
         *,
         recording: RecordingRef | None = None,
         length_seconds: float | None = None,
-        gated: bool = False,
+        has_markers: bool = False,
+        predict_always: bool = False,
     ) -> None:
         self._model = model
-        self._gated = gated
+        self._has_markers = has_markers
+        self._predict_always = predict_always
         self._translated: tuple[tuple[Marker, ...], MarkerMap, tuple[Marker, ...]] | None = None
         self._between_trials = False
         self._path = path
@@ -125,6 +127,16 @@ class ModelSlot:
         if len(self._log) == 0:
             return ModelState.WARMING_UP
         return ModelState.RUNNING
+
+    @property
+    def gated(self) -> bool:
+        """Return whether the model predicts only during trials: with markers, unless it predicts
+        always."""
+        return self._has_markers and not self._predict_always
+
+    def set_predict_always(self, always: bool) -> None:
+        """Predict on every window from the next one on (``always``), or only during trials."""
+        self._predict_always = always
 
     def stop(self) -> None:
         """Stop predicting for good; the log stays."""
@@ -189,7 +201,7 @@ class ModelSlot:
         if self._cache is None or not _same_key(self._cache_key, key):
             self._cache_key = key
             onset = None
-            if self._gated and len(predictions):
+            if self.gated and len(predictions):
                 named = marker_in_force(marker_map.translate(markers), float(predictions.ends[-1]))
                 onset = None if named is None else named.time
             self._cache = (
@@ -213,7 +225,8 @@ class ModelSlot:
             scoring_off=scoring_off,
             scores=scores,
             behaviour=behaviour_now,
-            gated=self._gated,
+            gated=self.gated,
+            predict_always=self._predict_always,
         )
 
     # update steps
@@ -255,7 +268,7 @@ class ModelSlot:
     def _trial_markers(self, intake: Intake, marker_map: MarkerMap) -> tuple[Marker, ...] | None:
         """Return the intake's markers translated with ``marker_map``, for gating; None when the
         slot isn't gated. The translation is kept until the markers or the map change."""
-        if not self._gated:
+        if not self.gated:
             return None
         raw = intake.markers.markers
         cached = self._translated

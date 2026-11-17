@@ -30,6 +30,7 @@ from fnirs_analyses.session.commands import (
     LoadModel,
     SetMarkers,
     SetPositions,
+    SetPredictAlways,
     SetProcessingSampleRate,
     SetViewPreset,
     StopModel,
@@ -609,6 +610,45 @@ def test_markers_named_after_a_class_label_are_scored_without_a_map(
 
     assert model.scoring_off is None
     assert model.scores is not None
+
+
+def test_predict_always_predicts_every_window_and_switches_for_later_windows(
+    recording: Recording, model_path: Path, fitted: Model
+) -> None:
+    settings = settings_with(FirstSeconds(20.0), ONLY_TASK)
+    session = loaded(recording, TWO_SECONDS, model_path, settings)
+    for _ in range(29):  # up to 60 s, during trials only
+        session.step()
+    gated = session.snapshot().model
+    session.step([SetPredictAlways(True)])
+    for _ in TWO_SECONDS:
+        session.step()
+    model = session.snapshot().model
+
+    every = live_oracle(fitted, recording)
+    assert gated.gated and not gated.predict_always
+    assert (not model.gated, model.predict_always) == (True, True)
+    assert model.state is ModelState.RUNNING  # 105–120 s is a pause, but it predicts anyway
+    early = model.predictions.ends < 59.0
+    in_task = (every.ends >= 45) & (every.ends < 55)
+    np.testing.assert_array_equal(model.predictions.ends[early], every.ends[in_task])
+    late = model.predictions.ends > 63.0
+    np.testing.assert_array_equal(model.predictions.ends[late], every.ends[every.ends > 63.0])
+    # Scores still count the task trials only.
+    assert set(model.scores.trials.expected) == {1}
+
+
+def test_predict_always_carries_over_to_a_model_loaded_later(
+    recording: Recording, model_path: Path, fitted: Model
+) -> None:
+    session = Session(
+        helpers.recording_feed(recording, [480]), settings_with(FirstSeconds(20.0), ONLY_TASK)
+    )
+    session.step([SetPredictAlways(True), LoadModel(model_path)])
+    model = steps(session, 1)
+
+    assert model.predict_always and not model.gated
+    assert_same_predictions(model.predictions, live_oracle(fitted, recording))
 
 
 def test_a_marker_map_change_rescores_without_reprocessing(
