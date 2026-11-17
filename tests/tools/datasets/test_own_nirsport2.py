@@ -26,7 +26,8 @@ def test_the_marker_map_names_every_value_and_rests_on_the_cued_trials() -> None
     assert MARKERS.values_with_role(Role.BASELINE) == ("1",)
     assert MARKERS.values_with_role(Role.REST) == ("9",)
     assert MARKERS.values_with_role(Role.TASK) == ("3", "4", "5", "6", "7")
-    assert MARKERS.name("9") == "rest"
+    assert MARKERS.name("9") == "still"
+    assert MARKERS.name("2") == "rest"
 
 
 def test_every_design_draws_and_names_only_mapped_values() -> None:
@@ -66,7 +67,7 @@ def test_the_pair_table_has_a_row_and_column_per_condition() -> None:
     lines = pair_table(RANDOM, 1, 3)
 
     assert len(lines) == 7
-    assert lines[0].split() == ["thumb", "index", "middle", "ring", "little", "rest"]
+    assert lines[0].split() == ["thumb", "index", "middle", "ring", "little", "still"]
     total = sum(int(cell) for line in lines[1:] for cell in line.split()[1:])
     assert total == 3 * 23
 

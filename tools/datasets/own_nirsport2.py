@@ -46,19 +46,20 @@ SEED = 1
 RUNS = 3
 RATE_SEEDS = 1000
 
-# The values of finger-tapping-2025, with 2 the pause between trials and 9 a cued rest trial. The
-# rest class is the cued rest trials (reports/paper-structure.md), so the pauses are ignored.
+# The values of finger-tapping-2025, with 2 the rest between trials and 9 a cued rest trial,
+# named "still" (its screen word: keep the hand still). The rest class is the cued trials
+# (reports/paper-structure.md): a rest between trials follows a tap, so it is ignored.
 MARKERS = MarkerMap(
     (
         MarkerEntry("1", "initial rest", Role.BASELINE),
-        MarkerEntry("2", "pause", Role.IGNORE),
+        MarkerEntry("2", "rest", Role.IGNORE),
         MarkerEntry("3", "thumb", Role.TASK),
         MarkerEntry("4", "index", Role.TASK),
         MarkerEntry("5", "middle", Role.TASK),
         MarkerEntry("6", "ring", Role.TASK),
         MarkerEntry("7", "little", Role.TASK),
         MarkerEntry("8", "final rest", Role.IGNORE),
-        MarkerEntry("9", "rest", Role.REST),
+        MarkerEntry("9", "still", Role.REST),
     )
 )
 

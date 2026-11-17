@@ -35,21 +35,21 @@ passes.
 | Value | Meaning |
 |---|---|
 | 1 | Initial rest |
-| 2 | Pause between trials (name `pause`, role ignore) |
+| 2 | Rest between trials, a cross on screen (name `rest`, role ignore) |
 | 3–7 | Thumb, index, middle, ring, little |
 | 8 | Final rest |
-| 9 | Cued rest trial (name `rest`, role rest: the rest class) |
+| 9 | Cued rest trial, STILL on screen (name `still`, role rest: the rest class) |
 
 - **Instruction**, read out before every session: "Tap the finger named on the screen on the
   table, at your own pace, about two taps a second, for as long as its name is shown. Keep the
-  other fingers still. When the screen shows REST or a cross, keep the hand still and look at the
+  other fingers still. When the screen shows STILL or a cross, keep the hand still and look at the
   screen."
 
 ## The random run
 
 | Element | Value | Why |
 |---|---|---|
-| Trials | 24 of 10 s: each finger 4 times and 4 cued rest trials ("REST" on screen) | A cued rest has an onset, so rest vs tap at t seconds after onset compares like with like, not a tap with a decaying tap. |
+| Trials | 24 of 10 s: each finger 4 times and 4 cued rest trials ("STILL" on screen) | A cued rest has an onset, so rest vs tap at t seconds after onset compares like with like, not a tap with a decaying tap. |
 | Order | Shuffled rounds, seeded per run: each of the six conditions once per round, every round in its own random order, never the same cue twice in a row | The previous trial no longer predicts the label, so the predecessor shortcut is gone. A round's last cue follows from the five before it, the price for spreading the conditions evenly over the run. |
 | Rest between trials | 12–20 s in whole seconds, uniform, a cross on screen | Less overlap with the previous response, and no fixed cycle to read the label from. |
 | Cue | One word, in the same place, size and colour for all six conditions | The cue's visual response is the same for every class. |
@@ -72,8 +72,34 @@ About 50 min of recording; allow 1.25 h with setup.
 |---|---|---|---|
 | 0 | Cap, optodes, quality check in the app | 15–20 min | Methods: the pairs flagged |
 | 1 | Resting state, eyes open, cross on screen (optional) | 5 min | The side experiments only |
-| 2–4 | Three random runs, 2 min break between | 3 × 11 min | Steps 5 and 6 of the [order of work](paper-structure.md#order-of-work) |
+| 2–4 | Three random runs in one recording, a 2 min pause between | 3 × 11 min + 2 × 2 min | Steps 5 and 6 of the [order of work](paper-structure.md#order-of-work) |
 | 5 | Fixed-order run (optional) | 6 min | If time allows |
+
+**One recording per session.** Aurora and the app record the three random runs without stopping;
+the pause between runs has no trigger of its own. It runs from the end of a run's final rest
+(trigger 8 plus 30 s) to the next run's trigger 1, and each run's stimulus log holds every
+trigger's LSL time, so the recording can be cut into its three runs afterwards.
+
+**Operator flow** (Aurora and the app on one computer):
+
+1. **Before the subject arrives.** Windows display sleep and notifications off. Start Aurora and
+   the app. In the app, choose the dataset `own-nirsport2` on the Session tab: the trigger stream
+   `Trigger` opens. In Aurora, set Trigger In to `Trigger` and press Test connection.
+2. **Cap and quality (block 0).** Put the cap on and start Aurora's preview. In the app,
+   Session → LSL stream `Aurora`, connect, and fix optodes until the quality rule above holds.
+   Discard this capture: it is only the signal check.
+3. **Set up the session.** Experiment tab: design `random`, a balanced seed (**Next balanced
+   seed**), runs in session 3, run 1. Write the seed down. Read the instruction to the subject.
+4. **Start recording.** Aurora: start recording. App: Session → `Aurora` with the Experiment
+   tab's triggers as markers, the subject and run, **Connect** (the capture starts).
+5. **Run 1.** Experiment → **Start**. About 11 min; watch progress, and Esc stops the run if
+   needed. At the end the tab says how many triggers were sent and how many the capture got.
+6. **Pause, about 2 min.** Leave Aurora and the capture running. The subject keeps the cap on and
+   may relax; set the Run box to 2.
+7. **Run 2**, **Start**; pause, set Run to 3; **run 3**, **Start**.
+8. **Fixed-order run (optional).** Design `fixed order`, **Start**.
+9. **Stop.** App: **Stop** (it finalises the capture), then stop Aurora's recording. Check that
+   `sourcedata/nirsight/` holds one stimulus log per run, all naming the same capture.
 
 **Schedule.**
 
@@ -121,7 +147,7 @@ with the run designs in the dataset's `stimulus.json`.
   **Next balanced seed** finds the next seed that does (114 of 1000 seeds for three runs, about 1
   in 9; seed 10 is the first from 1). `uv run python -m tools.datasets.own_nirsport2` prints the
   pair counts for a seed.
-- **Screen.** One word per trial (THUMB, INDEX, MIDDLE, RING, LITTLE, REST, the marker names in
+- **Screen.** One word per trial (THUMB, INDEX, MIDDLE, RING, LITTLE, STILL, the marker names in
   capitals), a cross between trials, white on black, in the tab or full screen on a second
   monitor.
 - **Markers** over LSL (stream `Trigger`, values above), sent when the screen changes; Aurora's
