@@ -1,6 +1,8 @@
 """LSL discovery and non-blocking input. Only this source layer imports mne-lsl.
 
-Names and markers come from the sender. One rule picks the columns: when a stream mixes raw
+Names and markers come from the sender; where Aurora's channel metadata gives a channel's
+wavelength or chromophore, the name is built from it (``described_names``). One rule picks the
+columns: when a stream mixes raw
 wavelength channels with others (Aurora's frame counter, HbO and HbR), only the raw ones are
 read (``raw_channels``). Inlets can be supplied directly to ``LslSource`` for tests without a
 network.
@@ -10,16 +12,18 @@ from __future__ import annotations
 
 import logging
 import math
+import re
 import time
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from threading import Lock
 from typing import Any
+from xml.etree import ElementTree
 
 import numpy as np
 from mne_lsl.lsl import StreamInlet, resolve_streams
 
-from fnirs_analyses.core.channels import ChannelInfo, describe_channels, parse_pair
+from fnirs_analyses.core.channels import ChannelInfo, describe_channels, pair_name, parse_pair
 from fnirs_analyses.sources.base import Chunk, SourceInfo
 
 CLOCK_FLAGS = ("clocksync",)
@@ -100,6 +104,47 @@ def _marker_text(item: object) -> str:
     if not math.isfinite(number):
         return ""
     return str(int(number)) if number.is_integer() else repr(number)
+
+
+_AURORA_LABEL = re.compile(r"^(\d+)-(\d+)(?::\d+)?$")
+_AURORA_HB = {"nirs_hbo": "hbo", "nirs_hbr": "hbr"}
+
+
+def described_names(xml: str | None, names: Sequence[str]) -> list[str]:
+    """Return ``names`` with each channel Aurora's metadata describes renamed ``S1_D1 760``.
+
+    Aurora labels its columns ``1-1:1`` (source-detector:channel), the same for both wavelengths,
+    and gives the wavelength and the chromophore per channel in the stream's ``desc/channels``:
+    ``<type>nirs_raw</type><wavelength>760</wavelength>``, or type ``nirs_hbo``/``nirs_hbr``.
+    A channel not described so (the frame counter), or metadata of another column count, keeps
+    its name.
+    """
+    renamed = list(names)
+    if not xml:
+        return renamed
+    try:
+        root = ElementTree.fromstring(xml)
+    except ElementTree.ParseError:
+        return renamed
+    described = root.findall("./desc/channels/channel")
+    if len(described) != len(renamed):
+        return renamed
+    for k, channel in enumerate(described):
+        label = _AURORA_LABEL.match((channel.findtext("label") or "").strip())
+        if label is None:
+            continue
+        kind = (channel.findtext("type") or "").strip().lower()
+        if kind == "nirs_raw":
+            try:
+                measure = f"{float(channel.findtext('wavelength') or ''):g}"
+            except ValueError:
+                continue
+        elif kind in _AURORA_HB:
+            measure = _AURORA_HB[kind]
+        else:
+            continue
+        renamed[k] = f"{pair_name(int(label.group(1)), int(label.group(2)))} {measure}"
+    return renamed
 
 
 def raw_channels(names: Sequence[str]) -> tuple[tuple[ChannelInfo, ...], tuple[int, ...] | None]:
@@ -184,6 +229,7 @@ class LslSource:
                 names[k] if k < len(names) and names[k] else f"channel {k + 1}"
                 for k in range(stream.n_channels)
             ]
+            names = described_names(getattr(metadata, "as_xml", None), names)
             channels, columns = raw_channels(names)
             if markers is not None:
                 marker_inlet = _inlet(markers, timeout_seconds)

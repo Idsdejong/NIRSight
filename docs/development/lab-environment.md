@@ -28,10 +28,10 @@ Repeatable environment setup is in [program setup](../program/setup.md#python-en
 
 | Item | Recorded state |
 |---|---|
-| LSL enabled in Aurora | Not yet verified |
-| Aurora stream name | Not yet observed |
-| Aurora stream type | Expected: `NIRS` |
-| Aurora source ID | Not yet observed |
+| LSL enabled in Aurora | Verified 2026-11-17 |
+| Aurora stream name | `Aurora` |
+| Aurora stream type | `NIRS` |
+| Aurora source ID | `Aurora_data_2119_0302_A` (the device serial) |
 
 The Aurora activation procedure is in [program setup](../program/setup.md#aurora-and-lsl).
 
@@ -41,11 +41,9 @@ The Aurora activation procedure is in [program setup](../program/setup.md#aurora
    `src/fnirs_streaming/inspect_streams.py`, run it, and paste the `Aurora` stream's output
    under [Verified streaming results](#verified-streaming-results): its name, type, source ID,
    column count and channel labels.
-2. Check the labels against what the program reads: a pair and a wavelength such as `S1_D1 760`,
-   `S1-D1:760` or `S1 - D1 760` (`_CHANNEL_NAME` in `src/fnirs_analyses/core/channels.py`).
-   If they don't parse, add the spelling there and set `LABEL` and `FRAME_LABEL` in
-   `src/fnirs_streaming/replay_stream.py` to the same, with a test for each. Until then, Connect
-   says the capture can't be made, and Aurora's own file holds the data.
+2. Check the labels against what the program reads (done for Aurora 2025.2.6, see below). If a
+   later version changes them, Connect says the capture can't be made, and Aurora's own file
+   holds the data until `described_names` in `src/fnirs_analyses/sources/lsl.py` reads them.
 3. Then the [recording checklist](../program/usage.md#experiment).
 
 ## Network configuration
@@ -70,4 +68,20 @@ The fallback peer configuration procedure is in [program setup](../program/setup
 
 ## Verified streaming results
 
-_To be filled after hardware verification._
+Observed on 2026-11-17: Aurora 2025.2.6, NIRSport2 serial `2119_0302_A`, 8 sources × 8
+detectors, 20 channels, on the same computer as the program.
+
+| Stream | Type | Columns | Format | Rate | Source ID |
+|---|---|---|---|---|---|
+| `Aurora` | `NIRS` | 81 | float32 | 10.1725 Hz | `Aurora_data_2119_0302_A` |
+| `NIRStarTriggers` | `Triggers` | 2 | float32 | irregular | `Aurora_triggers_2119_0302_A` |
+
+- `NIRStarTriggers` exists as soon as Aurora runs; `Aurora` only once the device streams.
+- `Aurora`'s columns: `frame` (type `nirs_frame`), then the 20 channels at 760 nm, at 850 nm, as
+  HbO and as HbR (types `nirs_raw` in V, `nirs_hbo` and `nirs_hbr` in mmol/L).
+- Labels are `<source>-<detector>:<channel>`, e.g. `1-1:1`, the same in all four blocks. The
+  wavelength is only in each channel's metadata (`<wavelength>760.000000</wavelength>`), beside a
+  `custom_name` (`S1-D1`), the inter-optode distance and positions. The program builds its names
+  from this (`described_names` in `src/fnirs_analyses/sources/lsl.py`) and reads the 40 raw
+  columns.
+- The description also holds the montage (optode positions) and Aurora's demographics fields.

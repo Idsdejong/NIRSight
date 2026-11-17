@@ -34,10 +34,11 @@ INFO = SourceInfo(
 class Inlet:
     """Scripted non-blocking inlet with a counted clock correction."""
 
-    def __init__(self, chunks=(), *, dtype=np.float32, names=None) -> None:
+    def __init__(self, chunks=(), *, dtype=np.float32, names=None, xml=None) -> None:
         self.chunks = deque(chunks)
         self.dtype = dtype
         self.names = names
+        self.xml = xml
         self.corrections = 0
         self.closed = False
 
@@ -50,7 +51,7 @@ class Inlet:
         return self.corrections * 0.001
 
     def get_sinfo(self, *, timeout):
-        return SimpleNamespace(get_channel_names=lambda: self.names)
+        return SimpleNamespace(get_channel_names=lambda: self.names, as_xml=self.xml)
 
     def close_stream(self):
         self.closed = True
@@ -160,6 +161,50 @@ def test_aurora_columns_keep_only_the_raw_wavelengths(monkeypatch, tmp_path) -> 
     assert info.ignored_columns == 5
     np.testing.assert_array_equal(chunk.values, [[1, 2, 3, 4], [101, 102, 103, 104]])
     Capture(tmp_path / "capture_nirs.snirf", info, "01").close()  # it accepts the channels
+
+
+def _aurora_xml(channels: list[tuple[str, str, str | None]]) -> str:
+    """Return stream XML shaped as Aurora 2025.2.6 sends it: label, type and wavelength."""
+    entries = "".join(
+        f"<channel><label>{label}</label><type>{kind}</type>"
+        + ("" if nm is None else f"<wavelength>{nm}</wavelength>")
+        + "</channel>"
+        for label, kind, nm in channels
+    )
+    return f"<?xml version='1.0'?><info><desc><channels>{entries}</channels></desc></info>"
+
+
+def test_aurora_metadata_names_its_columns(monkeypatch, tmp_path) -> None:
+    labels = ("1-1:1", "2-1:2")
+    described = [("frame", "nirs_frame", None)]
+    for kind, nm in (("nirs_raw", "760.000000"), ("nirs_raw", "850.000000")):
+        described += [(label, kind, nm) for label in labels]
+    for kind in ("nirs_hbo", "nirs_hbr"):
+        described += [(label, kind, None) for label in labels]
+    names = [label for label, _, _ in described]
+    stream = LslStream("Aurora", "NIRS", "aurora-id", "host", len(names), 10.0)
+    row = np.arange(len(names), dtype=np.float32)
+    inlet = Inlet([(row[None, :], [1.0])], names=names, xml=_aurora_xml(described))
+    monkeypatch.setattr(lsl, "_inlet", lambda stream, timeout: inlet)
+
+    source = LslSource.open(stream, None)
+
+    info = source.info
+    assert [c.name for c in info.channels] == ["S1_D1 760", "S2_D1 760", "S1_D1 850", "S2_D1 850"]
+    assert info.ignored_columns == 5
+    np.testing.assert_array_equal(source.poll().values, [[1, 2, 3, 4]])
+    Capture(tmp_path / "capture_nirs.snirf", info, "01").close()  # it accepts the channels
+
+
+def test_described_names_keep_names_the_metadata_does_not_fit() -> None:
+    names = ["1-1:1", "1-1:1"]
+    raw = [("1-1:1", "nirs_raw", "760"), ("1-1:1", "nirs_raw", "850")]
+    assert lsl.described_names(_aurora_xml(raw), names) == ["S1_D1 760", "S1_D1 850"]
+    assert lsl.described_names(None, names) == names
+    assert lsl.described_names("not xml", names) == names
+    assert lsl.described_names(_aurora_xml(raw[:1]), names) == names  # another column count
+    odd = [("S1-D1", "nirs_raw", "760"), ("1-1:1", "nirs_raw", "")]
+    assert lsl.described_names(_aurora_xml(odd), names) == names
 
 
 def test_a_stream_without_raw_wavelengths_keeps_every_column() -> None:

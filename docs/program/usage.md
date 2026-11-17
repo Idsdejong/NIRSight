@@ -135,7 +135,8 @@ recording below the table: the subject, the run (the next free one unless you pi
 age for a new participant. A subject without optode files streams without Hb until the Positions
 card sets them (below), also during the capture. **Connect** stays off until the recording can
 be made. Channel names come from the sender and must read `S#_D# <nm>` (also `S1-D1:760` or
-`S1 - D1 760`); when a stream mixes raw wavelength channels with others, such as Aurora's frame
+`S1 - D1 760`), or be described in the stream's channel metadata as Aurora does (labels `1-1:1`
+with a type and a wavelength per channel); when a stream mixes raw wavelength channels with others, such as Aurora's frame
 counter, HbO and HbR, only the raw ones are read, and "What the source provides" counts the
 rest as ignored. Markers may be text or numbers. Both inlets use clocksync only, so timestamp
 gaps stay visible. The old Textual monitor and live plot have been retired.

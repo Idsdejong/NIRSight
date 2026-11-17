@@ -87,11 +87,13 @@ its contrasts; the engine fits the GLM on all data so far (the fit at *t* uses d
   - Inlets drain non-blocking pulls of at most 1024 until fewer arrive. Values and times are
     float64 copies, independent of the inlet's reusable buffers. Live input is never exhausted.
   - Channel names come from the full stream description, falling back to "channel k" when absent.
-    A pair is `S1_D1`, `S1-D1` or `S1 - D1`, and a colon may separate the wavelength
+    Where the description's `desc/channels` gives a channel Aurora's way (label `1-1:1`,
+    source-detector:channel, with type `nirs_raw` and a `wavelength`, or type `nirs_hbo`/`nirs_hbr`),
+    its name is built from that: `S1_D1 760`, `S1_D1 hbo`. A pair is `S1_D1`, `S1-D1` or `S1 - D1`, and a colon may separate the wavelength
     (`S1-D1:760`). When some columns but not all are raw wavelength channels, only those are read,
     renamed `S1_D1 760`, and the others (Aurora's frame counter, HbO and HbR) are counted as
     ignored; otherwise every column is read as named. Unparsed names give raw data only; no
-    Aurora-specific naming or position guesses.
+    guesses from column positions.
   - Same-host marker selection considers every irregular single-channel stream (never Aurora's
     two-column trigger echo, whose markers would all be dropped), prefers type Markers, then name.
     Markers accept numeric whole numbers or integer text, including whitespace; decimal text and
