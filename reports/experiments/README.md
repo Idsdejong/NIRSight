@@ -12,7 +12,7 @@ there and check that the paper's contribution bullets still hold.
 
 | Record | RQ | Status | Headline |
 |---|---|---|---|
-| _none yet_ | | | |
+| [RQ4 sweep on finger-tapping-2025](rq4-sweep-finger-tapping.md) | RQ4 | confirmatory (test); development exploratory | The choice ties the default on the test, 0.673 against 0.672 for the 22; the linear models and XGBoost tie it, the Riemannian model and MiniRocket score lower. |
 
 **Status** is one of:
 

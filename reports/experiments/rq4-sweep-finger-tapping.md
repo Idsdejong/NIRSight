@@ -4,10 +4,12 @@ _On the test, the configuration chosen on development scores the same as the pro
 0.673 against 0.672 for the 22 (paired difference +0.001, 95 % CI −0.022 to +0.024). The gain
 seen on development didn't carry over._
 
-- **Status:** done
+- **Status:** confirmatory for the test, against the committed choice; the development is
+  exploratory (see Deviations)
 - **RQ:** RQ4 (the model comparison included); its chosen configuration feeds RQ1–RQ3
 - **Paper elements:** C4, F2 (rest-vs-tap panel), F3, R1, R2, R3
-- **Plan committed:** _this commit_
+- **Plan committed:** `e7a4c29`, with the refine round and tie-breaker in `249bbf7`; the choice in
+  `8d08e0c`, before the test ran
 - **Run:** development 2026-11-17 at `0795000`, clean tree; test 2026-11-17 at `27b2380`, clean tree
 - **Command, development:** `uv run --extra riemann python -m tools.experiments.sweep_dataset --dataset finger-tapping-2025 --stage develop --grid refine --n-jobs 8 --out reports/experiments/data/rq4-sweep-finger-tapping/develop`
 - **Command, test:** `uv run --extra riemann python -m tools.experiments.sweep_dataset --dataset finger-tapping-2025 --stage test --grid refine --n-jobs 8 --development reports/experiments/data/rq4-sweep-finger-tapping/develop --out reports/experiments/data/rq4-sweep-finger-tapping/test`
