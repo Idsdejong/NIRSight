@@ -191,6 +191,77 @@ The choice doesn't beat the default on jittered timing, just as on finger-tappin
 (0.673 against 0.672). C's 4 s windows don't make L1 rise sooner: at 3 s it is at 0.544 against
 D's 0.555.
 
+## Sensitivity check: leaving the twin run out too
+
+**Added after the results above had been read; not in the plan.** It is a sensitivity check, not
+a confirmatory result. A later check found that all five runs used seed 1 and that runs 1 and 2
+were both started as "run 1", so they share one trial order. Under leave one run out the model
+tested on run 1 was trained on run 2, its twin, and the reverse, so an order shortcut could have
+helped them. Here the analysis is rerun under C with one change: when run 1 or run 2 is held out,
+its twin is left out of training too (trained on runs 3–5). Runs 3–5 are scored as before. D, the
+groups, recall, confusion and R8 aren't rerun.
+
+- **Command:** `PYTHONUTF8=1 uv run python -m tools.experiments.own_recording_twin_out --record reports/experiments/data/own-recording-schemes`
+- **Run:** 2026-11-19, at `b19eb61`, clean tree.
+- **Data:** `twin-out.csv` (both trainings, per curve), `twin-out-by-run.csv` (L1 by held-out
+  runs), `twin-out-trials.csv` (per scheme, trial and t, as `trials.csv`, with the runs trained
+  on) and `twin-out-settings.json`. The numbers are the `\ownTwinOut…` lines of `numbers.tex`.
+  Its other lines are unchanged, which the tool checks.
+- **The twin, from the data.** The `events.tsv` of runs 1 and 2 hold the same 56 events in the
+  same order, with onsets (from the initial rest) within 2.5 ms. Their durations differ only in
+  the final rest, where the recording stopped. Their stimulus logs in `sourcedata/nirsight` have
+  the same 55 steps (marker and planned seconds), and both log seed 1, run 1. Runs 3–5 log seed 1
+  with run 2, 3 and 4, and each has its own order. No other pair of runs matches. The tool finds
+  the twins this way and refuses to run unless it finds runs 1 and 2 only.
+- **How.** The record's code, seed and configuration, with the training runs per held-out run as
+  the one change. The tool refuses to write unless runs 3–5 reproduce the record's predictions
+  exactly (5 088 values in `trials.csv`), and unless the record's values recomputed from its
+  `trials.csv` equal its `comparisons.csv` (64 values). Both held. CIs and the sign flip are as
+  in the plan (10 000 draws, seed 0). Holm is over the four schemes' rises, as (c), but only for
+  reading: the check is outside the plan's families.
+
+C, the record (trained on the other four runs) against twin out; value (95 % CI); the rise's
+sign-flip p (Holm over the four schemes):
+
+| Curve | Training | Trials | Before onset (−5 to −1 s) | Mean over 1–10 s | Rise | Rise p |
+|---|---|---:|---|---|---|---|
+| L1 | record | 175 | 0.523 (0.471–0.578) | 0.630 (0.586–0.676) | +0.107 (+0.041 to +0.172) | 0.0033, Holm 0.013 |
+| L1 | twin out | 175 | 0.516 (0.462–0.574) | 0.608 (0.564–0.651) | +0.092 (+0.026 to +0.157) | 0.011, Holm 0.042 |
+| L1 matched | record | 86 | 0.589 (0.514–0.661) | 0.588 (0.523–0.654) | −0.000 (−0.090 to +0.089) | 0.99 |
+| L1 matched | twin out | 86 | 0.582 (0.506–0.655) | 0.559 (0.493–0.625) | −0.022 (−0.115 to +0.069) | 0.66 |
+| L2b | record | 88 | 0.509 (0.434–0.586) | 0.516 (0.453–0.578) | +0.007 (−0.088 to +0.101) | 0.89, Holm 0.91 |
+| L2b | twin out | 88 | 0.469 (0.395–0.546) | 0.540 (0.477–0.602) | +0.071 (−0.023 to +0.163) | 0.15, Holm 0.44 |
+| L3b | record | 88 | 0.321 (0.255–0.390) | 0.352 (0.290–0.415) | +0.031 (−0.050 to +0.112) | 0.46, Holm 0.91 |
+| L3b | twin out | 88 | 0.317 (0.252–0.383) | 0.369 (0.306–0.432) | +0.052 (−0.028 to +0.135) | 0.23, Holm 0.44 |
+| L3 | record | 175 | 0.270 (0.225–0.318) | 0.311 (0.269–0.355) | +0.041 (−0.017 to +0.100) | 0.18, Holm 0.55 |
+| L3 | twin out | 175 | 0.270 (0.224–0.318) | 0.309 (0.268–0.351) | +0.039 (−0.020 to +0.098) | 0.20, Holm 0.44 |
+| L3 matched | record | 86 | 0.305 (0.238–0.378) | 0.300 (0.247–0.355) | −0.005 (−0.084 to +0.075) | 0.91 |
+| L3 matched | twin out | 86 | 0.316 (0.247–0.388) | 0.296 (0.247–0.345) | −0.020 (−0.100 to +0.060) | 0.65 |
+
+L1 by held-out runs, C (the record's own trials split, and the same under twin out; runs 3–5
+are identical by construction):
+
+| Training | Held out | Trials | Before onset | Mean over 1–10 s | Rise | Rise p |
+|---|---|---:|---|---|---|---|
+| record | runs 1–2 | 70 | 0.484 (0.415–0.550) | 0.643 (0.575–0.712) | +0.159 (+0.064 to +0.256) | 0.0062 |
+| record | runs 3–5 | 105 | 0.547 (0.470–0.621) | 0.622 (0.561–0.680) | +0.075 (−0.011 to +0.162) | 0.10 |
+| twin out | runs 1–2 | 70 | 0.468 (0.386–0.548) | 0.588 (0.520–0.654) | +0.120 (+0.022 to +0.219) | 0.035 |
+| twin out | runs 3–5 | 105 | 0.547 (0.470–0.621) | 0.622 (0.561–0.680) | +0.075 (−0.011 to +0.162) | 0.10 |
+
+- **L1's rise survives, smaller.** Without the twin it rises +0.092 (CI +0.026 to +0.157, Holm
+  p = 0.042) against the record's +0.107. Its level before onset hardly moves (0.516 against
+  0.523); the loss is after onset (0.608 against 0.630 over 1–10 s).
+- **In the record most of the rise came from runs 1 and 2.** They rose +0.159, runs 3–5 +0.075
+  (CI −0.011 to +0.162, p = 0.10). Without the twin runs 1–2 still rise +0.120 (p = 0.035). The
+  twin didn't lift their level before onset (0.484, then 0.468, both near chance); it added
+  0.055 after onset (0.643 to 0.588).
+- **Shared order and less training can't be told apart here.** Without the twin, runs 1 and 2 are
+  scored by a model trained on three runs, not four. So the 0.055 is at most what the shared
+  order gave.
+- **The other readings stand.** The matched L1 curve still doesn't rise (−0.022, p = 0.66), and
+  L2b, L3b and L3 don't either (Holm p = 0.44 each). L2b's rise grows to +0.071 but stays within
+  what chance gives.
+
 ## Deviations
 
 None. Before the tool was committed it was smoke-run once with 200 draws and its tables hidden,
