@@ -17,6 +17,7 @@ TOOL_IMPORTS = {
     "diagnostics": {"datasets", "turbosatori"},
     "training": {"datasets"},
     "experiments": {"datasets", "training"},
+    "figures": {"datasets", "training", "experiments"},
 }
 
 

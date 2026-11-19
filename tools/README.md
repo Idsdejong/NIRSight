@@ -10,6 +10,7 @@ tools without test/lint dependencies, use `uv sync --locked --no-dev --group too
 | `turbosatori/` | Export and acquisition audits, the `.ntc` and GLM export readers and the GLM comparison; numerical compatibility code stays in `src/` |
 | `training/` | Models fitted on dataset recordings and tested in a headless session; see [training and evaluation](../docs/development/tools.md#training-and-evaluation) |
 | `experiments/` | Questions answered with `training/`; see [experiments](../docs/development/tools.md#experiments) |
+| `figures/` | The paper's figures (F2, F3), T2 and F4's delays from the committed records, checked against the records' numbers: `uv run python -m tools.figures.make_figures` writes `reports/figures/` and `reports/tables/t2-regimes.tex` |
 | `diagnostics/` | UI rendering and measurements |
 
 The batch tools and the earlier experiment tools were removed in M13.3, and `experiments/` now
