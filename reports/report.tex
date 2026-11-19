@@ -261,7 +261,8 @@ same channels and motor montage as finger-tapping-2025, so the two datasets diff
 trial order, not in where they measure. Trials in random order, cued rest trials (still), rests of
 12--20\,s; 5 runs in one day, each with 18 taps (6 thumb, 3 of each other finger) and 9 stills.
 By an operator error, runs 1 and 2 share one trial order (the same seed and run number); state
-it, and the sensitivity check's result \tbd{leave-twin-out check}.
+it, and that leaving the twin out of training too changes no conclusion (rest vs tap's rise
++9.2 instead of +10.7\,pp, \texttt{\textbackslash ownTwinOut...}).
 No condition follows itself, and still is one condition against five fingers, so every still
 follows a tap and no thumb follows a thumb: the level before onset is the control here too.
 Rest is the still plus the last 10\,s of the rest after it, 18 against 18 per run; the late rest
@@ -590,8 +591,8 @@ order makes its finger scores an upper bound. Second: that dataset's fixed 20\,s
 vs tap can be scored partly from the cycle's phase and the sweep may favour settings that track
 it; the own recording is the check. Then, in one sentence each or less: the cued rest evokes
 about half a tap's response, so it isn't a null condition; the own recording's split isn't in
-time order, and its runs 1 and 2 share one order, so a model tested on one was trained on its
-twin \tbd{check}; no short channels, so systemic physiology isn't removed; template optode positions;
+time order, and its runs 1 and 2 share one order (leaving the twin out changes no conclusion,
+P7); no short channels, so systemic physiology isn't removed; template optode positions;
 small test sets per subject; the regimes weren't retuned, so C3 is a lower bound; the
 signal-quality result is exploratory.}
 \evidence{R4, R5, R8, R9; L17 \cite{mumford2014design}, L18 \cite{tachtsidis2016false}.}
