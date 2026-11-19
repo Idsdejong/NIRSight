@@ -34,10 +34,9 @@ schroeder2025evaluation, waldert2012fnirs, ejaz2015hand}.}
 None of the evaluation shortcuts shows in a single offline number.
 Schroeder et al.~\cite{schroeder2025evaluation} found that randomised k-fold raised EEG accuracy
 over pseudo-online by 19\,pp, and expected slower fNIRS to be biased more.
-Here random k-fold adds \pp{\regimesKFoldGainAllObjectiveMean} to rest vs tap, and selection
-optimism a small, uncertain \pp{\sweepSelectionOptimismObjectiveMean}.
-Zero-phase filtering moves the curve earlier, a shift that Waldert et al.~\cite{waldert2012fnirs}
-noted in passing without a test.
+Here random k-fold adds \pp{\regimesKFoldGainAllObjectiveMean} to rest vs tap.
+Zero-phase filtering moves the curve earlier, as Waldert et al.~\cite{waldert2012fnirs} noted in
+passing without a test.
 On the varied-order recording, the rule that no condition follows itself made its own shortcut,
 so the level before onset is worth reporting in any design.
 The model reads trial order and timing instead of the response under random k-fold, for the
@@ -47,9 +46,9 @@ well above its level before onset.
 On that dataset, Khan et al.~\cite{khan2021fingers} reported 77\,\% for six classes from
 whole-trial windows.
 Under causal replay, the four-class scheme reaches \pct{\fingersLThreeAllAtSixMean} at 6\,s
-against a chance of 25\,\%, and rest vs tap \pct{\fingersLOneAllAtSixMean}.
-The finger nulls follow the overlap of neighbouring finger maps only in part, since the thumb, the
-most distinct finger~\cite{ejaz2015hand}, is not separated either.
+against 25\,\% chance, and rest vs tap \pct{\fingersLOneAllAtSixMean}.
+The finger nulls match the overlap of finger maps only in part, since the most distinct finger,
+the thumb~\cite{ejaz2015hand}, is not separated either.
 
 \begin{plan}{P20}{Implications for real-time fNIRS BCIs}
 \why{Gives the practitioner's take-away from C1, C3, C4 and the good-signal subgroup.}
@@ -67,21 +66,19 @@ comparison is exploratory).}
 \length{4--6 sentences.}
 \end{plan}
 
-Real-time fNIRS BCI scores are best reported from causal replay, next to their level before
-onset.
+Scores are best reported from causal replay, with their level before onset.
 A sensible default comes near the best configuration, and linear models are enough.
 A shorter pipeline delay buys no earlier decision, because the response sets the floor.
 Back-to-back commands are the realistic case.
-In an exploratory analysis of the varied-order recording, with the cued rest alone as rest, a tap
+In an exploratory analysis of the varied-order recording with only the cued rest as rest, a tap
 after a long rest reaches 91--98\,\% at 7--9\,s. % typed: R9
 A tap right after a tap reaches 66--70\,\%. % typed: R9
-Most of that gap is overlap between responses, so long rests flatter the score, and a design
-should balance what comes before each class.
+Most of that gap is overlapping responses, so long rests flatter the score and designs should
+balance what precedes each class.
 In an exploratory comparison, the good-signal subgroup scores \pct{\sweepQualityChosenGoodMean}
-against \pct{\sweepQualityChosenOtherMean} for the other 16 subjects
+against \pct{\sweepQualityChosenOtherMean} for the other 16
 (\pp{\sweepQualityChosenDifference}; Mann--Whitney \pval{\sweepQualityChosenP}).
-Baseline signal quality, known before classification starts, can therefore serve as an early
-warning.
+Baseline signal quality can therefore serve as an early warning.
 
 \begin{plan}{P21}{Limitations}
 \why{States what the numbers can't support, before a reviewer does.}
@@ -103,15 +100,15 @@ signal-quality result is exploratory.}
 The finger answer rests on one subject, since the open-access dataset's fixed order makes its
 finger scores an upper bound.
 The finger nulls cannot tell absent information from too few trials.
-That dataset's fixed 20\,s cycle lets rest vs tap be scored partly from the cycle's phase, and
-the sweep may favour settings that track it.
+That dataset's fixed 20\,s cycle lets rest vs tap be scored partly from its phase, which the
+sweep may have favoured.
 In an exploratory GLM, the cued rest evokes about half a tap's HbR response, so it is not a null
 condition.
 The varied-order recording's split is not in time order.
 No short channels (pairs that sample only the scalp) were used, so task-locked systemic
 physiology can mimic or mask the response~\cite{tachtsidis2016false}.
-The optode positions are the same for every subject, test sets are small, and the shortcuts'
-gains are lower bounds, since nothing was retuned.
+The optode positions are the same for every subject, test sets are small, and nothing was
+retuned, so the shortcuts' gains are lower bounds.
 
 \begin{plan}{P22}{Conclusion and future work}
 \why{Ends on the paper's answer to its title question: under honest evaluation, rest vs tap,
@@ -135,9 +132,10 @@ peaking \fingersLOneAllPeakTime\,s after onset on the open-access dataset, and n
 shows finger information.
 Random k-fold adds the most of the offline shortcuts, and trial order can score before any
 response exists.
-Dynamic stopping trades accuracy against decision time in EEG BCIs~\cite{ahmadi2024stopping,
+The sweep found nothing beyond a sensible default.
+Dynamic stopping trades accuracy against decision time in EEG~\cite{ahmadi2024stopping,
 ma2023utility}.
 No fNIRS study was found that applies it to classifier output, where early-decision work uses
 fixed thresholds~\cite{zafar2018vector} or repetitions~\cite{vorreuther2023twoseconds}.
-More subjects in a varied order that balances what comes before each class, and a fixed and a
-random order in the same subject, would test the finger answer.
+More subjects in a varied order balanced for the preceding trial, and a fixed and a random order
+in one subject, would test the finger answer.
