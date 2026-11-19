@@ -18,4 +18,23 @@ pipeline delay doesn't make decoding earlier; (6) the take-away.}
 \flow{Written last, from the finished Results.}
 \length{150--200 words.}
 \end{plan}
+
+Functional near-infrared spectroscopy (fNIRS) brain--computer interfaces must decide within
+seconds, but published accuracies often come from offline analyses that can inflate them.
+A causal pipeline whose replay equals live processing ran on an open-access dataset (22 subjects,
+a fixed finger order) and a single-subject recording with a varied order.
+Accuracy against time was read as its rise in percentage points (pp) above the level before
+onset.
+On the open-access dataset, rest vs tap rises \pp{\fingersLOneAllRiseMean} and peaks at
+\pct{\fingersLOneAllPeakMean} at \fingersLOneAllPeakTime\,s.
+The finger schemes (thumb vs other, three finger groups, four classes) show no finger information
+on either dataset, a null that cannot tell absent information from too few trials.
+On the varied-order recording, from one subject, trial order explains the
+\pp{\ownChosenLOneRiseMean} rise of rest vs tap.
+Random k-fold adds \pp{\regimesKFoldGainAllObjectiveMean} to rest vs tap over causal replay, and
+zero-phase filtering mainly moves the curve about 1\,s earlier.
+Scoring the chosen one of 1256 configurations on its own data adds a small, uncertain
+\pp{\sweepSelectionOptimismObjectiveMean}.
+Despite a shorter delay, it neither beats a sensible default nor rises sooner.
+Causal, replayed accuracy is best reported next to its level before onset.
 \end{abstract}
