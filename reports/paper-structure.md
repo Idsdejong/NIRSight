@@ -38,7 +38,11 @@ Each fact lives in one of these files, and the others link to it.
   - finger-tapping-2025, rest vs tap: **below** chance (0.25 for the 22 at −5 s, 0.11 for the six).
     Rest and tapping alternate on a fixed cycle, so the model reads the previous block.
   - finger-tapping-2025, finger schemes: one finger order in every run, so the previous finger
-    predicts the current one (R5). Expected above chance before onset.
+    predicts the current one. Expected above chance before onset, but by the planned measure
+    (−5 to −1 s) they aren't; L2b climbs to 0.595 at t = 0 instead, from windows that end before
+    onset, and doesn't rise after it. No finger scheme rises above its level before onset (step 3,
+    [finger schemes](experiments/finger-schemes-fixed-order.md), R5). So the value at t = 0 is
+    reported next to the level before onset from here on.
   - Own recording: no condition follows itself (`max_in_a_row=1`). Still is one condition and the
     fingers are five, so every still follows a tap, and rest vs tap scores 0.61–0.66 before onset
     ([order confound](experiments/order-confound-own-recording.md), R9). The same rule means a
@@ -125,8 +129,7 @@ The names are the tools'.
 - **Class balance.** Per run on finger-tapping-2025: L2b has 3 thumb trials against 12 others; L3
   has 16 rests against 3, 6 and 6. On the own recording: 18 rests, 6 thumb, 6 index–middle and 6
   ring–little. So every score is a balanced accuracy and the models use class weights.
-- **L3b isn't a scheme of the tools yet** (`tools/datasets/finger_tapping.py` has L1, L2, L2b, L3
-  and L4); steps 3 and 5 add it.
+- **L3b** was added to `tools/datasets/finger_tapping.py` in step 3.
 - **Rest on the own recording** is the cued rest (`still`) plus a **late rest**: the last 10 s of
   each rest that follows a still, added offline (`with_late_rests` in
   `tools/training/train_eps_finger_tapping_2026.py`). That gives 18 rests against 18 taps per run. The
@@ -135,10 +138,10 @@ The names are the tools'.
 
 ## Order of work
 
-Steps 0, 1, 2, 2b, 4 and 7 are done ([RQ4 sweep](experiments/rq4-sweep-finger-tapping.md),
+Steps 0–4 and 7 are done ([RQ4 sweep](experiments/rq4-sweep-finger-tapping.md),
 [early rise](experiments/early-rise-rest-vs-tap.md),
-[offline regimes](experiments/offline-regimes-rest-vs-tap.md)). Run the rest in this order: 3, 5
-and 6.
+[offline regimes](experiments/offline-regimes-rest-vs-tap.md),
+[finger schemes](experiments/finger-schemes-fixed-order.md)). Run the rest in this order: 5, 6.
 
 | # | Step | Data | Feeds | Needs building |
 |---|---|---|---|---|
@@ -146,7 +149,7 @@ and 6.
 | 1 | Sweep, development stage; commit the chosen configuration | Runs 1 and 3 of 16 subjects, L1 | F3 | Done |
 | 2 | Sweep, test stage, run once | Run 1 → 2 of 22 subjects, L1 | F2 (rest vs tap), F3, the model comparison, the good-signal subgroup | Done |
 | 2b | Selection optimism: the chosen configuration's development objective against its test objective, each minus the default's | Steps 1 and 2's files, the 16 development subjects | T2's selection row, R11 | Done: optimism +2.5 pp, CI across 0 |
-| 3 | The chosen configuration on L2b, L3b and L3, from −5 s | Run 1 → 2 of 22 subjects | F2 (finger panels, "fixed order"), R5 | L3b; the dataset entry lists L1 only |
+| 3 | The chosen configuration on L2b, L3b and L3, from −5 s | Run 1 → 2 of 22 subjects | F2 (finger panels, "fixed order"), R5 | Done: no finger scheme rises above its level before onset |
 | 4 | The chosen configuration under zero-phase filtering and under random k-fold | Run 1 → 2 of 22 subjects, L1 | T2 | Done: k-fold +22.2 pp, both +23.0 pp, zero-phase +0.7 pp |
 | 5 | The chosen and the default configuration on the own recording, L1, L2b, L3b and L3, from −5 s, leaving one run out; rest = still + late rest; the matched groups for L1 and L3 | The 5 runs | F2 (own recording), R6, R8, R9 (rerun with the paper's rest class) | The dataset entry; L3b; the matched groups as output |
 | 6 | The instrument check: play a captured run through LSL into the app's live path and compare its predictions with a headless replay; latency per sample | One run of the own recording | P15, C1 | Logging the live path's predictions |
