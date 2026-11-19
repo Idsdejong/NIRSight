@@ -81,7 +81,7 @@ TASK_DESCRIPTION = (
 # Device and Source tags of the S01–S24 files; S25's maker from its tags, its model from the paper.
 EQUIPMENT = {
     "Manufacturer": "NIRx",
-    "ManufacturersModelName": "NIRScoutX 64x32",
+    "ManufacturersModelName": "NIRScout 64x32",
     "SourceType": "LED",
 }
 EQUIPMENT_S25 = {
