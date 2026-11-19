@@ -14,6 +14,7 @@ there and check that the paper's contribution bullets still hold.
 |---|---|---|---|
 | [RQ4 sweep on finger-tapping-2025](rq4-sweep-finger-tapping.md) | RQ4 | confirmatory (test); development exploratory | The choice ties the default on the test, 0.673 against 0.672 for the 22; the linear models and XGBoost tie it, the Riemannian model and MiniRocket score lower. |
 | [Order confound on the own recording](order-confound-own-recording.md) | RQ1 | exploratory | Rest vs tap scores 0.61–0.66 before onset on eps-finger-tapping-2026: every still follows a tap. Still against tap after a tap: 0.57–0.62 before onset, 0.54–0.64 after. |
+| [Early rise of rest vs tap on finger-tapping-2025](early-rise-rest-vs-tap.md) | RQ2 | exploratory | The jump from 0.49 at t = 0 to 0.61 at 1 s is the previous block's response at its phase in the fixed cycle: the scoring modes agree from 0.75 s, both classes gain alike, and neither P(tap) nor HbO/HbR leaves its pre-onset trend at onset. Onset can't be read there; time to peak is 5 s for the 22. |
 
 **Status** is one of:
 
