@@ -15,6 +15,7 @@ there and check that the paper's contribution bullets still hold.
 | [RQ4 sweep on finger-tapping-2025](rq4-sweep-finger-tapping.md) | RQ4 | confirmatory (test); development exploratory | The choice ties the default on the test, 0.673 against 0.672 for the 22; the linear models and XGBoost tie it, the Riemannian model and MiniRocket score lower. |
 | [Order confound on the own recording](order-confound-own-recording.md) | RQ1 | exploratory | Rest vs tap scores 0.61–0.66 before onset on eps-finger-tapping-2026: every still follows a tap. Still against tap after a tap: 0.57–0.62 before onset, 0.54–0.64 after. |
 | [Early rise of rest vs tap on finger-tapping-2025](early-rise-rest-vs-tap.md) | RQ2 | exploratory | The jump from 0.49 at t = 0 to 0.61 at 1 s is the previous block's response at its phase in the fixed cycle: the scoring modes agree from 0.75 s, both classes gain alike, and neither P(tap) nor HbO/HbR leaves its pre-onset trend at onset. Onset can't be read there; time to peak is 5 s for the 22. |
+| [Offline regimes on rest vs tap](offline-regimes-rest-vs-tap.md) | RQ3 | confirmatory | Against causal replay (0.673 for the 22), random k-fold adds +22.2 pp (CI +17.6 to +26.9) and k-fold with zero-phase filtering +23.0 pp, both Holm p < 0.001; zero-phase filtering alone adds +0.7 pp (p = 0.26), moving the curve earlier (+3.2 pp over 1–4 s, −1.0 pp over 5–10 s). K-fold drops the level before onset to 0.02–0.05. |
 
 **Status** is one of:
 
