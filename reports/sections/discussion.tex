@@ -16,19 +16,17 @@ and reads the granularity result physiologically.}
 (random k-fold +22\,pp; zero-phase filtering under 1\,pp but 1\,s earlier; selection on its own
 data +2.5\,pp, uncertain; trial order: below chance before onset in an alternation, a shortcut at
 onset in a fixed finger order, cancelling effects in a balanced one), and that each is invisible
-in a single offline number. Our numbers, at 5--7\,s,
-against Khan 2021 (and its always-rest floor), BenchNIRS on Bak 2019 and Cui's latencies; how much
-of the difference the shortcuts explain. Khan 2021 reported 77\,\% for six classes on this
+in a single offline number. Our numbers, at 5--7\,s, against Khan 2021 (BenchNIRS and Cui are
+stated in the Introduction and not repeated here). Khan 2021 reported 77\,\% for six classes on this
 dataset; under causal processing and a held-out run, no finger scheme rises above its level
 before onset, while random k-fold alone adds 22\,pp to rest vs tap: a fact about method, not
 blame. A rule meant to balance the order (no condition twice in a row) made
 its own shortcut, so the level before onset is worth reporting in any design. Then whether the
-granularity result follows finger-map distinctness (thumb survives, the split of the other
-fingers doesn't), and what 3\,cm spacing can resolve.}
-\evidence{C3, R5, R7, R9, R11, R13; L1, L5, L7, L9, L11, L17, L26 (Schroeder's 19\,pp in EEG
-next to the 22\,pp here; Waldert's untested zero-phase shift next to R7); \cite{khan2021fingers,
-schroeder2025evaluation, waldert2012fnirs,
-benerradi2023benchnirs, bak2019dataset, cui2010speeded, ejaz2015hand, mumford2014design}.}
+granularity result follows finger-map distinctness: only in part, since the thumb isn't distinct
+either (R6).}
+\evidence{C3, R5, R6, R7, R9, R11, R13; L7, L9, L11, L26 (Schroeder's 19\,pp in EEG next to the
+22\,pp here; Waldert's untested zero-phase shift next to R7); \cite{khan2021fingers,
+schroeder2025evaluation, waldert2012fnirs, ejaz2015hand}.}
 \flow{Leads to P20: what this means in practice.}
 \length{5--6 sentences.}
 \end{plan}
@@ -97,7 +95,8 @@ vs tap can be scored partly from the cycle's phase and the sweep may favour sett
 it; the own recording is the check. Then, in one sentence each or less: the cued rest evokes
 about half a tap's response, so it isn't a null condition; the own recording's split isn't in
 time order, and its runs 1 and 2 share one order (leaving the twin out changes no conclusion,
-P7); no short channels, so systemic physiology isn't removed; template optode positions;
+P7); no short channels, so systemic physiology isn't removed; the same optode positions for
+every subject (no evidence row says "template");
 small test sets per subject; the regimes weren't retuned, so C3 is a lower bound; the
 signal-quality result is exploratory.}
 \evidence{R4, R5, R8, R9; L17 \cite{mumford2014design}, L18 \cite{tachtsidis2016false}.}
@@ -120,9 +119,11 @@ bounds, since nothing was retuned.
 
 \begin{plan}{P22}{Conclusion and future work}
 \why{Ends on the paper's answer to its title question: under honest evaluation, rest vs tap,
-peaking 5--8\,s after onset; no finger information on either dataset; what offline evaluation
+peaking 5\,s after onset on the open-access dataset (the varied-order recording's 8\,s peak is
+explained by trial order, R9); no finger information on either dataset; what offline evaluation
 adds, k-fold above all.}
-\contains{One sentence per contribution; one or two sentences of future work: dynamic stopping on
+\contains{One sentence per contribution, without repeating P20's practical points (the default,
+the response as the floor); one or two sentences of future work: dynamic stopping on
 classifier output (fNIRS early-decision work uses fixed thresholds or repetitions, L32
 \cite{zafar2018vector, vorreuther2023twoseconds});
 more subjects with a varied order whose design balances what comes before each class; longer

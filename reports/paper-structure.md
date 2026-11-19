@@ -172,8 +172,8 @@ both designs (C3); the sweep's choice doesn't beat the default on either dataset
   control as well. If the chosen configuration beats the default there, the choice holds.
 - **Each experiment gets a record** in [experiments/](experiments/README.md), and its rows in the
   [evidence map](evidence-map.md) are updated after it runs.
-- **If the pages run out**, cut in this order: F3's model panel to a sentence, then T1's dataset
-  block to text.
+- **If the pages run out**, cut in this order: F3's model panel to a sentence (done after the
+  Introduction and Discussion were written, 2026-11-19), then T1's dataset block to text.
 
 ## If time allows
 
