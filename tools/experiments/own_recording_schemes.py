@@ -366,14 +366,21 @@ def score_runs(
     cache: LateRestCache,
     configuration: Configuration,
     longest: float,
+    training: Mapping[int, Sequence[int]] | None = None,
 ) -> Pooled:
     """Return the configuration's trials over the held-out runs: each run scored by a model fitted
-    on every window with a class of the other runs, every window predicted."""
+    on every window with a class of the other runs, every window predicted. ``training`` gives a
+    held-out run's training runs instead (the twin-out check); a run it leaves out keeps the
+    others."""
     setup = configuration.setup
     classes = setup.classes
     parts = []
     for held_out in RUNS:
-        train = [cache.windows(recording(run), setup).used() for run in RUNS if run != held_out]
+        others = [run for run in RUNS if run != held_out]
+        runs = others if training is None else training.get(held_out, others)
+        if held_out in runs:
+            raise ValueError(f"Run {held_out} can't train the model it is held out from")
+        train = [cache.windows(recording(run), setup).used() for run in runs]
         model = fit(
             train,
             setup,
