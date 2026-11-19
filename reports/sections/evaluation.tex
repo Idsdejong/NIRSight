@@ -1,0 +1,76 @@
+% sections/evaluation.tex -- Section III, Evaluation Design: P11--P14.
+% \input from report.tex. Prose goes directly below each plan box; the boxes stay.
+
+\section{Evaluation Design}
+
+\begin{plan}{}{Section plan}
+\why{The methodological core of an evaluation paper: how a number is earned. Ordered as a
+reader asks: what is held out (P11), how settings are chosen (P12), what we compare against
+(P13), how results are tested (P14).}
+\length{About 0.6 page.}
+\end{plan}
+
+\begin{plan}{P11}{Split and decision time}
+\why{Defines held-out data and decision time, the basis of C2.}
+\contains{Finger-tapping-2025: train on run 1, test on run 2. Own recording: leave one run out,
+so every trial is tested once (90 taps, 90 rests); the split isn't in time order. Trial-locked
+scoring: at $t$ seconds after a trial's onset, the trial takes the latest prediction issued by
+then, for $t$ from $-5$ to 10\,s. The reading rule: before onset no response to the current trial
+exists, so the level there is what the trial order gives, for every scheme on both datasets, and
+every curve is read as its rise above that level, not above chance. For the schemes with rest on
+the own recording, a matched control compares rest with taps that follow the same kind of trial.
+State that results are pseudo-online (replayed); the live path is checked in P15.}
+\evidence{M5, M8, M9, R9; \cite{schroeder2025evaluation}.}
+\flow{Leads to P12: with the split fixed, how are settings chosen without touching it?}
+\length{4--5 sentences.}
+\end{plan}
+
+\begin{plan}{P12}{Selection without test leakage}
+\why{Lets the paper report tuned numbers that are still fair. Builds the sweep of C4.}
+\contains{The sweep (preprocessing $\times$ features $\times$ hyperparameters $\times$ models)
+runs first, on rest vs tap. Every choice was made on run 3 (train on run 1, score run 3, and the
+reverse) of the 16 subjects with three runs; the reported numbers train on run 1 and test on
+run 2, which no choice saw, scored once after the choice was committed. One configuration for
+all subjects, scored by the mean balanced accuracy over $t$\,=\,1--10\,s, with the same search
+budget for every model. It is used unchanged for the finger schemes, the comparison regimes and
+the own recording. Its development score is kept, so what the selection itself adds is measured
+(P13).}
+\evidence{M4; L5 \cite{benerradi2023benchnirs}, L4 \cite{yucel2021best}; sweep-plan.md.}
+\flow{Follows P11. Leads to P13: the regimes we compare the causal result with.}
+\length{5 sentences.}
+\end{plan}
+
+\begin{plan}{P13}{Comparison regimes}
+\why{Builds C3: the effect of offline evaluation can only be measured against identical
+settings.}
+\contains{Four shortcuts, each against the same causal result. The chosen configuration, rest vs
+tap, under (1) causal replay, run 1 to run 2; (2) the same with the filter run forwards and
+backwards over the whole run; (3) random k-fold over the windows of both runs, and (2) and (3)
+together, as a typical offline study would; (4) the selection
+scored on its own data: the chosen configuration's development score against its test score,
+each minus the default's, on the 16 development subjects. Nothing is retuned, so each difference
+is a lower bound on what a study tuned offline would gain. The fourth shortcut, trial order, is
+the level before onset of P11.}
+\evidence{C3, M7, R11; L7, L8 \cite{schroeder2025evaluation, carrara2024pseudoonline}.}
+\flow{Follows P12. Leads to P14.}
+\length{4 sentences.}
+\end{plan}
+
+\begin{plan}{P14}{Metrics and statistics}
+\why{Makes every number in Results interpretable and comparable with other BCI papers.}
+\contains{Balanced accuracy, with chance at 50, 50, 33 and 25\,\% for the four schemes. Single
+numbers: the mean over $t$\,=\,1--10\,s, the values at 3 and 6\,s, and the peak with its time;
+next to a literature number from whole-trial windows, the value at 5--7\,s. Latency: the time to
+peak. An onset (the first $t$ whose interval lies above the level before onset) only on the own
+recording: on finger-tapping-2025 the curve climbs through onset from the previous block's phase
+in the fixed cycle, with no change at $t$\,=\,0 in the model's output or the signal (R12), so an
+onset there would measure the cycle. Finger-tapping-2025: subjects as $n$, the mean with
+its 95\,\% CI, paired Wilcoxon tests between regimes and between models, Holm correction within
+each family. Own recording: one subject, so intervals come from a bootstrap over its test trials
+and tests from a permutation of their labels; the smallest accuracy that differs from chance per
+scheme is stated (for the mean over 1--10\,s: 0.54, 0.55, 0.39 and 0.29;
+\texttt{\textbackslash ownChosen...DetectableObjective}).}
+\evidence{R6, R12; \cite{yucel2021best, benerradi2023benchnirs}.}
+\flow{Ends the method. Results follow in contribution order.}
+\length{5 sentences.}
+\end{plan}

@@ -1,0 +1,93 @@
+% sections/introduction.tex -- Section I, Introduction: P1--P5.
+% \input from report.tex. Prose goes directly below each plan box; the boxes stay.
+
+\section{Introduction}
+
+\begin{plan}{}{Section plan}
+\why{Moves the reader from ``fNIRS BCIs must be fast'' to ``here is what nobody has measured,
+and what we measure''.}
+\contains{The stake (P1), then the gaps in the order of the contributions: when (P2), what
+(P3), and how a number is earned (P4), then the contributions (P5). Related work lives inside
+P2--P4; there is no separate section.}
+\length{About 0.6 page.}
+\end{plan}
+
+\begin{plan}{P1}{The stake: decisions within seconds}
+\why{Establishes why real-time matters, so every later gap reads as a problem for real-time
+use, not only for accuracy.}
+\contains{fNIRS is portable and suits BCIs and neurofeedback; the haemodynamic response peaks
+5--7\,s after onset, which sets a floor on decision time; a BCI is useful only if it decides
+early and causally, on data as it arrives.}
+\evidence{\cite{naseer2015review, cui2010speeded}.}
+\flow{Leads to P2: if speed matters, what do real-time systems achieve?}
+\length{3--4 sentences.}
+\end{plan}
+
+\begin{plan}{P2}{Real-time systems report one number, not a time course}
+\why{First gap (G5), and the motivation for C1 and the time axis of C2.}
+\contains{Existing real-time fNIRS systems: Turbo-Satori (real-time GLM plus SVM), Robinson's
+subject-independent model (80\,\% in one online run), Cui's per-sample classifier, and Kalman
+filters for online processing (an online GLM; physiology regression before classification,
+evaluated offline). Most report a single accuracy. Cui measures latency (4.8 to 2.4\,s, 6
+subjects, rest vs tap), and Waldert gives accuracy against time for one binary task, noting that
+zero-phase filtering moved it earlier. None shows that its offline numbers equal live processing,
+or reports such curves for several label granularities on the same data.}
+\evidence{L15 \cite{luhrs2017turbosatori}, L10 \cite{robinson2016realtime}, L1
+\cite{cui2010speeded}, L24 \cite{ortegamartinez2022kalman, barker2016realtime}, L26
+\cite{waldert2012fnirs}; gap G5 (narrowed).}
+\flow{Follows P1. Leads to P3: besides \emph{when}, there is \emph{what} can be decoded.}
+\length{4--5 sentences.}
+\end{plan}
+
+\begin{plan}{P3}{What can be decoded: label granularity}
+\why{Motivates the four label schemes of C2 (rest vs tap; thumb vs other; thumb vs index--middle
+vs ring--little; the same plus rest) instead of a 5-finger headline.}
+\contains{Finger maps in motor cortex overlap; the thumb is most distinct, ring and little most
+similar. Finger-decoding papers report 60--77\,\% for 5--6 classes, but from one or two labs and
+with undescribed validation. So the open question is at which granularity information above
+chance runs out.}
+\evidence{L11 \cite{ejaz2015hand}, L22 \cite{hong2018initialdip}, L9 \cite{khan2021fingers}.}
+\flow{Follows P2. The Khan figures set up P4: how were such numbers earned?}
+\length{3--4 sentences.}
+\end{plan}
+
+\begin{plan}{P4}{Published numbers rest on unmeasured choices}
+\why{The gaps behind C3 (G1, G2, G6) and C4 (G3). This is where the paper's critical stance is
+argued.}
+\contains{Evaluation first: Khan 2021 reports 77\,\% for six classes on the dataset we use, with
+zero-phase filtering and no train/test split described. BenchNIRS: 70.4\,\% reported against
+44.4\,\% under strict evaluation. In EEG, random k-fold adds 19\,pp on average over
+pseudo-online, and offline evaluation reorders algorithms; fNIRS papers report offline and
+pseudo-online numbers side by side, but none compares the schemes on one causal pipeline (G2).
+Zero-phase filtering was seen in passing to move a decoding curve seconds earlier, never tested
+(G1). A structured trial order lets a classifier read the previous trial: in MEG/EEG, accuracy
+before onset is a known check for this, and sequence structure alone can produce it; fNIRS
+decoding windows that start before onset exist, but their pre-onset accuracy is at most noted
+(G6). Then preprocessing, in two sentences: 38 teams analysing the same data disagreed mostly
+through bad-data handling and modelling choices, but for tests on evoked responses; filter and
+physiology choices change decoding accuracy, but none is measured on accuracy and delay together
+under causal processing (G3).}
+\evidence{L9 \cite{khan2021fingers}, L5 \cite{benerradi2023benchnirs}, L7
+\cite{schroeder2025evaluation}, L8 \cite{carrara2024pseudoonline}, L30
+\cite{shin2018pseudoonline, white2023kfold}, L26 \cite{waldert2012fnirs}, L27--L29
+\cite{grootswagers2017decoding, abdoun2026noevidence, li2021perils}, L17 \cite{mumford2014design},
+\cite{bogler2014decoding}, L4 \cite{yucel2021best}, L16 \cite{yucel2025fresh}, L31
+\cite{khan2020filters, fischer2026density}, L25 \cite{pinti2019filtering}; gaps G1--G3, G6, all
+narrowed.}
+\flow{Follows P3. Completes the gaps; leads to P5.}
+\length{6--7 sentences. Phrase the Khan point as a fact about method, not as blame.}
+\end{plan}
+
+\begin{plan}{P5}{Contributions}
+\why{States what the paper delivers, in the order of P2--P4.}
+\contains{One framing sentence (an evaluation study, not a new classifier: what is left of a score
+once the evaluation's shortcuts are removed), then four bullets: C1 the causal replay-equals-live
+pipeline; C2 accuracy against time since onset for four label granularities, read as the rise
+above the level before onset, on 22 subjects (fixed finger order, its effect measured) and one
+recording with a varied order; C3 what four shortcuts add: zero-phase filtering, random k-fold,
+scoring the selection on its own data, and trial order; C4 a sweep over preprocessing, features
+and models, scored on accuracy and delay. C1's bullet ends with the program's repository link.}
+\evidence{C1--C4.}
+\flow{Ends the Introduction. Section~II starts building C1.}
+\length{About 7 lines including bullets. No layout sentence.}
+\end{plan}

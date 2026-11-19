@@ -1,0 +1,134 @@
+% sections/data-pipeline.tex -- Section II, Data and Real-Time Pipeline: P6--P10, T1, F4.
+% \input from report.tex. Prose goes directly below each plan box; the boxes stay.
+
+\section{Data and Real-Time Pipeline}
+
+\begin{plan}{}{Section plan}
+\why{Describes the instrument: what goes in (data), what happens to it (pipeline), and what is
+predicted (labels). Everything here is fixed before any result.}
+\contains{A: the two datasets (P6, P7). B: the pipeline and what the sweep searches (P8, P9).
+C: the label schemes (P10).}
+\length{About 0.9 page.}
+\end{plan}
+
+\subsection{Datasets}
+
+\begin{plan}{P6}{The existing dataset}
+\why{The reader needs to know what the data can and cannot test before reading any result.}
+\contains{Finger-tapping-2025: 24 subjects, NIRScoutX (64\,$\times$\,32) at 3.91\,Hz, 48 pairs, 10\,s tapping and
+10\,s rest in turn, right hand, no short channels, template positions; the data Khan 2021 used.
+The 22 subjects with two runs are analysed. Six of them have good signal by a rule fixed in
+advance (at most 2 pairs flagged bad, SCI\,$<$\,0.6 or CV\,$>$\,15\,\% over the baseline, in
+both runs); every result is given for all 22 and for these six. One finger order (T I M R L,
+three times) in every run of every subject, and rest and tapping alternate. Consequences: rest vs
+tap can read the previous block, and the finger scores (L2b, L3b, L3) are an upper bound that may
+be the predecessor shortcut. They are labelled ``fixed order'' and shown with their level before
+onset. Point to Table~\ref{tab:datasets}.}
+\evidence{T1, M1, R5; \cite{khan2026dataset, khan2021fingers, yucel2021best}.}
+\flow{Leads to P7: the data without that confound.}
+\length{6 sentences plus the table.}
+\end{plan}
+
+\begin{table}[!t]
+\centering
+\caption{Datasets and label schemes}
+\label{tab:datasets}
+\input{tables/t1-datasets.tex}
+\end{table}
+
+\begin{plan}{P7}{Own recording}
+\why{The only data with a varied finger order and unpredictable timing, so the finger answer of
+C2 rests on it. Its captured runs also feed the instrument check.}
+\contains{One subject, one of the authors (stated in the text). NIRSport2 in Aurora's
+16\,$\times$\,16 configuration at 5.09\,Hz (half the rate of a smaller montage), 48 pairs: the
+same channels and motor montage as finger-tapping-2025, so the two datasets differ in device and
+trial order, not in where they measure. Trials in random order, cued rest trials (still), rests of
+12--20\,s; 5 runs in one day, each with 18 taps (6 thumb, 3 of each other finger) and 9 stills.
+By an operator error, runs 1 and 2 share one trial order (the same seed and run number); state
+it, and that leaving the twin out of training too changes no conclusion (rest vs tap's rise
++9.2 instead of +10.7\,pp, \texttt{\textbackslash ownTwinOut...}).
+No condition follows itself, and still is one condition against five fingers, so every still
+follows a tap and no thumb follows a thumb: the level before onset is the control here too.
+Rest is the still plus the last 10\,s of the rest after it, 18 against 18 per run; the late rest
+exists only offline, since a live session has no marker for it. One sentence on ethics and
+consent (the approval and that the subject gave informed consent).}
+\evidence{eps-finger-tapping-2026's \texttt{events.tsv}; R9; paper-structure.md (label schemes).}
+\flow{Follows P6. Feeds P15 (instrument check), P16 (finger answer) and P18 (check of the sweep).}
+\length{4--5 sentences.}
+\end{plan}
+
+\subsection{The program and its causal pipeline}
+
+\begin{plan}{P8a}{The program: one code path for live and replayed data}
+\why{Builds C1 and tells the reader the instrument exists and can be checked: every number in the
+paper comes from the same session code that runs live.}
+\contains{An open-source Python program (a Qt app and a headless engine). Live: NIRSport2
+$\to$ Aurora $\to$ LSL, read as Aurora's raw wavelength channels with channel names from the
+stream description; the cues come from the app's own experiment screen, which sends each trigger
+over LSL to both Aurora and the app. A live session is captured as SNIRF into a BIDS dataset.
+Replay: a recording is released to the same session in 0.25\,s packets at any speed, max speed
+for the experiments, so a replay is the live session simulated, not a separate offline analysis.
+Why replay equals live: every stage is causal and is tested to give identical output for one
+chunk, many chunks and a prefix; a captured stream replayed with the same settings and model gives
+exactly the live samples, markers and predictions; a settings change rebuilds the pipeline from
+the raw history; a model never scores the span it was trained on. The repository link as a
+footnote. Point to Fig.~\ref{fig:program}.}
+\evidence{C1, M5, F4; specification.md (causality rules, capture); lab-environment.md (Aurora
+2025.2.6, LSL); \url{https://github.com/Idsdejong/fNIRS-concentration} \tbd{public, with a
+tagged release}.}
+\flow{Follows the datasets. Leads to P8: what the session does to each sample.}
+\length{4--5 sentences plus the footnote.}
+\end{plan}
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=\columnwidth]{figures/f4-system.pdf}
+\caption{The system: Aurora, the trigger input, the program and the BCI it drives, with each
+pipeline stage's delay. Every stage processes one sample at a time.}
+\label{fig:program}
+\end{figure}
+
+\begin{plan}{P8}{Processing, and the replay-equals-live guarantee}
+\why{Builds C1. A reader must be able to check that nothing uses future samples.}
+\contains{The chain in order with parameters: raw $\to$ optical density (baseline mean)
+$\to$ modified Beer--Lambert (Prahl coefficients, DPF) $\to$ causal filter, one sample at a
+time; quality flags frozen at the baseline's end. The statement that all processing is causal,
+that everything learned is fitted on training data only, and that offline replay produces
+exactly the live session's features and predictions. Each stage's delay is in
+Fig.~\ref{fig:program}. Software named.}
+\evidence{C1, M5; \cite{yucel2021best}; methods.md.}
+\flow{Follows P8a. Leads to P9: what is computed from the signal.}
+\length{5 sentences.}
+\end{plan}
+
+\begin{plan}{P9}{What is searched: filters, features and models}
+\why{Defines the space the sweep (P12) searches, so the chosen configuration is one point of a
+stated set and not a hand-picked setting.}
+\contains{Three sentences on the space: causal filters (family, cutoffs, order), window length
+and label delay; features per pair and chromophore (mean, slope, peak, minimum, higher moments,
+means of the window's segments); eight models, from shrinkage LDA to a Riemannian tangent-space
+model and MiniRocket. Everything adds no delay beyond the filter and the window. Then the chosen
+configuration, which every result below uses: causal Butterworth band-pass 0.02--0.2\,Hz of order
+2, 4\,s windows every 1\,s with no label delay, the mean and slope of HbO and HbR per pair, and
+logistic regression ($C$\,=\,1); total delay 3.9\,s, against the default's 6.6\,s.}
+\evidence{M2, M3, M6; L1, L2, L5, L13, L14, L19 \cite{cui2010speeded, naseer2016features,
+buccino2016hybrid, benerradi2023benchnirs, naher2025riemannian}; sweep-plan.md.}
+\flow{Follows P8. Leads to P10: what the models predict.}
+\length{4--5 sentences.}
+\end{plan}
+
+\subsection{Label schemes}
+
+\begin{plan}{P10}{Four questions, from coarse to fine}
+\why{Builds the granularity axis of C2.}
+\contains{Rest vs tap (50\,\%); thumb vs another finger (tap trials, 50\,\%); thumb vs
+index--middle vs ring--little (tap trials, 33\,\%); the same plus rest (all trials, 25\,\%). Why
+this order: it follows the expected distinctness of finger maps, and ends at the four commands a
+BCI could use. The two finger-only schemes keep rest out, so their score can't come from rest;
+the last is read next to the third, and its per-class recall shows what rest adds. Classes are
+unequal, so every score is a balanced accuracy and the models use class weights. The schemes are
+in Table~\ref{tab:datasets}.}
+\evidence{M8; L11 \cite{ejaz2015hand}.}
+\flow{Ends Section~II. Section~III defines how these predictions are scored.}
+\length{3--4 sentences.}
+\end{plan}
