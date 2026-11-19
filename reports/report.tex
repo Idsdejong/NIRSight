@@ -299,12 +299,14 @@ tagged release}.}
 \centering
 \placeholder{4.4cm}{F4, made later: a system overview diagram. NIRSport2 $\to$ Aurora $\to$
 LSL $\to$ the app (session, causal pipeline, classifier) $\to$ the classifier's output and the
-BCI (the robotic hand). The app's experiment screen sends each cue's trigger over LSL to
-Aurora's trigger input and to the app. A recording in a BIDS dataset replays into the same
-session. Arrows labelled with what flows (raw light, triggers, predictions). Inside the pipeline
-box, its stages in order (optical density, Beer--Lambert, causal filter, window, features,
-classifier), each with its delay in seconds under it (the filter's group delay, half the window)
-and the total at the right, for the chosen configuration.}
+BCI (the robotic hand, over USB serial). The app's experiment screen sends each cue's trigger
+over LSL to Aurora's trigger input and to the app. A recording in a BIDS dataset replays into the
+same session, and a dashed ``capture'' arrow runs from the session back to it. Arrows labelled
+with what flows and its format (LSL: raw light, LSL: triggers, SNIRF/BIDS, predictions). The
+session is the largest box; inside it the stages in order (optical density, Beer--Lambert,
+causal filter, window, features, classifier), with the filter's delay (\delayChosenFilter\,s) and
+half the window (\delayChosenHalfWindow\,s) under them, the total (\delayChosenTotal\,s) and the
+compute time per sample (26\,ms). Greys only, one column; made in Claude Design.}
 \caption{The system: Aurora, the trigger input, the program and the BCI it drives, with each
 pipeline stage's delay. Every stage processes one sample at a time.}
 \label{fig:program}
