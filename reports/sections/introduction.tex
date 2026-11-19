@@ -34,14 +34,13 @@ An fNIRS BCI is therefore useful only if it decides early and causally, from dat
 \begin{plan}{P2}{Real-time systems report one number, not a time course}
 \why{First gap (G5), and the motivation for C1 and the time axis of C2.}
 \contains{Existing real-time fNIRS systems: Turbo-Satori (real-time GLM plus SVM), Robinson's
-subject-independent model (80\,\% in one online run), Cui's per-sample classifier, and Kalman
-filters for online processing (an online GLM; physiology regression before classification,
-evaluated offline). Most report a single accuracy. Cui measures latency (4.8 to 2.4\,s, 6
+subject-independent model (80\,\% in one online run) and Cui's per-sample classifier. The Kalman
+filters (L24) were cut after the review of 2026-11-19, as they play no further role. Most report a single accuracy. Cui measures latency (4.8 to 2.4\,s, 6
 subjects, rest vs tap), and Waldert gives accuracy against time for one binary task, noting that
 zero-phase filtering moved it earlier. None shows that its offline numbers equal live processing,
 or reports such curves for several label granularities on the same data.}
 \evidence{L15 \cite{luhrs2017turbosatori}, L10 \cite{robinson2016realtime}, L1
-\cite{cui2010speeded}, L24 \cite{ortegamartinez2022kalman, barker2016realtime}, L26
+\cite{cui2010speeded}, L26
 \cite{waldert2012fnirs}; gap G5 (narrowed).}
 \flow{Follows P1. Leads to P3: besides \emph{when}, there is \emph{what} can be decoded.}
 \length{4--5 sentences.}
@@ -51,9 +50,6 @@ Real-time fNIRS decoding has been shown with Turbo-Satori, which combines a recu
 linear model (GLM) with SVM classification~\cite{luhrs2017turbosatori}.
 A subject-independent model reached 80\,\% for executed hand movement in one online
 run~\cite{robinson2016realtime}.
-Kalman filters run a GLM~\cite{barker2016realtime} or physiology regression
-online~\cite{ortegamartinez2022kalman}, though the classification after that regression was
-evaluated offline.
 Cui et al.~\cite{cui2010speeded} cut the delay to decode rest vs finger tapping from 4.8 to
 2.4\,s in six subjects, and Waldert et al.~\cite{waldert2012fnirs} gave accuracy against time for
 two hand-movement directions.
@@ -124,8 +120,10 @@ preprocessing or cross-validation~\cite{grootswagers2017decoding}, and trial str
 above-chance decoding~\cite{abdoun2026noevidence, li2021perils, mumford2014design}.
 Some fNIRS decoding windows start before onset~\cite{waldert2012fnirs, bogler2014decoding}, but none
 was found that uses that accuracy to measure what trial order and slow drift give alone.
-38 teams' tests of evoked responses on the same data diverged mainly through bad-data handling,
-response modelling and statistics~\cite{yucel2025fresh}.
+
+Preprocessing choices also change results.
+When 38 teams tested evoked responses on the same data, their results diverged mainly through
+bad-data handling, response modelling and statistics~\cite{yucel2025fresh}.
 Filter and physiology-removal choices change decoding accuracy~\cite{khan2020filters,
 fischer2026density, vonluhmann2020glm}, but no fNIRS study was found that measures their effect on
 accuracy and latency together under causal processing.

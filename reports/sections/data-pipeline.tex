@@ -35,6 +35,8 @@ dataset's own metadata gives it.}
 The main data are the open-access finger-movement dataset of Khan et al.~\cite{khan2026dataset},
 recorded with a NIRScout (NIRx), on which Khan et al.~\cite{khan2021fingers} classified
 individual finger movements (Table~\ref{tab:datasets}).
+Subjects tapped one finger of the right hand at a time, and 16 sources and 16 detectors covered
+the motor cortex.
 Every run of every subject used the same finger order, and rest and tapping alternated.
 Every result is given for the 22 subjects with two runs and for the good-signal subgroup
 ($n = 6$), whose subjects have, by a rule fixed in advance, at most 2 source--detector pairs
@@ -82,8 +84,9 @@ A NIRSport2 recorded it through Aurora, NIRx's acquisition software, on the open
 48 pairs.
 Its taps and cued rests (10\,s of keeping the hand still) came in shuffled order, and no condition
 followed itself.
-Every cued rest therefore followed a tap, apart from a run's first trial, which was not scored,
-and no thumb followed a thumb, so the level before onset is the control here as well.
+The first trial of each run was not scored.
+Every remaining cued rest therefore followed a tap, and no thumb followed a thumb.
+The level before onset is the control here as well.
 The rest class adds the late rest, the last 10\,s of the rest after a cued rest, which exists
 only offline because a live session has no marker for it.
 By an operator error, runs 1 and 2 share one trial order.
@@ -124,8 +127,7 @@ The session captures the stream as SNIRF (the standard fNIRS file format) in a B
 Structure (BIDS) dataset, and a replay feeds a recording to the same session in 0.25\,s packets.
 Every stage is causal and tested to give identical output for one chunk, many chunks or a prefix,
 and a captured stream replays to exactly the live samples, markers and predictions.
-A settings change rebuilds the pipeline from the raw history, and a model never scores the span
-of a recording it was trained on.
+A model never scores the span of a recording it was trained on.
 
 \begin{figure}[!t]
 \centering
@@ -203,7 +205,10 @@ index--middle vs ring--little (tap trials, 33\,\%); the same plus rest (all tria
 this order: it follows the expected distinctness of finger maps, and ends at the four commands a
 BCI could use. The two finger-only schemes keep rest out, so their score can't come from rest;
 the last is read next to the third, and its per-class recall shows what rest adds. Classes are
-unequal, so every score is a balanced accuracy and the models use class weights. The schemes are
+unequal, so every score is a balanced accuracy (the mean of the class recalls). Class weights for
+the finger schemes and the varied-order recording; rest vs tap on finger-tapping-2025 keeps the
+sweep's unweighted fit, which F2 and T2 plot and which weights change by $-0.000$ (review of
+2026-11-19). The schemes are
 in Table~\ref{tab:datasets}.}
 \evidence{M8; L11 \cite{ejaz2015hand}.}
 \flow{Ends Section~II. Section~III defines how these predictions are scored.}
@@ -219,5 +224,10 @@ and neighbouring fingers overlap most~\cite{ejaz2015hand}, and it ends at four c
 could use.
 Thumb vs other and the three-group scheme leave rest out, so their scores can't come from rest,
 and the four-class scheme's recall per class shows what rest adds.
-Classes are unequal, so every score is a balanced accuracy and every model uses class
-weights.
+Classes are unequal, so every score is a balanced accuracy, the mean of the recalls of the
+classes.
+The finger schemes and the varied-order recording use class weights.
+Rest vs tap on the open-access dataset keeps the sweep's unweighted fit.
+Class weights would change its mean accuracy over 1--10\,s by
+\pp{\fingersLOneWeightsGainAllObjectiveCiLow} to \pp{\fingersLOneWeightsGainAllObjectiveCiHigh}
+(95\,\% CI).

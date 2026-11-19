@@ -5,7 +5,9 @@
 \begin{plan}{A}{Abstract}
 \why{The only part most readers see. It must carry the four contributions and their headline
 numbers.}
-\contains{Five or six sentences: (1) the problem: fNIRS BCIs need decisions within seconds, but
+\contains{Built around three quantities the study supports: held-out balanced accuracy, its change
+from the level before onset, and the time to peak (review of 2026-11-19). Selection optimism stays
+in Results and Table~II. Earlier outline: (1) the problem: fNIRS BCIs need decisions within seconds, but
 published accuracies come from offline, non-causal analyses whose trial order and evaluation can
 carry part of the score; (2) what we did: a causal pipeline whose replay equals live processing,
 run on an existing dataset (22 subjects with two runs) and a single-subject recording with a varied
@@ -21,20 +23,24 @@ pipeline delay doesn't make decoding earlier; (6) the take-away.}
 
 Functional near-infrared spectroscopy (fNIRS) brain--computer interfaces must decide within
 seconds, but published accuracies often come from offline analyses that can inflate them.
-A causal pipeline whose replay equals live processing ran on an open-access dataset (22 subjects,
-a fixed finger order) and a single-subject recording with a varied order.
-Accuracy against time was read as its rise in percentage points (pp) above the level before
-onset.
-On the open-access dataset, rest vs tap rises \pp{\fingersLOneAllRiseMean} and peaks at
-\pct{\fingersLOneAllPeakMean} at \fingersLOneAllPeakTime\,s.
-The finger schemes (thumb vs other, three finger groups, four classes) show no finger information
-on either dataset, a null that cannot tell absent information from too few trials.
-On the varied-order recording, from one subject, trial order explains the
-\pp{\ownChosenLOneRiseMean} rise of rest vs tap.
-Random k-fold adds \pp{\regimesKFoldGainAllObjectiveMean} to rest vs tap over causal replay, and
-zero-phase filtering mainly moves the curve about 1\,s earlier.
-Scoring the chosen one of 1256 configurations on its own data adds a small, uncertain
-\pp{\sweepSelectionOptimismObjectiveMean}.
-Despite a shorter delay, it neither beats a sensible default nor rises sooner.
-Causal, replayed accuracy is best reported next to its level before onset.
+A causal pipeline whose replay equals live processing was run on an open-access dataset (22
+subjects tapping fingers of the right hand in a fixed order) and on a single-subject recording with
+a varied order.
+Each model was tested on a held-out run, and its balanced accuracy was read against time since
+onset and against its level before onset, where no response to the current trial exists yet.
+On the open-access dataset, rest vs tap reaches \pct{\fingersLOneUnweightedAllObjectiveMean} over
+1--10\,s, from \pct{\fingersLOneUnweightedAllBeforeOnsetMean} before onset, and peaks at
+\pct{\fingersLOneUnweightedAllPeakMean} \fingersLOneUnweightedAllPeakTime\,s after onset.
+Random k-fold over the same windows gives \pct{\regimesKFoldAllObjectiveMean}, a gain of
+\pp{\regimesKFoldGainAllObjectiveMean} (percentage points).
+Zero-phase filtering mainly moves the curve about 1\,s earlier. % typed: R7
+No finger-only scheme rises above its level before onset on either dataset.
+On the varied-order recording, cued rests against taps that also followed a tap score
+\pct{\ownChosenLOneMatchedBeforeOnsetMean} before onset and
+\pct{\ownChosenLOneMatchedObjectiveMean} after, so the trial order explains the rise of rest vs tap
+there.
+A configuration with \delayChosenTotal\,s of filter and window delay instead of
+\delayDefaultTotal\,s peaks no earlier than the default, and their mean accuracies differ by
+\pp{\sweepChosenMinusDefaultAllMean}.
+Held-out accuracy is best reported with its level before onset and its time to peak.
 \end{abstract}

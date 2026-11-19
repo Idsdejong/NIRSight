@@ -60,7 +60,7 @@ TITLES = {
     "L1": "Rest vs tap",
     "L2b": "Thumb vs other",
     "L3b": "Thumb vs index–middle\nvs ring–little",
-    "L3": "The same, plus rest",
+    "L3": "Three finger groups\nplus rest",
 }
 CHANCE = {"L1": 0.5, "L2b": 0.5, "L3b": 1 / 3, "L3": 0.25}
 MATCHED = ("L1", "L3")  # the own recording's schemes with a matched control
@@ -605,7 +605,8 @@ def t2_table(macros: Mapping[str, str], checks: Checks) -> str:
         "\\bottomrule",
         "\\multicolumn{4}{@{}p{\\columnwidth}@{}}{\\scriptsize Differences are paired, per "
         "subject: each shortcut minus causal replay, and the development gain minus the test gain."
-        " The largest difference in each column is in bold. Random $k$-fold scores both runs'"
+        " The largest difference in each column is in bold. Intervals are t-based over subjects,"
+        " so near the ceiling they can pass 1. Random $k$-fold scores both runs'"
         f" trials; on run~2's trials alone it adds ${{+}}\\{T2_FOOTNOTE}$ over 1--10\\,s.}} \\\\",
         "\\end{tabular}",
     ]
@@ -662,12 +663,23 @@ def draw_f2(ft: Mapping[str, PerSubject], included: set[str]) -> plt.Figure:
         ax.plot(six.t, six.value, color=FT_COLOUR, lw=0.6, zorder=3)
         if scheme in MATCHED:
             matched = own[f"{scheme} matched"]
-            ax.plot(matched.t, matched.value, color=OWN_COLOUR, lw=0.9, ls=(0, (3, 1.5)), zorder=4)
+            ax.plot(
+                matched.t,
+                matched.value,
+                color=OWN_COLOUR,
+                lw=1.0,
+                ls=(0, (4, 1.5)),
+                marker="s",
+                ms=2.6,
+                mfc="white",
+                mew=0.7,
+                zorder=4,
+            )
         ax.plot(mine.t, mine.value, color=OWN_COLOUR, lw=1.1, marker="o", ms=2.2, mew=0, zorder=5)
         ax.plot(everyone.t, everyone.value, color=FT_COLOUR, lw=1.5, zorder=6)
 
         for text, colour, x, y, ha, va in F2_LABELS[scheme]:
-            ax.text(x, y, text, ha=ha, va=va, color=colour, fontsize=7)
+            ax.text(x, y, text, ha=ha, va=va, color=colour, fontsize=8)
         ax.set_title(TITLES[scheme], loc="left", linespacing=1.0)
         ax.set_xlim(-5, 10)
         ax.set_xticks([-5, 0, 5, 10])
@@ -711,11 +723,11 @@ def draw_f3(configurations: Sequence[Configuration]) -> plt.Figure:
         ax.scatter(
             [item.plotted_delay],
             [item.test_objective],
-            s=22,
+            s=46,
             marker=marker,
             color=FT_COLOUR,
-            edgecolor="white",
-            lw=0.6,
+            edgecolor=INK,
+            lw=0.9,
             zorder=4,
         )
         ax.annotate(
@@ -726,7 +738,7 @@ def draw_f3(configurations: Sequence[Configuration]) -> plt.Figure:
             ha="right" if offset[0] < 0 else "left",
             va="bottom",
             color=FT_COLOUR,
-            fontsize=7,
+            fontsize=8,
         )
     if detrend:
         # In the empty lower-right corner: the triangles' meaning, written out.

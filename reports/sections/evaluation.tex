@@ -4,6 +4,19 @@
 \section{Evaluation Design}
 \label{sec:evaluation}
 
+% F2 is placed here so that it floats to the top of the page where Results starts.
+\begin{figure*}[!t]
+\centering
+\includegraphics[width=\textwidth]{figures/f2-time.pdf}
+\caption{Balanced accuracy against time since onset, one panel per label scheme, from coarse to
+fine. Blue: the open-access dataset, all 22 subjects (thick line, with its 95\,\% CI band) and the
+good-signal subgroup (thin line). Orange with dots: the varied-order recording, with its bootstrap
+95\,\% band over trials; orange dashed with open squares: its matched control. Grey dashed:
+chance. Grey shading: before onset, where no response to the current trial exists and the level
+is what the trial order gives.}
+\label{fig:time}
+\end{figure*}
+
 \begin{plan}{}{Section plan}
 \why{The methodological core of an evaluation paper: how a number is earned. Ordered as a
 reader asks: what is held out (P11), how settings are chosen (P12), what we compare against
@@ -58,10 +71,10 @@ the own recording. Its development score is kept, so what the selection itself a
 One configuration was chosen for all subjects, on rest vs tap, from a sweep of 1256
 configurations that gave every model the same search budget. Every choice was made on run 3 of
 the 16 subjects with three runs, by training on run 1 and scoring run 3, and the reverse.
-Configurations were ranked by their mean balanced accuracy over 1--10\,s. The reported numbers
-train on run 1 and test on run 2 of all 22 subjects. No choice saw run 2, and the test was scored
-once, after the choice was committed. The chosen configuration was used unchanged for the finger schemes, the comparison regimes and the
-varied-order recording. Its development score was kept to measure what the selection itself adds.
+Configurations were ranked by their mean balanced accuracy over 1--10\,s. No choice saw run 2, the
+test run, which was scored once, after the choice was committed. The chosen configuration was used
+for the finger schemes, the comparison regimes and the varied-order recording, changed only by the
+class weights of Section~\ref{sec:labels}. Its development score was kept to measure what the selection itself adds.
 
 \begin{plan}{P13}{Comparison regimes}
 \why{Builds C3: the effect of offline evaluation can only be measured against identical
@@ -100,16 +113,18 @@ block's phase in the fixed cycle, with no change at $t$\,=\,0 in the model's out
 it isn't defined. Finger-tapping-2025: subjects as $n$, the mean with
 its 95\,\% CI, paired Wilcoxon tests between regimes and between models, Holm correction within
 each family. Own recording: one subject, so intervals come from a bootstrap over its test trials
-and tests from a permutation of their labels; the smallest accuracy that differs from chance per
-scheme is stated (for the mean over 1--10\,s: 0.54, 0.55, 0.39 and 0.29;
+and tests from a permutation of their labels; each scheme's permutation threshold (95th
+percentile under permuted labels; renamed from ``smallest detectable accuracy'' after the review)
+is stated (for the mean over 1--10\,s: 0.54, 0.55, 0.39 and 0.29;
 \texttt{\textbackslash ownChosen...DetectableObjective}).}
 \evidence{R6, R12.}
 \flow{Ends the method. Results follow in contribution order.}
 \length{5 sentences.}
 \end{plan}
 
-Each curve was summarised by its mean over 1--10\,s, its values at 3 and 6\,s, and its peak,
-whose time gives the latency. Next to a literature number from whole-trial windows, the value at
+Each curve was summarised by its mean over 1--10\,s, its values at 3 and 6\,s, and its peak.
+The time to peak belongs to the group curve and does not give the earliest reliable decision on a
+single trial. Next to a literature number from whole-trial windows, the value at
 5--7\,s is given. In an exploratory analysis, rest vs tap on the open-access dataset climbs
 through onset from the previous block's phase in the fixed cycle. Neither the model's output nor
 the signal changes at $t = 0$, so an onset there would measure the cycle. On the open-access
@@ -117,8 +132,8 @@ dataset, subjects were the unit of analysis, and means carry t-based 95\,\% CIs.
 Wilcoxon signed-rank tests compared regimes and models in pairs, and a scheme's level before onset
 with chance and its rise with zero. On the varied-order recording, with one subject, intervals
 came from a bootstrap over test trials and p values from permutation tests. On both datasets, p
-values were Holm-corrected within each family of tests. A scheme's smallest detectable accuracy is
-the 95th percentile of the permutation null of its mean over 1--10\,s. It is
+values were Holm-corrected within each family of tests. A scheme's permutation threshold is the
+95th percentile of its mean over 1--10\,s under permuted labels. It is
 \pct{\ownChosenLOneDetectableObjective} for rest vs tap,
 \pct{\ownChosenLTwoBDetectableObjective} for thumb vs other,
 \pct{\ownChosenLThreeBDetectableObjective} for the three-group scheme and

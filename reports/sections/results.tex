@@ -53,7 +53,7 @@ class, this can't tell no information from too few trials. On the own recording,
 before onset (0.52 $\to$ 0.63, peak 0.72 at 8\,s), but the matched control stays where it was
 before onset (0.59 and 0.59), so the order explains the rise; its pooled level before onset is
 near chance only because two order effects cancel. No finger scheme rises; thumb vs other and
-the three-group scheme lie below the smallest detectable accuracy (P14), and the four-class
+the three-group scheme lie below their permutation threshold (P14), and the four-class
 scheme is just above it, through rest (R6). One
 sentence: on jittered timing the curve peaks later (8\,s) than on the fixed cycle (5\,s).}
 \evidence{F2, C2, R3, R5, R6, R9, R10, R12; L11.}
@@ -61,17 +61,19 @@ sentence: on jittered timing the curve peaks later (8\,s) than on the fixed cycl
 \length{6--7 sentences plus the figure.}
 \end{plan}
 
-Information stops after rest vs tap on both datasets, and on the varied-order recording rest vs
-tap rises no further than the trial order gives (Fig.~\ref{fig:time}).
-On the open-access dataset rest vs tap rises \pp{\fingersLOneAllRiseMean} above its level before
-onset (95\,\% CI \pp{\fingersLOneAllRiseCiLow} to \pp{\fingersLOneAllRiseCiHigh}) and peaks at
-\pct{\fingersLOneAllPeakMean} at \fingersLOneAllPeakTime\,s.
-The good-signal subgroup peaks at \pct{\fingersLOneGoodPeakMean} at \fingersLOneGoodPeakTime\,s.
+Neither finger-only scheme rises above its level before onset on either dataset, and on the
+varied-order recording the trial order explains the rise of rest vs tap (Fig.~\ref{fig:time}).
+On the open-access dataset, rest vs tap rises from \pct{\fingersLOneUnweightedAllBeforeOnsetMean}
+before onset to \pct{\fingersLOneUnweightedAllObjectiveMean} over 1--10\,s.
+Its rise is \pp{\fingersLOneUnweightedAllRiseMean} (95\,\% CI
+\pp{\fingersLOneUnweightedAllRiseCiLow} to \pp{\fingersLOneUnweightedAllRiseCiHigh}), and it peaks
+at \pct{\fingersLOneUnweightedAllPeakMean} at \fingersLOneUnweightedAllPeakTime\,s.
+The good-signal subgroup peaks at \pct{\fingersLOneUnweightedGoodPeakMean} at
+\fingersLOneUnweightedGoodPeakTime\,s.
 In an exploratory analysis (Section~\ref{sec:evaluation}), the curve's climb from below chance
 through onset is the previous block's phase in the fixed cycle.
-The chosen configuration's shorter total delay (\delayChosenTotal\,s, against
-\delayDefaultTotal\,s for the default) does not make its curve rise sooner, so the response sets
-the floor.
+The chosen configuration has a shorter total delay than the default (\delayChosenTotal\,s against
+\delayDefaultTotal\,s), but its curve rises no sooner.
 Even with the fixed finger order to help, no finger scheme rises above its level before onset
 (thumb vs other \pp{\fingersLTwoBAllRiseMean}, the three-group scheme
 \pp{\fingersLThreeBAllRiseMean}; Holm-corrected \pval{\fingersLTwoBAllRiseHolmP} for both).
@@ -90,30 +92,19 @@ On the varied-order recording, from one subject, rest vs tap rises from
 \pct{\ownChosenLOneBeforeOnsetMean} before onset to \pct{\ownChosenLOneObjectiveMean} over
 1--10\,s (\pp{\ownChosenLOneRiseMean}; 95\,\% CI \pp{\ownChosenLOneRiseCiLow} to
 \pp{\ownChosenLOneRiseCiHigh}; Holm-corrected \pval{\ownChosenLOneRiseHolmP}).
-The matched control stays at its level before onset (\pct{\ownChosenLOneMatchedBeforeOnsetMean}
-before, \pct{\ownChosenLOneMatchedObjectiveMean} after), so the trial order explains the rise.
+The matched control stays at its level before onset (\pct{\ownChosenLOneMatchedBeforeOnsetMean} before, \pct{\ownChosenLOneMatchedObjectiveMean}
+after; 95\,\% CI of the change \pp{\ownChosenLOneMatchedRiseCiLow} to
+\pp{\ownChosenLOneMatchedRiseCiHigh}), so the trial order explains the rise.
 The pooled level before onset lies near chance only because two order effects of opposite sign
 cancel.
 In an exploratory comparison, the curve peaks later on this jittered timing
 (\pct{\ownChosenLOnePeakMean} at \ownChosenLOnePeakTime\,s) than on the fixed cycle
-(\fingersLOneAllPeakTime\,s).
-No finger scheme rises here either, and only the four-class scheme passes the smallest accuracy
-that differs from chance, through rest (recall \pct{\ownChosenLThreeRecallRestMean}, thumb
+(\fingersLOneUnweightedAllPeakTime\,s).
+No finger scheme rises here either, and only the four-class scheme passes its permutation
+threshold, through rest (recall \pct{\ownChosenLThreeRecallRestMean}, thumb
 \pct{\ownChosenLThreeRecallThumbMean}).
 With 3--6 trials per finger class and run on the open-access dataset and 30 per group here, these
 finger nulls cannot tell absent information from too few trials.
-
-\begin{figure*}[!t]
-\centering
-\includegraphics[width=\textwidth]{figures/f2-time.pdf}
-\caption{Balanced accuracy against time since onset, one panel per label scheme, from coarse to
-fine. Blue: the open-access dataset, all 22 subjects (thick line, with its 95\,\% CI band) and the
-good-signal subgroup (thin line). Orange with dots: the varied-order recording, with its bootstrap
-95\,\% band over trials; orange dashed: its matched control. Grey dashed: chance. Grey shading:
-before onset, where no response to the current trial exists and the level is what the trial order
-gives.}
-\label{fig:time}
-\end{figure*}
 
 \begin{plan}{P17}{What the shortcuts add}
 \why{Shows C3; trial order was shown in P16.}
@@ -176,9 +167,9 @@ the sweep found nothing beyond a sensible default on either dataset (R8).}
 \length{4--5 sentences plus the figure.}
 \end{plan}
 
-The sweep finds no configuration that beats a sensible default, on either dataset.
-On the open-access dataset's test the chosen configuration ties the default
-(\pp{\sweepChosenMinusDefaultAllMean}; 95\,\% CI \pp{\sweepChosenMinusDefaultAllCiLow} to
+The sweep finds no configuration that beats the default configuration, on either dataset.
+On the open-access dataset's test, the chosen configuration scores
+\pp{\sweepChosenMinusDefaultAllMean} against the default (95\,\% CI \pp{\sweepChosenMinusDefaultAllCiLow} to
 \pp{\sweepChosenMinusDefaultAllCiHigh}; \pval{\sweepChosenMinusDefaultAllP}).
 Both sit near the top of the spread over every configuration, scored after the choice
 (Fig.~\ref{fig:sweep}).

@@ -41,12 +41,12 @@ On the varied-order recording, the rule that no condition follows itself made it
 so the level before onset is worth reporting in any design.
 The model reads trial order and timing instead of the response under random k-fold, for the
 finger schemes on the open-access dataset and for rest vs tap on the varied-order recording.
-Rest vs tap on the open-access dataset is the exception, peaking at \fingersLOneAllPeakTime\,s
-well above its level before onset.
+Rest vs tap on the open-access dataset is the exception, peaking at
+\fingersLOneUnweightedAllPeakTime\,s well above its level before onset.
 On that dataset, Khan et al.~\cite{khan2021fingers} reported 77\,\% for six classes from
 whole-trial windows.
 Under causal replay, the four-class scheme reaches \pct{\fingersLThreeAllAtSixMean} at 6\,s
-against 25\,\% chance, and rest vs tap \pct{\fingersLOneAllAtSixMean}.
+against 25\,\% chance, and rest vs tap \pct{\fingersLOneUnweightedAllAtSixMean}.
 The finger nulls match the overlap of finger maps only in part, since the most distinct finger,
 the thumb~\cite{ejaz2015hand}, is not separated either.
 
@@ -67,14 +67,15 @@ comparison is exploratory).}
 \end{plan}
 
 Scores are best reported from causal replay, with their level before onset.
-A sensible default comes near the best configuration, and linear models are enough.
-A shorter pipeline delay buys no earlier decision, because the response sets the floor.
+The default configuration comes near the best one, and linear models are enough.
+A shorter filter and window delay did not make the curve rise sooner here.
 Back-to-back commands are the realistic case.
 In an exploratory analysis of the varied-order recording with only the cued rest as rest, a tap
 after a long rest reaches 91--98\,\% at 7--9\,s. % typed: R9
 A tap right after a tap reaches 66--70\,\%. % typed: R9
-Most of that gap is overlapping responses, so long rests flatter the score and designs should
-balance what precedes each class.
+Most of that gap comes from overlapping responses.
+A design with long rests therefore reports the higher figure, and designs should balance what
+precedes each class.
 In an exploratory comparison, the good-signal subgroup scores \pct{\sweepQualityChosenGoodMean}
 against \pct{\sweepQualityChosenOtherMean} for the other 16
 (\pp{\sweepQualityChosenDifference}; Mann--Whitney \pval{\sweepQualityChosenP}).
@@ -97,8 +98,8 @@ signal-quality result is exploratory.}
 \length{4--5 sentences.}
 \end{plan}
 
-The finger answer rests on one subject, since the open-access dataset's fixed order makes its
-finger scores an upper bound.
+Whether finger groups can be told apart was tested without a fixed order in one subject only,
+since the open-access dataset's fixed order makes its finger scores an upper bound.
 The finger nulls cannot tell absent information from too few trials.
 That dataset's fixed 20\,s cycle lets rest vs tap be scored partly from its phase, which the
 sweep may have favoured.
@@ -127,15 +128,16 @@ trials or rests; a fixed and a random order in the same subject.}
 \length{3--4 sentences.}
 \end{plan}
 
-Under causal replay that equals live processing, rest vs tap is the finest distinction decoded,
-peaking \fingersLOneAllPeakTime\,s after onset on the open-access dataset, and neither dataset
-shows finger information.
+Under causal replay that equals live processing, rest vs tap is the finest distinction decoded
+on the open-access dataset, and its group accuracy peaks \fingersLOneUnweightedAllPeakTime\,s
+after onset.
+Neither finger-only scheme rises above its level before onset on either dataset.
 Random k-fold adds the most of the offline shortcuts, and trial order can score before any
 response exists.
-The sweep found nothing beyond a sensible default.
+The sweep found nothing beyond the default configuration.
 Dynamic stopping trades accuracy against decision time in EEG~\cite{ahmadi2024stopping,
 ma2023utility}.
 No fNIRS study was found that applies it to classifier output, where early-decision work uses
 fixed thresholds~\cite{zafar2018vector} or repetitions~\cite{vorreuther2023twoseconds}.
 More subjects in a varied order balanced for the preceding trial, and a fixed and a random order
-in one subject, would test the finger answer.
+in one subject, would test whether finger groups can be told apart.
