@@ -22,6 +22,7 @@ from tests.tools.experiments import rounds
 from tools.datasets.finger_tapping import TAPS_PER_GROUP
 from tools.experiments import offline_regimes
 from tools.experiments.offline_regimes import (
+    BOTH,
     CAUSAL,
     KFOLD,
     REGIMES,
@@ -318,3 +319,20 @@ def test_on_finger_tapping_the_causal_regime_reproduces_the_sweeps_selected_csv(
     classes = configuration.setup.classes
     in_run_1 = [m for m in run_1.test_trials[ALL_TRIALS] if classes.index_of(m.value) != NO_CLASS]
     assert result.trials[KFOLD] == result.trials[CAUSAL] + len(in_run_1)
+
+
+def test_the_kfold_run_two_curve_scores_causals_trials_from_the_pooled_predictions(
+    study,  # noqa: ANN001
+) -> None:
+    configuration = logistic(study)
+    (split, _) = splits_of(study)
+
+    result = score_subject(split, configuration, 10.0)
+
+    for regime in (KFOLD, BOTH):
+        run_two = result.run_two[regime]
+        assert np.array_equal(run_two.onsets, result.curves[CAUSAL].onsets)
+        pooled = result.curves[regime]
+        # The pooled curve's last trials are run 2's, scored on the same predictions.
+        assert np.array_equal(pooled.predicted[-len(run_two.onsets) :], run_two.predicted)
+        assert len(pooled.onsets) > len(run_two.onsets)

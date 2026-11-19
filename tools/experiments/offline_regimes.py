@@ -30,7 +30,7 @@ import argparse
 import csv
 import json
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 import numpy as np
@@ -301,12 +301,15 @@ class SubjectResult:
     - ``trials``: ``{regime: trials scored}``.
     - ``unlabelled``: ``{regime: (trial, t) cells scored on a window without a class}``, the
       k-fold regimes only.
+    - ``run_two``: ``{regime: TrialScores}``, the k-fold regimes' curve over run 2's trials alone,
+      the trials causal replay scores, from the same predictions (a sensitivity check).
     """
 
     subject: str
     curves: Mapping[str, TrialScores]
     trials: Mapping[str, int]
     unlabelled: Mapping[str, int]
+    run_two: Mapping[str, TrialScores] = field(default_factory=dict)
 
 
 def score_subject(split: Split, configuration: Configuration, longest: float) -> SubjectResult:
@@ -322,6 +325,7 @@ def score_subject(split: Split, configuration: Configuration, longest: float) ->
     curves: dict[str, TrialScores] = {}
     counts: dict[str, int] = {}
     unlabelled: dict[str, int] = {}
+    run_two: dict[str, TrialScores] = {}
     for regime, signals in caches.items():
         output = predict_causal(split, configuration, signals, SEED)
         curves[regime] = score_trials(
@@ -344,12 +348,13 @@ def score_subject(split: Split, configuration: Configuration, longest: float) ->
             for found, path in zip(predictions, paths, strict=True)
         ]
         curves[regime] = pooled_trial_scores(parts)
+        run_two[regime] = parts[1]
         counts[regime] = len(curves[regime].onsets)
         unlabelled[regime] = sum(
             unlabelled_cells(found, run.classes, part)
             for found, run, part in zip(predictions, runs, parts, strict=True)
         )
-    return SubjectResult(split.subject, curves, counts, unlabelled)
+    return SubjectResult(split.subject, curves, counts, unlabelled, run_two)
 
 
 # --- Checks against the sweep -----------------------------------------------------------------
