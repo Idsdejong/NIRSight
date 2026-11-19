@@ -23,6 +23,12 @@
 \usepackage[most]{tcolorbox}
 \usepackage[hidelinks]{hyperref}
 
+% --- The experiments' numbers, generated from their records' data (never typed by hand) --------
+\input{experiments/data/rq4-sweep-finger-tapping/numbers.tex}
+\input{experiments/data/offline-regimes-rest-vs-tap/numbers.tex}
+\input{experiments/data/finger-schemes-fixed-order/numbers.tex}
+\input{experiments/data/own-recording-schemes/numbers.tex}
+
 % --- Plan mode ----------------------------------------------------------------------------------
 
 \newif\ifplan
@@ -312,7 +318,9 @@ stated set and not a hand-picked setting.}
 and label delay; features per pair and chromophore (mean, slope, peak, minimum, higher moments,
 means of the window's segments); eight models, from shrinkage LDA to a Riemannian tangent-space
 model and MiniRocket. Everything adds no delay beyond the filter and the window. Then the chosen
-configuration \tbd{}, which every result below uses.}
+configuration, which every result below uses: causal Butterworth band-pass 0.02--0.2\,Hz of order
+2, 4\,s windows every 1\,s with no label delay, the mean and slope of HbO and HbR per pair, and
+logistic regression ($C$\,=\,1); total delay 3.9\,s, against the default's 6.6\,s.}
 \evidence{M2, M3, M6; L1, L2, L5, L13, L14, L19 \cite{cui2010speeded, naseer2016features,
 buccino2016hybrid, benerradi2023benchnirs, naher2025riemannian}; sweep-plan.md.}
 \flow{Follows P8. Leads to P10: what the models predict.}
@@ -403,7 +411,8 @@ onset there would measure the cycle. Finger-tapping-2025: subjects as $n$, the m
 its 95\,\% CI, paired Wilcoxon tests between regimes and between models, Holm correction within
 each family. Own recording: one subject, so intervals come from a bootstrap over its test trials
 and tests from a permutation of their labels; the smallest accuracy that differs from chance per
-scheme is stated \tbd{about 0.56, 0.59, 0.42, 0.31}.}
+scheme is stated (for the mean over 1--10\,s: 0.54, 0.55, 0.39 and 0.29;
+\texttt{\textbackslash ownChosen...DetectableObjective}).}
 \evidence{R6, R12; \cite{yucel2021best, benerradi2023benchnirs}.}
 \flow{Ends the method. Results follow in contribution order.}
 \length{5 sentences.}
@@ -543,7 +552,10 @@ they mean for real-time BCIs (P20), what limits them (P21), and the conclusion (
 \why{Explains why our numbers differ from published ones, closing the loop opened in P3--P4,
 and reads the granularity result physiologically.}
 \contains{Where inflation comes from, in one paragraph: the four shortcuts side by side
-\tbd{pp each}, and that each is invisible in a single offline number. Our numbers, at 5--7\,s,
+(random k-fold +22\,pp; zero-phase filtering under 1\,pp but 1\,s earlier; selection on its own
+data +2.5\,pp, uncertain; trial order: below chance before onset in an alternation, a shortcut at
+onset in a fixed finger order, cancelling effects in a balanced one), and that each is invisible
+in a single offline number. Our numbers, at 5--7\,s,
 against Khan 2021 (and its always-rest floor), BenchNIRS on Bak 2019 and Cui's latencies; how much
 of the difference the shortcuts explain. Khan 2021 reported 77\,\% for six classes on this
 dataset; under causal processing and a held-out run, no finger scheme rises above its level
