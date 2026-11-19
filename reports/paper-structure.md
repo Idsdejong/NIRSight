@@ -57,8 +57,9 @@ Each fact lives in one of these files, and the others link to it.
   before onset, with no kink at t = 0, and neither the model's output nor HbO/HbR leaves its
   pre-onset trend within 3 s. So "the first t above the level before onset" picks up that climb
   (−2 s), not a response. There the level before onset is a ramp, not a flat line. The time to
-  peak is 5 s for the 22 (chosen and default) and 5–7 s for the six. An onset is read only on the
-  own recording's matched curve, whose rests are jittered.
+  peak is 5 s for the 22 (chosen and default) and 5–7 s for the six. On the own recording's
+  matched curve, whose rests are jittered, there is no onset under the chosen configuration
+  (step 5), and rest vs tap peaks at 8 s.
 - **Pipeline delay isn't the bottleneck** (R10). The sweep's choice has 2.7 s less nominal delay
   than the default, but its curve doesn't rise sooner. On the own recording t = 1–4 s is at chance
   under every configuration. The response sets the floor. One sentence in Results, not a figure.
@@ -141,7 +142,14 @@ The names are the tools'.
 Steps 0–4 and 7 are done ([RQ4 sweep](experiments/rq4-sweep-finger-tapping.md),
 [early rise](experiments/early-rise-rest-vs-tap.md),
 [offline regimes](experiments/offline-regimes-rest-vs-tap.md),
-[finger schemes](experiments/finger-schemes-fixed-order.md)). Run the rest in this order: 5, 6.
+[finger schemes](experiments/finger-schemes-fixed-order.md),
+[own-recording schemes](experiments/own-recording-schemes.md)), and step 6
+([live-path check](../docs/development/experiments/live-path-check.md)). All steps are done.
+
+**What the steps found, in one line each** (details in the [evidence map](evidence-map.md)):
+information stops after rest vs tap on both datasets (C2); random k-fold adds 22 pp, zero-phase
+filtering moves the curve 1 s earlier, selection a few uncertain points, trial order a shortcut in
+both designs (C3); the sweep's choice doesn't beat the default on either dataset (C4, R8).
 
 | # | Step | Data | Feeds | Needs building |
 |---|---|---|---|---|
@@ -151,8 +159,8 @@ Steps 0–4 and 7 are done ([RQ4 sweep](experiments/rq4-sweep-finger-tapping.md)
 | 2b | Selection optimism: the chosen configuration's development objective against its test objective, each minus the default's | Steps 1 and 2's files, the 16 development subjects | T2's selection row, R11 | Done: optimism +2.5 pp, CI across 0 |
 | 3 | The chosen configuration on L2b, L3b and L3, from −5 s | Run 1 → 2 of 22 subjects | F2 (finger panels, "fixed order"), R5 | Done: no finger scheme rises above its level before onset |
 | 4 | The chosen configuration under zero-phase filtering and under random k-fold | Run 1 → 2 of 22 subjects, L1 | T2 | Done: k-fold +22.2 pp, both +23.0 pp, zero-phase +0.7 pp |
-| 5 | The chosen and the default configuration on the own recording, L1, L2b, L3b and L3, from −5 s, leaving one run out; rest = still + late rest; the matched groups for L1 and L3 | The 5 runs | F2 (own recording), R6, R8, R9 (rerun with the paper's rest class) | The dataset entry; L3b; the matched groups as output |
-| 6 | The instrument check: play a captured run through LSL into the app's live path and compare its predictions with a headless replay; latency per sample | One run of the own recording | P15, C1 | Logging the live path's predictions |
+| 5 | The chosen and the default configuration on the own recording, L1, L2b, L3b and L3, from −5 s, leaving one run out; rest = still + late rest; the matched groups for L1 and L3 | The 5 runs | F2 (own recording), R6, R8, R9 (rerun with the paper's rest class) | Done: only L1 rises, not under the matched control; C ties D |
+| 6 | The instrument check: play a captured run through LSL into the app's live path and compare its predictions with a headless replay; latency per sample | One run of the own recording | P15, C1 | Done: live = replay of its capture, 266 of 266; median 26 ms per sample |
 | 7 | The signal-quality comparison (R2) as a line of `paper_numbers` | Step 2's `selected.csv` | P20 | Done: +14.3 pp (p = 0.021) under the choice, +10.4 pp (p = 0.020) under the default |
 
 - **Steps 1 and 2** are the [sweep plan](sweep-plan.md). The launcher refuses the test stage until

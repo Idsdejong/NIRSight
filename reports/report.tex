@@ -422,10 +422,13 @@ doesn't repeat their numbers.}
 
 \begin{plan}{P15}{The instrument works in real time}
 \why{Shows C1 first, so every later result can be read as real-time.}
-\contains{A captured run of the own recording, played through LSL into the app's live path,
-gives exactly the predictions of a headless replay \tbd{}; processing latency per sample
-\tbd{ms}.}
-\evidence{C1; step 6.}
+\contains{A captured run of the own recording, played over LSL at real-time speed into the
+program's live path: every sample and marker arrives intact, and a replay of the live capture
+gives exactly the live predictions (266 of 266). Processing takes a median 26\,ms and at most
+53\,ms per sample, against a filter delay of 1.9\,s, so computation adds nothing to the delay
+that matters (R10). One clause: the guarantee concerns the stream the session received; moving a
+marker by a fraction of a sample moves the window grid.}
+\evidence{C1; step 6, docs/development/experiments/live-path-check.md.}
 \flow{Leads to P16: what this instrument decodes.}
 \length{2 sentences.}
 \end{plan}
@@ -444,11 +447,13 @@ above its level before onset (R5). Thumb vs other's mean over 1--10\,s is above 
 already reached at onset (0.595 at $t$\,=\,0, from windows that end before it). The three-class
 finger scheme is at chance, its errors between index--middle and ring--little but with the thumb
 not distinct; the four-class scheme's margin is rest's. With 3--6 training trials per finger
-class, this can't tell no information from too few trials. On the own recording: rest vs tap's level before onset (0.61--0.66) comes from the
-balance rule, and the matched control is the fair size \tbd{}; the scheme at which the rise
-above the level before onset stops \tbd{}, against the smallest detectable accuracy (P14); L3
-against L3b, what rest adds \tbd{}.}
-\evidence{F2, R3, R5, R6, R9, R10, R12; L11.}
+class, this can't tell no information from too few trials. On the own recording, the answer is the same and weaker: rest vs tap rises above its level
+before onset (0.52 $\to$ 0.63, peak 0.72 at 8\,s), but the matched control stays where it was
+before onset (0.59 and 0.59), so the order explains the rise; its pooled level before onset is
+near chance only because two order effects cancel. No finger scheme rises, and all lie below the
+smallest detectable accuracy (P14); the four-class scheme's margin is again rest's. One
+sentence: on jittered timing the curve peaks later (8\,s) than on the fixed cycle (5\,s).}
+\evidence{F2, C2, R3, R5, R6, R9, R10, R12; L11.}
 \flow{Leads to P17: how much do the other shortcuts add?}
 \length{6--7 sentences plus the figure.}
 \end{plan}
@@ -506,8 +511,9 @@ difference in bold. Footnote: k-fold scores both runs' trials; on run 2's trials
 (0.49--0.70, post hoc), whether accuracy trades off against delay, and where the chosen and the
 default configuration sit: the default near the top. Which axes moved the score on development:
 the label delay most. Panel b: the linear models and XGBoost tie; the Riemannian model and
-MiniRocket score lower. The check on the own recording, whose timing can't be predicted: chosen
-against default, also on the matched control \tbd{}.}
+MiniRocket score lower. The check on the own recording, whose timing can't be predicted: the
+choice doesn't beat the default there either (+2.3\,pp, $p$\,=\,0.40; matched $-0.1$\,pp), so
+the sweep found nothing beyond a sensible default on either dataset (R8).}
 \evidence{F3, C4, R1, R8, R10.}
 \flow{Ends Results. The Discussion interprets C2--C4, then C1.}
 \length{4--5 sentences plus the figure.}
@@ -584,7 +590,9 @@ signal-quality result is exploratory.}
 \end{plan}
 
 \begin{plan}{P22}{Conclusion and future work}
-\why{Ends on the paper's answer to its title question.}
+\why{Ends on the paper's answer to its title question: under honest evaluation, rest vs tap,
+peaking 5--8\,s after onset; no finger information on either dataset; what offline evaluation
+adds, k-fold above all.}
 \contains{One sentence per contribution; one or two sentences of future work: dynamic stopping;
 more subjects with a varied order whose design balances what comes before each class; longer
 trials or rests; a fixed and a random order in the same subject.}
