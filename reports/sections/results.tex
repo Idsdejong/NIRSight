@@ -181,11 +181,11 @@ On the open-access dataset's test the chosen configuration ties the default
 (\pp{\sweepChosenMinusDefaultAllMean}; 95\,\% CI \pp{\sweepChosenMinusDefaultAllCiLow} to
 \pp{\sweepChosenMinusDefaultAllCiHigh}; \pval{\sweepChosenMinusDefaultAllP}).
 Both sit near the top of the spread over every configuration, scored after the choice
-(Fig.~\ref{fig:sweep}a).
+(Fig.~\ref{fig:sweep}).
 The chosen configuration reaches this accuracy with the shorter total delay.
 On development, the label delay moved the score most.
 The linear models and XGBoost tie, and only the Riemannian model and MiniRocket score lower after
-Holm correction (Fig.~\ref{fig:sweep}b).
+Holm correction.
 On the varied-order recording, whose timing a model cannot predict, the chosen configuration
 does not beat the default either (\pp{\ownChosenMinusDefaultLOneObjectiveMean}; 95\,\% CI
 \pp{\ownChosenMinusDefaultLOneObjectiveCiLow} to \pp{\ownChosenMinusDefaultLOneObjectiveCiHigh};
@@ -195,11 +195,9 @@ Under the matched control the difference is \pp{\ownChosenMinusDefaultLOneMatche
 \begin{figure}[!t]
 \centering
 \includegraphics[width=\columnwidth]{figures/f3-sweep.pdf}
-\caption{The sweep on the open-access dataset's test (all 22 subjects, rest vs tap). (a) Each
+\caption{The sweep on the open-access dataset's test (all 22 subjects, rest vs tap). Each
 configuration's mean balanced accuracy over 1--10\,s against its total delay, the filter's group
 delay at 0.1\,Hz plus half the window ($W/2$). Circle: the chosen configuration. Square: the
-default. Triangles: linear detrending, whose delay is unknown, placed at $W/2$. Dashed: chance.
-(b) Each model's best configuration minus the chosen one, with its 95\,\% CI. Filled markers and
-asterisks: Holm-corrected $p < 0.05$.}
+default. Triangles: linear detrending, whose delay is unknown, placed at $W/2$. Dashed: chance.}
 \label{fig:sweep}
 \end{figure}
