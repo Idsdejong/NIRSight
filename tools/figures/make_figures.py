@@ -625,25 +625,31 @@ def t2_table(macros: Mapping[str, str], checks: Checks) -> str:
 # Drawing
 
 
-def label(
-    ax: plt.Axes, x: float, y: float, text: str, colour: str, dy: float = 0.0, **kwargs: object
-) -> None:
-    """Write a line's label at its right end, ``dy`` points above (below when negative)."""
-    ax.annotate(
-        text,
-        (x, y),
-        xytext=(-1, dy),
-        textcoords="offset points",
-        ha="right",
-        va="bottom" if dy >= 0 else "top",
-        color=colour,
-        fontsize=7,
-        **kwargs,
-    )
-
-
-# Each panel's label offsets in points, (FT mean, own), chosen so labels don't overlap the lines.
-F2_LABEL_DY = {"L1": (-9, 14), "L2b": (3, -3), "L3b": (3, -3), "L3": (-6, 4)}
+# Each panel's line labels as (text, colour, t, accuracy, ha, va), in data coordinates, placed
+# by eye where no line crosses them: each sits on the side of its line away from the others.
+F2_LABELS = {
+    "L1": (
+        ("good-signal", FT_COLOUR, 5.0, 0.935, "center", "bottom"),
+        ("open-access", FT_COLOUR, 10.0, 0.36, "right", "top"),
+        ("matched", OWN_COLOUR, -2.0, 0.66, "center", "bottom"),
+        ("varied-order", OWN_COLOUR, 5.0, 0.485, "center", "top"),
+    ),
+    "L2b": (
+        ("open-access", FT_COLOUR, 2.6, 0.715, "center", "bottom"),
+        ("varied-order", OWN_COLOUR, 2.8, 0.415, "center", "top"),
+    ),
+    "L3b": (
+        ("open-access", FT_COLOUR, 2.5, 0.52, "center", "bottom"),
+        ("varied-order", OWN_COLOUR, 2.8, 0.29, "center", "top"),
+    ),
+    # Right of onset the two orange lines cross each other too often for a label to name one,
+    # and before onset no clear space is wide enough for "varied-order": only "matched" is
+    # labelled, over the matched line where it is well above the other.
+    "L3": (
+        ("open-access", FT_COLOUR, 10.0, 0.21, "right", "top"),
+        ("matched", OWN_COLOUR, -2.0, 0.38, "center", "bottom"),
+    ),
+}
 
 
 def draw_f2(ft: Mapping[str, PerSubject], included: set[str]) -> plt.Figure:
@@ -669,60 +675,14 @@ def draw_f2(ft: Mapping[str, PerSubject], included: set[str]) -> plt.Figure:
         ax.plot(mine.t, mine.value, color=OWN_COLOUR, lw=1.1, marker="o", ms=2.2, mew=0, zorder=5)
         ax.plot(everyone.t, everyone.value, color=FT_COLOUR, lw=1.5, zorder=6)
 
-        ft_dy, own_dy = F2_LABEL_DY[scheme]
-        end = TIMES[-1]
-        if scheme == "L1":
-            label(ax, end, everyone.value[-1], "Open-access dataset", FT_COLOUR, ft_dy)
-            label(ax, end, mine.value[-1], "Varied-order recording", OWN_COLOUR, own_dy)
-        else:
-            label(ax, end, everyone.value[-1], "open-access", FT_COLOUR, ft_dy)
-        if scheme in ("L2b", "L3b"):
-            label(ax, end, mine.value[-1], "varied-order", OWN_COLOUR, own_dy)
-        elif scheme == "L3":
-            # At the right end the six's thin line runs through the own recording's lines, so
-            # they are labelled before onset, where nothing else is above them.
-            ax.annotate(
-                "varied-order",
-                (-5.0, mine.value[0]),
-                xytext=(2, 9),
-                textcoords="offset points",
-                ha="left",
-                va="bottom",
-                color=OWN_COLOUR,
-                fontsize=7,
-            )
+        for text, colour, x, y, ha, va in F2_LABELS[scheme]:
+            ax.text(x, y, text, ha=ha, va=va, color=colour, fontsize=7)
         ax.set_title(TITLES[scheme], loc="left", linespacing=1.0)
         ax.set_xlim(-5, 10)
         ax.set_xticks([-5, 0, 5, 10])
         ax.set_ylim(0, 1)
         ax.set_yticks([0, 0.25, 0.5, 0.75, 1.0])
         ax.set_yticklabels(["0", "0.25", "0.5", "0.75", "1"])
-    # The labels only the first panel and the matched panels need.
-    first = axes[0]
-    six = group_curve(ft["L1"], included)
-    first.annotate(
-        "good-signal",
-        (5.0, six.at(5.0)),
-        xytext=(0, 3),
-        textcoords="offset points",
-        ha="center",
-        va="bottom",
-        color=FT_COLOUR,
-        fontsize=7,
-    )
-    # (panel, scheme, t, offset in points): over the matched line, clear of the other lines.
-    for ax, scheme, x, dy in ((axes[0], "L1", -2.0, 4), (axes[3], "L3", -1.5, 10)):
-        matched = own[f"{scheme} matched"]
-        ax.annotate(
-            "matched",
-            (x, matched.at(x) if x in matched.t else float(np.interp(x, matched.t, matched.value))),
-            xytext=(0, dy),
-            textcoords="offset points",
-            ha="center",
-            va="bottom",
-            color=OWN_COLOUR,
-            fontsize=7,
-        )
     axes[0].set_ylabel("Balanced accuracy")
     fig.supxlabel("Time from onset (s)", fontsize=8)
     return fig
