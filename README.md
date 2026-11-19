@@ -1,4 +1,4 @@
-# fNIRS concentration
+# NIRSight, real time fNIRS analysis pipeline
 
 Python tools for a NIRx NIRSport2/Aurora fNIRS setup: LSL streaming and analysis.
 
