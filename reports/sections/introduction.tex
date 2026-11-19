@@ -108,25 +108,25 @@ narrowed.}
 
 Khan et al.~\cite{khan2021fingers} reported 77\,\% for six classes on the dataset used here, with
 zero-phase filtering and no train/test split described.
-BenchNIRS's strict evaluation gave 44.4\,\%~\cite{benerradi2023benchnirs} on a motor dataset with
-a reported 70.4\,\%~\cite{bak2019dataset}.
+Strict evaluation gave 44.4\,\%~\cite{benerradi2023benchnirs} on a motor dataset reported at
+70.4\,\%~\cite{bak2019dataset}.
 In EEG, random k-fold inflates accuracy~\cite{white2023kfold}, by 19 percentage points (pp) on
 average over pseudo-online evaluation for one classifier~\cite{schroeder2025evaluation}.
 Offline evaluation also reorders algorithms~\cite{carrara2024pseudoonline}.
 fNIRS studies report both side by side~\cite{shin2018pseudoonline},
-but none was found that compares random k-fold, block-wise and pseudo-online evaluation of the same
+but none was found that compares random k-fold, block-wise and pseudo-online evaluation of one
 causal pipeline on the same data.
 Zero-phase filtering moved one decoding curve 3--5\,s earlier, noted in
 passing~\cite{waldert2012fnirs}, but no fNIRS study was found that tests its effect on accuracy and
 timing against a causal pipeline with the same cutoffs.
-In MEG and EEG, above-chance accuracy before onset signals an analysis
-error~\cite{grootswagers2017decoding}, and trial structure alone can produce
+In MEG and EEG, above-chance accuracy before onset signals an error in
+preprocessing or cross-validation~\cite{grootswagers2017decoding}, and trial structure alone can produce
 above-chance decoding~\cite{abdoun2026noevidence, li2021perils, mumford2014design}.
 Some fNIRS decoding windows start before onset~\cite{waldert2012fnirs, bogler2014decoding}, but none
-was found that uses the accuracy there to measure what trial order and slow drift give alone.
-In 38 teams' tests of evoked responses in the same data, results diverged mainly through bad-data
-handling, response modelling and statistics~\cite{yucel2025fresh}.
-For decoding, filter and physiology-removal choices change accuracy~\cite{khan2020filters,
+was found that uses that accuracy to measure what trial order and slow drift give alone.
+38 teams' tests of evoked responses on the same data diverged mainly through bad-data handling,
+response modelling and statistics~\cite{yucel2025fresh}.
+Filter and physiology-removal choices change decoding accuracy~\cite{khan2020filters,
 fischer2026density, vonluhmann2020glm}, but no fNIRS study was found that measures their effect on
 accuracy and latency together under causal processing.
 
