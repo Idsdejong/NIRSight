@@ -33,6 +33,30 @@ benerradi2023benchnirs, bak2019dataset, cui2010speeded, ejaz2015hand, mumford201
 \length{5--6 sentences.}
 \end{plan}
 
+None of the evaluation shortcuts shows in a single offline number.
+Schroeder et al.~\cite{schroeder2025evaluation} found that randomised k-fold raised EEG accuracy
+over pseudo-online by 19\,pp, and expected slower fNIRS to be biased more.
+Here random k-fold adds \pp{\regimesKFoldGainAllObjectiveMean} to rest vs tap, and selection
+optimism a small, uncertain \pp{\sweepSelectionOptimismObjectiveMean}.
+Zero-phase filtering moves the curve earlier, a shift that Waldert et al.~\cite{waldert2012fnirs}
+noted in passing without a test.
+On the varied-order recording, the rule that no condition follows itself made its own shortcut,
+so the level before onset is worth reporting in any design.
+The model reads trial order and timing instead of the response under random k-fold, for the
+finger schemes on the open-access dataset and for rest vs tap on the varied-order recording.
+Rest vs tap on the open-access dataset is the exception, rising well above its level before onset
+to a peak at \fingersLOneAllPeakTime\,s.
+On that dataset, Khan et al.~\cite{khan2021fingers} reported 77\,\% for six classes from
+whole-trial windows.
+Under causal replay, the four-class scheme reaches \pct{\fingersLThreeAllAtSixMean} at 6\,s, and
+rest vs tap \pct{\fingersLOneAllAtSixMean}.
+BenchNIRS scored 44.4\,\% within subject where 70.4\,\% had been
+reported~\cite{benerradi2023benchnirs, bak2019dataset}.
+Cui et al.~\cite{cui2010speeded} halved the onset delay of rest vs finger tapping to 2.4\,s with
+signal history and more channels.
+The finger nulls follow the overlap of neighbouring finger maps only in part, since the thumb, the
+most distinct finger~\cite{ejaz2015hand}, is not separated either.
+
 \begin{plan}{P20}{Implications for real-time fNIRS BCIs}
 \why{Gives the practitioner's take-away from C1, C3, C4 and the good-signal subgroup.}
 \contains{Report causal, replayed numbers, with the level before onset. A sensible default is
@@ -48,6 +72,22 @@ comparison is exploratory).}
 \flow{Leads to P21: what the claims don't cover.}
 \length{4--6 sentences.}
 \end{plan}
+
+Real-time fNIRS BCI scores are therefore best reported from causal replay, next to their level
+before onset.
+A sensible default comes near the best configuration, and linear models are enough.
+A shorter pipeline delay buys no earlier decision, because the response sets the floor.
+Back-to-back commands are the realistic case.
+In an exploratory analysis of the varied-order recording, with the cued rest alone as rest, a tap
+after a long rest reaches 91--98\,\% at 7--9\,s. % typed: R9
+A tap right after a tap reaches 66--70\,\%. % typed: R9
+Most of that gap comes from overlapping responses, so long rests give the flattering figure, and
+a design should balance what comes before each class.
+In an exploratory comparison, the good-signal subgroup scores \pct{\sweepQualityChosenGoodMean}
+against \pct{\sweepQualityChosenOtherMean} for the other 16 subjects
+(\pp{\sweepQualityChosenDifference}; Mann--Whitney \pval{\sweepQualityChosenP}).
+Baseline signal quality, known before classification starts, can therefore serve as an early
+warning.
 
 \begin{plan}{P21}{Limitations}
 \why{States what the numbers can't support, before a reviewer does.}
@@ -65,6 +105,19 @@ signal-quality result is exploratory.}
 \length{4--5 sentences.}
 \end{plan}
 
+The finger answer rests on one subject, because the fixed order of the open-access dataset makes
+its finger scores an upper bound.
+The finger nulls cannot tell absent information from too few trials.
+That dataset's fixed 20\,s cycle lets rest vs tap be scored partly from the cycle's phase, and
+the sweep may favour settings that track it.
+In an exploratory GLM, the cued rest evokes about half a tap's HbR response, so it is not a null
+condition.
+The varied-order recording's split is not in time order.
+No short channels (pairs that sample only the scalp) were used, so task-locked systemic
+physiology can mimic or mask the response~\cite{tachtsidis2016false}.
+The optode positions follow a template, test sets are small, and the shortcuts' gains are lower
+bounds, since nothing was retuned.
+
 \begin{plan}{P22}{Conclusion and future work}
 \why{Ends on the paper's answer to its title question: under honest evaluation, rest vs tap,
 peaking 5--8\,s after onset; no finger information on either dataset; what offline evaluation
@@ -78,3 +131,18 @@ trials or rests; a fixed and a random order in the same subject.}
 \flow{Ends the paper.}
 \length{3--4 sentences.}
 \end{plan}
+
+Under causal replay that equals live processing, rest vs tap is the finest distinction decoded,
+peaking \fingersLOneAllPeakTime\,s after onset on the open-access dataset, and neither dataset
+shows finger information.
+Random k-fold adds the most of the offline shortcuts, and trial order can score before any
+response exists.
+A sensible default comes near the best configuration, and the response sets how early a decision
+can come.
+Dynamic stopping trades accuracy against decision time in EEG BCIs~\cite{ahmadi2024stopping,
+ma2023utility}.
+No fNIRS study was found that applies it to classifier output, and fNIRS early-decision work uses
+fixed thresholds~\cite{zafar2018vector} or a fixed number of
+repetitions~\cite{vorreuther2023twoseconds}.
+More subjects in a varied order that balances what comes before each class, and a fixed and a
+random order in the same subject, would test the finger answer.
