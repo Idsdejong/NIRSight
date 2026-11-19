@@ -368,6 +368,14 @@ trial-averaged tapping HbO's peak per subject. Its datasets are entries of `DATA
 its folder, the runs a subject needs, how its split is cut and the schemes it can test, so a new
 dataset is one more entry.
 
+**Live-path check** (`live_path_check.py`), step 6's instrument check
+([results](experiments/live-path-check.md)): trains rest (`still`) vs tap on the own recording's
+runs 1–4 with the sweep's choice, starts `fnirs_streaming.replay_stream` on run 5 in a subprocess
+(tools don't import `fnirs_streaming`), runs the program's headless live path on its streams with
+a capture into a dataset under `outputs/live-path-check/`, and replays the capture and the source
+headlessly. It compares samples and markers by sample index and predictions by the sample that
+completes their window, and times each prediction from its sample's arrival.
+
 **The sweep's launcher** (`sweep_dataset.py`), the [sweep plan](../../reports/sweep-plan.md)'s two
 stages on a BIDS dataset:
 
