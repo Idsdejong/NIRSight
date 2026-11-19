@@ -6,8 +6,8 @@ without writing anything when one doesn't. Writes:
 
 - ``reports/figures/f2-time.pdf`` (and ``.png``): balanced accuracy against time since onset, one
   panel per label scheme, finger-tapping-2025 against the own recording.
-- ``reports/figures/f3-sweep.pdf`` (and ``.png``): (a) every configuration's test score against
-  its total delay; (b) each model's choice against the overall choice.
+- ``reports/figures/f3-sweep.pdf`` (and ``.png``): every configuration's test score against its
+  total delay. Each model's choice against the overall choice is still checked, not drawn.
 - ``reports/figures/numbers.tex``: each pipeline stage's delay for F4, chosen and default.
 - ``reports/tables/t2-regimes.tex``: rest vs tap under each shortcut, every number a record macro.
 
@@ -64,16 +64,6 @@ TITLES = {
 }
 CHANCE = {"L1": 0.5, "L2b": 0.5, "L3b": 1 / 3, "L3": 0.25}
 MATCHED = ("L1", "L3")  # the own recording's schemes with a matched control
-MODEL_NAMES = {
-    "lda": "Shrinkage LDA",
-    "logistic": "Logistic regression",
-    "svm": "Linear SVM",
-    "xgboost": "XGBoost",
-    "rbf_svm": "RBF SVM",
-    "knn": "kNN",
-    "riemann": "Riemannian TS + LR",
-    "minirocket": "MiniRocket + ridge",
-}
 HOLM_ALPHA = 0.05
 # The sweep record's specification curve, as its text gives it (min, median, max).
 SPECIFICATION_RANGE = ("0.489", "0.572", "0.696")
@@ -92,6 +82,7 @@ POINT_GREY = "#b4b4b4"
 
 FULL_WIDTH_IN = 7.16
 COLUMN_WIDTH_IN = 3.5
+F3_HEIGHT_IN = 2.4  # one panel at column width
 STYLE = {
     "font.family": "STIXGeneral",  # Times-like and shipped with matplotlib: the same everywhere
     "mathtext.fontset": "stix",
@@ -688,20 +679,12 @@ def draw_f2(ft: Mapping[str, PerSubject], included: set[str]) -> plt.Figure:
     return fig
 
 
-def draw_f3(
-    configurations: Sequence[Configuration], comparisons: Sequence[ModelComparison]
-) -> plt.Figure:
-    fig, (top, bottom) = plt.subplots(
-        2,
-        1,
-        figsize=(COLUMN_WIDTH_IN, 4.2),
-        layout="constrained",
-        gridspec_kw={"height_ratios": (1.25, 1)},
-    )
+def draw_f3(configurations: Sequence[Configuration]) -> plt.Figure:
+    fig, ax = plt.subplots(figsize=(COLUMN_WIDTH_IN, F3_HEIGHT_IN), layout="constrained")
     known = [c for c in configurations if c.total_delay_seconds is not None]
     detrend = [c for c in configurations if c.total_delay_seconds is None]
-    top.axhline(0.5, color=GUIDE, lw=0.6, ls=(0, (3, 2)), zorder=1)
-    top.scatter(
+    ax.axhline(0.5, color=GUIDE, lw=0.6, ls=(0, (3, 2)), zorder=1)
+    ax.scatter(
         [c.plotted_delay for c in known],
         [c.test_objective for c in known],
         s=5,
@@ -710,7 +693,7 @@ def draw_f3(
         alpha=0.7,
         zorder=2,
     )
-    top.scatter(
+    ax.scatter(
         [c.plotted_delay for c in detrend],
         [c.test_objective for c in detrend],
         s=7,
@@ -722,10 +705,10 @@ def draw_f3(
     )
     for text, model, configuration, marker, offset in (
         ("chosen", CHOSEN_MODEL, CHOSEN, "o", (-6, 6)),
-        ("default", DEFAULT_MODEL, DEFAULT, "s", (6, 6)),
+        ("default", DEFAULT_MODEL, DEFAULT, "s", (9, 6)),
     ):
         item = find_configuration(configurations, model, configuration)
-        top.scatter(
+        ax.scatter(
             [item.plotted_delay],
             [item.test_objective],
             s=22,
@@ -735,7 +718,7 @@ def draw_f3(
             lw=0.6,
             zorder=4,
         )
-        top.annotate(
+        ax.annotate(
             text,
             (item.plotted_delay, item.test_objective),
             xytext=offset,
@@ -747,68 +730,21 @@ def draw_f3(
         )
     if detrend:
         # In the empty lower-right corner: the triangles' meaning, written out.
-        top.text(
+        ax.text(
             0.99,
             0.02,
             "△ linear detrend: delay unknown, placed at $W/2$",
-            transform=top.transAxes,
+            transform=ax.transAxes,
             ha="right",
             va="bottom",
             color=MUTED,
             fontsize=7,
             bbox={"facecolor": "white", "edgecolor": "none", "pad": 0.5},
         )
-    top.set_ylim(0.455, 0.71)
-    top.set_xlabel("Total delay: filter at 0.1 Hz + $W/2$ (s)")
-    top.set_ylabel("Balanced accuracy, mean over 1–10 s")
-    top.set_xlim(left=0)
-    top.text(-0.02, 1.0, "(a)", transform=top.transAxes, ha="right", va="bottom", fontsize=8)
-
-    ordered = sorted(comparisons, key=lambda c: c.mean)
-    rows = [*ordered]
-    positions = np.arange(len(rows) + 1)
-    bottom.axvline(0, color=GUIDE, lw=0.6, zorder=1)
-    for y, comparison in zip(positions[:-1], rows, strict=True):
-        bottom.plot(
-            [comparison.ci_low, comparison.ci_high],
-            [y, y],
-            color=FT_COLOUR,
-            lw=1.0,
-            solid_capstyle="butt",
-            zorder=2,
-        )
-        filled = comparison.survives_holm
-        bottom.scatter(
-            [comparison.mean],
-            [y],
-            s=18,
-            color=FT_COLOUR if filled else "white",
-            edgecolor=FT_COLOUR,
-            lw=0.9,
-            zorder=3,
-        )
-    bottom.scatter([0], [positions[-1]], s=18, marker="D", color=INK, lw=0, zorder=3)
-    names = [MODEL_NAMES[c.model] + (" *" if c.survives_holm else "") for c in rows] + [
-        f"{MODEL_NAMES[CHOSEN_MODEL]} (the choice)"
-    ]
-    bottom.set_yticks(positions)
-    bottom.set_yticklabels(names)
-    bottom.tick_params(axis="y", length=0)
-    bottom.spines["left"].set_visible(False)
-    bottom.set_ylim(-0.6, positions[-1] + 0.6)
-    bottom.set_xlabel("Difference from the choice")
-    # Top right, level with "(b)" and above the rows, so it touches no CI.
-    bottom.text(
-        1.0,
-        1.0,
-        "filled, *: Holm $p$ < 0.05",
-        transform=bottom.transAxes,
-        ha="right",
-        va="bottom",
-        fontsize=7,
-        color=MUTED,
-    )
-    bottom.text(-0.02, 1.0, "(b)", transform=bottom.transAxes, ha="right", va="bottom", fontsize=8)
+    ax.set_ylim(0.455, 0.71)
+    ax.set_xlabel("Total delay: filter at 0.1 Hz + $W/2$ (s)")
+    ax.set_ylabel("Balanced accuracy, mean over 1–10 s")
+    ax.set_xlim(left=0)
     return fig
 
 
@@ -851,7 +787,7 @@ def make(
     report(f"{len(checks.passed)} checks against the records passed.")
 
     written = save(draw_f2(ft, included), figures, "f2-time")
-    written += save(draw_f3(configurations, comparisons), figures, "f3-sweep")
+    written += save(draw_f3(configurations), figures, "f3-sweep")
     figures.mkdir(parents=True, exist_ok=True)
     tables.mkdir(parents=True, exist_ok=True)
     numbers = figures / "numbers.tex"
