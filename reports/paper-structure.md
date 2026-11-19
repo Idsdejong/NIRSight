@@ -106,7 +106,7 @@ The steps are in the [order of work](#order-of-work); F and T are rows of the
 |---|---|---|
 | Subjects | 24 (S25 excluded). 22 have two runs (the test), 16 have three (development), 6 pass the good-signal rule. | 1, one of the authors (`eps-finger-tapping-2026`; `failed-attempt-own` isn't used in the paper) |
 | Device | NIRScout, 3.91 Hz, 48 pairs | NIRSport2 in Aurora's 16 × 16 configuration, 5.09 Hz (half of the 10.17 Hz of a smaller montage), 48 pairs: the same channels and motor montage as finger-tapping-2025 |
-| Protocol | 10 s tapping and 10 s rest in turn; thumb, index, middle, ring, little, three times; the same in every run | 10 s trials in random order, with cued rest trials (`still`) and rests of 12–20 s; no condition twice in a row, so never two stills in a row and every still after a tap |
+| Protocol | 10 s tapping and 10 s rest in turn; thumb, index, middle, ring, little, three times; the same in every run | 10 s trials in random order, with cued rest trials (`still`) and rests of 12–20 s; no condition twice in a row, so never two stills in a row and every still after a tap. All runs used seed 1, and runs 1 and 2 were both started as "run 1", so they share one order (M9) |
 | Amount | 15 tap and 16 rest trials per run | 5 runs on 18 November 2026, final. Per run: 18 taps (6 thumb, 3 of each other finger) and 9 stills, plus 9 late rests (below), so 18 against 18 |
 | What it can test | Rest vs tap on 22 subjects; finger schemes only as an upper bound | All four schemes with a varied order, in one subject; the instrument check, by playing a captured run through LSL |
 | Details | [Dataset notes](../docs/development/datasets/finger-tapping-2025.md) | [Protocol](own-recording-protocol.md) |

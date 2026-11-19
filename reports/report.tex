@@ -28,6 +28,7 @@
 \input{experiments/data/offline-regimes-rest-vs-tap/numbers.tex}
 \input{experiments/data/finger-schemes-fixed-order/numbers.tex}
 \input{experiments/data/own-recording-schemes/numbers.tex}
+\input{figures/numbers.tex}
 
 % --- Plan mode ----------------------------------------------------------------------------------
 
@@ -149,11 +150,15 @@ early and causally, on data as it arrives.}
 \begin{plan}{P2}{Real-time systems report one number, not a time course}
 \why{First gap (G5), and the motivation for C1 and the time axis of C2.}
 \contains{Existing real-time fNIRS systems: Turbo-Satori (real-time GLM plus SVM), Robinson's
-online SVM, Cui's per-sample classifier, Kalman-based physiology regression. Each reports a
-single accuracy. Only Cui measures latency (4.8 to 2.4\,s, 6 subjects, rest vs tap). None shows
-that its offline numbers equal live processing, or reports accuracy against time since onset.}
+subject-independent model (80\,\% in one online run), Cui's per-sample classifier, and Kalman
+filters for online processing (an online GLM; physiology regression before classification,
+evaluated offline). Most report a single accuracy. Cui measures latency (4.8 to 2.4\,s, 6
+subjects, rest vs tap), and Waldert gives accuracy against time for one binary task, noting that
+zero-phase filtering moved it earlier. None shows that its offline numbers equal live processing,
+or reports such curves for several label granularities on the same data.}
 \evidence{L15 \cite{luhrs2017turbosatori}, L10 \cite{robinson2016realtime}, L1
-\cite{cui2010speeded}, L24 \cite{ortegamartinez2022kalman, barker2016realtime}; gap G5.}
+\cite{cui2010speeded}, L24 \cite{ortegamartinez2022kalman, barker2016realtime}, L26
+\cite{waldert2012fnirs}; gap G5 (narrowed).}
 \flow{Follows P1. Leads to P3: besides \emph{when}, there is \emph{what} can be decoded.}
 \length{4--5 sentences.}
 \end{plan}
@@ -173,18 +178,26 @@ chance runs out.}
 \begin{plan}{P4}{Published numbers rest on unmeasured choices}
 \why{The gaps behind C3 (G1, G2, G6) and C4 (G3). This is where the paper's critical stance is
 argued.}
-\contains{Evaluation first: Khan 2021 used zero-phase filters, no stated split and plain
-accuracy, and its SVM sits at the always-rest floor. BenchNIRS: 70.4\,\% reported against
-44.4\,\% under strict evaluation. In EEG, random k-fold adds up to 30\,pp and offline
-evaluation reorders algorithms. No fNIRS study measures either effect. A structured trial order
-lets a classifier read the previous trial; no fNIRS decoding study reports the accuracy before
-onset, which measures it. Then preprocessing, in two sentences: 38 teams analysing the same data
-disagreed mostly through bad-data handling and modelling choices, but for group inference; no
-study isolates what such choices do to decoding accuracy, or the delay each one costs.}
+\contains{Evaluation first: Khan 2021 reports 77\,\% for six classes on the dataset we use, with
+zero-phase filtering and no train/test split described. BenchNIRS: 70.4\,\% reported against
+44.4\,\% under strict evaluation. In EEG, random k-fold adds 19\,pp on average over
+pseudo-online, and offline evaluation reorders algorithms; fNIRS papers report offline and
+pseudo-online numbers side by side, but none compares the schemes on one causal pipeline (G2).
+Zero-phase filtering was seen in passing to move a decoding curve seconds earlier, never tested
+(G1). A structured trial order lets a classifier read the previous trial: in MEG/EEG, accuracy
+before onset is a known check for this, and sequence structure alone can produce it; fNIRS
+decoding windows that start before onset exist, but their pre-onset accuracy is at most noted
+(G6). Then preprocessing, in two sentences: 38 teams analysing the same data disagreed mostly
+through bad-data handling and modelling choices, but for tests on evoked responses; filter and
+physiology choices change decoding accuracy, but none is measured on accuracy and delay together
+under causal processing (G3).}
 \evidence{L9 \cite{khan2021fingers}, L5 \cite{benerradi2023benchnirs}, L7
-\cite{schroeder2025evaluation}, L8 \cite{carrara2024pseudoonline}, L17 \cite{mumford2014design},
-L4 \cite{yucel2021best}, L16 \cite{yucel2025fresh}, L25 \cite{pinti2019filtering}; gaps G1--G3,
-G6 \tbd{search G6}.}
+\cite{schroeder2025evaluation}, L8 \cite{carrara2024pseudoonline}, L30
+\cite{shin2018pseudoonline, white2023kfold}, L26 \cite{waldert2012fnirs}, L27--L29
+\cite{grootswagers2017decoding, abdoun2026noevidence, li2021perils}, L17 \cite{mumford2014design},
+\cite{bogler2014decoding}, L4 \cite{yucel2021best}, L16 \cite{yucel2025fresh}, L31
+\cite{khan2020filters, fischer2026density}, L25 \cite{pinti2019filtering}; gaps G1--G3, G6, all
+narrowed.}
 \flow{Follows P3. Completes the gaps; leads to P5.}
 \length{6--7 sentences. Phrase the Khan point as a fact about method, not as blame.}
 \end{plan}
@@ -218,7 +231,7 @@ C: the label schemes (P10).}
 
 \begin{plan}{P6}{The existing dataset}
 \why{The reader needs to know what the data can and cannot test before reading any result.}
-\contains{Finger-tapping-2025: 24 subjects, NIRScout 3.91\,Hz, 48 pairs, 10\,s tapping and
+\contains{Finger-tapping-2025: 24 subjects, NIRScoutX (64\,$\times$\,32) at 3.91\,Hz, 48 pairs, 10\,s tapping and
 10\,s rest in turn, right hand, no short channels, template positions; the data Khan 2021 used.
 The 22 subjects with two runs are analysed. Six of them have good signal by a rule fixed in
 advance (at most 2 pairs flagged bad, SCI\,$<$\,0.6 or CV\,$>$\,15\,\% over the baseline, in
@@ -236,11 +249,7 @@ onset. Point to Table~\ref{tab:datasets}.}
 \centering
 \caption{Datasets and label schemes}
 \label{tab:datasets}
-\placeholder{3.6cm}{T1, two blocks. Datasets: subjects (analysed / good signal / total),
-device, rate, pairs, runs, trials per class, finger order, what comes before each class
-(alternation / fixed order; every still after a tap, no finger after itself), timing. Label
-schemes: rest vs tap (50\,\%); thumb vs other (50\,\%); thumb vs index--middle vs ring--little
-(33\,\%); the same plus rest (25\,\%); the trials each uses.}
+\input{tables/t1-datasets.tex}
 \end{table}
 
 \begin{plan}{P7}{Own recording}
@@ -251,6 +260,8 @@ C2 rests on it. Its captured runs also feed the instrument check.}
 same channels and motor montage as finger-tapping-2025, so the two datasets differ in device and
 trial order, not in where they measure. Trials in random order, cued rest trials (still), rests of
 12--20\,s; 5 runs in one day, each with 18 taps (6 thumb, 3 of each other finger) and 9 stills.
+By an operator error, runs 1 and 2 share one trial order (the same seed and run number); state
+it, and the sensitivity check's result \tbd{leave-twin-out check}.
 No condition follows itself, and still is one condition against five fingers, so every still
 follows a tap and no thumb follows a thumb: the level before onset is the control here too.
 Rest is the still plus the last 10\,s of the rest after it, 18 against 18 per run; the late rest
@@ -469,16 +480,7 @@ sentence: on jittered timing the curve peaks later (8\,s) than on the fixed cycl
 
 \begin{figure*}[!t]
 \centering
-\wideplaceholder{4.6cm}{F2, full width: four panels side by side with one shared y-axis
-(balanced accuracy), titled by their question: rest vs tap; thumb vs other; thumb vs
-index--middle vs ring--little; the same plus rest. x: seconds from onset, $-5$ to 10, onset as a
-vertical line and the part before onset lightly shaded. Each panel's chance as a dashed line
-(0.5, 0.5, 0.33, 0.25). Two colours, the same in every panel: finger-tapping-2025 (mean of 22
-with its 95\,\% band; the six of good signal as a thin line of the same colour) and the own
-recording (with its trial-bootstrap band). On the own recording's rest vs tap and four-class
-panels, the matched control as a dashed line of its colour. Lines labelled at their right end,
-no legend box; ``fixed order'' written on the finger-tapping-2025 lines of the three finger
-panels.}
+\includegraphics[width=\textwidth]{figures/f2-time.pdf}
 \caption{What and when: balanced accuracy against time since onset, from coarse to fine. Before
 onset no response to the current trial exists; the level there is what the trial order gives.}
 \label{fig:time}
@@ -496,7 +498,9 @@ instead of 5\,s): it flatters latency, not accuracy (R7). Scoring the selection 
 points that 16 subjects can't tell apart from zero (+2.5\,pp, CI $-0.4$ to $+5.3$; from
 \texttt{numbers.tex}, \texttt{\textbackslash sweepSelectionOptimism...}), although development and test rank
 configurations alike.}
-\evidence{T2, R7, R11, R13; L7 \cite{schroeder2025evaluation}.}
+\evidence{T2, R7, R11, R13; L7 \cite{schroeder2025evaluation} (EEG, 19\,pp on average: our
+22\,pp is of the same size, as it expected for slower signals), L26 \cite{waldert2012fnirs} (the
+same direction for zero-phase filtering, untested).}
 \flow{Leads to P18: within the honest regime, which settings matter?}
 \length{4--5 sentences plus the table.}
 \end{plan}
@@ -505,13 +509,7 @@ configurations alike.}
 \centering
 \caption{Rest vs tap under each evaluation shortcut}
 \label{tab:regimes}
-\placeholder{2.8cm}{T2: rows causal replay, zero-phase filter, random k-fold, both together
-(22 subjects), and
-the selection scored on its own data (16 development subjects, as the difference from the
-default on development and on the test). Columns: mean over 1--10\,s, 3\,s, 6\,s, each as mean
-and 95\,\% CI; for the shortcut rows also the paired difference from causal. The largest
-difference in bold. Footnote: k-fold scores both runs' trials; on run 2's trials alone it adds
-+21.8\,pp, so this doesn't explain its gain.}
+\input{tables/t2-regimes.tex}
 \end{table}
 
 \begin{plan}{P18}{Which choices matter}
@@ -530,12 +528,11 @@ the sweep found nothing beyond a sensible default on either dataset (R8).}
 
 \begin{figure}[!t]
 \centering
-\placeholder{6.0cm}{F3, two panels stacked. (a) One grey point per configuration: total delay
-in seconds (filter delay plus half the window) against the mean balanced accuracy over
-1--10\,s on the test runs. The chosen and the default configuration in colour, labelled in the
-plot. (b) One row per model, sorted: its best configuration's paired difference from the chosen
-model, as a dot with its 95\,\% CI over 22 subjects, and a vertical line at zero.}
-\caption{The sweep: (a) accuracy against delay over all configurations; (b) models compared.}
+\includegraphics[width=\columnwidth]{figures/f3-sweep.pdf}
+\caption{The sweep on finger-tapping-2025's test (22 subjects, rest vs tap). (a) Every
+configuration's mean balanced accuracy over 1--10\,s against its total delay; the chosen and the
+default configuration score alike, near the top. (b) Each model's chosen configuration minus the
+overall choice, with its 95\,\% CI.}
 \label{fig:sweep}
 \end{figure}
 
@@ -593,7 +590,8 @@ order makes its finger scores an upper bound. Second: that dataset's fixed 20\,s
 vs tap can be scored partly from the cycle's phase and the sweep may favour settings that track
 it; the own recording is the check. Then, in one sentence each or less: the cued rest evokes
 about half a tap's response, so it isn't a null condition; the own recording's split isn't in
-time order; no short channels, so systemic physiology isn't removed; template optode positions;
+time order, and its runs 1 and 2 share one order, so a model tested on one was trained on its
+twin \tbd{check}; no short channels, so systemic physiology isn't removed; template optode positions;
 small test sets per subject; the regimes weren't retuned, so C3 is a lower bound; the
 signal-quality result is exploratory.}
 \evidence{R4, R5, R8, R9; L17 \cite{mumford2014design}, L18 \cite{tachtsidis2016false}.}
@@ -605,7 +603,9 @@ signal-quality result is exploratory.}
 \why{Ends on the paper's answer to its title question: under honest evaluation, rest vs tap,
 peaking 5--8\,s after onset; no finger information on either dataset; what offline evaluation
 adds, k-fold above all.}
-\contains{One sentence per contribution; one or two sentences of future work: dynamic stopping;
+\contains{One sentence per contribution; one or two sentences of future work: dynamic stopping on
+classifier output (fNIRS early-decision work uses fixed thresholds or repetitions, L32
+\cite{zafar2018vector, vorreuther2023twoseconds});
 more subjects with a varied order whose design balances what comes before each class; longer
 trials or rests; a fixed and a random order in the same subject.}
 \evidence{C1--C4; L23 \cite{ahmadi2024stopping, ma2023utility}.}
