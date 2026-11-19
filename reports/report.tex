@@ -62,7 +62,7 @@
 \begin{document}
 
 \title{What and When Can a Causal fNIRS Pipeline Decode?\\
-A Real-Time Evaluation of Motor Classification on Existing Finger-Tapping Data}
+Separating the Response from the Evaluation in Real-Time Motor Classification}
 
 \author{\IEEEauthorblockN{Ids de Jong}
 \IEEEauthorblockA{European Project Semester, OsloMet -- Oslo Metropolitan University\\
@@ -84,8 +84,8 @@ section, so a reader meets the contributions in the same sequence four times.}
 Contribution & Question & Gap (Intro) & Built in (Methods) & Shown in (Results) & Interpreted in \\
 \midrule
 C1 A causal pipeline whose offline replay equals live processing & -- & P2 (G5) & P8a, P8 & P15 & P20 \\
-C2 Accuracy against time since onset, for three label granularities & RQ1, RQ2 & P2, P3 (G5) & P10, P11 & P16, Fig.~\ref{fig:time} & P19 \\
-C3 How much zero-phase filtering and random k-fold add to a score & RQ3 & P4 (G1, G2) & P13 & P17, Table~\ref{tab:regimes} & P19, P20 \\
+C2 Accuracy against time since onset, for four label granularities, read against the level before onset & RQ1, RQ2 & P2, P3 (G5, G6) & P10, P11 & P16, Fig.~\ref{fig:time} & P19 \\
+C3 What four evaluation shortcuts add to a score: zero-phase filtering, random k-fold, scoring the selection on its own data, trial order & RQ3 & P4 (G1, G2, G6) & P11, P13 & P16, P17, Table~\ref{tab:regimes} & P19, P20 \\
 C4 Which preprocessing, feature and model choices matter, for accuracy and delay & RQ4 & P4 (G3) & P9, P12 & P18, Fig.~\ref{fig:sweep} & P20 \\
 Throughout: all 22 subjects, with the six of good signal next to them (M1, R2) & -- & -- & P6 & P16--P18 & P20 \\
 \bottomrule
@@ -99,11 +99,14 @@ Throughout: all 22 subjects, with the six of good signal next to them (M1, R2) &
 \why{The only part most readers see. It must carry the four contributions and their headline
 numbers.}
 \contains{Five or six sentences: (1) the problem: fNIRS BCIs need decisions within seconds, but
-published accuracies come from offline, non-causal analyses; (2) what we did: a causal pipeline
-whose replay equals live processing, run on an existing dataset (22 subjects with two runs) and a
-designed single-subject recording; (3) what is decodable and when, for rest vs tap and the two
-finger splits; (4) how much zero-phase filtering and random k-fold add; (5) which pipeline
-choices matter; (6) the take-away.}
+published accuracies come from offline, non-causal analyses whose trial order and evaluation can
+carry part of the score; (2) what we did: a causal pipeline whose replay equals live processing,
+run on an existing dataset (22 subjects with two runs) and a single-subject recording with a varied
+order, with accuracy read against its level before onset; (3) what is decodable and when, for rest
+vs tap and the three finger schemes, with the value at 5--7\,s next to the mean; (4) what the four
+shortcuts add: zero-phase filtering, random k-fold, scoring the selection on its own data, and
+trial order; (5) that a sensible default sits near the best of 1256 configurations and a shorter
+pipeline delay doesn't make decoding earlier; (6) the take-away.}
 \evidence{C1--C4 rows; every number comes from a confirmatory record.}
 \flow{Written last, from the finished Results.}
 \length{150--200 words.}
@@ -150,8 +153,8 @@ that its offline numbers equal live processing, or reports accuracy against time
 \end{plan}
 
 \begin{plan}{P3}{What can be decoded: label granularity}
-\why{Motivates the three label schemes of C2 (rest vs tap, thumb vs other, index--middle vs
-ring--little) instead of a 5-finger headline.}
+\why{Motivates the four label schemes of C2 (rest vs tap; thumb vs other; thumb vs index--middle
+vs ring--little; the same plus rest) instead of a 5-finger headline.}
 \contains{Finger maps in motor cortex overlap; the thumb is most distinct, ring and little most
 similar. Finger-decoding papers report 60--77\,\% for 5--6 classes, but from one or two labs and
 with undescribed validation. So the open question is at which granularity information above
@@ -162,30 +165,33 @@ chance runs out.}
 \end{plan}
 
 \begin{plan}{P4}{Published numbers rest on unmeasured choices}
-\why{The gaps behind C3 (G1, G2) and C4 (G3). This is where the paper's critical stance is
+\why{The gaps behind C3 (G1, G2, G6) and C4 (G3). This is where the paper's critical stance is
 argued.}
 \contains{Evaluation first: Khan 2021 used zero-phase filters, no stated split and plain
 accuracy, and its SVM sits at the always-rest floor. BenchNIRS: 70.4\,\% reported against
 44.4\,\% under strict evaluation. In EEG, random k-fold adds up to 30\,pp and offline
-evaluation reorders algorithms. No fNIRS study measures either effect. Then preprocessing, in
-two sentences: 38 teams analysing the same data disagreed mostly through bad-data handling and
-modelling choices, but for group inference; no study isolates what such choices do to decoding
-accuracy, or the delay each one costs.}
+evaluation reorders algorithms. No fNIRS study measures either effect. A structured trial order
+lets a classifier read the previous trial; no fNIRS decoding study reports the accuracy before
+onset, which measures it. Then preprocessing, in two sentences: 38 teams analysing the same data
+disagreed mostly through bad-data handling and modelling choices, but for group inference; no
+study isolates what such choices do to decoding accuracy, or the delay each one costs.}
 \evidence{L9 \cite{khan2021fingers}, L5 \cite{benerradi2023benchnirs}, L7
-\cite{schroeder2025evaluation}, L8 \cite{carrara2024pseudoonline}, L4 \cite{yucel2021best}, L16
-\cite{yucel2025fresh}, L25 \cite{pinti2019filtering}; gaps G1--G3.}
+\cite{schroeder2025evaluation}, L8 \cite{carrara2024pseudoonline}, L17 \cite{mumford2014design},
+L4 \cite{yucel2021best}, L16 \cite{yucel2025fresh}, L25 \cite{pinti2019filtering}; gaps G1--G3,
+G6 \tbd{search G6}.}
 \flow{Follows P3. Completes the gaps; leads to P5.}
 \length{6--7 sentences. Phrase the Khan point as a fact about method, not as blame.}
 \end{plan}
 
 \begin{plan}{P5}{Contributions}
 \why{States what the paper delivers, in the order of P2--P4.}
-\contains{One framing sentence (an evaluation study, not a new classifier), then four bullets:
-C1 the causal replay-equals-live pipeline; C2 accuracy against time since onset for three label
-granularities, on 22 subjects (fixed finger order, its effect measured) and one recording with a
-random order; C3 the measured effect of zero-phase filtering and random k-fold; C4 a sweep over
-preprocessing, features and models, scored on accuracy and delay. C1's bullet ends with the
-program's repository link.}
+\contains{One framing sentence (an evaluation study, not a new classifier: what is left of a score
+once the evaluation's shortcuts are removed), then four bullets: C1 the causal replay-equals-live
+pipeline; C2 accuracy against time since onset for four label granularities, read as the rise
+above the level before onset, on 22 subjects (fixed finger order, its effect measured) and one
+recording with a varied order; C3 what four shortcuts add: zero-phase filtering, random k-fold,
+scoring the selection on its own data, and trial order; C4 a sweep over preprocessing, features
+and models, scored on accuracy and delay. C1's bullet ends with the program's repository link.}
 \evidence{C1--C4.}
 \flow{Ends the Introduction. Section~II starts building C1.}
 \length{About 7 lines including bullets. No layout sentence.}
@@ -211,9 +217,10 @@ C: the label schemes (P10).}
 The 22 subjects with two runs are analysed. Six of them have good signal by a rule fixed in
 advance (at most 2 pairs flagged bad, SCI\,$<$\,0.6 or CV\,$>$\,15\,\% over the baseline, in
 both runs); every result is given for all 22 and for these six. One finger order (T I M R L,
-three times) in every run of every subject. Consequence: its finger scores are an upper bound
-that may be the predecessor shortcut. They are labelled ``fixed order'' and shown with their
-pre-onset part. Point to Table~\ref{tab:datasets}.}
+three times) in every run of every subject, and rest and tapping alternate. Consequences: rest vs
+tap can read the previous block, and the finger scores (L2b, L3b, L3) are an upper bound that may
+be the predecessor shortcut. They are labelled ``fixed order'' and shown with their level before
+onset. Point to Table~\ref{tab:datasets}.}
 \evidence{T1, M1, R5; \cite{khan2026dataset, khan2021fingers, yucel2021best}.}
 \flow{Leads to P7: the data without that confound.}
 \length{6 sentences plus the table.}
@@ -224,23 +231,27 @@ pre-onset part. Point to Table~\ref{tab:datasets}.}
 \caption{Datasets and label schemes}
 \label{tab:datasets}
 \placeholder{3.6cm}{T1, two blocks. Datasets: subjects (analysed / good signal / total),
-device, rate, pairs, runs or sessions, trials per class, finger order, timing. Label schemes:
-rest vs tap; thumb vs other; index--middle vs ring--little; the trials each uses; chance 50\,\%.}
+device, rate, pairs, runs, trials per class, finger order, what comes before each class
+(alternation / fixed order; every still after a tap, no finger after itself), timing. Label
+schemes: rest vs tap (50\,\%); thumb vs other (50\,\%); thumb vs index--middle vs ring--little
+(33\,\%); the same plus rest (25\,\%); the trials each uses.}
 \end{table}
 
 \begin{plan}{P7}{Own recording}
 \why{The only data with a varied finger order and unpredictable timing, so the finger answer of
-C2 rests on it. It also gives live runs.}
-\contains{One subject, one of the authors (stated in the text). NIRSport2 in Aurora's 16\,$\times$\,16 configuration at 5.09\,Hz (half the
-rate of a smaller montage), 48 pairs: the same channels and motor montage as finger-tapping-2025,
-so the two datasets differ in device and trial order, not in where they measure. Trials in random
-order, cued rest trials (still), rests of 12--20\,s, never two stills in a row; 5 runs in one
-day, each with 18 taps (6 thumb, 3 of each other finger) and 9 stills. Rest is the still plus
-the last 10\,s of the rest after it, 18 against 18 per run; the late rest exists only offline,
-since a live session has no marker for it.}
-\evidence{eps-finger-tapping-2026's \texttt{events.tsv}; paper-structure.md (label schemes).}
-\flow{Follows P6. Feeds P15 (live check), P16 (finger answer) and P18 (check of the sweep).}
-\length{3--4 sentences.}
+C2 rests on it. Its captured runs also feed the instrument check.}
+\contains{One subject, one of the authors (stated in the text). NIRSport2 in Aurora's
+16\,$\times$\,16 configuration at 5.09\,Hz (half the rate of a smaller montage), 48 pairs: the
+same channels and motor montage as finger-tapping-2025, so the two datasets differ in device and
+trial order, not in where they measure. Trials in random order, cued rest trials (still), rests of
+12--20\,s; 5 runs in one day, each with 18 taps (6 thumb, 3 of each other finger) and 9 stills.
+No condition follows itself, and still is one condition against five fingers, so every still
+follows a tap and no thumb follows a thumb: the level before onset is the control here too.
+Rest is the still plus the last 10\,s of the rest after it, 18 against 18 per run; the late rest
+exists only offline, since a live session has no marker for it.}
+\evidence{eps-finger-tapping-2026's \texttt{events.tsv}; R9; paper-structure.md (label schemes).}
+\flow{Follows P6. Feeds P15 (instrument check), P16 (finger answer) and P18 (check of the sweep).}
+\length{4--5 sentences.}
 \end{plan}
 
 \subsection{The program and its causal pipeline}
@@ -268,12 +279,16 @@ tagged release}.}
 
 \begin{figure}[!t]
 \centering
-\placeholder{4.0cm}{F4, made later: a system overview diagram. NIRSport2 $\to$ Aurora $\to$
+\placeholder{4.4cm}{F4, made later: a system overview diagram. NIRSport2 $\to$ Aurora $\to$
 LSL $\to$ the app (session, causal pipeline, classifier) $\to$ the classifier's output and the
 BCI (the robotic hand). The app's experiment screen sends each cue's trigger over LSL to
 Aurora's trigger input and to the app. A recording in a BIDS dataset replays into the same
-session. Arrows labelled with what flows (raw light, triggers, predictions).}
-\caption{The system: Aurora, the trigger input, the program and the BCI it drives.}
+session. Arrows labelled with what flows (raw light, triggers, predictions). Inside the pipeline
+box, its stages in order (optical density, Beer--Lambert, causal filter, window, features,
+classifier), each with its delay in seconds under it (the filter's group delay, half the window)
+and the total at the right, for the chosen configuration.}
+\caption{The system: Aurora, the trigger input, the program and the BCI it drives, with each
+pipeline stage's delay. Every stage processes one sample at a time.}
 \label{fig:program}
 \end{figure}
 
@@ -284,20 +299,11 @@ $\to$ modified Beer--Lambert (Prahl coefficients, DPF) $\to$ causal filter, one 
 time; quality flags frozen at the baseline's end. The statement that all processing is causal,
 that everything learned is fitted on training data only, and that offline replay produces
 exactly the live session's features and predictions. Each stage's delay is in
-Fig.~\ref{fig:pipeline}. Software named.}
+Fig.~\ref{fig:program}. Software named.}
 \evidence{C1, M5; \cite{yucel2021best}; methods.md.}
 \flow{Follows P8a. Leads to P9: what is computed from the signal.}
-\length{5 sentences plus the figure.}
+\length{5 sentences.}
 \end{plan}
-
-\begin{figure}[!t]
-\centering
-\placeholder{2.2cm}{F1: one horizontal strip, raw to prediction. Each stage is a box with its
-delay in seconds under it (filter delay, half the window), and the delays add up to the total at
-the right. No decoration; the chosen configuration's values.}
-\caption{The causal pipeline. Every stage processes one sample at a time.}
-\label{fig:pipeline}
-\end{figure}
 
 \begin{plan}{P9}{What is searched: filters, features and models}
 \why{Defines the space the sweep (P12) searches, so the chosen configuration is one point of a
@@ -315,13 +321,15 @@ buccino2016hybrid, benerradi2023benchnirs, naher2025riemannian}; sweep-plan.md.}
 
 \subsection{Label schemes}
 
-\begin{plan}{P10}{Three binary questions, from coarse to fine}
+\begin{plan}{P10}{Four questions, from coarse to fine}
 \why{Builds the granularity axis of C2.}
-\contains{Rest vs tap; thumb vs another finger (tap trials); index--middle vs ring--little (tap
-trials without the thumb). Why this order: it follows the expected distinctness of finger maps.
-Why binary: each has a chance level of 50\,\%, and no rest class can carry a finger score. The
-classes are unequal in the second scheme, so every score is a balanced accuracy and the models
-use class weights. The schemes are in Table~\ref{tab:datasets}.}
+\contains{Rest vs tap (50\,\%); thumb vs another finger (tap trials, 50\,\%); thumb vs
+index--middle vs ring--little (tap trials, 33\,\%); the same plus rest (all trials, 25\,\%). Why
+this order: it follows the expected distinctness of finger maps, and ends at the four commands a
+BCI could use. The two finger-only schemes keep rest out, so their score can't come from rest;
+the last is read next to the third, and its per-class recall shows what rest adds. Classes are
+unequal, so every score is a balanced accuracy and the models use class weights. The schemes are
+in Table~\ref{tab:datasets}.}
 \evidence{M8; L11 \cite{ejaz2015hand}.}
 \flow{Ends Section~II. Section~III defines how these predictions are scored.}
 \length{3--4 sentences.}
@@ -339,13 +347,15 @@ reader asks: what is held out (P11), how settings are chosen (P12), what we comp
 
 \begin{plan}{P11}{Split and decision time}
 \why{Defines held-out data and decision time, the basis of C2.}
-\contains{Finger-tapping-2025: train on run 1, test on run 2. Own recording: train on every
-session before the last, test on the last. Trial-locked scoring: at $t$ seconds after a trial's
-onset, the trial takes the latest prediction issued by then, for $t$ from $-5$ to 10\,s. Before
-onset no response to the current trial exists, so a finger score above chance there measures
-what the trial order gives. State that results are pseudo-online (replayed), and which are
-online.}
-\evidence{M5, M8; \cite{schroeder2025evaluation}.}
+\contains{Finger-tapping-2025: train on run 1, test on run 2. Own recording: leave one run out,
+so every trial is tested once (90 taps, 90 rests); the split isn't in time order. Trial-locked
+scoring: at $t$ seconds after a trial's onset, the trial takes the latest prediction issued by
+then, for $t$ from $-5$ to 10\,s. The reading rule: before onset no response to the current trial
+exists, so the level there is what the trial order gives, for every scheme on both datasets, and
+every curve is read as its rise above that level, not above chance. For the schemes with rest on
+the own recording, a matched control compares rest with taps that follow the same kind of trial.
+State that results are pseudo-online (replayed); the live path is checked in P15.}
+\evidence{M5, M8, M9, R9; \cite{schroeder2025evaluation}.}
 \flow{Leads to P12: with the split fixed, how are settings chosen without touching it?}
 \length{4--5 sentences.}
 \end{plan}
@@ -358,7 +368,8 @@ reverse) of the 16 subjects with three runs; the reported numbers train on run 1
 run 2, which no choice saw, scored once after the choice was committed. One configuration for
 all subjects, scored by the mean balanced accuracy over $t$\,=\,1--10\,s, with the same search
 budget for every model. It is used unchanged for the finger schemes, the comparison regimes and
-the own recording.}
+the own recording. Its development score is kept, so what the selection itself adds is measured
+(P13).}
 \evidence{M4; L5 \cite{benerradi2023benchnirs}, L4 \cite{yucel2021best}; sweep-plan.md.}
 \flow{Follows P11. Leads to P13: the regimes we compare the causal result with.}
 \length{5 sentences.}
@@ -367,25 +378,35 @@ the own recording.}
 \begin{plan}{P13}{Comparison regimes}
 \why{Builds C3: the effect of offline evaluation can only be measured against identical
 settings.}
-\contains{The chosen configuration, rest vs tap, under (1) causal replay, run 1 to run 2; (2)
-the same with the filter run forwards and backwards over the whole run; (3) random k-fold over
-the windows of both runs. Nothing is retuned, so each difference is a lower bound on what a
-study tuned offline would gain.}
-\evidence{C3, M7; L7, L8 \cite{schroeder2025evaluation, carrara2024pseudoonline}.}
+\contains{Four shortcuts, each against the same causal result. The chosen configuration, rest vs
+tap, under (1) causal replay, run 1 to run 2; (2) the same with the filter run forwards and
+backwards over the whole run; (3) random k-fold over the windows of both runs, and (2) and (3)
+together, as a typical offline study would; (4) the selection
+scored on its own data: the chosen configuration's development score against its test score,
+each minus the default's, on the 16 development subjects. Nothing is retuned, so each difference
+is a lower bound on what a study tuned offline would gain. The fourth shortcut, trial order, is
+the level before onset of P11.}
+\evidence{C3, M7, R11; L7, L8 \cite{schroeder2025evaluation, carrara2024pseudoonline}.}
 \flow{Follows P12. Leads to P14.}
-\length{3 sentences.}
+\length{4 sentences.}
 \end{plan}
 
 \begin{plan}{P14}{Metrics and statistics}
 \why{Makes every number in Results interpretable and comparable with other BCI papers.}
-\contains{Balanced accuracy, with chance at 50\,\% for all three schemes. Latency: the first $t$
-at which the 95\,\% interval lies above chance. Finger-tapping-2025: subjects as $n$, the mean
-with its 95\,\% CI, paired Wilcoxon tests between regimes and between models, Holm correction
-within each family. Own recording: one subject, so intervals come from a bootstrap over its test
-trials and tests from a permutation of their labels.}
-\evidence{\cite{yucel2021best, benerradi2023benchnirs}.}
+\contains{Balanced accuracy, with chance at 50, 50, 33 and 25\,\% for the four schemes. Single
+numbers: the mean over $t$\,=\,1--10\,s, the values at 3 and 6\,s, and the peak with its time;
+next to a literature number from whole-trial windows, the value at 5--7\,s. Latency: the time to
+peak. An onset (the first $t$ whose interval lies above the level before onset) only on the own
+recording: on finger-tapping-2025 the curve climbs through onset from the previous block's phase
+in the fixed cycle, with no change at $t$\,=\,0 in the model's output or the signal (R12), so an
+onset there would measure the cycle. Finger-tapping-2025: subjects as $n$, the mean with
+its 95\,\% CI, paired Wilcoxon tests between regimes and between models, Holm correction within
+each family. Own recording: one subject, so intervals come from a bootstrap over its test trials
+and tests from a permutation of their labels; the smallest accuracy that differs from chance per
+scheme is stated \tbd{about 0.56, 0.59, 0.42, 0.31}.}
+\evidence{R6, R12; \cite{yucel2021best, benerradi2023benchnirs}.}
 \flow{Ends the method. Results follow in contribution order.}
-\length{4 sentences.}
+\length{5 sentences.}
 \end{plan}
 
 % =================================================================================================
@@ -401,65 +422,88 @@ doesn't repeat their numbers.}
 
 \begin{plan}{P15}{The instrument works in real time}
 \why{Shows C1 first, so every later result can be read as real-time.}
-\contains{Replay predictions equal the live predictions exactly on \tbd{n} live runs;
-processing latency per sample \tbd{ms}.}
-\evidence{C1; own recording's live runs (step 6).}
+\contains{A captured run of the own recording, played through LSL into the app's live path,
+gives exactly the predictions of a headless replay \tbd{}; processing latency per sample
+\tbd{ms}.}
+\evidence{C1; step 6.}
 \flow{Leads to P16: what this instrument decodes.}
 \length{2 sentences.}
 \end{plan}
 
 \begin{plan}{P16}{What and when}
-\why{The signature result (C2): it answers RQ1 and RQ2 in one figure.}
-\contains{Fig.~\ref{fig:time}. Rest vs tap: when it first exceeds chance and where it peaks
-\tbd{}, for all 22 and for the six of good signal. Thumb vs other and index--middle vs
-ring--little on the own recording \tbd{}: the scheme at which accuracy no longer exceeds chance.
-The same two schemes on finger-tapping-2025, where the curve is already above chance before
-onset \tbd{}: the fixed order, measured.}
-\evidence{F2, R3, R5, R6; L11.}
-\flow{Leads to P17: are these numbers lower than the literature's because they are honest?}
-\length{5--6 sentences plus the figure.}
+\why{The signature result (C2): it answers RQ1 and RQ2 in one figure, and shows the trial-order
+shortcut of C3.}
+\contains{Fig.~\ref{fig:time}, read as the rise above each curve's level before onset. Rest vs
+tap on finger-tapping-2025: below chance before onset and climbing through it (the alternation,
+measured: the previous tap's response peaks about 6.4\,s after it began, and nothing changes at
+onset within 3\,s, R12); its peak at 5\,s for the 22 and 5--7\,s for the six \tbd{values from
+numbers.tex}, and the value at 5--7\,s. The
+sweep's shorter delay doesn't make the curve rise sooner (R10): the response sets the floor.
+The finger schemes on finger-tapping-2025: their level before onset \tbd{}, the fixed order
+measured. On the own recording: rest vs tap's level before onset (0.61--0.66) comes from the
+balance rule, and the matched control is the fair size \tbd{}; the scheme at which the rise
+above the level before onset stops \tbd{}, against the smallest detectable accuracy (P14); L3
+against L3b, what rest adds \tbd{}.}
+\evidence{F2, R3, R5, R6, R9, R10, R12; L11.}
+\flow{Leads to P17: how much do the other shortcuts add?}
+\length{6--7 sentences plus the figure.}
 \end{plan}
 
 \begin{figure*}[!t]
 \centering
-\wideplaceholder{4.6cm}{F2, full width: three panels side by side with one shared y-axis
-(balanced accuracy), titled by their question: rest vs tap, thumb vs other, index--middle vs
-ring--little. x: seconds from onset, $-5$ to 10, onset as a vertical line and the pre-onset
-part lightly shaded. Chance as a dashed line at 0.5. Two colours, the same in every panel:
-finger-tapping-2025 (mean of 22 with its 95\,\% band; the six of good signal as a thin line of
-the same colour) and the own recording (with its trial-bootstrap band). Lines labelled at
-their right end, no legend box; ``fixed order'' written on the finger-tapping-2025 lines of the
-two finger panels.}
-\caption{What and when: balanced accuracy against time since onset, from coarse to fine.}
+\wideplaceholder{4.6cm}{F2, full width: four panels side by side with one shared y-axis
+(balanced accuracy), titled by their question: rest vs tap; thumb vs other; thumb vs
+index--middle vs ring--little; the same plus rest. x: seconds from onset, $-5$ to 10, onset as a
+vertical line and the part before onset lightly shaded. Each panel's chance as a dashed line
+(0.5, 0.5, 0.33, 0.25). Two colours, the same in every panel: finger-tapping-2025 (mean of 22
+with its 95\,\% band; the six of good signal as a thin line of the same colour) and the own
+recording (with its trial-bootstrap band). On the own recording's rest vs tap and four-class
+panels, the matched control as a dashed line of its colour. Lines labelled at their right end,
+no legend box; ``fixed order'' written on the finger-tapping-2025 lines of the three finger
+panels.}
+\caption{What and when: balanced accuracy against time since onset, from coarse to fine. Before
+onset no response to the current trial exists; the level there is what the trial order gives.}
 \label{fig:time}
 \end{figure*}
 
-\begin{plan}{P17}{The cost of causality}
-\why{Shows C3.}
-\contains{Table~\ref{tab:regimes}: rest vs tap under the three regimes of P13. What zero-phase
-filtering adds \tbd{pp} (expected largest at early $t$) and what random k-fold adds \tbd{pp},
-each as a paired difference with its CI.}
-\evidence{T2, R7.}
+\begin{plan}{P17}{What the shortcuts add}
+\why{Shows C3; trial order was shown in P16.}
+\contains{Table~\ref{tab:regimes}: rest vs tap under the regimes of P13, each as a paired
+difference from causal with its CI. Random k-fold adds the most by far (+22\,pp, every subject;
+with zero-phase filtering +23\,pp, \texttt{\textbackslash regimes...}): its curve is a step at 0.94--0.98 from
+2\,s, before the response could have risen, and near 0 before onset, so it reads each window's own
+block through overlapping neighbours, not the response (R13). Zero-phase filtering alone adds
+under 1\,pp on the mean, but moves the curve about 1\,s earlier (+3\,pp over 1--4\,s, peak at 4
+instead of 5\,s): it flatters latency, not accuracy (R7). Scoring the selection on its own data adds: a few
+points that 16 subjects can't tell apart from zero (+2.5\,pp, CI $-0.4$ to $+5.3$; from
+\texttt{numbers.tex}, \texttt{\textbackslash sweepSelectionOptimism...}), although development and test rank
+configurations alike.}
+\evidence{T2, R7, R11, R13; L7 \cite{schroeder2025evaluation}.}
 \flow{Leads to P18: within the honest regime, which settings matter?}
-\length{3 sentences plus the table.}
+\length{4--5 sentences plus the table.}
 \end{plan}
 
 \begin{table}[!t]
 \centering
-\caption{Rest vs tap under each evaluation regime (22 subjects)}
+\caption{Rest vs tap under each evaluation shortcut}
 \label{tab:regimes}
-\placeholder{2.4cm}{T2: rows causal replay, zero-phase filter, random k-fold. Columns: mean
-over 1--10\,s, 3\,s, 6\,s, each as mean and 95\,\% CI; for the two offline rows also the paired
-difference from causal. The largest difference in bold.}
+\placeholder{2.8cm}{T2: rows causal replay, zero-phase filter, random k-fold, both together
+(22 subjects), and
+the selection scored on its own data (16 development subjects, as the difference from the
+default on development and on the test). Columns: mean over 1--10\,s, 3\,s, 6\,s, each as mean
+and 95\,\% CI; for the shortcut rows also the paired difference from causal. The largest
+difference in bold. Footnote: k-fold scores both runs' trials.}
 \end{table}
 
 \begin{plan}{P18}{Which choices matter}
 \why{Shows C4.}
 \contains{Fig.~\ref{fig:sweep}. Panel a: the spread of test scores over every configuration
-(post hoc), whether accuracy trades off against delay, and where the chosen and the default
-configuration sit. Panel b: the models; which differ from the chosen one \tbd{}. The check on
-the own recording, whose timing can't be predicted: chosen against default \tbd{}.}
-\evidence{F3, C4, R1, R8.}
+(0.49--0.70, post hoc), whether accuracy trades off against delay, and where the chosen and the
+default configuration sit: the default near the top. Which axes moved the score on development:
+the label delay most. Panel b: the linear models and XGBoost tie; the Riemannian model and
+MiniRocket score lower. The check on the own recording, whose timing can't be predicted: chosen
+against default, also on the matched control \tbd{}.}
+\evidence{F3, C4, R1, R8, R10.}
 \flow{Ends Results. The Discussion interprets C2--C4, then C1.}
 \length{4--5 sentences plus the figure.}
 \end{plan}
@@ -487,26 +531,35 @@ they mean for real-time BCIs (P20), what limits them (P21), and the conclusion (
 \begin{plan}{P19}{Against the literature}
 \why{Explains why our numbers differ from published ones, closing the loop opened in P3--P4,
 and reads the granularity result physiologically.}
-\contains{Our numbers against Khan 2021 (and its always-rest floor), BenchNIRS on Bak 2019 and
-Cui's latencies; how much of the difference the measured effect of offline evaluation (P17)
-explains. Khan 2021 used this dataset and its fixed order, so the pre-onset score shows how much
-of a finger score on this data the order alone can give: a fact about the data, not blame. Then
-whether the granularity result follows finger-map distinctness (thumb survives, the finer split
-doesn't), and what 3\,cm spacing can resolve.}
-\evidence{L1, L5, L9, L11; \cite{khan2021fingers, benerradi2023benchnirs, bak2019dataset,
-cui2010speeded, ejaz2015hand}.}
+\contains{Where inflation comes from, in one paragraph: the four shortcuts side by side
+\tbd{pp each}, and that each is invisible in a single offline number. Our numbers, at 5--7\,s,
+against Khan 2021 (and its always-rest floor), BenchNIRS on Bak 2019 and Cui's latencies; how much
+of the difference the shortcuts explain. Khan 2021 used this dataset and its fixed order, so the
+level before onset shows how much of a finger score on this data the order alone can give: a fact
+about the data, not blame. A rule meant to balance the order (no condition twice in a row) made
+its own shortcut, so the level before onset is worth reporting in any design. Then whether the
+granularity result follows finger-map distinctness (thumb survives, the split of the other
+fingers doesn't), and what 3\,cm spacing can resolve.}
+\evidence{C3, R5, R9, R11; L1, L5, L9, L11, L17; \cite{khan2021fingers,
+benerradi2023benchnirs, bak2019dataset, cui2010speeded, ejaz2015hand, mumford2014design}.}
 \flow{Leads to P20: what this means in practice.}
 \length{5--6 sentences.}
 \end{plan}
 
 \begin{plan}{P20}{Implications for real-time fNIRS BCIs}
 \why{Gives the practitioner's take-away from C1, C3, C4 and the good-signal subgroup.}
-\contains{Report causal, replayed numbers; which choices to fix and which matter, and the delay
-each costs; baseline signal quality, known before classification starts, as an early warning
-(exploratory: one dataset).}
-\evidence{C1, C3, C4, R2; L16 \cite{yucel2025fresh}.}
+\contains{Report causal, replayed numbers, with the level before onset. A sensible default is
+near the best, the label delay matters most, and simple linear models are enough; a shorter
+pipeline delay doesn't buy earlier decisions, since the response sets the floor. Back-to-back
+commands are the realistic case: a tap right after a tap reaches 0.66--0.70 on the own
+recording, a tap after a long rest 0.91--0.98, mostly from overlapping responses; a design with
+long rests reports the flattering figure. Design advice: balance what comes before each class.
+Baseline signal quality, known before classification starts, as an early warning (0.78 against
+0.63; the subgroup rule was fixed in advance, but the idea came from this split, so the
+comparison is exploratory).}
+\evidence{C1, C3, C4, R2, R9, R10; L16 \cite{yucel2025fresh}.}
 \flow{Leads to P21: what the claims don't cover.}
-\length{3--4 sentences.}
+\length{4--6 sentences.}
 \end{plan}
 
 \begin{plan}{P21}{Limitations}
@@ -514,18 +567,21 @@ each costs; baseline signal quality, known before classification starts, as an e
 \contains{First: the finger answer rests on one subject, because finger-tapping-2025's fixed
 order makes its finger scores an upper bound. Second: that dataset's fixed 20\,s cycle, so rest
 vs tap can be scored partly from the cycle's phase and the sweep may favour settings that track
-it; the own recording is the check. Then, in one sentence each or less: no short channels, so
-systemic physiology isn't removed; template optode positions; small test sets per subject; the
-regimes weren't retuned, so C3 is a lower bound; the signal-quality result is exploratory.}
-\evidence{R4, R5, R8; L17 \cite{mumford2014design}, L18 \cite{tachtsidis2016false}.}
+it; the own recording is the check. Then, in one sentence each or less: the cued rest evokes
+about half a tap's response, so it isn't a null condition; the own recording's split isn't in
+time order; no short channels, so systemic physiology isn't removed; template optode positions;
+small test sets per subject; the regimes weren't retuned, so C3 is a lower bound; the
+signal-quality result is exploratory.}
+\evidence{R4, R5, R8, R9; L17 \cite{mumford2014design}, L18 \cite{tachtsidis2016false}.}
 \flow{Leads to P22.}
 \length{4--5 sentences.}
 \end{plan}
 
 \begin{plan}{P22}{Conclusion and future work}
 \why{Ends on the paper's answer to its title question.}
-\contains{One sentence per contribution; one sentence of future work (dynamic stopping, more
-subjects with a random order).}
+\contains{One sentence per contribution; one or two sentences of future work: dynamic stopping;
+more subjects with a varied order whose design balances what comes before each class; longer
+trials or rests; a fixed and a random order in the same subject.}
 \evidence{C1--C4; L23 \cite{ahmadi2024stopping, ma2023utility}.}
 \flow{Ends the paper.}
 \length{3--4 sentences.}
