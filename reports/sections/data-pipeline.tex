@@ -33,24 +33,19 @@ dataset's own metadata gives it.}
 \end{plan}
 
 The main data are the open-access finger-movement dataset of Khan et al.~\cite{khan2026dataset},
-on which Khan et al.~\cite{khan2021fingers} classified individual finger movements
-(Table~\ref{tab:datasets}).
-Its 24 subjects tapped with the right hand in 10\,s trials that alternated with 10\,s of rest, in
-one finger order (thumb, index, middle, ring and little, three times) that was the same in every
-run.
-A NIRScout (NIRx) recorded 48 source--detector pairs (each the light path from one source to one
-detector) at 3.91\,Hz, with no short channels and the same optode positions for every subject.
-The 22 subjects with two runs were analysed, and every result is given for all 22 subjects and
-for the good-signal subgroup ($n = 6$).
-This subgroup holds the subjects with at most 2 pairs flagged bad in each run, by a rule fixed in
-advance.
+recorded with a NIRScoutX (NIRx), on which Khan et al.~\cite{khan2021fingers} classified
+individual finger movements (Table~\ref{tab:datasets}).
+Every run of every subject used the same finger order, and rest and tapping alternated.
+Every result is given for the 22 subjects with two runs and for the good-signal subgroup
+($n = 6$), whose subjects have, by a rule fixed in advance, at most 2 source--detector pairs
+flagged bad in each run.
 A pair was flagged bad when, over the baseline, its scalp coupling index (SCI, the correlation
 between the two wavelengths in the cardiac band) was below 0.6 or its coefficient of variation
-(CV) exceeded 15\,\%.
-With this fixed order, rest vs tap can read the phase of the previous block, and the finger schemes
-(Section~\ref{sec:labels}) can score from the previous finger.
-Their scores on the open-access dataset are therefore an upper bound, labelled \emph{fixed order}
-and shown with their level before onset (Section~III).
+exceeded 15\,\%.
+With this fixed order, rest vs tap can read the phase of the previous block, and the finger
+schemes (Section~\ref{sec:labels}) can score from the previous finger.
+Their scores on this dataset are therefore an upper bound, labelled \emph{fixed order} and shown
+with their level before onset (Section~\ref{sec:evaluation}).
 
 \begin{table}[!t]
 \centering
@@ -82,27 +77,20 @@ consent (the approval and that the subject gave informed consent).}
 \length{4--5 sentences.}
 \end{plan}
 
-The varied-order recording is the only data in this study with a varied finger order and
-unpredictable timing, and its one subject is one of the authors (Table~\ref{tab:datasets}).
-A NIRSport2 (NIRx) in the 16\,$\times$\,16 configuration of Aurora, NIRx's acquisition software,
-recorded the 48 pairs of the open-access dataset's motor montage at 5.09\,Hz, half the rate of a
-smaller montage.
-The two datasets therefore differ in device and trial order and measure at the same sites.
-Five runs were recorded in one day, each with 18 taps (6 thumb and 3 of each other finger) and 9
-cued rests, 10\,s trials in which the screen showed STILL and the hand stayed still.
-The trials came in shuffled order with rests of 12--20\,s between them, and no condition followed
-itself.
+The varied-order recording is the only data here with a varied finger order and unpredictable
+timing, and its one subject is one of the authors.
+A NIRSport2 recorded it through Aurora, NIRx's acquisition software, on the open-access dataset's
+48 pairs.
+Its taps and cued rests (10\,s of keeping the hand still) came in shuffled order, and no condition
+followed itself.
 Every cued rest therefore followed a tap, apart from a run's first trial, which was not scored,
-and no thumb followed a thumb.
-The level before onset serves as the control here as well.
-The rest class was the cued rest plus the late rest, the last 10\,s of the rest after a cued rest,
-which gives 18 rests against 18 taps per run.
-The late rest exists only offline, since a live session has no marker for it.
-By an operator error, runs 1 and 2 share one trial order, and leaving this twin run out of
-training as well changes no conclusion.
-The rise of rest vs tap (Section~III) is then \pp{\ownTwinOutLOneRiseMean} (95\,\% CI
-\pp{\ownTwinOutLOneRiseCiLow} to \pp{\ownTwinOutLOneRiseCiHigh}; Holm-corrected
-\pval{\ownTwinOutLOneRiseHolmP}), against \pp{\ownChosenLOneRiseMean} with the twin in training.
+and no thumb followed a thumb, so the level before onset is the control here as well.
+The rest class adds the late rest, the last 10\,s of the rest after a cued rest, which exists
+only offline because a live session has no marker for it.
+By an operator error, runs 1 and 2 share one trial order.
+Leaving this twin run out of training as well changes no conclusion, and the rise of rest vs tap
+(Section~\ref{sec:evaluation}) is then \pp{\ownTwinOutLOneRiseMean} (Holm-corrected
+\pval{\ownTwinOutLOneRiseHolmP}) against \pp{\ownChosenLOneRiseMean}.
 The recording was approved by \tbd{approving body and reference}, and the subject gave informed
 consent.
 
@@ -129,21 +117,15 @@ tagged release}.}
 \length{4--5 sentences plus the footnote.}
 \end{plan}
 
-All processing ran in an open-source Python program\footnote{\tbd{repository URL and release
-tag}} whose Qt interface and headless engine run the same session code (Fig.~\ref{fig:program}).
-In live use, Aurora 2025.2.6 streams the NIRSport2's raw light intensities over the Lab Streaming
-Layer (LSL), and the session reads the raw wavelength channels by the names in the stream's
-description.
-The program's experiment screen shows the cues and sends each trigger over LSL to both Aurora and
-the session.
-The session captures the stream as a SNIRF file (the standard fNIRS file format) in a dataset
-that follows the Brain Imaging Data Structure (BIDS).
-A replay releases a recording to the same session in packets of 0.25\,s, and every experiment
-here ran at maximum speed.
-Every stage is causal and is tested to give identical output for one chunk, many chunks and a
-prefix of a recording.
-A captured stream replayed with the same settings and model is tested to give exactly the live
-samples, markers and predictions.
+All processing ran in an open-source Python program (NumPy, SciPy, scikit-learn,
+MNE-LSL)\footnote{\tbd{repository URL and release tag}} whose Qt interface and headless engine
+run the same session code (Fig.~\ref{fig:program}).
+In live use, Aurora 2025.2.6 streams raw light intensities over the Lab Streaming Layer (LSL), and
+the program's experiment screen sends each trigger over LSL to both Aurora and the session.
+The session captures the stream as SNIRF (the standard fNIRS file format) in a Brain Imaging Data
+Structure (BIDS) dataset, and a replay feeds a recording to the same session in 0.25\,s packets.
+Every stage is causal and tested to give identical output for one chunk, many chunks or a prefix,
+and a captured stream replays to exactly the live samples, markers and predictions.
 A settings change rebuilds the pipeline from the raw history, and a model never scores the span
 of a recording it was trained on.
 
@@ -172,20 +154,16 @@ Fig.~\ref{fig:program}. Software named.}
 \length{5 sentences.}
 \end{plan}
 
-The session processed each sample once, in order, and no stage read a later sample.
 Raw intensities were converted to optical density (OD, the negative natural log of the intensity
-over its mean in the initial rest, which served as the baseline).
-The modified Beer--Lambert law then converted OD to changes in oxygenated and deoxygenated
-haemoglobin (HbO and HbR), with Prahl's extinction coefficients, a differential pathlength factor
-of 6 and the source--detector distances of the montage.
-A causal Butterworth band-pass in second-order sections filtered each channel one sample at a
-time.
-Quality flags came from the raw intensities of the baseline alone and were frozen at its end, and
-a pair flagged bad was read as missing and filled with its training mean.
-Every learned step, from that fill to feature selection and the classifier, was fitted on
-training data only, as everything learned must stay inside the training set~\cite{yucel2021best}.
-The program uses Python 3.14 with NumPy, SciPy, scikit-learn and MNE-LSL, and
-Fig.~\ref{fig:program} gives each stage's delay.
+over its mean in the initial rest, the baseline).
+The modified Beer--Lambert law converted OD to changes in oxygenated and deoxygenated haemoglobin
+(HbO and HbR), with Prahl's extinction coefficients and a differential pathlength factor of 6.
+A causal Butterworth band-pass in second-order sections then filtered each channel one sample at a
+time, so no stage read a later sample.
+Quality flags came from the baseline alone and were frozen at its end, and a pair flagged bad was
+read as missing and filled with its training mean.
+Every learned step was fitted on training data only, as everything learned must stay inside the
+training set~\cite{yucel2021best}.
 
 \begin{plan}{P9}{What is searched: filters, features and models}
 \why{Defines the space the sweep (P12) searches, so the chosen configuration is one point of a
@@ -203,26 +181,19 @@ buccino2016hybrid, benerradi2023benchnirs, naher2025riemannian}; sweep-plan.md.}
 \length{4--5 sentences.}
 \end{plan}
 
-The configuration used throughout was chosen by the sweep of Section~III from a stated space of
-1256 configurations.
-Its filters were causal Butterworth band-passes, moving averages and exponential moving averages,
-with low-pass cutoffs of 0.1--0.5\,Hz, a high-pass cutoff of 0.005--0.02\,Hz, none or a causal
-linear detrend, and orders 1--4.
-Windows were 2--10\,s long with a label delay of 0--4\,s, and no option added delay beyond the
-filter and the window.
-Features were computed per pair and chromophore (HbO, HbR, both, or total haemoglobin,
-HbT~\cite{cui2010speeded}) from the mean, slope, peak, minimum, variance, skewness, kurtosis and
-the means of the window's segments~\cite{naseer2016features, buccino2016hybrid}.
-Eight models, from shrinkage LDA~\cite{benerradi2023benchnirs} to a Riemannian tangent-space model
-on block-diagonal HbO and HbR covariances~\cite{naher2025riemannian} and MiniRocket, had 157
-configurations each.
+The sweep of Section~\ref{sec:evaluation} chose among 1256 configurations of causal filter, window
+(2--10\,s), label delay (0--4\,s) and eight models, from shrinkage
+LDA~\cite{benerradi2023benchnirs} to a Riemannian tangent-space model~\cite{naher2025riemannian}
+and MiniRocket.
+Features were the mean, slope, peak, minimum, higher moments and segment means of each pair's HbO,
+HbR, both or their sum~\cite{cui2010speeded, naseer2016features, buccino2016hybrid}, and no
+option added delay beyond the filter and the window.
 The chosen configuration is a causal Butterworth band-pass of 0.02--0.2\,Hz and order 2, 4\,s
 windows every 1\,s with no label delay, the mean and slope of HbO and HbR per pair, and logistic
 regression with $C = 1$.
 Its total delay, the filter's group delay at 0.1\,Hz plus half the window, is
-\delayChosenTotal\,s (\delayChosenFilter\,s plus \delayChosenHalfWindow\,s), against
-\delayDefaultTotal\,s for the default configuration, shrinkage LDA on the mean and slope over
-10\,s windows of a 0.01--0.2\,Hz band-pass.
+\delayChosenTotal\,s, against \delayDefaultTotal\,s for the default configuration (shrinkage LDA
+on 10\,s windows of a 0.01--0.2\,Hz band-pass).
 
 \subsection{Label schemes}
 \label{sec:labels}
@@ -242,15 +213,13 @@ in Table~\ref{tab:datasets}.}
 \end{plan}
 
 Four label schemes ask questions from coarse to fine, starting with rest vs tap on all trials
-(chance 50\,\%; Table~\ref{tab:datasets}).
+(Table~\ref{tab:datasets}).
 The finger schemes are thumb vs other and thumb vs index--middle vs ring--little (the three-group
-scheme) on the tap trials (50 and 33\,\%), and the four-class scheme, which adds rest to the
-three finger groups (25\,\%).
+scheme) on the tap trials, and the four-class scheme, which adds rest to the three finger groups.
 This order follows the expected distinctness of finger maps, in which the thumb is most distinct
 and neighbouring fingers overlap most~\cite{ejaz2015hand}, and it ends at four commands a BCI
 could use.
-Thumb vs other and the three-group scheme leave rest out, so their scores can't come from rest.
-The four-class scheme is read next to the three-group scheme, and its recall per class shows what
-rest adds.
-Classes are unequal in size, so every score is a balanced accuracy and every model uses class
+Thumb vs other and the three-group scheme leave rest out, so their scores can't come from rest,
+and the four-class scheme's recall per class shows what rest adds.
+Classes are unequal, so every score is a balanced accuracy and every model uses class
 weights.
