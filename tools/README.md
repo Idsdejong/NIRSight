@@ -6,7 +6,7 @@ tools without test/lint dependencies, use `uv sync --locked --no-dev --group too
 
 | Directory | Responsibility |
 |---|---|
-| `datasets/` | Dataset discovery, exceptions, demographics, the label schemes, each dataset's fixed protocol, the conversions to BIDS, the position presets, and the own NIRSport2 dataset with its run designs (`own_nirsport2`) |
+| `datasets/` | Dataset discovery, exceptions, demographics, the label schemes, each dataset's fixed protocol, the conversions to BIDS, the position presets, and the own NIRSport2 dataset with its run designs (`failed_attempt_own`) |
 | `turbosatori/` | Export and acquisition audits, the `.ntc` and GLM export readers and the GLM comparison; numerical compatibility code stays in `src/` |
 | `training/` | Models fitted on dataset recordings and tested in a headless session; see [training and evaluation](../docs/development/tools.md#training-and-evaluation) |
 | `experiments/` | Questions answered with `training/`; see [experiments](../docs/development/tools.md#experiments) |
@@ -37,8 +37,8 @@ and print the checks and the scores. The classes are rest vs tapping. S25 is nev
 | `tools.training.evaluate_finger_tapping` | The same dataset, `sub-01` run-02, `s01r1-svm` | The checks and the scores on the console |
 | `tools.training.train_sport2` | `data/bids/sport2`, `sub-Sub12` run-01, window ends up to 250 s, XGBoost, `sub12-250s-xgboost` | The model in the dataset; windows per class and the trained span on the console |
 | `tools.training.evaluate_sport2` | The same dataset and run, `sub12-250s-xgboost`: scored after the trained span only | The checks and the scores on the console |
-| `tools.training.train_own_nirsport2` | `data/bids/own-nirsport2`, `sub-01` run-02, the whole run, the sweep's choice (Sweep preset, W = 4 s, logistic regression) with balanced class weights, rest = the cued rest `still` (`CLASSES`; `ANY_REST_VS_TAPPING` adds the rests between trials), `s01r2-sweep-lr-balanced` | The model in the dataset; windows per class and the trained span on the console |
-| `tools.training.train_own_sport2_sara` | `data/bids/own-sport2-sara`, `sub-01` runs 1–5, the sweep's choice with balanced class weights, rest = `still` and the last 10 s of each rest after a still (`LATE_REST_SECONDS`, added in memory as `late rest`), `sara-r1-5-still-latest-vs-tap-lr` | The model in the dataset; late rests per run, windows per class and the trained spans on the console |
+| `tools.training.train_failed_attempt_own` | `data/bids/failed-attempt-own`, `sub-01` run-02, the whole run, the sweep's choice (Sweep preset, W = 4 s, logistic regression) with balanced class weights, rest = the cued rest `still` (`CLASSES`; `ANY_REST_VS_TAPPING` adds the rests between trials), `s01r2-sweep-lr-balanced` | The model in the dataset; windows per class and the trained span on the console |
+| `tools.training.train_eps_finger_tapping_2026` | `data/bids/eps-finger-tapping-2026`, `sub-01` runs 1–5, the sweep's choice with balanced class weights, rest = `still` and the last 10 s of each rest after a still (`LATE_REST_SECONDS`, added in memory as `late rest`), `sara-r1-5-still-latest-vs-tap-lr` | The model in the dataset; late rests per run, windows per class and the trained spans on the console |
 
 ## Experiments
 
@@ -71,6 +71,7 @@ The shared modules have no commands of their own; launchers call them. See
 |---|---|---|
 | `tools.experiments.run_to_run_finger_tapping` | `data/bids/finger-tapping-2025`, at most 2 bad pairs, LDA, SVM and XGBoost, seed 0 | Each subject's trial-locked balanced accuracy on run 2 (its mean over t = 1–10 s and its values at t = 3, 6 and 10 s) and each group's mean, SD and 95 % CI on the console |
 | `tools.experiments.sweep_dataset --dataset finger-tapping-2025 --stage develop --grid screen --out <record>` | The dataset's entry in `DATASETS` (develop on run 1 → 3 and 3 → 1, test run 1 → 2), the grid from `GRIDS`, seed 0, 5 replays, 4 jobs | The record's files; the choice and the best configurations on the console. `--stage test --development <record>` scores the test once; `--dry-run` only estimates the time |
+| `tools.experiments.order_confound --dataset eps-finger-tapping-2026 --out <folder>` | `data/bids/<dataset>`, `sub-01`, every run held out once, the sweep's choice with balanced class weights, rest = `still`, seed 0 | `groups.csv` and `settings.json` in the folder: the share right per t from −5 to 10 s for still, tap after a tap and tap after a still, plus `all` and `matched`; the table on the console |
 | `tools.experiments.last_run_held_out_finger_tapping` | `data/bids/finger-tapping-2025`, rest vs tapping and which finger, Reference and TS-inspired, LDA, SVM, logistic regression and XGBoost, seed 0 | Each subject's trial-locked balanced accuracy on their last run, the summaries and the paired differences on the console |
 
 ## Audits and reviews

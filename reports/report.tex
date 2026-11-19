@@ -83,7 +83,7 @@ section, so a reader meets the contributions in the same sequence four times.}
 \toprule
 Contribution & Question & Gap (Intro) & Built in (Methods) & Shown in (Results) & Interpreted in \\
 \midrule
-C1 A causal pipeline whose offline replay equals live processing & -- & P2 (G5) & P8 & P15 & P20 \\
+C1 A causal pipeline whose offline replay equals live processing & -- & P2 (G5) & P8a, P8 & P15 & P20 \\
 C2 Accuracy against time since onset, for three label granularities & RQ1, RQ2 & P2, P3 (G5) & P10, P11 & P16, Fig.~\ref{fig:time} & P19 \\
 C3 How much zero-phase filtering and random k-fold add to a score & RQ3 & P4 (G1, G2) & P13 & P17, Table~\ref{tab:regimes} & P19, P20 \\
 C4 Which preprocessing, feature and model choices matter, for accuracy and delay & RQ4 & P4 (G3) & P9, P12 & P18, Fig.~\ref{fig:sweep} & P20 \\
@@ -184,7 +184,8 @@ accuracy, or the delay each one costs.}
 C1 the causal replay-equals-live pipeline; C2 accuracy against time since onset for three label
 granularities, on 22 subjects (fixed finger order, its effect measured) and one recording with a
 random order; C3 the measured effect of zero-phase filtering and random k-fold; C4 a sweep over
-preprocessing, features and models, scored on accuracy and delay.}
+preprocessing, features and models, scored on accuracy and delay. C1's bullet ends with the
+program's repository link.}
 \evidence{C1--C4.}
 \flow{Ends the Introduction. Section~II starts building C1.}
 \length{About 7 lines including bullets. No layout sentence.}
@@ -230,15 +231,51 @@ rest vs tap; thumb vs other; index--middle vs ring--little; the trials each uses
 \begin{plan}{P7}{Own recording}
 \why{The only data with a varied finger order and unpredictable timing, so the finger answer of
 C2 rests on it. It also gives live runs.}
-\contains{One subject, NIRSport2 10.17\,Hz, 20 pairs over both motor cortices. Trials in random
-order, cued rest trials, rests of 12--20\,s; \tbd{2 or 3} sessions over two days with the cap
-placed anew; live runs with the app from the second session. Say if the subject is the author.}
-\evidence{own-recording-protocol.md.}
+\contains{One subject, one of the authors (stated in the text). NIRSport2 in Aurora's 16\,$\times$\,16 configuration at 5.09\,Hz (half the
+rate of a smaller montage), 48 pairs: the same channels and motor montage as finger-tapping-2025,
+so the two datasets differ in device and trial order, not in where they measure. Trials in random
+order, cued rest trials (still), rests of 12--20\,s, never two stills in a row; 5 runs in one
+day, each with 18 taps (6 thumb, 3 of each other finger) and 9 stills. Rest is the still plus
+the last 10\,s of the rest after it, 18 against 18 per run; the late rest exists only offline,
+since a live session has no marker for it.}
+\evidence{eps-finger-tapping-2026's \texttt{events.tsv}; paper-structure.md (label schemes).}
 \flow{Follows P6. Feeds P15 (live check), P16 (finger answer) and P18 (check of the sweep).}
 \length{3--4 sentences.}
 \end{plan}
 
-\subsection{Causal pipeline}
+\subsection{The program and its causal pipeline}
+
+\begin{plan}{P8a}{The program: one code path for live and replayed data}
+\why{Builds C1 and tells the reader the instrument exists and can be checked: every number in the
+paper comes from the same session code that runs live.}
+\contains{An open-source Python program (a Qt app and a headless engine). Live: NIRSport2
+$\to$ Aurora $\to$ LSL, read as Aurora's raw wavelength channels with channel names from the
+stream description; the cues come from the app's own experiment screen, which sends each trigger
+over LSL to both Aurora and the app. A live session is captured as SNIRF into a BIDS dataset.
+Replay: a recording is released to the same session in 0.25\,s packets at any speed, max speed
+for the experiments, so a replay is the live session simulated, not a separate offline analysis.
+Why replay equals live: every stage is causal and is tested to give identical output for one
+chunk, many chunks and a prefix; a captured stream replayed with the same settings and model gives
+exactly the live samples, markers and predictions; a settings change rebuilds the pipeline from
+the raw history; a model never scores the span it was trained on. The repository link as a
+footnote. Point to Fig.~\ref{fig:program}.}
+\evidence{C1, M5, F4; specification.md (causality rules, capture); lab-environment.md (Aurora
+2025.2.6, LSL); \url{https://github.com/Idsdejong/fNIRS-concentration} \tbd{public, with a
+tagged release}.}
+\flow{Follows the datasets. Leads to P8: what the session does to each sample.}
+\length{4--5 sentences plus the footnote.}
+\end{plan}
+
+\begin{figure}[!t]
+\centering
+\placeholder{4.0cm}{F4, made later: a system overview diagram. NIRSport2 $\to$ Aurora $\to$
+LSL $\to$ the app (session, causal pipeline, classifier) $\to$ the classifier's output and the
+BCI (the robotic hand). The app's experiment screen sends each cue's trigger over LSL to
+Aurora's trigger input and to the app. A recording in a BIDS dataset replays into the same
+session. Arrows labelled with what flows (raw light, triggers, predictions).}
+\caption{The system: Aurora, the trigger input, the program and the BCI it drives.}
+\label{fig:program}
+\end{figure}
 
 \begin{plan}{P8}{Processing, and the replay-equals-live guarantee}
 \why{Builds C1. A reader must be able to check that nothing uses future samples.}
@@ -249,7 +286,7 @@ that everything learned is fitted on training data only, and that offline replay
 exactly the live session's features and predictions. Each stage's delay is in
 Fig.~\ref{fig:pipeline}. Software named.}
 \evidence{C1, M5; \cite{yucel2021best}; methods.md.}
-\flow{Follows the datasets. Leads to P9: what is computed from the signal.}
+\flow{Follows P8a. Leads to P9: what is computed from the signal.}
 \length{5 sentences plus the figure.}
 \end{plan}
 

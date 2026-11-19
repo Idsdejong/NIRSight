@@ -1,0 +1,43 @@
+{
+  "dataset": "eps-finger-tapping-2026",
+  "subject": "01",
+  "recordings": [
+    "sub-01_task-motor_run-01_nirs.snirf",
+    "sub-01_task-motor_run-02_nirs.snirf",
+    "sub-01_task-motor_run-03_nirs.snirf",
+    "sub-01_task-motor_run-04_nirs.snirf",
+    "sub-01_task-motor_run-05_nirs.snirf"
+  ],
+  "classes": [
+    {
+      "name": "rest",
+      "labels": [
+        "still"
+      ]
+    },
+    {
+      "name": "tapping",
+      "labels": [
+        "thumb",
+        "index",
+        "middle",
+        "ring",
+        "little"
+      ]
+    }
+  ],
+  "preset": "Sweep preset",
+  "window_seconds": 4.0,
+  "features": [
+    "mean",
+    "slope"
+  ],
+  "measures": [
+    "hbo",
+    "hbr"
+  ],
+  "algorithm": "logistic_regression (balanced)",
+  "seed": 0,
+  "commit": "34351449a1c2752e17fb360cfc02e6f64bda1580",
+  "dirty": true
+}

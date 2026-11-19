@@ -1133,7 +1133,7 @@ in plan mode before any code, and the user asked for M14 in one go, a commit per
     without a visible error. `.bidsignore` lists `stimulus.json`. A trigger looped back through
     the session's marker inlet arrives at the time `send` returned, within the clock
     correction's microseconds.
-- [x] **M14.3 The own NIRSport2 dataset** (`tools/datasets/own_nirsport2.py`): the marker map
+- [x] **M14.3 The own NIRSport2 dataset** (`tools/datasets/failed_attempt_own.py`): the marker map
   (2 pause, ignore; 9 rest, the cued rest trials, rest) and the designs (random, pilot, fixed
   order, resting state).
   - Done (2026-11-16).

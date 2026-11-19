@@ -181,7 +181,7 @@ The **Experiment** tab shows a run's cues, one word in white on black (the marke
 marker map, in capitals, `+` between trials, and during the initial and final rest the phase's
 `text` from `stimulus.json`, else `+`), and sends a trigger to LSL on every change. Its
 run designs are the dataset's `stimulus.json` ([format](formats.md#file-formats)); for the own
-NIRSport2 recording, `uv run python -m tools.datasets.own_nirsport2` creates the dataset with its
+NIRSport2 recording, `uv run python -m tools.datasets.failed_attempt_own` creates the dataset with its
 marker map and designs. Choose the dataset (it follows the open source's), a design (its summary
 line names the trial order, e.g. "shuffled rounds"), the seed and run (**Next balanced seed**
 finds a seed whose session has every required ordered pair of conditions) and

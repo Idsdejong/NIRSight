@@ -1,0 +1,76 @@
+group,t_seconds,right,trials
+still,-5,0.625,16
+still,-4,0.5625,16
+still,-3,0.5625,16
+still,-2,0.4375,16
+still,-1,0.4375,16
+still,1,0.4375,16
+still,2,0.3125,16
+still,3,0.1875,16
+still,4,0.25,16
+still,5,0.25,16
+still,6,0.3125,16
+still,7,0.3125,16
+still,8,0.4375,16
+still,9,0.3125,16
+still,10,0.1875,16
+tap after tap,-5,0.5333,60
+tap after tap,-4,0.45,60
+tap after tap,-3,0.5333,60
+tap after tap,-2,0.5167,60
+tap after tap,-1,0.5167,60
+tap after tap,1,0.6,60
+tap after tap,2,0.65,60
+tap after tap,3,0.7,60
+tap after tap,4,0.7333,60
+tap after tap,5,0.7333,60
+tap after tap,6,0.75,60
+tap after tap,7,0.85,60
+tap after tap,8,0.8833,60
+tap after tap,9,0.9,60
+tap after tap,10,0.9,60
+tap after still,-5,0.8125,16
+tap after still,-4,0.8125,16
+tap after still,-3,0.875,16
+tap after still,-2,0.75,16
+tap after still,-1,0.8125,16
+tap after still,1,0.75,16
+tap after still,2,0.8125,16
+tap after still,3,0.9375,16
+tap after still,4,0.9375,16
+tap after still,5,0.9375,16
+tap after still,6,0.875,16
+tap after still,7,0.875,16
+tap after still,8,0.8125,16
+tap after still,9,0.75,16
+tap after still,10,0.6875,16
+all,-5,0.6086,92
+all,-4,0.5444,92
+all,-3,0.5839,92
+all,-2,0.5016,92
+all,-1,0.5082,92
+all,1,0.5345,92
+all,2,0.4984,92
+all,3,0.4688,92
+all,4,0.5132,92
+all,5,0.5062,96
+all,6,0.5375,96
+all,7,0.575,96
+all,8,0.65,96
+all,9,0.5938,96
+all,10,0.525,96
+matched,-5,0.5792,76
+matched,-4,0.5062,76
+matched,-3,0.5479,76
+matched,-2,0.4771,76
+matched,-1,0.4771,76
+matched,1,0.5188,76
+matched,2,0.4813,76
+matched,3,0.4437,76
+matched,4,0.4917,76
+matched,5,0.4917,76
+matched,6,0.5312,76
+matched,7,0.5813,76
+matched,8,0.6604,76
+matched,9,0.6062,76
+matched,10,0.5437,76

@@ -86,7 +86,7 @@ or the model change; a missing file is written with the defaults and the first r
 
 **`stimulus.json`** (M14), in a dataset's root and listed in `.bidsignore`: the run designs the
 Experiment tab draws from (`core/stimulus.py`). The app only reads it (Reload reads it again); a
-dataset tool writes it (`tools.datasets.own_nirsport2`) and it is edited by hand. A dataset
+dataset tool writes it (`tools.datasets.failed_attempt_own`) and it is edited by hand. A dataset
 without it has no designs.
 
 ```json

@@ -19,7 +19,7 @@ passes.
 | # | What | Done when |
 |---|---|---|
 | 1 | **Stimulus script.** Done 2026-11-16: the app's Experiment tab ([below](#the-stimulus-script)). Without the device, the pilot and the fixed-order run went end to end into a capture: every trigger in `events.tsv` with its value, onsets equal to the triggers' LSL times, each sent at most 6 ms after its planned onset. | It runs both run types end to end without the device. |
-| 2 | **Dataset.** `data/bids/own-nirsport2`, with the marker map below and the run designs, so captures land in the dataset-owned layout: `uv run python -m tools.datasets.own_nirsport2`. Done 2026-11-16: the app lists it. | The app opens it. |
+| 2 | **Dataset.** `data/bids/failed-attempt-own`, with the marker map below and the run designs, so captures land in the dataset-owned layout: `uv run python -m tools.datasets.failed_attempt_own`. Done 2026-11-16: the app lists it. | The app opens it. |
 | 3 | **Pilot run, 5 min.** NIRSport2 → Aurora → LSL → the app has never been verified ([lab record](../docs/development/lab-environment.md)). Record a short random run on the cap. | The app captures the signal and the marker stream; every marker is there with the right value; marker times agree with Aurora's own file to within one sample (0.1 s); a replay of the capture runs. |
 | 4 | **Lab record.** Fill in what the pilot verified (stream name, network, firewall). | [lab-environment.md](../docs/development/lab-environment.md) is updated. |
 
@@ -30,7 +30,8 @@ passes.
   them: they cost nothing if ignored.
   **Deviation, 17 November:** session 2's run 2 was recorded with Aurora's 16 × 16 configuration,
   48 pairs (`sub-01_optodes.tsv`), at 5.09 Hz. A model trained on it needs the same
-  configuration in later sessions.
+  configuration in later sessions. The recordings use this configuration: the same channels and
+  16 × 16 motor montage as finger-tapping-2025, at half the 10.17 Hz rate.
 - **Signal quality.** Fix optodes in the app until at most 2 of 20 pairs are flagged (SCI < 0.6 or
   CV > 15 %) and no pair over the left motor cortex (C3) is.
 - **Markers**, the values finger-tapping-2025 uses plus one:
@@ -86,7 +87,7 @@ trigger's LSL time, so the recording can be cut into its three runs afterwards.
 **Operator flow** (Aurora and the app on one computer):
 
 1. **Before the subject arrives.** Windows display sleep and notifications off. Start Aurora and
-   the app. In the app, choose the dataset `own-nirsport2` on the Session tab: the trigger stream
+   the app. In the app, choose the dataset `failed-attempt-own` on the Session tab: the trigger stream
    `Trigger` opens. In Aurora, set Trigger In to `Trigger` and press Test connection.
 2. **Cap and quality (block 0).** Put the cap on and start Aurora's preview. In the app,
    Session → LSL stream `Aurora`, connect, and fix optodes until the quality rule above holds.
@@ -148,7 +149,7 @@ with the run designs in the dataset's `stimulus.json`.
 - **Balance check.** The setup screen says whether the session's runs (seed, runs 1 to N) have
   every one of the 30 ordered pairs of different conditions (a cue never follows itself), and
   **Next balanced seed** finds the next seed that does (114 of 1000 seeds for three runs, about 1
-  in 9; seed 10 is the first from 1). `uv run python -m tools.datasets.own_nirsport2` prints the
+  in 9; seed 10 is the first from 1). `uv run python -m tools.datasets.failed_attempt_own` prints the
   pair counts for a seed.
 - **Screen.** One word per trial (THUMB, INDEX, MIDDLE, RING, LITTLE, STILL, the marker names in
   capitals), a cross between trials, white on black, in the tab or full screen on a second

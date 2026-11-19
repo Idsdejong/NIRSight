@@ -33,11 +33,24 @@ Each fact lives in one of these files, and the others link to it.
   panel per label scheme.
 - **The controls are part of RQ1, not a question of their own.** On finger-tapping-2025, the curve
   is drawn from 5 s before onset: no response to the current trial can be there, so a finger score
-  above chance before onset is the fixed order, measured. On the own recording, the design removes
-  the confounds: random order, cued rest trials and jittered rests.
+  above chance before onset is the fixed order, measured. On the own recording, the random order,
+  cued rest trials and jittered rests remove the confounds for the finger schemes, **but not for
+  rest vs tap**. No still follows a still (`max_in_a_row=1`), so every still follows a tap, and the
+  previous trial predicts the class. Rest vs tap scores 0.61–0.66 before onset on eps-finger-tapping-2026
+  ([order confound](experiments/order-confound-own-recording.md), R9). So the own-recording panel
+  of F2 is drawn from −5 s too, and its control is still against tap after a tap, the two groups
+  with the same previous trial. The record's group table is a candidate for the paper: a small
+  table next to F2, or one sentence in the discussion of evaluation pitfalls, beside R5.
 - **The models are part of RQ4.** The sweep compares them; no other experiment does.
 - **The pipeline itself** (replay equals live) is the method, not a question. Step 6 checks it on
-  live runs.
+  live runs. The paper presents the program in Section II.B (P8a in [report.tex](report.tex)):
+  - live input from Aurora over LSL, and the app's triggers sent to Aurora and the app;
+  - replay through the same session code;
+  - the guarantees behind replay = live;
+  - the repository link. The repository is private now, so it needs to be public, with a tagged
+    release, before submission;
+  - F4: a system overview diagram showing Aurora, the trigger input, the program, the
+    classifier's output and the BCI (a placeholder; the diagram is made later).
 
 The steps are in the [order of work](#order-of-work); F and T are rows of the
 [evidence map](evidence-map.md#figures-and-tables).
@@ -61,10 +74,10 @@ The steps are in the [order of work](#order-of-work); F and T are rows of the
 
 | | finger-tapping-2025 | Own recording |
 |---|---|---|
-| Subjects | 24 (S25 excluded). 22 have two runs (the test), 16 have three (development), 6 pass the good-signal rule. | 1 |
-| Device | NIRScout, 3.91 Hz, 48 pairs | NIRSport2, 10.17 Hz, 20 pairs over both motor cortices |
-| Protocol | 10 s tapping and 10 s rest in turn; thumb, index, middle, ring, little, three times; the same in every run | 10 s trials in random order, with cued rest trials and rests of 12–20 s |
-| Amount | 15 tap and 16 rest trials per run | 2 or 3 sessions of 3 runs, 12 trials per finger and 12 cued rests per session |
+| Subjects | 24 (S25 excluded). 22 have two runs (the test), 16 have three (development), 6 pass the good-signal rule. | 1, one of the authors (`eps-finger-tapping-2026`; `failed-attempt-own` isn't used in the paper) |
+| Device | NIRScout, 3.91 Hz, 48 pairs | NIRSport2 in Aurora's 16 × 16 configuration, 5.09 Hz (half of the 10.17 Hz of a smaller montage), 48 pairs: the same channels and motor montage as finger-tapping-2025 |
+| Protocol | 10 s tapping and 10 s rest in turn; thumb, index, middle, ring, little, three times; the same in every run | 10 s trials in random order, with cued rest trials (`still`) and rests of 12–20 s; never two stills in a row |
+| Amount | 15 tap and 16 rest trials per run | 5 runs on 18 November 2026. Per run: 18 taps (6 thumb, 3 of each other finger) and 9 stills, plus 9 late rests (below), so 18 against 18 |
 | What it can test | Rest vs tap on 22 subjects; finger schemes only as an upper bound | All three schemes without the shortcut, in one subject; live runs |
 | Details | [Dataset notes](../docs/development/datasets/finger-tapping-2025.md) | [Protocol](own-recording-protocol.md) |
 
@@ -82,8 +95,11 @@ The names are the tools'.
 - **The prediction** (Ejaz 2015, L11): thumb vs other survives, the finer split doesn't.
 - **Class balance.** L2b has 3 thumb trials against 12 others per run on finger-tapping-2025, so
   every score is a balanced accuracy and the models use class weights.
-- **Rest on the own recording** is the cued rest trials only. The rests between trials follow a
-  tap, so they aren't a class.
+- **Rest on the own recording** is the cued rest (`still`) plus a **late rest**: the last 10 s of
+  each rest that follows a still, added offline (`with_late_rests` in
+  `tools/training/train_eps_finger_tapping_2026.py`). That gives 18 rests against 18 taps per run. The
+  other rests between trials follow a tap, so they aren't a class. A live session has no late-rest
+  marker, so the late rest exists only in offline scoring, and the paper says so.
 
 ## Order of work
 

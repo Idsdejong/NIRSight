@@ -475,22 +475,22 @@ The 2026-11-02 run carried every file and lost no key or column. The official va
 no errors and 705 warnings: recommended fields the dataset doesn't have, and the original
 `optodes.json` redefining the x, y and z columns.
 
-`tools/datasets/own_nirsport2.py` holds the own NIRSport2 recording's
+`tools/datasets/failed_attempt_own.py` holds the own NIRSport2 recording's
 ([protocol](../../reports/own-recording-protocol.md)) marker map (`MARKERS`: finger-tapping-2025's
 values with 2 the pause between trials, role ignore, and 9 a cued rest trial, role rest) and its
 run designs (`DESIGNS`: random and pilot in shuffled rounds that never repeat a cue, fixed
-order and resting state listed). `uv run python -m tools.datasets.own_nirsport2` creates
-`data/bids/own-nirsport2` with `nirsight.json` and `stimulus.json`, each only when absent, so a
+order and resting state listed). `uv run python -m tools.datasets.failed_attempt_own` creates
+`data/bids/failed-attempt-own` with `nirsight.json` and `stimulus.json`, each only when absent, so a
 hand edit stays; then it prints, for `SEED`, how often each condition follows each other one
 over `RUNS` random runs (an empty diagonal), how many of `RATE_SEEDS` seeds from `SEED` give a
 balanced session, and the first of them. The Experiment tab draws the same runs from the same seed.
 
-`tools/datasets/own_sport2_sara.py` holds the second own NIRSport2 dataset, a new subject on
-18 November 2026: own-nirsport2's marker map, with a random run of three cycles of 3 still,
+`tools/datasets/eps_finger_tapping_2026.py` holds the second own NIRSport2 dataset, a new subject on
+18 November 2026: failed-attempt-own's marker map, with a random run of three cycles of 3 still,
 2 thumb and 1 of each other finger (27 trials, about 13 min) and a one-cycle pilot; their
 initial and final rests show "INITIAL REST" and "FINAL REST" in place of the cross, and a rest
 follows the last trial too (`gap_after_last`). `uv run
-python -m tools.datasets.own_sport2_sara` gives `data/bids/own-sport2-sara` the marker map and the
+python -m tools.datasets.eps_finger_tapping_2026` gives `data/bids/eps-finger-tapping-2026` the marker map and the
 baseline-markers rule when its marker map is empty, and `stimulus.json` when absent; then it
 prints the same pair table and balance rate. About 1 seed in 10 000 balances a three-run
 session; 758 is the first from 1.
