@@ -199,6 +199,43 @@ commands): `\regimes<Regime><Group><Metric><Statistic>` for each regime's level,
 objective). Regime is `Causal`, `ZeroPhase`, `KFold` or `Both`; group `All` or `Good`; metric
 `Objective`, `AtThree` or `AtSix`.
 
+## Sensitivity check: k-fold on run 2's trials only
+
+**Added after the results above had been read; not in the plan.** It is a sensitivity check of
+one Limit, not a confirmatory result. The k-fold regimes score the trials of runs 1 and 2
+(58–60 per subject), causal replay run 2's alone (29–30). So their difference from causal mixes
+the shuffled split with the trial set. Here the same k-fold predictions are scored on run 2's
+trials only, the trials causal replay scores.
+
+- **Command:** `uv run python -m tools.experiments.offline_regimes_run_two --record reports/experiments/data/offline-regimes-rest-vs-tap --n-jobs 8`
+- **Run:** 2026-11-19, at `bf96bc1`, clean tree.
+- **Data:** `run-two.csv`, `run-two-settings.json`; the numbers are the `\regimesKFoldRunTwo…`
+  and `\regimesBothRunTwo…` lines of `numbers.tex` (its other lines unchanged, which the tool
+  checks).
+- **How:** the per-window predictions weren't saved, so the four regimes were rerun with the
+  record's code and seed. The tool refuses to write unless the causal regime equals the sweep's
+  `selected.csv` (462 values) and the k-fold and both curves equal this record's
+  `curves-regimes.csv` (704 values), exactly; both held. So the folds, models and predictions are
+  the record's, and only the trials scored differ.
+
+K-fold regimes scored on run 2's trials only, minus causal, paired per subject; mean (t-based 95 %
+CI); Wilcoxon two-sided:
+
+| Regime | Group | n | Trials | Mean over 1–10 s | Minus causal | p | t = 3 s, minus | t = 6 s, minus |
+|---|---|---:|---:|---|---|---:|---|---|
+| kfold | all | 22 | 29–30 | 0.891 (0.875 to 0.908) | +0.218 (+0.173 to +0.263) | 4e-05 | +0.234 (+0.184 to +0.284) | +0.240 (+0.161 to +0.320) |
+| kfold | good | 6 | 29–30 | 0.917 (0.905 to 0.929) | +0.140 (+0.080 to +0.200) | 0.031 | +0.173 (+0.045 to +0.300) | +0.095 (+0.006 to +0.185) |
+| both | all | 22 | 29–30 | 0.899 (0.881 to 0.916) | +0.226 (+0.180 to +0.271) | 4e-05 | +0.240 (+0.192 to +0.288) | +0.254 (+0.172 to +0.336) |
+| both | good | 6 | 29–30 | 0.926 (0.912 to 0.939) | +0.149 (+0.083 to +0.214) | 0.031 | +0.167 (+0.050 to +0.284) | +0.101 (+0.015 to +0.186) |
+
+- **The scored trials hardly matter.** On run 2's trials k-fold adds +21.8 pp (against +22.2 pp
+  on both runs') and both +22.6 pp (against +23.0 pp). The gain is the shuffled split's, not the
+  larger trial set's.
+- **Every one of the 22 still gains** under both regimes (+7.0 to +41.7 pp under k-fold, +6.0
+  to +43.0 pp under both). The p is 4.0 × 10⁻⁵ rather than the record's 4.8 × 10⁻⁷: two
+  subjects' absolute differences tie, so scipy uses the normal approximation instead of the exact
+  distribution. No Holm correction is applied; the check is outside the plan's family.
+
 ## Deviations
 
 None from the plan's analysis. One note on the run: the first run, at the same commit and from
@@ -215,7 +252,9 @@ the worktree as an untracked file). The second run's files are the committed one
   practice adds.
 - **K-fold changes two things.** It shuffles windows across folds, and it scores both runs' trials
   (58–60 per subject) instead of run 2's (29–30). The plan specifies both, as a typical offline
-  study does. Its +22 pp therefore isn't the effect of shuffling alone.
+  study does. Its +22 pp therefore isn't the effect of shuffling alone. The post hoc
+  [sensitivity check](#sensitivity-check-k-fold-on-run-2s-trials-only) scores the same
+  predictions on run 2's trials alone: +21.8 pp, so almost all of it is the shuffling.
 - **Why k-fold gains so much.** With 4 s windows every 1 s, neighbouring windows share 75 % of
   their samples, and finger-tapping-2025 alternates rest and tapping on a fixed 20 s cycle. Longer
   windows or a gap around each fold would leak less; neither was tested. The gain sits within

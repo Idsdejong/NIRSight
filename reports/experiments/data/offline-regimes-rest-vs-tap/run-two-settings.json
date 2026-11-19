@@ -1,0 +1,9 @@
+{
+  "check": "k-fold and both scored on run 2's trials only; added after the results",
+  "record": "reports/experiments/data/offline-regimes-rest-vs-tap",
+  "configuration": "L1-logistic-047b7c4010",
+  "causal_equals_sweep_values": 462,
+  "kfold_equals_record_values": 704,
+  "commit": "bf96bc188122a073aec6277b27a11b69cbf132d8",
+  "dirty": false
+}
