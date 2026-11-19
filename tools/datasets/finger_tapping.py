@@ -1,6 +1,6 @@
 """The finger tapping dataset of 2025: run discovery, the runs' exceptions, demographics,
 the marker map (``MARKERS``), the classes rest vs tapping (``REST_VS_TAPPING``) and the label
-schemes from coarse to fine (``LABEL_SCHEMES``, L1–L4); Sport2 uses the same marker names.
+schemes from coarse to fine (``LABEL_SCHEMES``, L1–L4 and L3b); Sport2 uses the same marker names.
 
 Files live in ``<root>/Sxx/SxxRy_TRIM.nirs`` (or ``.snirf``); some names use ``S`` for ``R``
 (``S07S2_TRIM.nirs``). S25 uses other trigger labels (0–5, ``S25_MARKERS``) and is never used for
@@ -83,9 +83,10 @@ _RING_LITTLE = ("ring_little", ("ring", "little"))
 L1 = LabelScheme("L1", REST_VS_TAPPING)
 L2 = LabelScheme("L2", Classes((_REST, _THUMB, _OTHER_FINGER)))
 L2B = LabelScheme("L2b", Classes((_THUMB, _OTHER_FINGER)))
+L3B = LabelScheme("L3b", Classes((_THUMB, _INDEX_MIDDLE, _RING_LITTLE)))  # L3 without rest
 L3 = LabelScheme("L3", Classes((_REST, _THUMB, _INDEX_MIDDLE, _RING_LITTLE)))
 L4 = LabelScheme("L4", Classes((_INDEX_MIDDLE, _RING_LITTLE)))
-LABEL_SCHEMES = {scheme.name: scheme for scheme in (L1, L2, L2B, L3, L4)}
+LABEL_SCHEMES = {scheme.name: scheme for scheme in (L1, L2, L2B, L3B, L3, L4)}
 
 TAPS_PER_GROUP = 5  # T I M R L: a run's fixed finger order repeats, so its trial groups do too
 

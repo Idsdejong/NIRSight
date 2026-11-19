@@ -20,6 +20,7 @@ from tools.datasets.finger_tapping import (
     L2,
     L2B,
     L3,
+    L3B,
     L4,
     LABEL_SCHEMES,
     LONG_INITIAL_REST,
@@ -49,10 +50,11 @@ def names(root: Path) -> list[str]:
         (L1, ("rest", "tapping"), 1 / 2),
         (L2, ("rest", "thumb", "other"), 1 / 3),
         (L2B, ("thumb", "other"), 1 / 2),
+        (L3B, ("thumb", "index_middle", "ring_little"), 1 / 3),
         (L3, ("rest", "thumb", "index_middle", "ring_little"), 1 / 4),
         (L4, ("index_middle", "ring_little"), 1 / 2),
     ],
-    ids=["L1", "L2", "L2b", "L3", "L4"],
+    ids=["L1", "L2", "L2b", "L3b", "L3", "L4"],
 )
 def test_the_label_schemes_have_their_classes_and_chance(scheme, names, chance) -> None:
     assert scheme.classes.names == names
@@ -65,6 +67,7 @@ def test_every_finger_has_its_class_and_rest_is_only_the_between_trial_rest() ->
         "L1": {"thumb": 1, "index": 1, "middle": 1, "ring": 1, "little": 1, "rest": 0},
         "L2": {"thumb": 1, "index": 2, "middle": 2, "ring": 2, "little": 2, "rest": 0},
         "L2b": {"thumb": 0, "index": 1, "middle": 1, "ring": 1, "little": 1, "rest": NO_CLASS},
+        "L3b": {"thumb": 0, "index": 1, "middle": 1, "ring": 2, "little": 2, "rest": NO_CLASS},
         "L3": {"thumb": 1, "index": 2, "middle": 2, "ring": 3, "little": 3, "rest": 0},
         "L4": {
             "thumb": NO_CLASS,
