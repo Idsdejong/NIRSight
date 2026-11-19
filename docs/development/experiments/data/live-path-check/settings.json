@@ -1,0 +1,67 @@
+{
+  "format": "live-path-check",
+  "version": 1,
+  "commit": "0ca0b535a35cc88d2a6548407db30574c0553e39",
+  "dirty": false,
+  "run_utc": "20261119T173229Z",
+  "cpu": "AMD Ryzen AI 9 365 w/ Radeon 880M",
+  "machine": "Windows-11-10.0.26200-SP0",
+  "python": "3.14.4",
+  "dataset": "eps-finger-tapping-2026",
+  "train_runs": [
+    1,
+    2,
+    3,
+    4
+  ],
+  "test_run": 5,
+  "classes": {
+    "rest": [
+      "still"
+    ],
+    "tapping": [
+      "thumb",
+      "index",
+      "middle",
+      "ring",
+      "little"
+    ]
+  },
+  "configuration": "L1-logistic-047b7c4010",
+  "parameters": {
+    "logisticregression__C": "1.0"
+  },
+  "model": "live-path-check-r1-4-still-vs-tap-lr",
+  "preset": "Sweep: filter butterworth, low_pass_hz 0.2, high_pass 0.02, order 2, method standard, common_average off, cbsi off",
+  "baseline_rule": "baseline markers",
+  "window": {
+    "window_seconds": 4.0,
+    "step_seconds": 1.0,
+    "delay_seconds": 0.0
+  },
+  "predict": "during trials only (the session has a marker stream)",
+  "stand_in": {
+    "LAYOUT": "aurora",
+    "SEND_TRIGGERS": true,
+    "LOOP": false,
+    "START": "consumers"
+  },
+  "streams": {
+    "data": {
+      "name": "Aurora",
+      "columns": 193,
+      "sfreq": 5.0862629844607
+    },
+    "markers": {
+      "name": "Aurora Triggers"
+    }
+  },
+  "source_sfreq": 5.086263020833333,
+  "poll_seconds": 0.001,
+  "lsl_warnings": [],
+  "model_states": {
+    "live": "between trials",
+    "capture": "between trials",
+    "source": "between trials"
+  }
+}

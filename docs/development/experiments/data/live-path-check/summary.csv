@@ -1,0 +1,47 @@
+quantity,value
+source_samples,4155
+live_samples,4155
+samples_identical,True
+samples_max_abs_difference,0.0
+time_max_abs_difference_seconds,2.7404676075093448e-05
+live_time_max_abs_from_k_over_rate_seconds,1.575000510456448e-05
+live_rate_hz,5.0862629844607
+source_rate_hz,5.086263020833333
+gaps,0
+max_queue_chunks,1
+max_backlog_seconds,0.1966080014099134
+lsl_warnings,0
+source_markers,56
+live_markers,56
+marker_values_identical,True
+marker_samples_identical,True
+marker_max_abs_time_shift_seconds,0.0966748778737383
+capture_markers_identical,True
+live_predictions,266
+capture: count,266
+capture: matched,266
+capture: same_class,266
+capture: max_probability_difference,0.0
+capture: max_end_difference_seconds,0.0
+capture: exact,True
+source: count,266
+source: matched,155
+source: same_class,154
+source: max_probability_difference,0.09476004038641916
+source: max_end_difference_seconds,0.07967932177052717
+source: exact,False
+"source, markers moved: count",266
+"source, markers moved: matched",266
+"source, markers moved: same_class",266
+"source, markers moved: max_probability_difference",5.2294293532151315e-06
+"source, markers moved: max_end_difference_seconds",2.4678232875885442e-05
+"source, markers moved: exact",False
+lag_ms_median,25.688
+lag_ms_p95,50.538
+lag_ms_p99,51.921
+lag_ms_max,52.954
+published_ms_median,29.793
+published_ms_p95,54.122
+published_ms_p99,55.944
+published_ms_max,57.999
+predictions_later_than_one_sample,0
