@@ -37,6 +37,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from fnirs_analyses.app.hand import Hand
 from fnirs_analyses.app.header import APP_TITLE, Header
 from fnirs_analyses.app.selection import SharedPairs
 from fnirs_analyses.app.tabs import TABS
@@ -53,14 +54,19 @@ from fnirs_analyses.core.channels import pairs
 from fnirs_analyses.session.commands import Command, Seek
 from fnirs_analyses.session.dataset import (
     DatasetConfig,
-    dataset_of,
     discard_capture,
     finish_capture,
     load_config,
     model_path,
     save_config,
 )
-from fnirs_analyses.session.factory import FileSpec, LslSpec, SourceSpec, open_session
+from fnirs_analyses.session.factory import (
+    FileSpec,
+    LslSpec,
+    SourceSpec,
+    open_session,
+    source_dataset,
+)
 from fnirs_analyses.session.runner import SessionRunner
 from fnirs_analyses.session.settings import DEFAULT_SETTINGS, SessionSettings
 from fnirs_analyses.session.snapshot import ModelState, Snapshot
@@ -77,7 +83,7 @@ class MainWindow(QMainWindow):
     A ``interval_ms`` timer shows the newest snapshot in the header, the message bar and the
     visible tab only. Starts ``runner`` and stops it on close; with no runner (and no source) it
     starts blank, on the Session tab. ``opener`` builds a runner for ``open_source``; tests pass a
-    fake.
+    fake. Every new snapshot also goes to ``hand``, the robotic hand, whatever tab is visible.
     """
 
     def __init__(
@@ -89,6 +95,7 @@ class MainWindow(QMainWindow):
         opener: Callable[..., SessionRunner] = open_session,
         interval_ms: int = 100,
         triggers: Triggers | None = None,
+        hand: Hand | None = None,
     ) -> None:
         super().__init__()
         self.setWindowTitle(APP_TITLE)
@@ -99,7 +106,7 @@ class MainWindow(QMainWindow):
         self._seen: tuple[int, int, str | None] | None = None
         self._app_message: MessageView | None = None
         self._frozen: Snapshot | None = None
-        self._dataset = _dataset(source)
+        self._dataset = source_dataset(source)
         self._task = None if self._dataset is None else load_config(self._dataset).task
         self._saved: tuple[SessionSettings, str | None] | None = None
         self._capture = source if isinstance(source, LslSpec) else None
@@ -116,6 +123,7 @@ class MainWindow(QMainWindow):
         self._pairs = SharedPairs(self)
         self._tabs.tabBar().setDrawBase(False)
         self._triggers = triggers or Triggers()
+        self._hand = hand or Hand()
         context = TabContext(
             self._submit,
             self.open_source,
@@ -131,6 +139,7 @@ class MainWindow(QMainWindow):
         app = QApplication.instance()
         if app is not None:  # after the tabs, so a run is aborted before its stream closes
             app.aboutToQuit.connect(self._triggers.close)
+            app.aboutToQuit.connect(self._hand.close)
         initial = INITIAL_TAB if runner is not None else BLANK_TAB
         if initial in TABS:
             self._tabs.setCurrentIndex(list(TABS).index(initial))
@@ -200,7 +209,7 @@ class MainWindow(QMainWindow):
         settings = DEFAULT_SETTINGS if latest is None else latest.settings
         model = None if latest is None or latest.model is None else latest.model.path
         dataset, task = self._dataset, self._task
-        target = self._dataset if source is None else _dataset(source)
+        target = self._dataset if source is None else source_dataset(source)
         loaded = target is not None and (latest is None or target != self._dataset)
         if loaded:
             dataset = target
@@ -337,6 +346,7 @@ class MainWindow(QMainWindow):
     def _tick(self) -> None:
         runner = self._runner
         if runner is None:
+            self._hand.follow(None)
             return
         seen = (id(runner), runner.sequence, runner.error)
         if seen == self._seen:
@@ -345,6 +355,7 @@ class MainWindow(QMainWindow):
         if snapshot is None:
             return
         self._seen = seen
+        self._follow_hand(snapshot)
         self._pairs.follow(pairs(snapshot.source.channels))
         frozen_at = None if self._frozen is None else (self._frozen.stream.newest_time or 0.0)
         dataset = None if self._dataset is None else self._dataset.name
@@ -357,6 +368,14 @@ class MainWindow(QMainWindow):
         self._message_bar.update_view(self._message(snapshot))
         self._current_tab().update_snapshot(self._tab_snapshot(snapshot))
         self._shown += 1
+
+    def _follow_hand(self, snapshot: Snapshot) -> None:
+        """Order the hand from ``snapshot``; say so when it connects or is lost."""
+        self._hand.follow(snapshot)
+        news = self._hand.news()
+        if news is not None:
+            text, good = news
+            self._show_message(text, Status.GOOD if good else Status.BAD, snapshot)
 
     def _save_config(self, snapshot: Snapshot, *, force: bool = False) -> None:
         """Write the dataset's config when the settings or the model changed since the last save
@@ -416,17 +435,6 @@ class MainWindow(QMainWindow):
         if snapshot is not None:
             self._pairs.follow(pairs(snapshot.source.channels))
             self._current_tab().update_snapshot(self._tab_snapshot(snapshot))
-
-
-def _dataset(source: SourceSpec | None) -> Path | None:
-    """Return the dataset of a recording or a capture, or None (a file in no dataset)."""
-    match source:
-        case FileSpec(path=path):
-            return dataset_of(path)
-        case LslSpec(recording=recording):
-            return dataset_of(recording)
-        case _:
-            return None
 
 
 def _model_name(snapshot: Snapshot, dataset: Path) -> str | None:

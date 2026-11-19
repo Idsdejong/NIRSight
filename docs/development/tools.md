@@ -484,3 +484,13 @@ order and resting state listed). `uv run python -m tools.datasets.own_nirsport2`
 hand edit stays; then it prints, for `SEED`, how often each condition follows each other one
 over `RUNS` random runs (an empty diagonal), how many of `RATE_SEEDS` seeds from `SEED` give a
 balanced session, and the first of them. The Experiment tab draws the same runs from the same seed.
+
+`tools/datasets/own_sport2_sara.py` holds the second own NIRSport2 dataset, a new subject on
+18 November 2026: own-nirsport2's marker map, with a random run of three cycles of 3 still,
+2 thumb and 1 of each other finger (27 trials, about 13 min) and a one-cycle pilot; their
+initial and final rests show "INITIAL REST" and "FINAL REST" in place of the cross, and a rest
+follows the last trial too (`gap_after_last`). `uv run
+python -m tools.datasets.own_sport2_sara` gives `data/bids/own-sport2-sara` the marker map and the
+baseline-markers rule when its marker map is empty, and `stimulus.json` when absent; then it
+prints the same pair table and balance rate. About 1 seed in 10 000 balances a three-run
+session; 758 is the first from 1.

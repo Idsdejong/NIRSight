@@ -227,16 +227,55 @@ def test_rounds_draw_the_same_order_for_the_same_seed_and_run() -> None:
     assert draw_run(ROUNDS, 3, 2) != draw_run(ROUNDS, 3, 1)
 
 
-def test_unequal_repetitions_give_shrinking_rounds() -> None:
-    design = replace(ROUNDS, conditions=((3, 3), (4, 2), (5, 1)), gap=None, end=None)
+def test_unequal_repetitions_share_out_over_the_rounds() -> None:
+    design = replace(ROUNDS, conditions=((3, 4), (4, 2), (9, 6)), gap=None, end=None)
 
     for seed in range(20):
         cues = [step.value for step in draw_run(design, seed, 1) if step.cue]
 
-        assert sorted(cues[:3]) == [3, 4, 5]
-        assert sorted(cues[3:5]) == [3, 4]
-        assert cues[5] == 3
+        assert len(cues) == 12
+        assert sorted(cues[:6]) == sorted(cues[6:]) == [3, 3, 4, 9, 9, 9]
         assert all(a != b for a, b in pairwise(cues))
+
+
+def test_gap_after_last_puts_one_rest_before_the_end_only() -> None:
+    design = replace(RANDOM, gap_after_last=True)
+
+    steps = draw_run(design, 7, 1)
+
+    plain = draw_run(RANDOM, 7, 1)
+    assert len(steps) == len(plain) + 1
+    assert steps[0] == plain[0] and steps[1].cue  # no rest before the first trial
+    assert [step.value for step in steps if step.cue] == [step.value for step in plain if step.cue]
+    assert steps[-3].cue and steps[-1] == Step(8, 30.0, False)
+    assert steps[-2].value == 2 and not steps[-2].cue and 12.0 <= steps[-2].seconds <= 20.0
+    assert RunDesign.from_dict(design.to_dict()) == design
+    assert draw_run(replace(FIXED, gap_after_last=True), 0, 1) == draw_run(FIXED, 0, 1)
+
+
+def test_a_phase_text_shows_on_its_step_and_round_trips() -> None:
+    design = replace(FIXED, start=Phase(1, 20.0, "INITIAL REST"), end=Phase(8, 20.0, "FINAL REST"))
+
+    steps = draw_run(design, 0, 1)
+
+    assert steps[0] == Step(1, 20.0, False, "INITIAL REST")
+    assert steps[-1] == Step(8, 20.0, False, "FINAL REST")
+    assert all(step.text is None for step in steps[1:-1])
+    assert RunDesign.from_dict(design.to_dict()) == design
+    assert "text" not in FIXED.to_dict()["start"]  # type: ignore[operator]
+
+
+def test_an_empty_or_odd_phase_text_is_refused() -> None:
+    with pytest.raises(ValueError, match="text is empty"):
+        Phase(1, 20.0, " ")
+    with pytest.raises(ValueError, match="must be text"):
+        Phase.from_dict({"value": 1, "seconds": 20, "text": 3}, "The start")
+
+
+def test_repetitions_without_a_common_divisor_make_one_round() -> None:
+    design = replace(FIXED, conditions=((3, 2), (4, 3)), gap=None, gap_around=False, end=None)
+
+    assert [step.value for step in draw_run(design, 0, 1) if step.cue] == [3, 3, 4, 4, 4]
 
 
 def test_an_unknown_order_lists_the_three() -> None:

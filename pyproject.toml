@@ -12,6 +12,7 @@ dependencies = [
     "mne-lsl>=1.14,<2",
     "numpy>=2,<3",
     "pyqtgraph>=0.14,<0.15",
+    "pyserial>=3.5,<4",
     "pyside6-essentials>=6.12,<7",
     "scikit-learn>=1.9,<2",
     "scipy>=1.18,<2",
@@ -45,7 +46,7 @@ build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
 # Repository tools are intentionally absent from the installed application.
-packages = ["src/fnirs_streaming", "src/fnirs_analyses"]
+packages = ["src/fnirs_streaming", "src/fnirs_analyses", "src/fnirs_bci"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

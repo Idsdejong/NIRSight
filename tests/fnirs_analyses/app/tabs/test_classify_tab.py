@@ -19,6 +19,7 @@ from fnirs_analyses.app.widgets.class_strip import ClassStrip
 from fnirs_analyses.core.baseline import BaselineMarkers, FirstSeconds
 from fnirs_analyses.core.events import MarkerMap
 from fnirs_analyses.core.recording import Recording
+from fnirs_analyses.formats.bids.paths import recording_path
 from fnirs_analyses.session.commands import (
     Command,
     LoadModel,
@@ -27,7 +28,7 @@ from fnirs_analyses.session.commands import (
     StopModel,
 )
 from fnirs_analyses.session.dataset import list_recordings, model_path
-from fnirs_analyses.session.factory import FileSpec
+from fnirs_analyses.session.factory import FileSpec, LslSpec, LslStream
 from fnirs_analyses.session.settings import SessionSettings
 from fnirs_analyses.session.snapshot import Snapshot
 from tests.fnirs_analyses import helpers
@@ -160,6 +161,29 @@ def test_the_model_combo_lists_the_datasets_models_and_loads_one(
     assert combo.currentIndex() == 0
     combo.activated.emit(1)
     assert submitted == [LoadModel(model_path(dataset, "lda"))]
+
+
+def test_a_live_stream_lists_the_models_of_its_captures_dataset(
+    qtbot: QtBot,
+    themed: QApplication,
+    folders: AppFolders,
+    recording: Recording,
+    dataset: Path,
+) -> None:
+    helpers.fixture_model(model_path(dataset, "lda"), recording)
+    stream = LslStream("data", "NIRS", "data-id", "host", 8, 4.0)
+    capture = str(recording_path(dataset, "01", "motor", 3))
+    context = TabContext(
+        lambda command: None, lambda source: None, lambda: LslSpec(stream, None, capture), folders
+    )
+    tab = ClassifyTab(context)
+    qtbot.addWidget(tab)
+
+    tab.update_snapshot(helpers.session_at(recording, 50.0, FIRST_20))
+
+    combo = tab.sidebar.model_combo
+    assert combo.isEnabled()
+    assert [combo.itemText(i) for i in range(combo.count())] == ["None", "lda"]
 
 
 def test_choosing_none_stops_the_running_model(

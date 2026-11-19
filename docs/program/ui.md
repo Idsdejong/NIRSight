@@ -189,8 +189,8 @@ follows. Built from `app/views/classify/` (one view module per card) and `app/ta
 widget module per card).
 
 **Sidebar "Model":**
-- A combo of the dataset's models (`derivatives/nirsight/models/*.json`, listed again each time
-  it opens) with None first; choosing one sends `LoadModel`, None stops a running model. Off for
+- A combo of the dataset's models (the recording's, or a live stream's capture's;
+  `derivatives/nirsight/models/*.json`, listed again each time it opens) with None first; choosing one sends `LoadModel`, None stops a running model. Off for
   a source in no dataset. Then the model name, or "No model loaded".
 - A definition list: classes with their labels (`rest ← rest`, `tapping ← thumb, index, …`),
   trained on (a line per recording: "sport2 sub-Sub5 task-Motor run-01, 35.5–250.0 s", or "–"),
@@ -200,7 +200,9 @@ widget module per card).
   on what it means. During trials (the default) predicts only while a trial's marker is in force,
   and every window without markers; Always predicts every window, for a live test without an
   experiment running. Scores count trials either way. It lasts for the session, also for a model
-  loaded later.
+  loaded later. With Always, a connected robotic hand taps the predicted class's fingers
+  ([robotic hand](specification.md#robotic-hand)); the message bar says when the hand connects or
+  is lost.
 - Muted text: "One model at a time, from the dataset's derivatives/nirsight/models. Models are
   fitted outside the program for now."
 - A Scoring note: the markers, named by the marker map, and the expected-class rule: the class of
@@ -593,14 +595,20 @@ files: [formats](formats.md#file-formats).
     with one, "Capture sub-01_task-tapping_run-03" and "the session reads Trigger", or "The
     session is not reading the trigger stream" with a cross. A muted note says subject and run
     are set on Session.
-- **Main:** the title "Experiment" with "cue words from the marker map", the primary **Start** and
+- **Main:** the title "Experiment" with "cue words from the marker map", the primary **Start**
+  with "Countdown" and a seconds box beside it (0–600 s, 0 by default: the run starts at once), and
   a muted line on why it is off ("Choose a dataset.", the designs' or the draw's error, "name
   condition 9 in the marker map (Session)", "the trigger stream is closed", or "the capture is
   not reading the trigger stream Trigger. Discard it on the Session tab, then Connect again with
-  markers set to the Experiment tab's triggers.") or "Esc on the cue screen stops the run."; after
+  markers set to the Experiment tab's triggers.") or "Esc on the cue screen stops the run, or
+  cancels its countdown."; after
   a run, "Last run completed: 49 of 49 triggers sent · log … · the
   session received 49 of 49"; then the **Order** card: Onset (s), Marker (`3 · thumb`), Screen
-  (`THUMB` bold, or `+`) and Seconds per step, the summary as context.
+  (`THUMB` bold, a phase's text such as `INITIAL REST`, or `+`) and Seconds per step, the summary
+  as context.
+- **Countdown.** With a countdown, Start shows the cue screen with the whole seconds left ("5",
+  "4", …); on a monitor the tab shows "Starts in 5 s · no trigger sent yet". Nothing is sent or
+  logged until the run starts; Esc and Stop cancel it at once and return to the setup.
 - **During a run** the setup is hidden. In the tab, the cue screen fills it: `QFrame#stimulus`,
   one centred label at `stimulus_px`, no cursor. On a monitor, the cue screen is a full-screen
   window there, and the tab shows "Running", a mono line ("Step 12 of 49 · 2:31 of 11:08 · last

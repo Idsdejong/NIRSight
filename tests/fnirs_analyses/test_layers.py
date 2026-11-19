@@ -61,6 +61,9 @@ RESTRICTED: dict[str, set[str]] = {
     "textual": set(),
     "textual_plotext": set(),
     "fnirs_streaming": set(),
+    # The robotic hand: the app drives it; only fnirs_bci talks to the serial port.
+    "fnirs_bci": {"app"},
+    "serial": set(),
 }
 
 
@@ -111,6 +114,8 @@ def test_package_follows_the_layer_table() -> None:
         ("from scipy.io import loadmat", "fnirs_analyses.core.recording"),
         ("from scipy import io", "fnirs_analyses.core.recording"),
         ("import fnirs_streaming.record_stream", "fnirs_analyses.formats.snirf"),
+        ("from fnirs_bci import HandFollower", "fnirs_analyses.session.session"),
+        ("import serial", "fnirs_analyses.app.hand"),
         ("import numpy", "fnirs_analyses.tools"),
     ],
 )
@@ -128,6 +133,7 @@ def test_violations_are_found(source: str, module: str) -> None:
         ("from PySide6.QtWidgets import QWidget", "fnirs_analyses.app.main", False),
         ("from scipy.signal import sosfilt", "fnirs_analyses.processing.filters", False),
         ("import fnirs_streaming", "fnirs_analyses.analyses_app", False),
+        ("from fnirs_bci import HandFollower", "fnirs_analyses.app.hand", False),
     ],
 )
 def test_allowed_imports_pass(source: str, module: str, is_package: bool) -> None:

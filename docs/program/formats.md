@@ -108,18 +108,21 @@ without it has no designs.
 - Another `format` or `version` is an error (version 1, with its `shuffle` flag, is not
   read); so are unknown keys. `trigger_stream` (default
   `Trigger`) is the LSL name of the outlet, which must equal the recorder's Trigger In name.
-- A design: `start` and `end` (a marker value and seconds, or null), the `conditions` (a marker
+- A design: `start` and `end` (a marker value and seconds, or null; an optional `text` is what
+  the screen shows during the phase, e.g. `"INITIAL REST"`, else the cross), the `conditions` (a marker
   value and its repetitions, each value once), `trial_seconds`, the `gap` between trials (null:
   trials back to back), `order` (required: `"listed"`, `"rounds"` or `"shuffled"`; another value is
-  an error naming the three), `max_in_a_row` (default 2) and `gap_around` (default false: a gap
-  before the first and after the last trial too). Marker values are whole numbers 1–255,
+  an error naming the three), `max_in_a_row` (default 2), `gap_around` (default false: a gap
+  before the first and after the last trial too) and `gap_after_last` (default false: a gap after
+  the last trial only, before the end phase). Marker values are whole numbers 1–255,
   durations > 0 s. A gap is `min_seconds` plus a whole number of `step_seconds` (default 1) up to
   `max_seconds`, each equally likely; the bounds must be whole steps apart. A design with no
   conditions is its phases (a resting state).
 - **The draw** (`draw_run(design, seed, run)`): one generator, `numpy.random.default_rng([seed,
   run])`, draws the trial order and then the gaps, so a seed, a run and a design always give the
-  same steps. A round lists each condition once, in the listed order, while it has repetitions
-  left (so unequal repetitions give shrinking rounds).
+  same steps. A run has as many rounds as the repetitions' greatest common divisor, and each
+  round lists the same share of every condition, in the listed order: 4 of each gives 4 rounds
+  of one each, 9, 6 and 3 give 3 rounds of 3, 2 and 1.
   - `"listed"`: the rounds as listed, one after another; `max_in_a_row` is ignored.
   - `"rounds"`: the same rounds, each shuffled on its own, so every condition comes once before
     any comes again. With equal repetitions a streak is at most 2 (a round's last and the next

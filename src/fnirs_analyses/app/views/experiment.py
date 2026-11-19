@@ -110,8 +110,21 @@ class SetupView:
 
 def cue_text(step: Step, markers: MarkerMap) -> str:
     """Return what the screen shows for ``step``: a cue's marker name in capitals (its value
-    when unmapped), else the fixation cross."""
-    return markers.name(str(step.value)).upper() if step.cue else FIXATION
+    when unmapped), a phase's own text, else the fixation cross."""
+    if step.cue:
+        return markers.name(str(step.value)).upper()
+    return FIXATION if step.text is None else step.text
+
+
+def countdown_text(seconds_left: int) -> str:
+    """Return the cue screen's text before a run starts: the whole seconds left, ``"5"``."""
+    return str(seconds_left)
+
+
+def countdown_progress_text(seconds_left: int) -> str:
+    """Return the operator's line before a run starts: ``"Starts in 5 s · no trigger sent
+    yet"``."""
+    return f"Starts in {seconds_left} s · no trigger sent yet"
 
 
 def clock_text(seconds: float) -> str:
@@ -288,7 +301,7 @@ def _start_note(
             "Discard it on the Session tab, then Connect again with markers set to the "
             "Experiment tab's triggers."
         )
-    return "Esc on the cue screen stops the run."
+    return "Esc on the cue screen stops the run, or cancels its countdown."
 
 
 def _unnamed(design: RunDesign | None, markers: MarkerMap) -> tuple[int, ...]:

@@ -14,7 +14,8 @@ contracts in [formats](formats.md).
 | `analysis/` | Raw-signal quality metrics and frozen baseline flags; the response GLM (`analysis/response/`) |
 | `classify/` | The model file, windows, features, supported model identifiers, inference and scoring |
 | `session/` | Own runtime state, apply commands, publish snapshots, capture a live stream and open datasets for the app |
-| `app/` | Qt widgets and pure view models; renders snapshots and submits commands |
+| `app/` | Qt widgets and pure view models; renders snapshots and submits commands; orders the robotic hand from each snapshot (`app/hand.py`) |
+| `fnirs_bci` (its own package) | The robotic hand: finger control over USB serial, and the follower thread that taps the fingers a class stands for. Knows no fNIRS and imports no program module |
 | `tools/` (outside `src/`) | Dataset helpers, training and evaluation, Turbo-Satori audits and development diagnostics |
 
 The runtime imports no tools, including from its launchers. The training tools reuse the
@@ -37,7 +38,7 @@ enforces it (M0.2).
 | `analysis` | core, processing | numpy, scipy |
 | `classify` | core, processing, analysis | sklearn, xgboost, joblib; pyriemann only inside `riemann.py` (the `riemann` extra); torch only inside the GRU adapter |
 | `session` | core, formats, sources, processing, analysis, classify | — |
-| `app` | core, session. Anything else the GUI needs (checks, scores) reaches it through `session.snapshot`, preset editing through `session.presets`, and datasets (listing them, their recordings and models, `nirsight.json`, importing a file) through `session.dataset`, the trigger outlet, `stimulus.json` and the run logs through `session.stimulus`; other files are opened by sending a command with the path | PySide6, pyqtgraph |
+| `app` | core, session, `fnirs_bci` (the hand, in `app/hand.py`). Anything else the GUI needs (checks, scores) reaches it through `session.snapshot`, preset editing through `session.presets`, and datasets (listing them, their recordings and models, `nirsight.json`, importing a file) through `session.dataset`, the trigger outlet, `stimulus.json` and the run logs through `session.stimulus`; other files are opened by sending a command with the path | PySide6, pyqtgraph |
 | program launchers | runtime layers, never tools | runtime dependencies |
 
 Never: `fnirs_streaming` imports in analysis layers, Qt outside runtime `app/`,
@@ -71,6 +72,9 @@ GUI actions → runner.submit(Command) → applied at the start of the next step
   history views, and the session publishes the latest finished fit. The worker fits at most a third
   of the time, since a fit holds the GIL for much of its run and the GUI would stall.
 - Stream discovery runs on a short-lived app daemon thread and emits a frozen result to Qt.
+- The robotic hand's serial I/O runs on `fnirs_bci`'s follower thread, started by the first order:
+  on each new snapshot the GUI thread hands it the newest prediction's class
+  ([robotic hand](specification.md#robotic-hand)) and returns at once.
 - The trigger outlet lives on the GUI thread, held by `app/triggers.py` (`Triggers`, passed to
   every tab in `TabContext.triggers`, closed when the app quits): the Experiment tab's 2 ms
   precise timer shows each step and pushes its trigger there

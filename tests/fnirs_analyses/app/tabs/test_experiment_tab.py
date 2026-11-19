@@ -1,5 +1,5 @@
-"""Experiment tab: a fake outlet and clock run a three-step design to completed with its log, and
-Esc's abort writes an aborted log."""
+"""Experiment tab: a fake outlet and clock run a three-step design to completed with its log,
+Esc's abort writes an aborted log, and a countdown sends nothing until the run starts."""
 
 from __future__ import annotations
 
@@ -161,6 +161,56 @@ def test_abort_writes_an_aborted_log_and_quitting_closes_the_outlet(
     assert tab.last_run.startswith("Last run aborted: 2 of 3 triggers sent")
     tab.shut_down()
     assert outlets[0].closed and tab.outlet is None
+
+
+def test_a_countdown_sends_nothing_until_the_run_starts(
+    qtbot: QtBot, themed: QApplication, folders: AppFolders, ready: Path
+) -> None:
+    tab, outlets = make_tab(qtbot, folders, ready)
+    tab.setup.countdown_seconds.setValue(3)
+    logs = ready / "sourcedata" / "nirsight"
+
+    tab.setup.start_button.click()
+
+    assert tab.running and tab.stack.currentIndex() == CUES
+    assert tab.cues.text == "3" and outlets[0].sent == []
+    tab.clock.now = 1.5
+    tab.tick()
+    assert tab.cues.text == "2" and outlets[0].sent == []
+    assert not list(logs.glob("stimulus_*.json"))
+    tab.clock.now = 3.0
+    tab.tick()
+    assert outlets[0].sent == [1] and tab.cues.text == "+"
+    tab.clock.now = 8.01
+    tab.tick()
+    assert outlets[0].sent == [1, 3]  # onsets count from the run's start, after the countdown
+    tab.clock.now = 18.0
+    tab.tick()
+    tab.clock.now = 20.0
+    tab.tick()
+
+    assert not tab.running
+    log = read_json(next(logs.glob("stimulus_*.json")))
+    assert log["state"] == "completed"
+    offsets = [row["sent_offset_seconds"] for row in log["steps"]]
+    assert offsets == pytest.approx([0.0, 5.01, 15.0])
+
+
+def test_esc_during_the_countdown_cancels_without_a_log(
+    qtbot: QtBot, themed: QApplication, folders: AppFolders, ready: Path
+) -> None:
+    tab, outlets = make_tab(qtbot, folders, ready)
+    tab.setup.countdown_seconds.setValue(5)
+    tab.setup.start_button.click()
+
+    tab.cues.abort_requested.emit()  # Esc: nothing was sent, so no question
+
+    assert not tab.running and tab.stack.currentIndex() == SETUP
+    tab.clock.now = 10.0
+    tab.tick()
+    assert outlets[0].sent == []
+    assert not list((ready / "sourcedata" / "nirsight").glob("stimulus_*.json"))
+    assert tab.last_run == ""
 
 
 def test_a_dataset_without_designs_says_so(

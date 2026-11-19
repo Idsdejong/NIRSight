@@ -31,7 +31,7 @@ from fnirs_analyses.formats.bids.read import (
 )
 from fnirs_analyses.session.capture import Capture
 from fnirs_analyses.session.commands import LoadModel
-from fnirs_analyses.session.dataset import recording_ref
+from fnirs_analyses.session.dataset import dataset_of, recording_ref
 from fnirs_analyses.session.runner import SessionRunner
 from fnirs_analyses.session.session import Session
 from fnirs_analyses.session.settings import SessionSettings
@@ -51,6 +51,7 @@ __all__ = [
     "lsl_session",
     "open_capture",
     "open_session",
+    "source_dataset",
 ]
 
 
@@ -107,6 +108,18 @@ class LslSpec:
 
 
 SourceSpec = FileSpec | LslSpec
+
+
+def source_dataset(source: SourceSpec | None) -> Path | None:
+    """Return the dataset of a recording or a live stream's capture, or None (a file in no
+    dataset, or no source)."""
+    match source:
+        case FileSpec(path=path):
+            return dataset_of(path)
+        case LslSpec(recording=recording):
+            return dataset_of(recording)
+        case _:
+            return None
 
 
 def lsl_session(

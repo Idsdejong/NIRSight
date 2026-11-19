@@ -47,24 +47,34 @@ _STEP_TOLERANCE = 1e-9
 
 @dataclass(frozen=True, slots=True)
 class Phase:
-    """A fixed stretch with one marker ``value``, ``seconds`` long (the start or the end)."""
+    """A fixed stretch with one marker ``value``, ``seconds`` long (the start or the end), and
+    the ``text`` the screen shows during it (None: the fixation cross)."""
 
     value: int
     seconds: float
+    text: str | None = None
 
     def __post_init__(self) -> None:
         _check_value(self.value, "A phase")
         _check_seconds(self.seconds, "A phase")
+        if self.text is not None and not self.text.strip():
+            raise ValueError("A phase's text is empty; leave it out to show the cross")
 
     def to_dict(self) -> dict[str, object]:
-        """Return ``{"value": …, "seconds": …}``."""
-        return {"value": self.value, "seconds": self.seconds}
+        """Return ``{"value": …, "seconds": …}``, with ``"text"`` when the phase has one."""
+        data: dict[str, object] = {"value": self.value, "seconds": self.seconds}
+        return data if self.text is None else data | {"text": self.text}
 
     @classmethod
     def from_dict(cls, data: Mapping[str, object], what: str) -> Phase:
         """Return the phase in ``data``; ``what`` names it in errors."""
-        check_keys(data, ("value", "seconds"), what)
-        return cls(_integer(data["value"], f"{what} value"), _number(data["seconds"], what))
+        check_keys(data, ("value", "seconds"), what, ("text",))
+        text = data.get("text")
+        return cls(
+            _integer(data["value"], f"{what} value"),
+            _number(data["seconds"], what),
+            None if text is None else require_text(text, f"{what} text"),
+        )
 
 
 @dataclass(frozen=True, slots=True)
@@ -132,14 +142,16 @@ class TrialOrder(StrEnum):
 class RunDesign:
     """One kind of run.
 
-    - ``conditions``: ``(marker value, repetitions)``, in the order the rounds list them (each
-      value once per round, while it has repetitions left).
+    - ``conditions``: ``(marker value, repetitions)``, in the order the rounds list them. A run
+      has as many rounds as the repetitions' greatest common divisor, and every round holds the
+      same share of each condition: 4 of each gives 4 rounds of one each; 9, 6 and 3 give 3
+      rounds of 3, 2 and 1.
     - ``order``: ``LISTED`` cycles the rounds as listed; ``ROUNDS`` shuffles each round on its
-      own, so every condition comes once before any comes again; ``SHUFFLED`` shuffles all
-      trials together. The two random orders are redrawn until no value comes more than
+      own, so the conditions keep their proportions all through the run; ``SHUFFLED`` shuffles
+      all trials together. The two random orders are redrawn until no value comes more than
       ``max_in_a_row`` times in a row; ``LISTED`` ignores it.
     - ``gap``: between consecutive trials; with ``gap_around`` also before the first and after
-      the last. None puts trials back to back.
+      the last, with ``gap_after_last`` after the last only. None puts trials back to back.
     """
 
     name: str
@@ -151,6 +163,7 @@ class RunDesign:
     max_in_a_row: int = 2
     gap_around: bool = False
     end: Phase | None = None
+    gap_after_last: bool = False
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "conditions", tuple(tuple(pair) for pair in self.conditions))
@@ -196,6 +209,7 @@ class RunDesign:
             "order": str(self.order),
             "max_in_a_row": self.max_in_a_row,
             "gap_around": self.gap_around,
+            "gap_after_last": self.gap_after_last,
             "end": None if self.end is None else self.end.to_dict(),
         }
 
@@ -208,7 +222,7 @@ class RunDesign:
             data,
             ("name", "conditions", "trial_seconds", "order"),
             what,
-            ("start", "gap", "max_in_a_row", "gap_around", "end"),
+            ("start", "gap", "max_in_a_row", "gap_around", "gap_after_last", "end"),
         )
         conditions = []
         for item in require_list(data["conditions"], f"{what}'s conditions"):
@@ -234,6 +248,7 @@ class RunDesign:
             max_in_a_row=_integer(data.get("max_in_a_row", 2), f"{what}'s max_in_a_row"),
             gap_around=_flag(data.get("gap_around", False), f"{what}'s gap_around"),
             end=_optional_phase(data.get("end"), f"{what}'s end"),
+            gap_after_last=_flag(data.get("gap_after_last", False), f"{what}'s gap_after_last"),
         )
 
 
@@ -283,11 +298,13 @@ class StimulusConfig:
 @dataclass(frozen=True, slots=True)
 class Step:
     """One screen of a run: the marker ``value`` sent when it shows, how many ``seconds`` it
-    lasts, and whether it is a trial's ``cue`` (else a phase or a gap)."""
+    lasts, whether it is a trial's ``cue`` (else a phase or a gap) and a phase's ``text`` (None:
+    the cue's word, or the cross)."""
 
     value: int
     seconds: float
     cue: bool
+    text: str | None = None
 
 
 def draw_run(design: RunDesign, seed: int, run: int) -> tuple[Step, ...]:
@@ -300,7 +317,7 @@ def draw_run(design: RunDesign, seed: int, run: int) -> tuple[Step, ...]:
     rng = np.random.default_rng([seed, run])
     order = _cycled(design) if design.order is TrialOrder.LISTED else _random(design, rng)
     gaps = _gap_lengths(design, len(order), rng)
-    steps = [] if design.start is None else [Step(design.start.value, design.start.seconds, False)]
+    steps = [] if design.start is None else [_phase_step(design.start)]
     gap_value = 0 if design.gap is None else design.gap.value
     lengths = iter(gaps)
     if design.gap_around and gaps:
@@ -309,11 +326,15 @@ def draw_run(design: RunDesign, seed: int, run: int) -> tuple[Step, ...]:
         if index > 0 and design.gap is not None:
             steps.append(Step(gap_value, next(lengths), False))
         steps.append(Step(value, design.trial_seconds, True))
-    if design.gap_around and gaps:
+    if (design.gap_around or design.gap_after_last) and gaps:
         steps.append(Step(gap_value, next(lengths), False))
     if design.end is not None:
-        steps.append(Step(design.end.value, design.end.seconds, False))
+        steps.append(_phase_step(design.end))
     return tuple(steps)
+
+
+def _phase_step(phase: Phase) -> Step:
+    return Step(phase.value, phase.seconds, False, phase.text)
 
 
 def onsets(steps: Sequence[Step]) -> tuple[float, ...]:
@@ -377,11 +398,9 @@ def balanced_seed(
 
 
 def _rounds(design: RunDesign) -> list[list[int]]:
-    count = max((repetitions for _, repetitions in design.conditions), default=0)
-    return [
-        [value for value, repetitions in design.conditions if round_index < repetitions]
-        for round_index in range(count)
-    ]
+    count = math.gcd(*(repetitions for _, repetitions in design.conditions))
+    share = [value for value, repetitions in design.conditions for _ in range(repetitions // count)]
+    return [list(share) for _ in range(count)]
 
 
 def _cycled(design: RunDesign) -> list[int]:
@@ -419,7 +438,9 @@ def _gap_lengths(design: RunDesign, n_trials: int, rng: np.random.Generator) -> 
     gap = design.gap
     if gap is None or n_trials == 0:
         return []
-    count = n_trials - 1 + (2 if design.gap_around else 0)
+    before = 1 if design.gap_around else 0
+    after = 1 if design.gap_around or design.gap_after_last else 0
+    count = n_trials - 1 + before + after
     steps = rng.integers(0, gap.lengths, size=count)
     return [float(gap.min_seconds + gap.step_seconds * step) for step in steps]
 

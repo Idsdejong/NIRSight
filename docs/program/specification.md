@@ -457,6 +457,28 @@ warnings):
 - `mean_probability`: mean P(c) over the predictions of class c (NaN for a class never predicted).
 - `uncertain_share`: the share of predictions with P(predicted) < `UNCERTAIN_PROBABILITY` (0.6).
 
+### Robotic hand
+
+While a model runs with "Predict: Always" (`SetPredictAlways(True)`), the app orders the
+robotic hand (`fnirs_bci`, a Hiwonder uHand UNO on USB) from every new prediction
+(`app/hand.py`). With "During trials", or with no running model, the hand is released and opens.
+
+- **What moves.** The predicted class's fingers (`fnirs_bci.fingers_for`): the finger its name
+  is (`index`; `little` and `small` are the pinky); otherwise the fingers among its labels
+  (`tapping ← thumb, index, middle, ring, little` is all five); otherwise none, and the hand
+  opens (`rest`). The app passes the class's name and labels only, so it stays data-agnostic.
+- **How.** The fingers tap together, bent to 40° and extended (180°) every 0.5 s, for as long as
+  the class is predicted. Each prediction holds for 3 model steps (at least 3 s): when the
+  predictions stop (a paused replay, a stopped model) the hold runs out and the fingers open.
+- **No hand, no effect.** The follower connects on the first order (the one Arduino UNO port,
+  found by its USB vendor id or name), and, while ordered, tries again every 5 s when none is
+  found or the connection is lost. The message bar says "Robotic hand connected on COM9" and, when
+  the board drops off, "Robotic hand on COM9 lost: …; reconnecting"; a hand never found says
+  nothing. When the app quits, it opens the hand and releases the port.
+- The board runs `uhand_s.ino` (one `servo:angle` line per command at 9600 baud, an `OK` reply;
+  servo 1–5 the thumb to the pinky, 6 the wrist). The serial I/O runs on the follower's own
+  thread, so it never stalls the GUI or the session.
+
 ## Capture
 
 A live stream is always captured into a dataset (M13.13); there is no connected-but-not-capturing
@@ -500,7 +522,8 @@ design and its draw are in [formats](formats.md#file-formats) (`stimulus.json`).
   once the dataset has run designs; Connect opens it too when the markers are the Experiment
   tab's triggers. Opening another name closes the old one first. Start is off while a capture
   runs whose marker stream is not this one.
-- **Timing.** Onsets are counted from Start on the monotonic clock: step *i* is due at the sum of
+- **Timing.** Onsets are counted from the run's start on the monotonic clock (Start, or the end of
+  its countdown, before which nothing is sent or logged): step *i* is due at the sum of
   the steps before it. A 2 ms precise timer checks; each step due is shown (the text set and the
   screen painted at once) and then its value pushed, and the offset from Start is logged with the
   LSL stamp. A late check sends every step it missed, in order, so lateness never accumulates

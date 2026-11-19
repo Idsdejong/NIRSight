@@ -38,6 +38,7 @@ and print the checks and the scores. The classes are rest vs tapping. S25 is nev
 | `tools.training.train_sport2` | `data/bids/sport2`, `sub-Sub12` run-01, window ends up to 250 s, XGBoost, `sub12-250s-xgboost` | The model in the dataset; windows per class and the trained span on the console |
 | `tools.training.evaluate_sport2` | The same dataset and run, `sub12-250s-xgboost`: scored after the trained span only | The checks and the scores on the console |
 | `tools.training.train_own_nirsport2` | `data/bids/own-nirsport2`, `sub-01` run-02, the whole run, the sweep's choice (Sweep preset, W = 4 s, logistic regression) with balanced class weights, rest = the cued rest `still` (`CLASSES`; `ANY_REST_VS_TAPPING` adds the rests between trials), `s01r2-sweep-lr-balanced` | The model in the dataset; windows per class and the trained span on the console |
+| `tools.training.train_own_sport2_sara` | `data/bids/own-sport2-sara`, `sub-01` runs 1–5, the sweep's choice with balanced class weights, rest = `still` and the last 10 s of each rest after a still (`LATE_REST_SECONDS`, added in memory as `late rest`), `sara-r1-5-still-latest-vs-tap-lr` | The model in the dataset; late rests per run, windows per class and the trained spans on the console |
 
 ## Experiments
 

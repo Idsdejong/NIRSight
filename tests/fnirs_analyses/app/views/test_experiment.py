@@ -11,6 +11,8 @@ from fnirs_analyses.app.views.experiment import (
     OutletState,
     SetupInputs,
     clock_text,
+    countdown_progress_text,
+    countdown_text,
     cue_text,
     last_run_text,
     progress_text,
@@ -60,6 +62,12 @@ def test_a_cue_shows_its_name_in_capitals_and_a_gap_the_cross() -> None:
     assert cue_text(Step(3, 10.0, True), MARKERS) == "TASK A"
     assert cue_text(Step(9, 10.0, True), MARKERS) == "9"
     assert cue_text(Step(2, 12.0, False), MARKERS) == "+"
+
+
+def test_a_phase_shows_its_own_text_and_a_countdown_its_seconds() -> None:
+    assert cue_text(Step(1, 30.0, False, "INITIAL REST"), MARKERS) == "INITIAL REST"
+    assert countdown_text(5) == "5"
+    assert countdown_progress_text(5) == "Starts in 5 s · no trigger sent yet"
 
 
 def test_times_read_as_minutes_and_seconds() -> None:

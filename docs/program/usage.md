@@ -115,6 +115,23 @@ always stay. The frequency response shows each filter's gain and the whole chain
 view preset's, and the group delay each costs at the haemodynamic frequencies. "Apply and recompute" makes the draft the view preset and recomputes the history;
 Revert goes back to the view preset. Presets aren't saved as files.
 
+## Robotic hand
+
+The Hiwonder uHand UNO taps the fingers the model predicts while Classify's Predict switch is on
+Always. Plug it in by USB, switch its battery on (USB alone can't power the servos, and a low
+battery makes it jerk or drop off USB) and close the Arduino IDE's Serial Monitor. The board must
+run `uhand_s.ino`, which answers `servo:angle` commands. Test the hand alone first; it taps each
+finger, then closes and opens the hand:
+
+```powershell
+uv run python -m fnirs_bci.try_hand
+```
+
+In the app, load a model and choose Predict: Always. The hand connects by itself ("Robotic hand
+connected on COM9" in the message bar): a model whose class is a finger taps that finger, a
+class of several fingers (`tapping ← thumb, …, little`) taps them together, and rest opens the
+hand. Without a hand nothing happens. See the [specification](specification.md#robotic-hand).
+
 ## Positions
 
 **Session → Positions** shows the open recording's positions on a map with each channel's
@@ -161,7 +178,8 @@ from a script.
 ## Experiment
 
 The **Experiment** tab shows a run's cues, one word in white on black (the marker's name from the
-marker map, in capitals, and `+` between trials), and sends a trigger to LSL on every change. Its
+marker map, in capitals, `+` between trials, and during the initial and final rest the phase's
+`text` from `stimulus.json`, else `+`), and sends a trigger to LSL on every change. Its
 run designs are the dataset's `stimulus.json` ([format](formats.md#file-formats)); for the own
 NIRSport2 recording, `uv run python -m tools.datasets.own_nirsport2` creates the dataset with its
 marker map and designs. Choose the dataset (it follows the open source's), a design (its summary
@@ -172,8 +190,10 @@ tab. The trigger stream (named in `stimulus.json`, `Trigger` by default) opens b
 dataset has run designs, and stays open until the app quits. **Start** stays off until the design
 is valid, every condition has a name in the marker map and the stream is open, and while a
 capture runs that doesn't read the trigger stream (Discard it and Connect again with the
-Experiment tab's triggers). Without a capture a run still starts, as a dry run. Esc on the cue
-screen asks to stop the run. Each run's log (the draw and every trigger's planned and sent time)
+Experiment tab's triggers). Without a capture a run still starts, as a dry run. **Countdown**
+beside Start (0 s by default) delays the run: the cue screen counts the seconds down, no trigger
+goes out and no log is written until the run itself starts, and Esc or Stop cancels it without a
+question. Esc on the cue screen asks to stop the run. Each run's log (the draw and every trigger's planned and sent time)
 goes to `sourcedata/nirsight/` beside the capture.
 
 Checklist for a recording, with Aurora and the program on the same computer (the steps in
@@ -185,7 +205,7 @@ brackets are the rehearsal's, below):
    only while it records). [Start the simulator.]
 3. Session → LSL stream: the data stream `Aurora`, markers the Experiment tab's triggers, subject
    and run, **Connect**. Connect starts the capture.
-4. Experiment: design, seed, run, **Start**.
+4. Experiment: design, seed, run, the countdown if you need time to settle, **Start**.
 5. **Stop** in the program (finalizes the capture), then stop Aurora. [**Discard**, or Stop to
    keep the rehearsal, then Ctrl+C in the simulator.]
 

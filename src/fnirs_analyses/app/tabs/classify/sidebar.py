@@ -18,8 +18,8 @@ from fnirs_analyses.app.widgets.labels import SEMIBOLD, label, section_label
 from fnirs_analyses.app.widgets.outlined import PushButton as QPushButton
 from fnirs_analyses.app.widgets.segmented import Segmented
 from fnirs_analyses.session.commands import LoadModel, SetPredictAlways, StopModel
-from fnirs_analyses.session.dataset import dataset_of, model_path, models
-from fnirs_analyses.session.factory import FileSpec
+from fnirs_analyses.session.dataset import model_path, models
+from fnirs_analyses.session.factory import source_dataset
 from fnirs_analyses.session.snapshot import ModelState, Snapshot
 
 
@@ -70,8 +70,7 @@ class ClassifySidebar(QFrame):
         """List the current dataset's models (again when the dataset changed) and show the one in
         use."""
         self._snapshot = snapshot
-        source = self._context.source()
-        dataset = dataset_of(source.path) if isinstance(source, FileSpec) else self._dataset
+        dataset = source_dataset(self._context.source())
         if dataset != self._dataset:
             self._dataset = dataset
             self._names = () if dataset is None else tuple(models(dataset))

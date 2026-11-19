@@ -1,9 +1,10 @@
 """Experiment tab: a setup screen, and a cue screen that sends a trigger on every change.
 
 The run design comes from the dataset's ``stimulus.json`` (``designs.DatasetDesigns``), the cue
-words from its marker map. Start draws the run and plays it (``run.Player``) in this tab or full
-screen on a chosen monitor; the log is written at Start and when the run completes or is aborted
-(Esc, Stop, or the app quitting).
+words from its marker map. Start shows the cue screen, in this tab or full screen on a chosen
+monitor, counts down the seconds set beside it (``run.Countdown``: nothing is sent, Esc or Stop
+cancels), then draws the run and plays it (``run.Player``); the log is written when the run
+starts and when it completes or is aborted (Esc, Stop, or the app quitting).
 
 The trigger stream is the app's (``TabContext.triggers``): this tab opens it, under the name in
 ``stimulus.json``, once the chosen dataset has run designs, and the app closes it when it quits.
@@ -26,13 +27,15 @@ from PySide6.QtWidgets import QApplication, QMessageBox, QStackedWidget, QVBoxLa
 from fnirs_analyses.app.tabs.base import Tab, TabContext
 from fnirs_analyses.app.tabs.experiment.designs import DatasetDesigns
 from fnirs_analyses.app.tabs.experiment.pages import OperatorPage, SetupPage
-from fnirs_analyses.app.tabs.experiment.run import Player
+from fnirs_analyses.app.tabs.experiment.run import Countdown, Player
 from fnirs_analyses.app.tabs.experiment.screen import CuePanel
 from fnirs_analyses.app.tabs.experiment.sidebar import ExperimentSidebar
 from fnirs_analyses.app.views.experiment import (
     OutletState,
     SetupInputs,
     SetupView,
+    countdown_progress_text,
+    countdown_text,
     last_run_text,
     setup_view,
 )
@@ -102,6 +105,7 @@ class ExperimentTab(Tab):
             tick_ms=tick_ms,
             parent=self,
         )
+        self.countdown = Countdown(self._count, clock=clock, tick_ms=tick_ms, parent=self)
         self._status_timer = QTimer(self)
         self._status_timer.setInterval(STATUS_MS)
         self._status_timer.start()
@@ -125,8 +129,8 @@ class ExperimentTab(Tab):
 
     @property
     def running(self) -> bool:
-        """Return whether a run is in progress."""
-        return self.player.running
+        """Return whether a run is counting down or playing."""
+        return self.countdown.running or self.player.running
 
     @property
     def last_run(self) -> str:
@@ -136,25 +140,47 @@ class ExperimentTab(Tab):
     def update_snapshot(self, snapshot: Snapshot) -> None:
         """Hold the snapshot for the recording's state; follow the open source's dataset."""
         self._snapshot = snapshot
-        if not self.player.running:
+        if not self.running:
             self._follow_source()
             self._render()
 
     def showEvent(self, event: QShowEvent) -> None:
         super().showEvent(event)
-        if not self.player.running:
+        if not self.running:
             self._list_datasets()
             self._list_screens()
             self._follow_source()
             self._render()
 
     def start(self) -> None:
-        """Draw the run shown, write its log and play it."""
-        view, outlet, dataset = self._view, self.outlet, self._designs.dataset
-        if view is None or not view.start_enabled or outlet is None or self.player.running:
+        """Show the cue screen, count down the seconds set beside Start, then play the run."""
+        view = self._view
+        if view is None or not view.start_enabled or self.outlet is None or self.running:
             return
-        design = self._designs.config.design(view.design or "")
-        if design is None or dataset is None:
+        self._ended = None
+        self._status_timer.stop()
+        self._show_cues()
+        seconds = self.setup.countdown_seconds.value()
+        if seconds > 0:
+            self.countdown.start(seconds)
+        else:
+            self._play()
+
+    def _play(self) -> None:
+        """Draw the run shown, write its log and play it; back to the setup when it can't."""
+        self._render()  # the setup again, as it is now, after a countdown
+        view, outlet, dataset = self._view, self.outlet, self._designs.dataset
+        design = None if view is None else self._designs.config.design(view.design or "")
+        if (
+            view is None
+            or outlet is None
+            or design is None
+            or dataset is None
+            or not view.start_enabled
+        ):
+            if view is not None:
+                self._context.report(f"The run didn't start: {view.start_note}")
+            self._back_to_setup()
             return
         capture, started, sidebar = self._capture(), self._now(), self.sidebar
         log = RunLog(
@@ -169,18 +195,19 @@ class ExperimentTab(Tab):
             view.steps,
         )
         self._markers_at_start = None if self._snapshot is None else len(self._snapshot.markers)
-        self._ended = None
-        self._status_timer.stop()
-        self._show_cues()
         if not self.player.play(outlet, log, log_path(dataset, capture, started), self._markers):
-            self._close_cues()
+            self._back_to_setup()
 
     def tick(self) -> None:
-        """Show and send every step due by now (the player's timer calls it too)."""
+        """Count down, or show and send every step due by now (their timers call it too)."""
+        self.countdown.tick()
         self.player.tick()
 
     def abort(self) -> None:
-        """End the run now; its log says aborted."""
+        """Cancel the countdown, or end the run now with a log that says aborted."""
+        if self.countdown.running:
+            self.countdown.cancel()
+            self._back_to_setup()
         self.player.stop(LogState.ABORTED)
 
     def shut_down(self) -> None:
@@ -190,6 +217,9 @@ class ExperimentTab(Tab):
         self._context.triggers.close()
 
     def _ask_abort(self) -> None:
+        if self.countdown.running:
+            self.abort()  # nothing was sent, so there is nothing to confirm
+            return
         if not self.player.running:
             return
         answer = QMessageBox.question(
@@ -202,9 +232,16 @@ class ExperimentTab(Tab):
 
     def _run_ended(self, log: RunLog, path: Path) -> None:
         self._ended = _Ended(log, path, self._capture(), self._markers_at_start)
+        self._back_to_setup()
+
+    def _back_to_setup(self) -> None:
         self._close_cues()
         self._status_timer.start()
         self._render()
+
+    def _count(self, seconds_left: int) -> None:
+        self._show(countdown_text(seconds_left))
+        self.operator.progress.setText(countdown_progress_text(seconds_left))
 
     def _show_cues(self) -> None:
         screens = QGuiApplication.screens()
@@ -244,6 +281,7 @@ class ExperimentTab(Tab):
         self.operator.stop_button.clicked.connect(self._ask_abort)
         self.cues.abort_requested.connect(self._ask_abort)
         self.player.ended.connect(self._run_ended)
+        self.countdown.done.connect(self._play)
         self._status_timer.timeout.connect(self._refresh)
 
     def _list_datasets(self) -> None:
@@ -287,7 +325,7 @@ class ExperimentTab(Tab):
         """Open the dataset's trigger stream once it has run designs; another open stream (of a
         dataset without designs) stays open, since a capture may read it."""
         config = self._designs.config
-        if config.designs and not self._designs.error and not self.player.running:
+        if config.designs and not self._designs.error and not self.running:
             self._context.triggers.open(config.trigger_stream)
         self._render()
 
@@ -312,7 +350,7 @@ class ExperimentTab(Tab):
             outlet.send(self.sidebar.test_value.value())
 
     def _refresh(self) -> None:
-        if self.isVisible() and not self.player.running:
+        if self.isVisible() and not self.running:
             self._render()
 
     def _capture(self) -> str | None:
