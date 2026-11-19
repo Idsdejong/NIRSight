@@ -4,7 +4,8 @@ An **evaluation paper**, not a "new classifier" paper. The contribution is a cau
 offline replay equals live processing, used as an instrument to measure **what is left of an fNIRS
 motor-decoding score once the evaluation's shortcuts are removed, and when it appears**: what can be
 decoded from finger tapping, how early, and how much of a score comes from offline evaluation and
-trial order instead of the response. 5 pages, IEEE two-column.
+trial order instead of the response. 5 pages plus references, IEEE two-column: about 3,500 words
+of prose next to three figures and two tables, and only references the text cites.
 
 This is a bachelor project that leads to a conference paper. Every step below feeds a figure, a
 table or a sentence of the paper. Everything else is under [if time allows](#if-time-allows).

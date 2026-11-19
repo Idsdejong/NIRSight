@@ -7,13 +7,14 @@
 \why{The methodological core of an evaluation paper: how a number is earned. Ordered as a
 reader asks: what is held out (P11), how settings are chosen (P12), what we compare against
 (P13), how results are tested (P14).}
-\length{About 0.6 page.}
+\length{About 600 words. Each term is defined here once and used without repeating it elsewhere.}
 \end{plan}
 
 \begin{plan}{P11}{Split and decision time}
 \why{Defines held-out data and decision time, the basis of C2.}
 \contains{Finger-tapping-2025: train on run 1, test on run 2. Own recording: leave one run out,
-so every trial is tested once (90 taps, 90 rests); the split isn't in time order. Trial-locked
+so every trial is tested once (each run's first trial isn't scored; Table~\ref{tab:datasets}
+gives the counts); the split isn't in time order. Trial-locked
 scoring: at $t$ seconds after a trial's onset, the trial takes the latest prediction issued by
 then, for $t$ from $-5$ to 10\,s. The reading rule: before onset no response to the current trial
 exists, so the level there is what the trial order gives, for every scheme on both datasets, and
@@ -49,7 +50,7 @@ all subjects, scored by the mean balanced accuracy over $t$\,=\,1--10\,s, with t
 budget for every model. It is used unchanged for the finger schemes, the comparison regimes and
 the own recording. Its development score is kept, so what the selection itself adds is measured
 (P13).}
-\evidence{M4; L5 \cite{benerradi2023benchnirs}, L4 \cite{yucel2021best}; sweep-plan.md.}
+\evidence{M4; L4 \cite{yucel2021best} (cited once, in P8); sweep-plan.md.}
 \flow{Follows P11. Leads to P13: the regimes we compare the causal result with.}
 \length{5 sentences.}
 \end{plan}
@@ -91,19 +92,19 @@ gain. The fourth shortcut, trial order, was read from the level before onset (Fi
 
 \begin{plan}{P14}{Metrics and statistics}
 \why{Makes every number in Results interpretable and comparable with other BCI papers.}
-\contains{Balanced accuracy, with chance at 50, 50, 33 and 25\,\% for the four schemes. Single
+\contains{Balanced accuracy and its chance levels are in P10; don't repeat them. Single
 numbers: the mean over $t$\,=\,1--10\,s, the values at 3 and 6\,s, and the peak with its time;
 next to a literature number from whole-trial windows, the value at 5--7\,s. Latency: the time to
-peak. An onset (the first $t$ whose interval lies above the level before onset) only on the own
-recording: on finger-tapping-2025 the curve climbs through onset from the previous block's phase
-in the fixed cycle, with no change at $t$\,=\,0 in the model's output or the signal (R12), so an
-onset there would measure the cycle. Finger-tapping-2025: subjects as $n$, the mean with
+peak, not an onset: on finger-tapping-2025 the curve climbs through onset from the previous
+block's phase in the fixed cycle, with no change at $t$\,=\,0 in the model's output or the signal
+(R12, exploratory), so an onset there would measure the cycle. No onset is reported anywhere, so
+it isn't defined. Finger-tapping-2025: subjects as $n$, the mean with
 its 95\,\% CI, paired Wilcoxon tests between regimes and between models, Holm correction within
 each family. Own recording: one subject, so intervals come from a bootstrap over its test trials
 and tests from a permutation of their labels; the smallest accuracy that differs from chance per
 scheme is stated (for the mean over 1--10\,s: 0.54, 0.55, 0.39 and 0.29;
 \texttt{\textbackslash ownChosen...DetectableObjective}).}
-\evidence{R6, R12; \cite{yucel2021best, benerradi2023benchnirs}.}
+\evidence{R6, R12.}
 \flow{Ends the method. Results follow in contribution order.}
 \length{5 sentences.}
 \end{plan}

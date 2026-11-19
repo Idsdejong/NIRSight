@@ -8,7 +8,8 @@
 instrument checked first.}
 \contains{P15 instrument check, P16 C2, P17 C3, P18 C4. Prose interprets the figures; it
 doesn't repeat their numbers.}
-\length{About 1.6 pages including figures.}
+\length{About 700 words of prose, plus F2, T2 and F3. Definitions, the twin-run check and the
+status of selection optimism are stated in Sections II--III and not repeated here.}
 \end{plan}
 
 \begin{plan}{P15}{The instrument works in real time}
@@ -38,8 +39,8 @@ shortcut of C3.}
 \contains{Fig.~\ref{fig:time}, read as the rise above each curve's level before onset. Rest vs
 tap on finger-tapping-2025: below chance before onset and climbing through it (the alternation,
 measured: the previous tap's response peaks about 6.4\,s after it began, and nothing changes at
-onset within 3\,s, R12); its peak at 5\,s for the 22 and 5--7\,s for the six \tbd{values from
-numbers.tex}, and the value at 5--7\,s. The
+onset within 3\,s, R12; one clause here, the evidence is in P14); its peak at 5\,s for the 22
+and 7\,s for the six. The
 sweep's shorter delay doesn't make the curve rise sooner (R10): the response sets the floor.
 The finger schemes on finger-tapping-2025, even with the fixed order to help: none rises
 above its level before onset (R5). Thumb vs other's mean over 1--10\,s is above chance, but it is
@@ -49,8 +50,9 @@ not distinct; the four-class scheme's margin is rest's. With 3--6 training trial
 class, this can't tell no information from too few trials. On the own recording, the answer is the same and weaker: rest vs tap rises above its level
 before onset (0.52 $\to$ 0.63, peak 0.72 at 8\,s), but the matched control stays where it was
 before onset (0.59 and 0.59), so the order explains the rise; its pooled level before onset is
-near chance only because two order effects cancel. No finger scheme rises, and all lie below the
-smallest detectable accuracy (P14); the four-class scheme's margin is again rest's. One
+near chance only because two order effects cancel. No finger scheme rises; thumb vs other and
+the three-group scheme lie below the smallest detectable accuracy (P14), and the four-class
+scheme is just above it, through rest (R6). One
 sentence: on jittered timing the curve peaks later (8\,s) than on the fixed cycle (5\,s).}
 \evidence{F2, C2, R3, R5, R6, R9, R10, R12; L11.}
 \flow{Leads to P17: how much do the other shortcuts add?}
@@ -129,9 +131,8 @@ instead of 5\,s): it flatters latency, not accuracy (R7). Scoring the selection 
 points that 16 subjects can't tell apart from zero (+2.5\,pp, CI $-0.4$ to $+5.3$; from
 \texttt{numbers.tex}, \texttt{\textbackslash sweepSelectionOptimism...}), although development and test rank
 configurations alike.}
-\evidence{T2, R7, R11, R13; L7 \cite{schroeder2025evaluation} (EEG, 19\,pp on average: our
-22\,pp is of the same size, as it expected for slower signals), L26 \cite{waldert2012fnirs} (the
-same direction for zero-phase filtering, untested).}
+\evidence{T2, R7, R11, R13. The comparisons with Schroeder (L7) and Waldert (L26) are made in
+P19, not here.}
 \flow{Leads to P18: within the honest regime, which settings matter?}
 \length{4--5 sentences plus the table.}
 \end{plan}
@@ -175,9 +176,8 @@ optimism, as the chosen configuration's gain over the default on the 16 developm
 \begin{plan}{P18}{Which choices matter}
 \why{Shows C4.}
 \contains{Fig.~\ref{fig:sweep}. Panel a: the spread of test scores over every configuration
-(0.49--0.70, post hoc), whether accuracy trades off against delay, and where the chosen and the
-default configuration sit: the default near the top. Which axes moved the score on development:
-the label delay most. Panel b: the linear models and XGBoost tie; the Riemannian model and
+(post hoc), and where the chosen and the default configuration sit: the default near the top.
+Which axis moved the score most on development: the label delay. Panel b: the linear models and XGBoost tie; the Riemannian model and
 MiniRocket score lower. The check on the own recording, whose timing can't be predicted: the
 choice doesn't beat the default there either (+2.3\,pp, $p$\,=\,0.40; matched $-0.1$\,pp), so
 the sweep found nothing beyond a sensible default on either dataset (R8).}
