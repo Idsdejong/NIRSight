@@ -28,16 +28,15 @@ State that results are pseudo-online (replayed); the live path is checked in P15
 \end{plan}
 
 All results are pseudo-online~\cite{schroeder2025evaluation}, replayed through the session code
-that Section~IV checks against the live path. On the open-access dataset, each subject's model was
-trained on run 1 and tested on run 2. On the varied-order recording, each of the five runs was held
-out once and scored by a model trained on the other four, so every trial was tested once. This
-split is not in time order, since a later run can train the model for an earlier one. At $t$
-seconds after a trial's onset, the trial took the latest prediction whose window had ended by
-then, for $t$ from $-5$ to 10\,s (Fig.~\ref{fig:time}). The values before onset were computed
-offline, since the program predicts only during trials. Before onset no response to the current
-trial exists, so the accuracy over $-5$ to $-1$\,s, called the level before onset, measures what
-the trial order gives. Every curve, for every scheme on both datasets, was therefore read as its
-rise, the mean over 1--10\,s minus the level before onset. For rest vs tap and the four-class
+that Section~\ref{sec:results} checks against the live path. On the open-access dataset, each
+subject's model was trained on run 1 and tested on run 2. On the varied-order recording, each of
+the five runs was held out once and tested by a model trained on the other four. This split is not
+in time order. At $t$ seconds after onset, a trial took the latest prediction whose window had
+ended, for $t$ from $-5$ to 10\,s (Fig.~\ref{fig:time}). The program predicts only during trials,
+so the values before onset were computed offline. Before onset no response to the current trial
+exists, so the accuracy over $-5$ to $-1$\,s, called the level before onset, measures what the
+trial order gives. Every curve was therefore read as its rise, the mean over 1--10\,s minus the
+level before onset. For rest vs tap and the four-class
 scheme on the varied-order recording, the matched control scored the cued rest against the taps
 that follow a tap.
 
@@ -59,10 +58,9 @@ the own recording. Its development score is kept, so what the selection itself a
 One configuration was chosen for all subjects, on rest vs tap, from a sweep of 1256
 configurations that gave every model the same search budget. Every choice was made on run 3 of
 the 16 subjects with three runs, by training on run 1 and scoring run 3, and the reverse.
-Configurations were ranked by their mean balanced accuracy over 1--10\,s. The reported numbers train on run 1 and test on run 2
-of all 22 subjects. No choice saw run 2~\cite{yucel2021best}, and the test was scored once, after
-the choice was committed. Run 3 was recorded after run 2, but no development split contains run 2.
-The chosen configuration was used unchanged for the finger schemes, the comparison regimes and the
+Configurations were ranked by their mean balanced accuracy over 1--10\,s. The reported numbers
+train on run 1 and test on run 2 of all 22 subjects. No choice saw run 2, and the test was scored
+once, after the choice was committed. The chosen configuration was used unchanged for the finger schemes, the comparison regimes and the
 varied-order recording. Its development score was kept to measure what the selection itself adds.
 
 \begin{plan}{P13}{Comparison regimes}
@@ -87,9 +85,9 @@ configuration on rest vs tap (Table~\ref{tab:regimes}). Zero-phase filtering ran
 band-pass forwards and backwards over each whole run. Random k-fold pooled the windows of both runs
 into 10 stratified folds, alone and together with zero-phase filtering, as a typical offline study
 would. Selection optimism is the gain from scoring the chosen configuration on the data that
-chose it. On the 16 development subjects, it was the development score minus the test score, each
-relative to the default configuration. It was pre-specified, but measured on data already seen. Nothing was retuned, so each difference is a lower bound on what a study tuned offline would
-gain. The fourth shortcut, trial order, was read from the level before onset (Fig.~\ref{fig:time}).
+chose it. On the 16 development subjects, it was the development gain over the default
+configuration minus the test gain. It was pre-specified, but measured on data already seen.
+Nothing was retuned, so each difference is a lower bound on what a study tuned offline would gain. The fourth shortcut, trial order, was read from the level before onset (Fig.~\ref{fig:time}).
 
 \begin{plan}{P14}{Metrics and statistics}
 \why{Makes every number in Results interpretable and comparable with other BCI papers.}
@@ -110,21 +108,17 @@ scheme is stated (for the mean over 1--10\,s: 0.54, 0.55, 0.39 and 0.29;
 \length{5 sentences.}
 \end{plan}
 
-Every score was a balanced accuracy, with chance at 50\,\% for rest vs tap and thumb vs other,
-33\,\% for the three-group scheme and 25\,\% for the four-class scheme. Each curve was summarised
-by its mean over 1--10\,s, its values at 3 and 6\,s, and its peak, whose time gives the latency.
-Next to a literature number from whole-trial windows, the value at 5--7\,s is given. An onset,
-the first $t \geq 1$\,s whose 95\,\% bootstrap interval lies above the level before onset, was
-read only on the matched control of the varied-order recording. In an exploratory analysis, rest
-vs tap on the open-access dataset climbs through onset from the previous block's phase in the
-fixed cycle. Neither the model's output nor the signal changes at $t = 0$, so an onset there
-would measure the cycle. On the open-access dataset, subjects were the unit of analysis, and each mean
-is given with its t-based 95\,\% CI. Two-sided Wilcoxon signed-rank tests compared regimes and
-models in pairs, and a scheme's level before onset with chance and its rise with zero. The
-varied-order recording has one subject, so its intervals come from a bootstrap over its test
-trials and its p values from permutation tests on those trials. On both datasets, p values were
-Holm-corrected within each family of tests. The smallest detectable accuracy of a scheme was the
-95th percentile of the permutation null of its mean over 1--10\,s. It is
+Each curve was summarised by its mean over 1--10\,s, its values at 3 and 6\,s, and its peak,
+whose time gives the latency. Next to a literature number from whole-trial windows, the value at
+5--7\,s is given. In an exploratory analysis, rest vs tap on the open-access dataset climbs
+through onset from the previous block's phase in the fixed cycle. Neither the model's output nor
+the signal changes at $t = 0$, so an onset there would measure the cycle. On the open-access
+dataset, subjects were the unit of analysis, and means carry t-based 95\,\% CIs. Two-sided
+Wilcoxon signed-rank tests compared regimes and models in pairs, and a scheme's level before onset
+with chance and its rise with zero. On the varied-order recording, with one subject, intervals
+came from a bootstrap over test trials and p values from permutation tests. On both datasets, p
+values were Holm-corrected within each family of tests. A scheme's smallest detectable accuracy is
+the 95th percentile of the permutation null of its mean over 1--10\,s. It is
 \pct{\ownChosenLOneDetectableObjective} for rest vs tap,
 \pct{\ownChosenLTwoBDetectableObjective} for thumb vs other,
 \pct{\ownChosenLThreeBDetectableObjective} for the three-group scheme and
