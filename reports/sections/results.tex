@@ -27,12 +27,13 @@ marker by a fraction of a sample moves the window grid.}
 \end{plan}
 
 A run of the varied-order recording was streamed over LSL at real-time speed into the program's
-live path, and every sample and marker arrived intact.
-A replay of the live capture gives exactly the live predictions (266 of 266). % typed: live-path-check.md
+live path, from a stand-in for Aurora on the same machine.
+Every sample and marker arrived intact, and a replay of the live capture gives exactly the live % typed: live-path-check.md
+predictions (266 of 266).
 The guarantee concerns the stream the session received, because moving a marker by a fraction of
 a sample moves the window grid.
-Each prediction is issued a median 26\,ms and at most 53\,ms after its sample arrives, which is % typed: live-path-check.md
-negligible against the causal filter's delay of \delayChosenFilter\,s.
+Each prediction is issued a median 26\,ms and at most 53\,ms after its sample arrives, negligible % typed: live-path-check.md
+against the filter's delay of \delayChosenFilter\,s.
 
 \begin{plan}{P16}{What and when}
 \why{The signature result (C2): it answers RQ1 and RQ2 in one figure, and shows the trial-order
@@ -60,24 +61,23 @@ sentence: on jittered timing the curve peaks later (8\,s) than on the fixed cycl
 \length{6--7 sentences plus the figure.}
 \end{plan}
 
-Only rest vs tap rises above its level before onset, on both datasets (Fig.~\ref{fig:time}).
-On the open-access dataset it rises by \pp{\fingersLOneAllRiseMean} for all 22 subjects (in
-percentage points, pp; 95\,\% CI \pp{\fingersLOneAllRiseCiLow} to \pp{\fingersLOneAllRiseCiHigh})
-and peaks at \pct{\fingersLOneAllPeakMean} at \fingersLOneAllPeakTime\,s.
-The good-signal subgroup ($n = 6$) peaks at \pct{\fingersLOneGoodPeakMean} at
-\fingersLOneGoodPeakTime\,s.
-In an exploratory analysis, its climb from well below chance through onset is the previous
-block's phase in the fixed cycle, since neither the model's output nor the signal changes at onset.
+Information stops after rest vs tap on both datasets, and on the varied-order recording rest vs
+tap rises no further than the trial order gives (Fig.~\ref{fig:time}).
+On the open-access dataset rest vs tap rises \pp{\fingersLOneAllRiseMean} above its level before
+onset (95\,\% CI \pp{\fingersLOneAllRiseCiLow} to \pp{\fingersLOneAllRiseCiHigh}) and peaks at
+\pct{\fingersLOneAllPeakMean} at \fingersLOneAllPeakTime\,s.
+The good-signal subgroup peaks at \pct{\fingersLOneGoodPeakMean} at \fingersLOneGoodPeakTime\,s.
+In an exploratory analysis (Section~\ref{sec:evaluation}), the curve's climb from below chance
+through onset is the previous block's phase in the fixed cycle.
 The chosen configuration's shorter total delay (\delayChosenTotal\,s, against
-\delayDefaultTotal\,s for the default configuration) does not make its curve rise sooner, so the
-response sets the floor.
+\delayDefaultTotal\,s for the default) does not make its curve rise sooner, so the response sets
+the floor.
 Even with the fixed finger order to help, no finger scheme rises above its level before onset
 (thumb vs other \pp{\fingersLTwoBAllRiseMean}, the three-group scheme
 \pp{\fingersLThreeBAllRiseMean}; Holm-corrected \pval{\fingersLTwoBAllRiseHolmP} for both).
-Thumb vs other averages \pct{\fingersLTwoBAllObjectiveMean} over 1--10\,s, above chance
-(Holm-corrected \pval{\fingersLTwoBAllObjectiveHolmP}).
-Its curve already holds that level at onset, in windows that end before onset, so the score comes
-from the trial order.
+Thumb vs other averages \pct{\fingersLTwoBAllObjectiveMean} over 1--10\,s (Holm-corrected
+\pval{\fingersLTwoBAllObjectiveHolmP}), but its curve already holds that level at onset, so the
+score comes from the trial order.
 The three-group scheme stays at chance, with its errors between index--middle and ring--little, as
 the overlap of neighbouring fingers predicts~\cite{ejaz2015hand}.
 The thumb is not distinct, however, and is predicted as index--middle
@@ -90,23 +90,18 @@ On the varied-order recording, from one subject, rest vs tap rises from
 \pct{\ownChosenLOneBeforeOnsetMean} before onset to \pct{\ownChosenLOneObjectiveMean} over
 1--10\,s (\pp{\ownChosenLOneRiseMean}; 95\,\% CI \pp{\ownChosenLOneRiseCiLow} to
 \pp{\ownChosenLOneRiseCiHigh}; Holm-corrected \pval{\ownChosenLOneRiseHolmP}).
-The matched control, the cued rest against taps that follow a tap, stays at its level before onset
-(\pct{\ownChosenLOneMatchedBeforeOnsetMean} before, \pct{\ownChosenLOneMatchedObjectiveMean}
-after), so the trial order explains the rise.
-With the run that shares its trial order also left out of training, the rise is
-\pp{\ownTwinOutLOneRiseMean} and the matched control still does not rise.
+The matched control stays at its level before onset (\pct{\ownChosenLOneMatchedBeforeOnsetMean}
+before, \pct{\ownChosenLOneMatchedObjectiveMean} after), so the trial order explains the rise.
 The pooled level before onset lies near chance only because two order effects of opposite sign
 cancel.
 In an exploratory comparison, the curve peaks later on this jittered timing
 (\pct{\ownChosenLOnePeakMean} at \ownChosenLOnePeakTime\,s) than on the fixed cycle
 (\fingersLOneAllPeakTime\,s).
-No finger scheme rises above its level before onset here either.
-Thumb vs other and the three-group scheme stay below the smallest accuracy that differs from
-chance, and the four-class scheme passes it only through rest (recall
-\pct{\ownChosenLThreeRecallRestMean}, thumb \pct{\ownChosenLThreeRecallThumbMean}).
-The finger classes hold 3--6 trials per run on the open-access dataset and 30 per group on the
-varied-order recording. These finger nulls therefore cannot tell absent information from too few
-trials.
+No finger scheme rises here either, and only the four-class scheme passes the smallest accuracy
+that differs from chance, through rest (recall \pct{\ownChosenLThreeRecallRestMean}, thumb
+\pct{\ownChosenLThreeRecallThumbMean}).
+With 3--6 trials per finger class and run on the open-access dataset and 30 per group here, these
+finger nulls cannot tell absent information from too few trials.
 
 \begin{figure*}[!t]
 \centering
@@ -143,9 +138,6 @@ to rest vs tap over causal replay (95\,\% CI \pp{\regimesKFoldGainAllObjectiveCi
 \pp{\regimesKFoldGainAllObjectiveCiHigh}; Holm-corrected \pval{\regimesKFoldGainAllObjectiveHolmP}),
 and every subject gains (Table~\ref{tab:regimes}).
 With zero-phase filtering as well, the gain is \pp{\regimesBothGainAllObjectiveMean}.
-Schroeder et al.~\cite{schroeder2025evaluation} reported a mean gain of 19\,pp for randomised
-k-fold over pseudo-online evaluation with FBCSP-LDA in three EEG n-back datasets.
-They expected slower signals such as fNIRS to be biased more.
 Under k-fold the curve is a step, already at \pct{\regimesKFoldAllAtThreeMean} at 3\,s, before the
 haemodynamic response peaks, and near zero before onset.
 The model therefore reads each window's own block through its overlapping neighbours in the
@@ -155,15 +147,11 @@ Zero-phase filtering alone adds \pp{\regimesZeroPhaseGainAllObjectiveMean} on th
 Holm-corrected \pval{\regimesZeroPhaseGainAllObjectiveHolmP}), with most of its gain early in the
 trial (\pp{\regimesZeroPhaseGainAllAtThreeMean} at 3\,s).
 It moves the curve about 1\,s earlier, so it flatters the latency more than the accuracy. % typed: R7 (the row's claim)
-Waldert et al.~\cite{waldert2012fnirs} noted the same direction in passing, an fNIRS decoding
-curve 3--5\,s earlier at a similar peak, without a test and with different cutoffs.
-Scoring the chosen configuration on the data that chose it (selection optimism) adds
-\pp{\sweepSelectionOptimismObjectiveMean} on the 16 development subjects (95\,\% CI
+Selection optimism adds a small \pp{\sweepSelectionOptimismObjectiveMean} (95\,\% CI
 \pp{\sweepSelectionOptimismObjectiveCiLow} to \pp{\sweepSelectionOptimismObjectiveCiHigh};
-Wilcoxon \pval{\sweepSelectionOptimismObjectiveP}).
-This comparison was pre-specified, but measured on data already seen, and 16 subjects cannot tell
-its gain apart from zero.
-It is a small, uncertain shortcut, and development and test still rank the configurations alike.
+Wilcoxon \pval{\sweepSelectionOptimismObjectiveP}), which the 16 development subjects cannot tell
+apart from zero.
+Development and test still rank the configurations alike.
 
 \begin{table}[!t]
 \centering
@@ -194,11 +182,9 @@ On the open-access dataset's test the chosen configuration ties the default
 Both sit near the top of the spread over every configuration, scored after the choice
 (Fig.~\ref{fig:sweep}a).
 The chosen configuration reaches this accuracy with the shorter total delay.
-On development, the label delay moved the score most, followed by the high-pass cutoff, the
-features, spatial PCA and the filter family.
-The model family matters only at the low end (Fig.~\ref{fig:sweep}b).
-LDA, the linear SVM and XGBoost cannot be told apart from the chosen logistic regression, while
-the Riemannian model and MiniRocket score lower after Holm correction.
+On development, the label delay moved the score most.
+The linear models and XGBoost tie, and only the Riemannian model and MiniRocket score lower after
+Holm correction (Fig.~\ref{fig:sweep}b).
 On the varied-order recording, whose timing a model cannot predict, the chosen configuration
 does not beat the default either (\pp{\ownChosenMinusDefaultLOneObjectiveMean}; 95\,\% CI
 \pp{\ownChosenMinusDefaultLOneObjectiveCiLow} to \pp{\ownChosenMinusDefaultLOneObjectiveCiHigh};
