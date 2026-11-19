@@ -596,7 +596,7 @@ def t2_table(macros: Mapping[str, str], checks: Checks) -> str:
         "\\cmidrule(l){2-4}",
         " & " + " & ".join(f"{header}" for _, header in T2_COLUMNS) + " \\\\",
         "\\midrule",
-        "\\multicolumn{4}{@{}l}{\\emph{Finger-tapping-2025, 22 subjects}} \\\\",
+        "\\multicolumn{4}{@{}l}{\\emph{Open-access dataset, 22 subjects}} \\\\",
     ]
     for label, prefix, difference in T2_REGIMES:
         lines.append(row(label, prefix))
@@ -672,17 +672,17 @@ def draw_f2(ft: Mapping[str, PerSubject], included: set[str]) -> plt.Figure:
         ft_dy, own_dy = F2_LABEL_DY[scheme]
         end = TIMES[-1]
         if scheme == "L1":
-            label(ax, end, everyone.value[-1], "finger-tapping-2025", FT_COLOUR, ft_dy)
-            label(ax, end, mine.value[-1], "own recording", OWN_COLOUR, own_dy)
+            label(ax, end, everyone.value[-1], "Open-access dataset", FT_COLOUR, ft_dy)
+            label(ax, end, mine.value[-1], "Varied-order recording", OWN_COLOUR, own_dy)
         else:
-            label(ax, end, everyone.value[-1], "fixed order", FT_COLOUR, ft_dy)
+            label(ax, end, everyone.value[-1], "open-access", FT_COLOUR, ft_dy)
         if scheme in ("L2b", "L3b"):
-            label(ax, end, mine.value[-1], "own", OWN_COLOUR, own_dy)
+            label(ax, end, mine.value[-1], "varied-order", OWN_COLOUR, own_dy)
         elif scheme == "L3":
             # At the right end the six's thin line runs through the own recording's lines, so
             # they are labelled before onset, where nothing else is above them.
             ax.annotate(
-                "own",
+                "varied-order",
                 (-5.0, mine.value[0]),
                 xytext=(2, 9),
                 textcoords="offset points",
@@ -701,7 +701,7 @@ def draw_f2(ft: Mapping[str, PerSubject], included: set[str]) -> plt.Figure:
     first = axes[0]
     six = group_curve(ft["L1"], included)
     first.annotate(
-        "good six",
+        "good-signal",
         (5.0, six.at(5.0)),
         xytext=(0, 3),
         textcoords="offset points",
