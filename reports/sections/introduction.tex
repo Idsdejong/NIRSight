@@ -23,6 +23,13 @@ early and causally, on data as it arrives.}
 \length{3--4 sentences.}
 \end{plan}
 
+Real-time brain--computer interfaces (BCIs) have been built on functional near-infrared
+spectroscopy (fNIRS)~\cite{luhrs2017turbosatori, robinson2016realtime}, which measures the
+haemodynamic response, the change in cortical blood oxygenation that follows neural activity.
+Zafar and Hong~\cite{zafar2018vector} had to wait about 6--7\,s for this response to detect
+activation, which they judged too slow for online use.
+An fNIRS BCI is therefore useful only if it decides early and causally, from data as they arrive.
+
 \begin{plan}{P2}{Real-time systems report one number, not a time course}
 \why{First gap (G5), and the motivation for C1 and the time axis of C2.}
 \contains{Existing real-time fNIRS systems: Turbo-Satori (real-time GLM plus SVM), Robinson's
@@ -39,6 +46,20 @@ or reports such curves for several label granularities on the same data.}
 \length{4--5 sentences.}
 \end{plan}
 
+Real-time fNIRS decoding has been shown with Turbo-Satori, which combines a recursive general
+linear model (GLM) with SVM classification~\cite{luhrs2017turbosatori}.
+A subject-independent model reached 80\,\% for executed hand movement in one online
+run~\cite{robinson2016realtime}.
+Kalman filters run a GLM~\cite{barker2016realtime} or physiology regression
+online~\cite{ortegamartinez2022kalman}, though the classification after that regression was
+evaluated offline.
+Cui et al.~\cite{cui2010speeded} cut the delay to decode rest vs finger tapping from 4.8 to
+2.4\,s in six subjects, and Waldert et al.~\cite{waldert2012fnirs} gave accuracy against time for
+two hand-movement directions.
+Binary and ternary schemes were compared in fixed windows~\cite{bak2019dataset}, but no fNIRS study
+was found that reports causal accuracy-against-time curves for several label granularities on the
+same data.
+
 \begin{plan}{P3}{What can be decoded: label granularity}
 \why{Motivates the four label schemes of C2 (rest vs tap; thumb vs other; thumb vs index--middle
 vs ring--little; the same plus rest) instead of a 5-finger headline.}
@@ -50,6 +71,13 @@ chance runs out.}
 \flow{Follows P2. The Khan figures set up P4: how were such numbers earned?}
 \length{3--4 sentences.}
 \end{plan}
+
+Finer labels are expected to be harder to decode, because finger representations overlap, with
+the thumb most distinct and neighbouring fingers most alike~\cite{ejaz2015hand}.
+In fNIRS, thumb vs little finger reached 74.9\,\% offline from a 0--2.5\,s window, in 11 subjects
+with six trials per finger~\cite{zafar2018vector, hong2018initialdip}.
+This leaves open at which granularity between rest vs tap and single fingers the information above
+chance runs out.
 
 \begin{plan}{P4}{Published numbers rest on unmeasured choices}
 \why{The gaps behind C3 (G1, G2, G6) and C4 (G3). This is where the paper's critical stance is
@@ -78,6 +106,32 @@ narrowed.}
 \length{6--7 sentences. Phrase the Khan point as a fact about method, not as blame.}
 \end{plan}
 
+Khan et al.~\cite{khan2021fingers} reported 77\,\% for six classes on the dataset used here, with
+zero-phase filtering and no train/test split described.
+Under the strict evaluation of BenchNIRS~\cite{benerradi2023benchnirs}, a motor dataset with a
+reported 70.4\,\%~\cite{bak2019dataset} gave 44.4\,\%.
+In EEG, random k-fold inflates accuracy~\cite{white2023kfold}, by 19 percentage points (pp) on
+average over pseudo-online evaluation for one classifier~\cite{schroeder2025evaluation}, and the
+two evaluations rank algorithms differently~\cite{carrara2024pseudoonline}.
+fNIRS studies report offline and pseudo-online accuracy side by side~\cite{shin2018pseudoonline},
+but no fNIRS study was found that compares random k-fold, block-wise and pseudo-online evaluation
+of the same causal pipeline on the same data.
+Zero-phase filtering was seen in passing to move a decoding curve 3--5\,s
+earlier~\cite{waldert2012fnirs}, but no fNIRS study was found that tests its effect on accuracy
+and timing against a causal pipeline with the same cutoffs.
+In MEG and EEG, accuracy above chance before onset signals an error in preprocessing or
+cross-validation~\cite{grootswagers2017decoding}, and sequence or block structure alone can produce
+above-chance decoding~\cite{abdoun2026noevidence, li2021perils, mumford2014design}.
+Some fNIRS decoding windows start before onset~\cite{waldert2012fnirs, bogler2014decoding}, but no
+fNIRS study was found that uses accuracy before onset to measure what trial order and slow drift
+give alone.
+For tests on evoked responses, 38 teams analysing the same data varied mainly through bad-data
+handling, response modelling and statistics~\cite{yucel2025fresh}, and filters were compared
+within the GLM~\cite{pinti2019filtering}.
+For decoding, filter and physiology-removal choices change accuracy~\cite{khan2020filters,
+fischer2026density, vonluhmann2020glm}, but no fNIRS study was found that measures their effect on
+accuracy and latency together under causal processing.
+
 \begin{plan}{P5}{Contributions}
 \why{States what the paper delivers, in the order of P2--P4.}
 \contains{One framing sentence (an evaluation study, not a new classifier: what is left of a score
@@ -91,3 +145,16 @@ and models, scored on accuracy and delay. C1's bullet ends with the program's re
 \flow{Ends the Introduction. Section~II starts building C1.}
 \length{About 7 lines including bullets. No layout sentence.}
 \end{plan}
+
+This evaluation study measures what remains of a decoding score once the shortcuts of offline
+evaluation are removed.
+\begin{itemize}
+\item A causal pipeline whose replay equals live processing, in an open-source program
+(repository: \tbd{repository URL}).
+\item Accuracy against time since onset for four label granularities, read as the rise above the
+level before onset, on 22 subjects with a fixed finger order and one subject with a varied order.
+\item What zero-phase filtering, random k-fold, scoring a selection on the data that chose it, and
+trial order add to a score over causal replay.
+\item A sweep over preprocessing, features and models that scores each choice on accuracy and
+delay.
+\end{itemize}
