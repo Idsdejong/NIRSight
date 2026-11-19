@@ -14,6 +14,13 @@ the record's tables as Markdown, and writes into ``<record>``:
   each group), ``curve.csv`` (the mean curve of the overall choice and the default) and
   ``specification.csv`` (every configuration's mean test and development objective and its total
   delay, F3a), and ``numbers.tex`` for the paper.
+- Post hoc, with the test: ``selection-optimism.csv`` (per development subject and pool, each
+  chosen configuration and its default on development and on the test, the gains and the
+  optimism, the development gain minus the test gain) and ``signal-quality.csv`` (the test
+  objective of the overall choice and the default, per subject, in the included group or the
+  other). For the overall pool the default is the program's, for each model's pool that model's
+  first configuration. The values at 3 and 6 s are the overall pool's only and need the
+  development curves of ``sweep_develop_curves`` (``develop-curves-two``) and ``curves.csv``.
 
 The default is the program's: the first configuration of the first model (LDA). Its test
 objective comes from ``objectives.csv``; its values at 3 and 6 s and its curve need ``curves.csv``,
@@ -40,8 +47,16 @@ from tools.experiments.results import (
     read_chosen,
     read_objectives,
 )
-from tools.experiments.subject_statistics import holm, paired_comparison, summarize
+from tools.experiments.subject_statistics import (
+    bootstrap_interval,
+    holm,
+    mann_whitney_test,
+    paired_comparison,
+    summarize,
+    wilcoxon_test,
+)
 from tools.experiments.sweep_dataset import DATASETS, grids
+from tools.experiments.sweep_develop_curves import CURVES_TWO_FILE, OUT_FOLDER
 
 DEVELOP_FOLDER = "develop"
 TEST_FOLDER = "test"
@@ -49,6 +64,18 @@ OVERALL = "overall"
 DEFAULT = "default"
 ALL = "all"
 INCLUDED = "included"
+OTHER = "other"
+SELECTION_FILE = "selection-optimism.csv"
+QUALITY_FILE = "signal-quality.csv"
+QUANTITIES = {
+    "chosen_dev": "Chosen, development",
+    "default_dev": "Default, development",
+    "dev_gain": "Development gain",
+    "chosen_test": "Chosen, test",
+    "default_test": "Default, test",
+    "test_gain": "Test gain",
+    "optimism": "Optimism",
+}
 METRICS = {"objective": None, "t3": 3.0, "t6": 6.0}
 METRIC_WORDS = {"objective": "Objective", "t3": "AtThree", "t6": "AtSix"}  # LaTeX: letters only
 CURVE_SECONDS = np.arange(-5.0, 11.0)
@@ -101,7 +128,17 @@ def main(arguments: Sequence[str] | None = None) -> int:
     write_csv(record / "comparisons.csv", comparisons)
     write_csv(record / "curve.csv", curve)
     write_csv(record / "specification.csv", specification)
-    write_numbers(record / "numbers.tex", record, numbers(comparisons))
+    dev_curves = develop_curves(record / OUT_FOLDER / CURVES_TWO_FILE, dev)
+    selection = selection_rows(
+        pools, default, defaults, dev, tested, settings["subjects"], dev_curves, curves,
+        default_curves,
+    )  # fmt: skip
+    quality = quality_rows(pools[OVERALL], default, tested, subjects, included)
+    write_csv(record / SELECTION_FILE, selection)
+    write_csv(record / QUALITY_FILE, quality)
+    write_numbers(
+        record / "numbers.tex", record, numbers(comparisons) + post_hoc_numbers(selection)
+    )
 
     print("\n## Test\n")
     print(summary_table(summary))
@@ -111,6 +148,15 @@ def main(arguments: Sequence[str] | None = None) -> int:
     print(curve_table(curve))
     print()
     print(specification_text(specification))
+
+    print("\n## Post hoc\n")
+    print(selection_table(selection))
+    print()
+    print(optimism_text(selection))
+    print()
+    print(model_optimism_table(selection))
+    print()
+    print(quality_table(quality))
     return 0
 
 
@@ -474,6 +520,238 @@ def numbers(comparisons) -> list[NamedNumber]:
         for number in found
         if number.file != "comparisons.csv" or number.where["comparison"] in names
     ]
+
+
+def develop_curves(path: Path, dev) -> dict[tuple[str, str], dict[str, dict[float, float]]] | None:
+    """Return each configuration's development curve per subject, the mean over its splits, from
+    ``sweep_develop_curves``'s file: {(model, id): {subject: {t: BA}}}; None without the file.
+
+    Raise ``ValueError`` when a subject's curve doesn't give its objective in ``dev``.
+    """
+    if not path.is_file():
+        return None
+    found: dict[tuple[str, str], dict[str, dict[str, dict[float, float]]]] = defaultdict(
+        lambda: defaultdict(lambda: defaultdict(dict))
+    )
+    for row in read_rows(path):
+        if row["round"] == ROUND:
+            key = (row["model"], row["configuration"])
+            found[key][row["subject"]][row["split"]][float(row["t_seconds"])] = float(
+                row["balanced_accuracy"]
+            )
+    curves = {}
+    for key, subjects in found.items():
+        curves[key] = {}
+        for subject, splits in subjects.items():
+            times = sorted(next(iter(splits.values())))
+            curves[key][subject] = {
+                t: float(np.mean([c[t] for c in splits.values()])) for t in times
+            }
+            objective = np.mean([curves[key][subject][t] for t in np.arange(1.0, 11.0)])
+            if not np.isclose(objective, dev[key][subject], atol=1e-12):
+                raise ValueError(f"{key} {subject}: development curve and objective differ")
+    return curves
+
+
+def selection_rows(
+    pools, default, defaults, dev, tested, subjects, dev_curves, curves, default_curves
+):
+    """Return, per pool and development subject, the chosen configuration and its default on
+    development (the mean of the subject's splits) and on the test, the gains (chosen minus
+    default) and the optimism (development gain minus test gain), on the objective; the overall
+    pool also at 3 and 6 s when both curves are there."""
+    rows = []
+    for pool, chosen in pools.items():
+        reference = default if pool == OVERALL else (chosen[0], defaults[chosen[0]])
+        values = {"objective": (dev[chosen], dev[reference], tested[chosen], tested[reference])}
+        if pool == OVERALL and dev_curves is not None and default_curves is not None:
+            for metric, t in METRICS.items():
+                if t is not None:
+                    values[metric] = tuple(
+                        {s: curve[s][t] for s in subjects}
+                        for curve in (
+                            dev_curves[chosen], dev_curves[reference], curves[pool], default_curves
+                        )
+                    )  # fmt: skip
+        for metric, (chosen_dev, default_dev, chosen_test, default_test) in values.items():
+            for subject in subjects:
+                dev_gain = chosen_dev[subject] - default_dev[subject]
+                test_gain = chosen_test[subject] - default_test[subject]
+                rows.append(
+                    {
+                        "pool": pool,
+                        "model": chosen[0],
+                        "configuration": chosen[1],
+                        "default_model": reference[0],
+                        "default_configuration": reference[1],
+                        "metric": metric,
+                        "subject": subject,
+                        "chosen_dev": chosen_dev[subject],
+                        "default_dev": default_dev[subject],
+                        "dev_gain": dev_gain,
+                        "chosen_test": chosen_test[subject],
+                        "default_test": default_test[subject],
+                        "test_gain": test_gain,
+                        "optimism": dev_gain - test_gain,
+                    }
+                )
+    return rows
+
+
+def quality_rows(overall, default, tested, subjects, included):
+    """Return the test objective of the overall choice and of the default per subject, with the
+    subject's group: the included ones (good signal) or the other."""
+    return [
+        {
+            "pool": pool,
+            "model": key[0],
+            "configuration": key[1],
+            "subject": subject,
+            "group": INCLUDED if subject in included else OTHER,
+            "objective": tested[key][subject],
+        }
+        for pool, key in ((OVERALL, overall), (DEFAULT, default))
+        for subject in subjects
+    ]
+
+
+def _column(rows, column, **where) -> np.ndarray:
+    return np.array(
+        [row[column] for row in rows if all(row[key] == value for key, value in where.items())]
+    )
+
+
+def _mean_ci(values: np.ndarray, signed: bool = False) -> str:
+    found = summarize(values)
+    sign = "+" if signed else ""
+    return f"{found.mean:{sign}.3f} ({found.ci_low:{sign}.3f} to {found.ci_high:{sign}.3f})"
+
+
+def selection_table(rows) -> str:
+    metrics = [m for m in METRICS if any(r["pool"] == OVERALL and r["metric"] == m for r in rows)]
+    names = {"objective": "Mean over 1–10 s", "t3": "t = 3 s", "t6": "t = 6 s"}
+    n = len(_column(rows, "optimism", pool=OVERALL, metric="objective"))
+    lines = [
+        f"The overall choice against the program's default, the {n} development subjects; mean "
+        "(t-based 95 % CI). Gains are chosen minus default; the optimism is the development gain "
+        "minus the test gain:\n",
+        "| | " + " | ".join(names[m] for m in metrics) + " |",
+        "|---|" + "---|" * len(metrics),
+    ]
+    for quantity, label in QUANTITIES.items():
+        signed = quantity.endswith("gain") or quantity == "optimism"
+        cells = [_mean_ci(_column(rows, quantity, pool=OVERALL, metric=m), signed) for m in metrics]
+        lines.append(f"| {label} | " + " | ".join(cells) + " |")
+    return "\n".join(lines)
+
+
+def optimism_text(rows) -> str:
+    values = _column(rows, "optimism", pool=OVERALL, metric="objective")
+    found = summarize(values)
+    interval = bootstrap_interval(values, SEED)
+    return (
+        f"Optimism of the overall choice, mean over t = 1–10 s, n = {found.n}: {found.mean:+.3f}, "
+        f"t 95 % CI {found.ci_low:+.3f} to {found.ci_high:+.3f}, bootstrap 95 % CI "
+        f"{interval.low:+.3f} to {interval.high:+.3f}, Wilcoxon two-sided "
+        f"p = {wilcoxon_test(values).p_value:.3f}."
+    )
+
+
+def model_optimism_table(rows) -> str:
+    lines = [
+        "Each model's chosen configuration against that model's default, the development "
+        "subjects, mean over t = 1–10 s; mean (t-based 95 % CI):\n",
+        "| Pool | Chosen | Default | Development gain | Test gain | Optimism |",
+        "|---|---|---|---|---|---|",
+    ]
+    pools = [p for p in dict.fromkeys(r["pool"] for r in rows) if p != OVERALL]
+    for pool in pools:
+        found = [r for r in rows if r["pool"] == pool and r["metric"] == "objective"]
+        cells = [
+            _mean_ci(_column(found, q), signed=True) for q in ("dev_gain", "test_gain", "optimism")
+        ]
+        lines.append(
+            f"| {pool} | `{found[0]['configuration']}` | `{found[0]['default_configuration']}` | "
+            + " | ".join(cells)
+            + " |"
+        )
+    return "\n".join(lines)
+
+
+def quality_table(rows) -> str:
+    lines = [
+        "Test objective (mean over t = 1–10 s) of the included subjects against the other ones; "
+        "mean (t-based 95 % CI), Mann–Whitney two-sided:\n",
+        "| Pool | Included | Other | Difference | p |",
+        "|---|---|---|---:|---:|",
+    ]
+    for pool in dict.fromkeys(r["pool"] for r in rows):
+        good = _column(rows, "objective", pool=pool, group=INCLUDED)
+        other = _column(rows, "objective", pool=pool, group=OTHER)
+        lines.append(
+            f"| {pool} | n = {len(good)}: {_mean_ci(good)} | n = {len(other)}: {_mean_ci(other)} | "
+            f"{good.mean() - other.mean():+.3f} | {mann_whitney_test(good, other).p_value:.3f} |"
+        )
+    return "\n".join(lines)
+
+
+def post_hoc_numbers(selection) -> list[NamedNumber]:
+    """Return the post hoc numbers: the overall choice's selection optimism on each metric there
+    is, with the tests on the objective, and the included subjects against the other ones."""
+    found = []
+    metrics = dict.fromkeys(r["metric"] for r in selection if r["pool"] == OVERALL)
+    for metric in metrics:
+        where = {"pool": OVERALL, "metric": metric}
+        for quantity in QUANTITIES:
+            for column in ("mean", "ci_low", "ci_high"):
+                found.append(
+                    NamedNumber(
+                        f"sweepSelection{_letters(quantity)}{METRIC_WORDS[metric]}"
+                        f"{_letters(column)}",
+                        SELECTION_FILE,
+                        where,
+                        quantity,
+                        column,
+                    )
+                )
+    for statistic, word in (
+        ("bootstrap_low", "BootstrapLow"),
+        ("bootstrap_high", "BootstrapHigh"),
+        ("wilcoxon_p", "P"),
+    ):
+        found.append(
+            NamedNumber(
+                f"sweepSelectionOptimismObjective{word}",
+                SELECTION_FILE,
+                {"pool": OVERALL, "metric": "objective"},
+                "optimism",
+                statistic,
+            )
+        )
+    for pool, pool_word in ((OVERALL, "Chosen"), (DEFAULT, "Default")):
+        for group, group_word in ((INCLUDED, "Good"), (OTHER, "Other")):
+            for column in ("mean", "ci_low", "ci_high"):
+                found.append(
+                    NamedNumber(
+                        f"sweepQuality{pool_word}{group_word}{_letters(column)}",
+                        QUALITY_FILE,
+                        {"pool": pool, "group": group},
+                        "objective",
+                        column,
+                    )
+                )
+        for statistic, word in (("difference", "Difference"), ("mann_whitney_p", "P")):
+            found.append(
+                NamedNumber(
+                    f"sweepQuality{pool_word}{word}",
+                    QUALITY_FILE,
+                    {"pool": pool, "group": INCLUDED},
+                    "objective",
+                    statistic,
+                    versus={"pool": pool, "group": OTHER},
+                )
+            )
+    return found
 
 
 def _letters(column: str) -> str:

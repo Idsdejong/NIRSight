@@ -47,6 +47,17 @@ class WilcoxonResult:
 
 
 @dataclass(frozen=True, slots=True)
+class MannWhitneyResult:
+    """A two-sided Mann–Whitney U test of two groups of subjects: their sizes, U of the first and
+    p."""
+
+    n_first: int
+    n_second: int
+    statistic: float
+    p_value: float
+
+
+@dataclass(frozen=True, slots=True)
 class PairedComparison:
     """``first − second`` per subject.
 
@@ -122,6 +133,21 @@ def wilcoxon_test(values: Sequence[float] | np.ndarray) -> WilcoxonResult:
         return WilcoxonResult(len(array), 0.0, 1.0)
     result = stats.wilcoxon(array, zero_method="wilcox", alternative="two-sided")
     return WilcoxonResult(len(array), float(result.statistic), float(result.pvalue))
+
+
+def mann_whitney_test(
+    first: Sequence[float] | np.ndarray, second: Sequence[float] | np.ndarray
+) -> MannWhitneyResult:
+    """Return the two-sided Mann–Whitney U test of two independent groups, such as two subgroups
+    of subjects.
+
+    scipy's ``method="auto"``: the exact distribution when a group has fewer than 8 values and no
+    value is tied, else the normal approximation with its tie and continuity corrections. Raise
+    ``ValueError`` when a group has fewer than two values.
+    """
+    a, b = _values(first), _values(second)
+    result = stats.mannwhitneyu(a, b, alternative="two-sided", method="auto")
+    return MannWhitneyResult(len(a), len(b), float(result.statistic), float(result.pvalue))
 
 
 def paired_comparison(

@@ -203,6 +203,99 @@ Mean balanced accuracy against time since onset:
 
 Specification curve, 1256 configurations, mean test objective over all subjects: min 0.489, median 0.572, max 0.696; Pearson r between development and test means 0.94.
 
+## Post hoc: selection optimism and signal quality
+
+**Both analyses are post hoc and exploratory.** Neither was in the plan; both were chosen after
+the development and test results above had been read. They feed the paper as steps 2b and 7 of
+the [order of work](../paper-structure.md#order-of-work). No choice changes.
+
+- **Commands:** `uv run --extra riemann python -m tools.experiments.sweep_develop_curves --record reports/experiments/data/rq4-sweep-finger-tapping --n-jobs 8`,
+  then `uv run python -m tools.experiments.sweep_report --record reports/experiments/data/rq4-sweep-finger-tapping`
+- **Run:** 2026-11-19 at `9ed58ee`. The tree held uncommitted report text, no code, so
+  `develop-curves-two/settings.json` says dirty.
+- **Data:** `develop-curves-two/` (the two configurations' development curves),
+  `selection-optimism.csv` and `signal-quality.csv`; the paper's numbers are the
+  `\sweepSelection…` and `\sweepQuality…` lines of `numbers.tex`.
+
+**Development curves, scored again.** The development record keeps only objectives, so its values
+at 3 and 6 s were gone. `sweep_develop_curves` scored the overall choice (`047b7c4010`) and the
+program's default (`d97983d73e`) again on the 32 development splits. It used the sweep's code
+and the development record's settings: splits cut for the whole grid's 10 s, seed 0, five replays.
+All 64 objectives equal `develop/objectives.csv` exactly, and the five replayed pairs matched.
+
+### Selection optimism (step 2b)
+
+This is the shortcut of scoring the chosen configuration on the data that chose it. It is
+measured on the 16 development subjects, the only ones with both a development and a test score.
+Development scores run 3 and the test run 2, so each stage is read relative to the default on the
+same split:
+
+- the **development gain** is the chosen minus the default on development, the mean of a
+  subject's two splits, as selection averaged them;
+- the **test gain** is the same on the test (run 1 → 2);
+- the **optimism** is the development gain minus the test gain, per subject.
+
+The default is the program's (LDA's first configuration), so the overall choice's development
+gain is 3.4 pp. The 3.9 pp quoted above is against logistic regression's own default (0.671).
+
+- **The gain is a third of what development showed.** On development the choice is +0.034 above
+  the default (t CI +0.015 to +0.053). On the test the same 16 show +0.010 (−0.021 to +0.040).
+  The optimism is +0.025 (t CI −0.004 to +0.053, bootstrap −0.002 to +0.050, Wilcoxon
+  p = 0.13; positive for 9 of the 16). The direction is the expected one, but with 16 subjects
+  it isn't distinguishable from 0.
+- **At 3 and 6 s** (descriptive) the optimism is +0.051 and +0.036. On the test the choice is at
+  or below the default there (−0.014 and −0.002).
+- **Per model** (context only, not for the paper): the linear models and MiniRocket lose
+  2–4 pp of their development gain on the test. The other four keep it (optimism −0.007 to
+  +0.004): their development gains of 4.5–5.6 pp hold on the test.
+
+The overall choice against the program's default, the 16 development subjects; mean (t-based 95 % CI). Gains are chosen minus default; the optimism is the development gain minus the test gain:
+
+| | Mean over 1–10 s | t = 3 s | t = 6 s |
+|---|---|---|---|
+| Chosen, development | 0.710 (0.646 to 0.773) | 0.719 (0.647 to 0.792) | 0.810 (0.728 to 0.892) |
+| Default, development | 0.676 (0.621 to 0.731) | 0.682 (0.618 to 0.746) | 0.776 (0.696 to 0.856) |
+| Development gain | +0.034 (+0.015 to +0.053) | +0.037 (+0.005 to +0.070) | +0.034 (+0.013 to +0.056) |
+| Chosen, test | 0.694 (0.625 to 0.763) | 0.769 (0.703 to 0.834) | 0.764 (0.656 to 0.873) |
+| Default, test | 0.685 (0.626 to 0.743) | 0.783 (0.727 to 0.839) | 0.766 (0.672 to 0.861) |
+| Test gain | +0.010 (-0.021 to +0.040) | -0.014 (-0.075 to +0.047) | -0.002 (-0.042 to +0.038) |
+| Optimism | +0.025 (-0.004 to +0.053) | +0.051 (-0.017 to +0.120) | +0.036 (-0.012 to +0.085) |
+
+Optimism of the overall choice, mean over t = 1–10 s, n = 16: +0.025, t 95 % CI -0.004 to +0.053, bootstrap 95 % CI -0.002 to +0.050, Wilcoxon two-sided p = 0.130.
+
+Each model's chosen configuration against that model's default, the development subjects, mean over t = 1–10 s; mean (t-based 95 % CI):
+
+| Pool | Chosen | Default | Development gain | Test gain | Optimism |
+|---|---|---|---|---|---|
+| lda | `1e800e36b8` | `d97983d73e` | +0.030 (+0.014 to +0.047) | +0.006 (-0.024 to +0.037) | +0.024 (-0.004 to +0.052) |
+| logistic | `047b7c4010` | `d65a0f1d83` | +0.039 (+0.021 to +0.057) | +0.011 (-0.013 to +0.034) | +0.028 (-0.000 to +0.057) |
+| svm | `7d0a12a554` | `d65a0f1d83` | +0.037 (+0.021 to +0.053) | -0.000 (-0.023 to +0.023) | +0.037 (+0.012 to +0.062) |
+| xgboost | `23e435b687` | `83954d1189` | +0.046 (+0.019 to +0.073) | +0.042 (+0.018 to +0.066) | +0.004 (-0.023 to +0.030) |
+| rbf_svm | `0cb08bf6b9` | `9249f2a977` | +0.051 (+0.031 to +0.072) | +0.048 (+0.029 to +0.068) | +0.003 (-0.023 to +0.029) |
+| knn | `e7f25fa9d1` | `cd596893dc` | +0.056 (+0.025 to +0.087) | +0.064 (+0.020 to +0.107) | -0.007 (-0.049 to +0.034) |
+| riemann | `db7ca0112d` | `1df5a87a5b` | +0.045 (+0.000 to +0.090) | +0.045 (-0.002 to +0.092) | +0.000 (-0.041 to +0.041) |
+| minirocket | `25759f4a1a` | `c45c884064` | +0.033 (+0.010 to +0.056) | +0.011 (-0.019 to +0.042) | +0.022 (-0.017 to +0.060) |
+
+### Signal quality (step 7)
+
+The six good-signal subjects (the inclusion rule fixed in advance, see Plan) against the other
+16, on the test's 22, under the overall choice and under the default. The rule was fixed before
+the data; comparing the two groups was chosen after. Under the default some scores are tied, so
+the Mann–Whitney p comes from the normal approximation with tie correction; under the choice it
+is exact.
+
+- **The six score higher under both configurations:** by 14.3 pp under the choice (p = 0.021) and
+  10.4 pp under the default (p = 0.020).
+- This doesn't show that signal quality causes the difference (see R2 in the
+  [evidence map](../evidence-map.md)). There is no second multi-subject dataset to confirm it on.
+
+Test objective (mean over t = 1–10 s) of the included subjects against the other ones; mean (t-based 95 % CI), Mann–Whitney two-sided:
+
+| Pool | Included | Other | Difference | p |
+|---|---|---|---:|---:|
+| overall | n = 6: 0.777 (0.718 to 0.837) | n = 16: 0.634 (0.572 to 0.696) | +0.143 | 0.021 |
+| default | n = 6: 0.748 (0.687 to 0.810) | n = 16: 0.644 (0.592 to 0.695) | +0.104 | 0.020 |
+
 ## Deviations
 
 - **A refine round and a delay tie-breaker, added after the screen's development run.** The plan

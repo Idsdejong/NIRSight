@@ -10,6 +10,7 @@ from tools.experiments.subject_statistics import (
     against_chance,
     bootstrap_interval,
     holm,
+    mann_whitney_test,
     paired_comparison,
     summarize,
     wilcoxon_test,
@@ -62,6 +63,27 @@ def test_wilcoxon_with_nothing_but_zeros_finds_no_difference() -> None:
     found = wilcoxon_test([0.0, 0.0, 0.0])
 
     assert (found.statistic, found.p_value) == (0.0, 1.0)
+
+
+def test_the_mann_whitney_test_is_exact_for_small_groups_without_ties() -> None:
+    # Every value of the first above every value of the second: of the 35 ways to pick which 3 of
+    # 7 ranks are the first's, one is as extreme each way, p = 2 / 35; U counts all 3 × 4 pairs.
+    found = mann_whitney_test([0.9, 0.8, 0.7], [0.1, 0.2, 0.3, 0.4])
+
+    assert (found.n_first, found.n_second) == (3, 4)
+    assert found.statistic == 12.0
+    assert found.p_value == pytest.approx(2 / 35)
+
+
+def test_the_mann_whitney_test_with_ties_is_the_corrected_normal_approximation() -> None:
+    first, second = [0.7, 0.7, 0.6], [0.6, 0.5, 0.4, 0.5]
+
+    found = mann_whitney_test(first, second)
+
+    expected = stats.mannwhitneyu(first, second, method="asymptotic", use_continuity=True)
+    assert found.p_value == pytest.approx(expected.pvalue)
+    with pytest.raises(ValueError, match="two or more values; got 1"):
+        mann_whitney_test([0.5], second)
 
 
 def test_a_paired_comparison_is_per_subject_whatever_the_order() -> None:

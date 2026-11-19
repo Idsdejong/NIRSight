@@ -1,0 +1,532 @@
+{
+  "format": "fnirs-analyses/experiment-settings",
+  "version": 2,
+  "commit": "9ed58ee7dd64979b8ffdf21bb44e740e0930f318",
+  "dirty": true,
+  "exploratory": true,
+  "dataset": "finger-tapping-2025",
+  "regime": "causal",
+  "seed": 0,
+  "times_seconds": [
+    -5.0,
+    -4.0,
+    -3.0,
+    -2.0,
+    -1.0,
+    0.0,
+    1.0,
+    2.0,
+    3.0,
+    4.0,
+    5.0,
+    6.0,
+    7.0,
+    8.0,
+    9.0,
+    10.0,
+    11.0,
+    12.0,
+    13.0,
+    14.0,
+    15.0
+  ],
+  "objective_seconds": [
+    1.0,
+    10.0
+  ],
+  "calibration": {
+    "longest_window_seconds": 10.0,
+    "end_rule": "the whole training run"
+  },
+  "subjects": [
+    "02",
+    "04",
+    "05",
+    "06",
+    "08",
+    "09",
+    "10",
+    "11",
+    "13",
+    "14",
+    "16",
+    "17",
+    "20",
+    "21",
+    "22",
+    "24"
+  ],
+  "splits": [
+    {
+      "subject": "02",
+      "name": "run-1-to-3",
+      "train": "sub-02_task-tapping_run-01_nirs.snirf",
+      "train_until_seconds": null,
+      "test": "sub-02_task-tapping_run-03_nirs.snirf"
+    },
+    {
+      "subject": "02",
+      "name": "run-3-to-1",
+      "train": "sub-02_task-tapping_run-03_nirs.snirf",
+      "train_until_seconds": null,
+      "test": "sub-02_task-tapping_run-01_nirs.snirf"
+    },
+    {
+      "subject": "04",
+      "name": "run-1-to-3",
+      "train": "sub-04_task-tapping_run-01_nirs.snirf",
+      "train_until_seconds": null,
+      "test": "sub-04_task-tapping_run-03_nirs.snirf"
+    },
+    {
+      "subject": "04",
+      "name": "run-3-to-1",
+      "train": "sub-04_task-tapping_run-03_nirs.snirf",
+      "train_until_seconds": null,
+      "test": "sub-04_task-tapping_run-01_nirs.snirf"
+    },
+    {
+      "subject": "05",
+      "name": "run-1-to-3",
+      "train": "sub-05_task-tapping_run-01_nirs.snirf",
+      "train_until_seconds": null,
+      "test": "sub-05_task-tapping_run-03_nirs.snirf"
+    },
+    {
+      "subject": "05",
+      "name": "run-3-to-1",
+      "train": "sub-05_task-tapping_run-03_nirs.snirf",
+      "train_until_seconds": null,
+      "test": "sub-05_task-tapping_run-01_nirs.snirf"
+    },
+    {
+      "subject": "06",
+      "name": "run-1-to-3",
+      "train": "sub-06_task-tapping_run-01_nirs.snirf",
+      "train_until_seconds": null,
+      "test": "sub-06_task-tapping_run-03_nirs.snirf"
+    },
+    {
+      "subject": "06",
+      "name": "run-3-to-1",
+      "train": "sub-06_task-tapping_run-03_nirs.snirf",
+      "train_until_seconds": null,
+      "test": "sub-06_task-tapping_run-01_nirs.snirf"
+    },
+    {
+      "subject": "08",
+      "name": "run-1-to-3",
+      "train": "sub-08_task-tapping_run-01_nirs.snirf",
+      "train_until_seconds": null,
+      "test": "sub-08_task-tapping_run-03_nirs.snirf"
+    },
+    {
+      "subject": "08",
+      "name": "run-3-to-1",
+      "train": "sub-08_task-tapping_run-03_nirs.snirf",
+      "train_until_seconds": null,
+      "test": "sub-08_task-tapping_run-01_nirs.snirf"
+    },
+    {
+      "subject": "09",
+      "name": "run-1-to-3",
+      "train": "sub-09_task-tapping_run-01_nirs.snirf",
+      "train_until_seconds": null,
+      "test": "sub-09_task-tapping_run-03_nirs.snirf"
+    },
+    {
+      "subject": "09",
+      "name": "run-3-to-1",
+      "train": "sub-09_task-tapping_run-03_nirs.snirf",
+      "train_until_seconds": null,
+      "test": "sub-09_task-tapping_run-01_nirs.snirf"
+    },
+    {
+      "subject": "10",
+      "name": "run-1-to-3",
+      "train": "sub-10_task-tapping_run-01_nirs.snirf",
+      "train_until_seconds": null,
+      "test": "sub-10_task-tapping_run-03_nirs.snirf"
+    },
+    {
+      "subject": "10",
+      "name": "run-3-to-1",
+      "train": "sub-10_task-tapping_run-03_nirs.snirf",
+      "train_until_seconds": null,
+      "test": "sub-10_task-tapping_run-01_nirs.snirf"
+    },
+    {
+      "subject": "11",
+      "name": "run-1-to-3",
+      "train": "sub-11_task-tapping_run-01_nirs.snirf",
+      "train_until_seconds": null,
+      "test": "sub-11_task-tapping_run-03_nirs.snirf"
+    },
+    {
+      "subject": "11",
+      "name": "run-3-to-1",
+      "train": "sub-11_task-tapping_run-03_nirs.snirf",
+      "train_until_seconds": null,
+      "test": "sub-11_task-tapping_run-01_nirs.snirf"
+    },
+    {
+      "subject": "13",
+      "name": "run-1-to-3",
+      "train": "sub-13_task-tapping_run-01_nirs.snirf",
+      "train_until_seconds": null,
+      "test": "sub-13_task-tapping_run-03_nirs.snirf"
+    },
+    {
+      "subject": "13",
+      "name": "run-3-to-1",
+      "train": "sub-13_task-tapping_run-03_nirs.snirf",
+      "train_until_seconds": null,
+      "test": "sub-13_task-tapping_run-01_nirs.snirf"
+    },
+    {
+      "subject": "14",
+      "name": "run-1-to-3",
+      "train": "sub-14_task-tapping_run-01_nirs.snirf",
+      "train_until_seconds": null,
+      "test": "sub-14_task-tapping_run-03_nirs.snirf"
+    },
+    {
+      "subject": "14",
+      "name": "run-3-to-1",
+      "train": "sub-14_task-tapping_run-03_nirs.snirf",
+      "train_until_seconds": null,
+      "test": "sub-14_task-tapping_run-01_nirs.snirf"
+    },
+    {
+      "subject": "16",
+      "name": "run-1-to-3",
+      "train": "sub-16_task-tapping_run-01_nirs.snirf",
+      "train_until_seconds": null,
+      "test": "sub-16_task-tapping_run-03_nirs.snirf"
+    },
+    {
+      "subject": "16",
+      "name": "run-3-to-1",
+      "train": "sub-16_task-tapping_run-03_nirs.snirf",
+      "train_until_seconds": null,
+      "test": "sub-16_task-tapping_run-01_nirs.snirf"
+    },
+    {
+      "subject": "17",
+      "name": "run-1-to-3",
+      "train": "sub-17_task-tapping_run-01_nirs.snirf",
+      "train_until_seconds": null,
+      "test": "sub-17_task-tapping_run-03_nirs.snirf"
+    },
+    {
+      "subject": "17",
+      "name": "run-3-to-1",
+      "train": "sub-17_task-tapping_run-03_nirs.snirf",
+      "train_until_seconds": null,
+      "test": "sub-17_task-tapping_run-01_nirs.snirf"
+    },
+    {
+      "subject": "20",
+      "name": "run-1-to-3",
+      "train": "sub-20_task-tapping_run-01_nirs.snirf",
+      "train_until_seconds": null,
+      "test": "sub-20_task-tapping_run-03_nirs.snirf"
+    },
+    {
+      "subject": "20",
+      "name": "run-3-to-1",
+      "train": "sub-20_task-tapping_run-03_nirs.snirf",
+      "train_until_seconds": null,
+      "test": "sub-20_task-tapping_run-01_nirs.snirf"
+    },
+    {
+      "subject": "21",
+      "name": "run-1-to-3",
+      "train": "sub-21_task-tapping_run-01_nirs.snirf",
+      "train_until_seconds": null,
+      "test": "sub-21_task-tapping_run-03_nirs.snirf"
+    },
+    {
+      "subject": "21",
+      "name": "run-3-to-1",
+      "train": "sub-21_task-tapping_run-03_nirs.snirf",
+      "train_until_seconds": null,
+      "test": "sub-21_task-tapping_run-01_nirs.snirf"
+    },
+    {
+      "subject": "22",
+      "name": "run-1-to-3",
+      "train": "sub-22_task-tapping_run-01_nirs.snirf",
+      "train_until_seconds": null,
+      "test": "sub-22_task-tapping_run-03_nirs.snirf"
+    },
+    {
+      "subject": "22",
+      "name": "run-3-to-1",
+      "train": "sub-22_task-tapping_run-03_nirs.snirf",
+      "train_until_seconds": null,
+      "test": "sub-22_task-tapping_run-01_nirs.snirf"
+    },
+    {
+      "subject": "24",
+      "name": "run-1-to-3",
+      "train": "sub-24_task-tapping_run-01_nirs.snirf",
+      "train_until_seconds": null,
+      "test": "sub-24_task-tapping_run-03_nirs.snirf"
+    },
+    {
+      "subject": "24",
+      "name": "run-3-to-1",
+      "train": "sub-24_task-tapping_run-03_nirs.snirf",
+      "train_until_seconds": null,
+      "test": "sub-24_task-tapping_run-01_nirs.snirf"
+    }
+  ],
+  "replayed": [
+    [
+      "08",
+      "run-1-to-3",
+      "L1-logistic-047b7c4010"
+    ],
+    [
+      "08",
+      "run-3-to-1",
+      "L1-lda-d97983d73e"
+    ],
+    [
+      "11",
+      "run-3-to-1",
+      "L1-lda-d97983d73e"
+    ],
+    [
+      "14",
+      "run-3-to-1",
+      "L1-logistic-047b7c4010"
+    ],
+    [
+      "20",
+      "run-3-to-1",
+      "L1-lda-d97983d73e"
+    ]
+  ],
+  "constants": {
+    "stage": "develop",
+    "grid": "refine",
+    "development": "reports/experiments/data/rq4-sweep-finger-tapping/develop",
+    "configurations": "the overall choice and the program's default",
+    "longest_window_seconds_of_the_grid": 10.0,
+    "reproduces_objectives": true
+  },
+  "configurations": [
+    {
+      "id": "047b7c4010",
+      "scheme": "L1",
+      "model": "logistic",
+      "values": {
+        "filter": "butterworth",
+        "low_pass_hz": 0.2,
+        "high_pass": 0.02,
+        "order": 2,
+        "method": "standard",
+        "common_average": "off",
+        "cbsi": "off",
+        "quality": "dataset",
+        "window_seconds": 4.0,
+        "delay_seconds": 0.0,
+        "measures": "hbo+hbr",
+        "features": "mean+slope",
+        "kept": "all",
+        "spatial_pca": 0,
+        "setting": "C-1"
+      },
+      "factory": "logistic_regression",
+      "parameters": {
+        "logisticregression__C": 1.0
+      },
+      "inner_grid": {},
+      "classes": [
+        {
+          "name": "rest",
+          "labels": [
+            "rest"
+          ]
+        },
+        {
+          "name": "tapping",
+          "labels": [
+            "thumb",
+            "index",
+            "middle",
+            "ring",
+            "little"
+          ]
+        }
+      ],
+      "preset": {
+        "format": "fnirs-analyses/preset",
+        "version": 2,
+        "name": "Sweep: filter butterworth, low_pass_hz 0.2, high_pass 0.02, order 2, method standard, common_average off, cbsi off",
+        "stages": [
+          {
+            "kind": "optical_density",
+            "method": "standard",
+            "enabled": true,
+            "params": {}
+          },
+          {
+            "kind": "beer_lambert",
+            "method": "standard",
+            "enabled": true,
+            "params": {
+              "extinction": "prahl",
+              "dpf": {
+                "760": 6.0,
+                "850": 6.0
+              }
+            }
+          },
+          {
+            "kind": "butterworth",
+            "method": "standard",
+            "enabled": true,
+            "params": {
+              "low_hz": 0.02,
+              "high_hz": 0.2,
+              "order": 2
+            }
+          }
+        ]
+      },
+      "baseline_rule": {
+        "kind": "baseline_markers"
+      },
+      "processing_sample_rate_hz": null,
+      "window": {
+        "window_seconds": 4.0,
+        "step_seconds": 1.0,
+        "delay_seconds": 0.0
+      },
+      "tap": "filtered",
+      "measures": [
+        "hbo",
+        "hbr"
+      ],
+      "features": [
+        "mean",
+        "slope"
+      ],
+      "thresholds": {
+        "sci_good": 0.8,
+        "sci_bad": 0.6,
+        "cv_check_percent": 7.5,
+        "cv_bad_percent": 15.0
+      },
+      "group_delay_seconds": 1.9147904875607737
+    },
+    {
+      "id": "d97983d73e",
+      "scheme": "L1",
+      "model": "lda",
+      "values": {
+        "filter": "butterworth",
+        "low_pass_hz": 0.2,
+        "high_pass": 0.01,
+        "order": 2,
+        "method": "standard",
+        "common_average": "off",
+        "cbsi": "off",
+        "quality": "dataset",
+        "window_seconds": 10.0,
+        "delay_seconds": 0.0,
+        "measures": "hbo+hbr",
+        "features": "mean+slope",
+        "kept": "all",
+        "spatial_pca": 0,
+        "setting": "shrinkage-auto"
+      },
+      "factory": "shrinkage_lda",
+      "parameters": {
+        "lineardiscriminantanalysis__shrinkage": "auto"
+      },
+      "inner_grid": {},
+      "classes": [
+        {
+          "name": "rest",
+          "labels": [
+            "rest"
+          ]
+        },
+        {
+          "name": "tapping",
+          "labels": [
+            "thumb",
+            "index",
+            "middle",
+            "ring",
+            "little"
+          ]
+        }
+      ],
+      "preset": {
+        "format": "fnirs-analyses/preset",
+        "version": 2,
+        "name": "Reference",
+        "stages": [
+          {
+            "kind": "optical_density",
+            "method": "standard",
+            "enabled": true,
+            "params": {}
+          },
+          {
+            "kind": "beer_lambert",
+            "method": "standard",
+            "enabled": true,
+            "params": {
+              "extinction": "prahl",
+              "dpf": {
+                "760": 6.0,
+                "850": 6.0
+              }
+            }
+          },
+          {
+            "kind": "butterworth",
+            "method": "standard",
+            "enabled": true,
+            "params": {
+              "low_hz": 0.01,
+              "high_hz": 0.2,
+              "order": 2
+            }
+          }
+        ]
+      },
+      "baseline_rule": {
+        "kind": "baseline_markers"
+      },
+      "processing_sample_rate_hz": null,
+      "window": {
+        "window_seconds": 10.0,
+        "step_seconds": 1.0,
+        "delay_seconds": 0.0
+      },
+      "tap": "filtered",
+      "measures": [
+        "hbo",
+        "hbr"
+      ],
+      "features": [
+        "mean",
+        "slope"
+      ],
+      "thresholds": {
+        "sci_good": 0.8,
+        "sci_bad": 0.6,
+        "cv_check_percent": 7.5,
+        "cv_bad_percent": 15.0
+      },
+      "group_delay_seconds": 1.6171175413213228
+    }
+  ]
+}
