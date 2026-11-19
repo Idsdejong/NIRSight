@@ -676,7 +676,21 @@ def draw_f2(ft: Mapping[str, PerSubject], included: set[str]) -> plt.Figure:
             label(ax, end, mine.value[-1], "own recording", OWN_COLOUR, own_dy)
         else:
             label(ax, end, everyone.value[-1], "fixed order", FT_COLOUR, ft_dy)
+        if scheme in ("L2b", "L3b"):
             label(ax, end, mine.value[-1], "own", OWN_COLOUR, own_dy)
+        elif scheme == "L3":
+            # At the right end the six's thin line runs through the own recording's lines, so
+            # they are labelled before onset, where nothing else is above them.
+            ax.annotate(
+                "own",
+                (-5.0, mine.value[0]),
+                xytext=(2, 9),
+                textcoords="offset points",
+                ha="left",
+                va="bottom",
+                color=OWN_COLOUR,
+                fontsize=7,
+            )
         ax.set_title(TITLES[scheme], loc="left", linespacing=1.0)
         ax.set_xlim(-5, 10)
         ax.set_xticks([-5, 0, 5, 10])
@@ -696,13 +710,13 @@ def draw_f2(ft: Mapping[str, PerSubject], included: set[str]) -> plt.Figure:
         color=FT_COLOUR,
         fontsize=7,
     )
-    for ax, scheme in ((axes[0], "L1"), (axes[3], "L3")):
+    # (panel, scheme, t, offset in points): over the matched line, clear of the other lines.
+    for ax, scheme, x, dy in ((axes[0], "L1", -2.0, 4), (axes[3], "L3", -1.5, 10)):
         matched = own[f"{scheme} matched"]
-        x = -2.0
         ax.annotate(
             "matched",
-            (x, matched.at(x)),
-            xytext=(0, 4),
+            (x, matched.at(x) if x in matched.t else float(np.interp(x, matched.t, matched.value))),
+            xytext=(0, dy),
             textcoords="offset points",
             ha="center",
             va="bottom",
@@ -823,9 +837,10 @@ def draw_f3(
     bottom.spines["left"].set_visible(False)
     bottom.set_ylim(-0.6, positions[-1] + 0.6)
     bottom.set_xlabel("Difference from the choice")
+    # Top right, level with "(b)" and above the rows, so it touches no CI.
     bottom.text(
         1.0,
-        0.02,
+        1.0,
         "filled, *: Holm $p$ < 0.05",
         transform=bottom.transAxes,
         ha="right",
