@@ -49,3 +49,5 @@ report.*
 build/
 dist/
 *.egg-info/
+
+writing-style.md

@@ -30,6 +30,15 @@
 \input{experiments/data/own-recording-schemes/numbers.tex}
 \input{figures/numbers.tex}
 
+% --- The macros' fractions, printed for the prose (writing-style.md, rule 18) -------------------
+\usepackage{siunitx}
+% \pct{\macro}: a fraction as a percentage with one decimal (0.673 -> 67.3 %)
+\newcommand{\pct}[1]{\num[round-mode=places,round-precision=1]{\fpeval{100*(#1)}}\,\%}
+% \pp{\macro}: a difference of fractions as signed percentage points (0.222 -> +22.2 pp)
+\newcommand{\pp}[1]{\num[round-mode=places,round-precision=1,print-implicit-plus]{\fpeval{100*(#1)}}\,pp}
+% \pval{\macro}: p < 0.001, or p = the macro's value
+\newcommand{\pval}[1]{\ifdim#1pt<0.001pt $p<0.001$\else $p=#1$\fi}
+
 % --- Plan mode ----------------------------------------------------------------------------------
 
 \newif\ifplan
