@@ -24,12 +24,12 @@ checked source gives a 5--7\,s peak or covers naseer2015review, so neither is us
 \length{3--4 sentences.}
 \end{plan}
 
-Real-time brain--computer interfaces (BCIs) have been built on functional near-infrared
-spectroscopy (fNIRS)~\cite{luhrs2017turbosatori, robinson2016realtime}, which measures the
+Real-time brain--computer interfaces (BCIs) can be used with functional near-infrared
+spectroscopy (fNIRS)~\cite{luhrs2017turbosatori, robinson2016realtime}. This technique measures the
 haemodynamic response, the change in cortical blood oxygenation that follows neural activity.
-Zafar and Hong~\cite{zafar2018vector} had to wait about 6--7\,s for this response to detect
+Zafar and Hong~\cite{zafar2018vector} reported a 6--7\,s delay to detect
 activation, which they judged too slow for online use.
-An fNIRS BCI is therefore useful only if it decides early and causally, from data as they arrive.
+An fNIRS BCI is therefore useful only if it decides early and causally, from data as it arrives.
 
 \begin{plan}{P2}{Real-time systems report one number, not a time course}
 \why{First gap (G5), and the motivation for C1 and the time axis of C2.}
@@ -72,7 +72,7 @@ Finer labels are expected to be harder to decode, because finger representations
 the thumb most distinct and neighbouring fingers most alike~\cite{ejaz2015hand}.
 In fNIRS, thumb vs little finger reached 74.9\,\% offline from a 0--2.5\,s window, in 11 subjects
 with six trials per finger~\cite{zafar2018vector, hong2018initialdip}.
-This leaves open at which granularity between rest vs tap and single fingers the information above
+Literature has not yet explored at which granularity between rest vs tap and single fingers the information above
 chance runs out.
 
 \begin{plan}{P4}{Published numbers rest on unmeasured choices}
@@ -102,16 +102,21 @@ narrowed.}
 \length{6--7 sentences. Phrase the Khan point as a fact about method, not as blame.}
 \end{plan}
 
-Khan et al.~\cite{khan2021fingers} reported 77\,\% for six classes on the dataset used here, with
+Khan et al.~\cite{khan2021fingers} reported 77\,\% accuracy for six classes on the dataset used here, using XGBoost with
 zero-phase filtering and no train/test split described.
 Strict evaluation gave 44.4\,\%~\cite{benerradi2023benchnirs} on a motor dataset reported at
 70.4\,\%~\cite{bak2019dataset}.
-In EEG, random k-fold inflates accuracy~\cite{white2023kfold}, by 19 percentage points (pp) on
+% Improve clairity and flow between ideas
+
+In EEG, random k-fold inflates accuracy~\cite{white2023kfold} by 19 percentage points (pp) on
 average over pseudo-online evaluation for one classifier~\cite{schroeder2025evaluation}.
 Offline evaluation also reorders algorithms~\cite{carrara2024pseudoonline}.
 fNIRS studies report both side by side~\cite{shin2018pseudoonline},
-but none was found that compares random k-fold, block-wise and pseudo-online evaluation of one
+but no study was found that compares random k-fold, block-wise, and pseudo-online evaluation of one
 causal pipeline on the same data.
+Neither random k-fold nor zero-phase filtering is possible in a live session: k-fold trains on
+data recorded after the test window, and zero-phase filtering needs samples after the one it
+filters.
 Zero-phase filtering moved one decoding curve 3--5\,s earlier, noted in
 passing~\cite{waldert2012fnirs}, but no fNIRS study was found that tests its effect on accuracy and
 timing against a causal pipeline with the same cutoffs.
@@ -120,11 +125,12 @@ preprocessing or cross-validation~\cite{grootswagers2017decoding}, and trial str
 above-chance decoding~\cite{abdoun2026noevidence, li2021perils, mumford2014design}.
 Some fNIRS decoding windows start before onset~\cite{waldert2012fnirs, bogler2014decoding}, but none
 was found that uses that accuracy to measure what trial order and slow drift give alone.
+% Slow drift required?
 
 Preprocessing choices also change results.
 When 38 teams tested evoked responses on the same data, their results diverged mainly through
-bad-data handling, response modelling and statistics~\cite{yucel2025fresh}.
-Filter and physiology-removal choices change decoding accuracy~\cite{khan2020filters,
+how bad-quality data were handled, response modelling and statistics~\cite{yucel2025fresh}.
+Filter choices change decoding accuracy~\cite{khan2020filters,
 fischer2026density, vonluhmann2020glm}, but no fNIRS study was found that measures their effect on
 accuracy and latency together under causal processing.
 
@@ -145,7 +151,7 @@ and models, scored on accuracy and delay. C1's bullet ends with the program's re
 This evaluation study measures what remains of a decoding score without the shortcuts of offline
 evaluation.
 \begin{itemize}
-\item An open-source causal pipeline whose replay equals live processing (repository: github.com/Idsdejong/NIRSight).
+\item An open-source causal pipeline whose replay equals live processing (repository: \url{github.com/Idsdejong/NIRSight}).
 \item Accuracy against time since onset for four label granularities, read as the rise above the
 level before onset, on 22 subjects with a fixed order and one with a varied order.
 \item What zero-phase filtering, random k-fold, scoring a selection on its own data, and trial

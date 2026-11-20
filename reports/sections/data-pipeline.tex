@@ -80,8 +80,7 @@ exists only offline, since a live session has no marker for it.}
 
 The varied-order recording is the only data here with a varied finger order and unpredictable
 timing, and its one subject is one of the authors.
-A NIRSport2 recorded it through Aurora, NIRx's acquisition software, on the open-access dataset's
-48 pairs.
+A NIRSport2 recorded it through Aurora, NIRx's acquisition software, with the same 48 channel arrangement as open access dataset.
 Its taps and cued rests (10\,s of keeping the hand still) came in shuffled order, and no condition
 followed itself.
 The first trial of each run was not scored.
@@ -123,9 +122,10 @@ In live use, Aurora 2025.2.6 streams raw light intensities over the Lab Streamin
 the program's experiment screen sends each trigger over LSL to both Aurora and the session.
 The session captures the stream as SNIRF (the standard fNIRS file format) in a Brain Imaging Data
 Structure (BIDS) dataset, and a replay feeds a recording to the same session in 0.25\,s packets.
-Every stage is causal and tested to give identical output for one chunk, many chunks or a prefix,
+Every stage is causal and tested to give identical output for one chunk, many chunks, or a prefix,
 and a captured stream replays to exactly the live samples, markers and predictions.
 A model never scores the span of a recording it was trained on.
+%Improve for non-technical readers
 
 \begin{figure}[!t]
 \centering
@@ -157,8 +157,8 @@ over its mean in the initial rest, the baseline).
 The modified Beer--Lambert law converted OD to changes in oxygenated and deoxygenated haemoglobin
 (HbO and HbR), with Prahl's extinction coefficients and a differential pathlength factor of 6.
 A causal Butterworth band-pass in second-order sections then filtered each channel one sample at a
-time, so no stage read a later sample.
-Quality flags came from the baseline alone and were frozen at its end, and a pair flagged bad was
+time, so no stage reads a later sample.
+Quality flags came from the baseline period alone and were frozen at its end, and a pair flagged bad was
 read as missing and filled with its training mean.
 Every learned step was fitted on training data only, as everything learned must stay inside the
 training set~\cite{yucel2021best}.
@@ -214,6 +214,7 @@ in Table~\ref{tab:datasets}.}
 \end{plan}
 
 Four label schemes ask questions from coarse to fine, starting with rest vs tap on all trials
+% Just stick to the granularities wording here used in introduction, also move rephrase "ask questions"
 (Table~\ref{tab:datasets}).
 The finger schemes are thumb vs other and thumb vs index--middle vs ring--little (the three-group
 scheme) on the tap trials, and the four-class scheme, which adds rest to the three finger groups.
@@ -222,7 +223,7 @@ and neighbouring fingers overlap most~\cite{ejaz2015hand}, and it ends at four c
 could use.
 Thumb vs other and the three-group scheme leave rest out, so their scores can't come from rest,
 and the four-class scheme's recall per class shows what rest adds.
-Classes are unequal, so every score is a balanced accuracy, the mean of the recalls of the
+Some classes are unequal, so every score is a balanced accuracy, the mean of the recalls of the
 classes.
 The finger schemes and the varied-order recording use class weights.
 Rest vs tap on the open-access dataset keeps the sweep's unweighted fit.

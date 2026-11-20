@@ -28,8 +28,8 @@ marker by a fraction of a sample moves the window grid.}
 
 A run of the varied-order recording was streamed over LSL at real-time speed into the program's
 live path, from a stand-in for Aurora on the same machine.
-Every sample and marker arrived intact, and a replay of the live capture gives exactly the live % typed: live-path-check.md
-predictions (266 of 266).
+A replay of the live capture gives exactly the live % typed: live-path-check.md
+predictions (266 of 266). % Rephrase to better convey the point of this section
 The guarantee concerns the stream the session received, because moving a marker by a fraction of
 a sample moves the window grid.
 Each prediction is issued a median 26\,ms and at most 53\,ms after its sample arrives, negligible % typed: live-path-check.md
@@ -146,9 +146,9 @@ Development and test still rank the configurations alike.
 
 \begin{table}[!t]
 \centering
-\caption{Rest vs tap under each evaluation shortcut. Upper block: the open-access dataset, all 22
-subjects, each shortcut and its paired difference from causal replay. Lower block: selection
-optimism, as the chosen configuration's gain over the default on the 16 development subjects.}
+\caption{Rest vs tap under each evaluation shortcut. Top: balanced accuracy on the open-access
+dataset (22 subjects). Middle: each shortcut's paired gain over causal replay. Bottom: selection
+optimism, the chosen configuration's gain over the default on the 16 development subjects.}
 \label{tab:regimes}
 \input{tables/t2-regimes.tex}
 \end{table}
