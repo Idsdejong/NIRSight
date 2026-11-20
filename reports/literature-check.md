@@ -881,7 +881,7 @@ Metadata from Crossref (`api.crossref.org/works/<doi>`, checked 2026-11-19), exc
 `mumford2014design` is already in the bib and isn't repeated.
 
 ```bibtex
-% --- L22: primary study behind the 74.9 % ---------------------------------------------------
+% L22: primary study behind the 74.9 %
 
 @article{zafar2018vector,
   author  = {Zafar, Amad and Hong, Keum-Shik},
@@ -894,7 +894,7 @@ Metadata from Crossref (`api.crossref.org/works/<doi>`, checked 2026-11-19), exc
   doi     = {10.1142/S0129065718500314},
 }
 
-% --- G6: pre-onset decoding and temporal structure ------------------------------------------
+% G6: pre-onset decoding and temporal structure
 
 @article{grootswagers2017decoding,
   author  = {Grootswagers, Tijl and Wardle, Susan G. and Carlson, Thomas A.},

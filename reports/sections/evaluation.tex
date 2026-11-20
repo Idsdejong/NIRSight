@@ -69,8 +69,9 @@ the own recording. Its development score is kept, so what the selection itself a
 \end{plan}
 
 One configuration was chosen for all subjects, on rest vs tap, from a sweep of 1256
-configurations that gave every model the same search budget. Every choice was made on run 3 of
-the 16 subjects with three runs, by training on run 1 and scoring run 3, and the reverse.
+configurations that gave every model the same search budget. For the 16 subjects with three runs, 
+each configuration was evaluated twice: first with run 1 for training and run 3 for validation, then 
+with their roles reversed. Run 2 was reserved for testing after configuration selection.
 Configurations were ranked by their mean balanced accuracy over 1--10\,s. No choice saw run 2, the
 test run, which was scored once, after the choice was committed. The chosen configuration was used
 for the finger schemes, the comparison regimes and the varied-order recording, changed only by the

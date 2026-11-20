@@ -28,23 +28,32 @@
 \usepackage[most]{tcolorbox}
 \usepackage[hidelinks]{hyperref}
 
-% --- The experiments' numbers, generated from their records' data (never typed by hand) --------
+% The experiments' numbers, generated from their records' data (never typed by hand)
 \input{experiments/data/rq4-sweep-finger-tapping/numbers.tex}
 \input{experiments/data/offline-regimes-rest-vs-tap/numbers.tex}
 \input{experiments/data/finger-schemes-fixed-order/numbers.tex}
 \input{experiments/data/own-recording-schemes/numbers.tex}
 \input{figures/numbers.tex}
 
-% --- The macros' fractions, printed for the prose (writing-style.md, rule 18) -------------------
+% The macros' fractions, printed for the prose (writing-style.md, rule 18)
 \usepackage{siunitx}
+% Numbers in the surrounding text's font, size and weight (Times, bold in the abstract), not in
+% the math font
+\sisetup{mode=match, propagate-math-font=true, reset-math-version=false,
+  reset-text-family=false, reset-text-series=false, reset-text-shape=false,
+  text-family-to-math=true, text-series-to-math=true}
+% \pctn{\macro}: a fraction as a percentage with one decimal, no unit (0.673 -> 67.3)
+\newcommand{\pctn}[1]{\num[round-mode=places,round-precision=1]{\fpeval{100*(#1)}}}
+% \ppn{\macro}: a difference of fractions as signed percentage points, no unit (0.222 -> +22.2)
+\newcommand{\ppn}[1]{\num[round-mode=places,round-precision=1,print-implicit-plus]{\fpeval{100*(#1)}}}
 % \pct{\macro}: a fraction as a percentage with one decimal (0.673 -> 67.3 %)
-\newcommand{\pct}[1]{\num[round-mode=places,round-precision=1]{\fpeval{100*(#1)}}\,\%}
+\newcommand{\pct}[1]{\pctn{#1}\,\%}
 % \pp{\macro}: a difference of fractions as signed percentage points (0.222 -> +22.2 pp)
-\newcommand{\pp}[1]{\num[round-mode=places,round-precision=1,print-implicit-plus]{\fpeval{100*(#1)}}\,pp}
+\newcommand{\pp}[1]{\ppn{#1}\,pp}
 % \pval{\macro}: p < 0.001, or p = the macro's value
 \newcommand{\pval}[1]{\ifdim#1pt<0.001pt $p<0.001$\else $p=#1$\fi}
 
-% --- Plan mode ----------------------------------------------------------------------------------
+% Plan mode
 
 \newif\ifplan
 % \plantrue
@@ -85,13 +94,12 @@
 
 \title{What Can Causal fNIRS Decode During Finger Tapping, and When?}
 
-\author{\IEEEauthorblockN{Ids de Jong}
-\IEEEauthorblockA{European Project Semester, OsloMet -- Oslo Metropolitan University\\
+\author{\IEEEauthorblockN{Ids de Jong, Lorenz Jung, Karin Pereyra, Sara Sand, Justin Yarger}
+\IEEEauthorblockA{European Project Semester, Oslo Metropolitan University\\
 Oslo, Norway}}
 
 \maketitle
 
-% =================================================================================================
 \ifplan
 \begin{table*}[!t]
 \centering
@@ -114,29 +122,22 @@ Throughout: all 22 subjects, with the six of good signal next to them (M1, R2) &
 \end{table*}
 \fi
 
-% =================================================================================================
 \input{sections/abstract}
 
 \begin{IEEEkeywords}
 fNIRS, brain-computer interface, real-time, causal processing, motor execution, evaluation
 \end{IEEEkeywords}
 
-% =================================================================================================
 \input{sections/introduction}
 
-% =================================================================================================
 \input{sections/data-pipeline}
 
-% =================================================================================================
 \input{sections/evaluation}
 
-% =================================================================================================
 \input{sections/results}
 
-% =================================================================================================
 \input{sections/discussion}
 
-% =================================================================================================
 \bibliographystyle{IEEEtran}
 \bibliography{references}
 
