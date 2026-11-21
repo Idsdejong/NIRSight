@@ -12,8 +12,8 @@
 open-access dataset (all 22 subjects): causal replay, with its 95\,\% CI band, zero-phase
 filtering, random $k$-fold and both. (b) Trial order under causal replay: the open-access dataset
 (all 22 subjects with their band; thin line, the good-signal subgroup), the predictable-order
-recording (bootstrap 95\,\% band over trials) with its matched control (open squares), and the
-balanced-order recording. Shaded: before onset, where no response to the current trial exists yet.
+recording (bootstrap 95\,\% band over trials) with its matched control (open squares), the
+balanced-order recording, and the own subject's fixed-order recording. Shaded: before onset, where no response to the current trial exists yet.
 Dashed: chance.}
 \label{fig:time}
 \end{figure*}
@@ -35,7 +35,8 @@ all 67 runs (our own events.tsv check); rest and tapping alternate in 10\,s bloc
 22 subjects with two runs; the good-signal subgroup and its rule, $n = 6$. Point to
 Table~\ref{tab:datasets}.}
 \evidence{T1, M1; \cite{khan2026dataset, khan2021fingers}; finger-tapping-2025's events.tsv.}
-\flow{Leads to P9: the two recordings that loosen the order and the timing.}
+\flow{Leads to P9: the own subject's recordings, which repeat this design and then loosen the
+timing and the order.}
 \length{5 sentences plus the table.}
 \end{plan}
 
@@ -54,31 +55,34 @@ The scalp coupling index is the correlation of the two wavelengths in the cardia
 
 \begin{table}[!t]
 \centering
-\caption{The three designs}
+\caption{The open-access dataset and the own subject's three recordings}
 \label{tab:datasets}
 \input{tables/t1-datasets.tex}
 \end{table}
 
 \begin{plan}{P9}{The own recordings}
-\why{The middle and last rungs of the ladder: the same subject in a predictable and a balanced
-order, so the comparison changes the order and the cued rests it needs.}
-\contains{One subject, one of the authors; NIRSport2 through Aurora with the same montage; 5 runs
-of 18 taps, 10\,s trials, rests of 12--20\,s. Predictable order: 9 cued rests a run, no condition
-twice in a row, so every cued rest follows a tap. Balanced order: 12 cued rests a run, repeats
-allowed. Rest is the cued rest plus the late rest; the program schedules every rest, so a live
-session knows when a late rest starts. A late rest always follows a cued rest, hence the extra
-cued rests: a cued rest precedes 60.2\,\% of the rests and 56.3\,\% of the taps. Bad pairs per run
-against the subgroup's limit of 2 (2--4 in the predictable-order recording). Informed consent.}
+\why{The own subject's rungs of the ladder: the fixed design again, then a predictable and a
+balanced order. The fixed-order recording ties the open-access pattern to the design rather than
+the dataset; predictable to balanced changes the order and the cued rests it needs.}
+\contains{One subject, one of the authors; NIRSport2 through Aurora with the same montage.
+Predictable and balanced order: 5 runs of 18 taps, 10\,s trials, rests of 12--20\,s. Predictable
+order: 9 cued rests a run, no condition twice in a row, so every cued rest follows a tap. Balanced
+order: 12 cued rests a run, repeats allowed. Rest is the cued rest plus the late rest; the program
+schedules every rest, so a live session knows when a late rest starts. A late rest always follows
+a cued rest, hence the extra cued rests: a cued rest precedes 60.2\,\% of the rests and 56.3\,\% of
+the taps. Fixed order: 3 runs of the open-access design right after the balanced runs, cap on,
+rest the 10\,s rest. Bad pairs per run against the subgroup's limit of 2 (2--4 in the
+predictable-order recording). Informed consent.}
 \evidence{T1, R17, M9; own-recording-protocol.md, own-recording-protocol-fixed.md; the records'
 settings.json (bad pairs).}
 \flow{Follows P8. Leads to P10: how every curve is scored.}
-\length{8 sentences.}
+\length{10 sentences.}
 \end{plan}
 
-Two recordings of one subject, one of the authors, add jittered timing and then a balanced order
-(Table~\ref{tab:datasets}).
-Both used a NIRSport2 through Aurora, with the open-access dataset's 48-pair motor montage, and
-five runs of 18 taps, with 10\,s trials and rests of 12--20\,s between them.
+Three recordings of one subject, one of the authors, used a NIRSport2 through Aurora with the
+open-access dataset's 48-pair motor montage (Table~\ref{tab:datasets}).
+The predictable-order and balanced-order recordings each had five runs of 18 taps, with 10\,s
+trials and rests of 12--20\,s between them.
 In the predictable-order recording no condition followed itself, so each of a run's 9 cued rests
 (10\,s of keeping the hand still) followed a tap.
 In the balanced-order recording a condition could follow itself, and a run had 12 cued rests.
@@ -86,8 +90,11 @@ Rest was the cued rest plus the late rest, the last 10\,s of each rest after a c
 The program schedules every rest, so a live session knows when a late rest starts.
 A late rest always follows a cued rest, so the balanced order needed the extra cued rests.
 With them, a cued rest precedes 60.2\,\% of its rests and 56.3\,\% of its taps. % typed: own-recording-protocol-fixed.md (seed 187996)
+Right after the balanced-order runs, with the cap left on, the fixed-order recording repeated the
+open-access design in three runs, with the 10\,s rest as rest. % typed: own-recording-protocol-fixed.md (sub-03; 3 runs unless only 2 were recorded)
 The subject had \predBadPairsMin--\predBadPairsMax\ bad pairs per run in the predictable-order
-recording and \pending{\balBadPairsMin--\balBadPairsMax} in the balanced one, against the
+recording, and \pending{\balBadPairsMin--\balBadPairsMax} and
+\pending{\fixBadPairsMin--\fixBadPairsMax} in the balanced-order and fixed-order ones, against the
 subgroup's limit of 2.
 The subject gave informed consent.
 
@@ -110,7 +117,7 @@ Every causal result is pseudo-online~\cite{schroeder2025evaluation}, with each h
 replayed through the session code.
 On the open-access dataset, each subject's model was trained on run 1 and tested on run 2.
 On the own recordings, each run was held out once and tested by a model trained on the other
-four, a split that is not in time order.
+runs, a split that is not in time order.
 At $t$ seconds after onset, a trial took the latest prediction whose window had ended, for $t$ from
 $-5$ to 10\,s.
 Before onset no response to the current trial exists.

@@ -19,9 +19,13 @@
 %   Version A:   latexmk -pdf report
 %   Version B:   latexmk -pdf -jobname=report-B -usepretex='\def\outcomeB{}' report
 %   Plan boxes:  latexmk -pdf -jobname=report-plan -usepretex='\def\planmode{}' report
-% While \balancedpendingtrue, the balanced-order numbers are stand-ins (printed red) and the
-% outcome comes from the command line (A unless \outcomeB is defined). For the submission,
-% \balancedpendingfalse: the outcome then comes from the balanced record, through make_figures.
+%   Fixed order not reproduced (N), with A:
+%                latexmk -pdf -jobname=report-N -usepretex='\def\fixedN{}' report
+% While \sessionpendingtrue, the numbers of the 24 November session's two records (balanced and
+% fixed order) are stand-ins (printed red), and the outcomes come from the command line: A unless
+% \outcomeB is defined, R (the fixed order's pattern reproduces) unless \fixedN is defined. For
+% the submission, \sessionpendingfalse: the outcomes then come from the records, through
+% make_figures.
 
 \documentclass[conference]{IEEEtran}
 
@@ -39,25 +43,36 @@
 \definecolor{tbd}{HTML}{B03A2E}
 
 % The experiments' numbers, generated from their records' data (never typed by hand)
-\newif\ifbalancedpending \balancedpendingtrue  % false only for the submission build
+\newif\ifsessionpending \sessionpendingtrue  % false only for the submission build
 \input{experiments/data/rq4-sweep-finger-tapping/numbers.tex}
 \input{experiments/data/offline-regimes-rest-vs-tap/numbers.tex}
 \input{experiments/data/finger-schemes-fixed-order/numbers.tex}
 \input{experiments/data/own-recording-predictable/numbers.tex}
 \IfFileExists{experiments/data/own-recording-balanced/numbers.tex}
   {\input{experiments/data/own-recording-balanced/numbers.tex}}{}
-\input{figures/numbers.tex} % delays, \curve..., \balIsStandIn, \balOutcome or the aliases
-\ifbalancedpending\else\ifnum\balIsStandIn=1
-  \errmessage{Stand-in still in use: run the balanced record and make_figures}%
+\IfFileExists{experiments/data/own-recording-fixed-order/numbers.tex}
+  {\input{experiments/data/own-recording-fixed-order/numbers.tex}}{}
+% Delays, \curve..., \balIsStandIn and \fixIsStandIn, and the outcomes or the stand-in aliases
+\input{figures/numbers.tex}
+\ifsessionpending\else\ifnum\numexpr\balIsStandIn+\fixIsStandIn\relax>0
+  \errmessage{Stand-in still in use: run the session's records and make_figures}%
   \csname @@end\endcsname\fi\fi
 \newif\ifoutcomeA \outcomeAtrue
-\ifbalancedpending \ifdefined\outcomeB\outcomeAfalse\fi     % drafts: command line
-\else \if B\balOutcome\outcomeAfalse\fi\fi                  % final: the rule decides
-\typeout{*** Outcome \ifoutcomeA A\else B\fi\ifbalancedpending\space(stand-in)\fi}
+\newif\iffixedR \fixedRtrue
+\ifsessionpending                                             % drafts: the command line
+  \ifdefined\outcomeB\outcomeAfalse\fi \ifdefined\fixedN\fixedRfalse\fi
+\else                                                         % final: the rules decide
+  \if B\balOutcome\outcomeAfalse\fi \if N\fixOutcome\fixedRfalse\fi
+\fi
+\typeout{*** Outcome \ifoutcomeA A\else B\fi, fixed order \iffixedR R\else N\fi
+  \ifsessionpending\space(stand-in)\fi}
 % \AorB{text for A}{text for B}: the sentence the balanced record's outcome selects
 \newcommand{\AorB}[2]{\ifoutcomeA#1\else#2\fi}
-% \pending{...}: a balanced-order number, red while it is a stand-in
-\newcommand{\pending}[1]{\ifbalancedpending\textcolor{tbd}{#1}\else#1\fi}
+% \RorN{text if the fixed order's pattern reproduces}{text if it doesn't}: the fixed-order
+% record's reading
+\newcommand{\RorN}[2]{\iffixedR#1\else#2\fi}
+% \pending{...}: a number of the session's records, red while it is a stand-in
+\newcommand{\pending}[1]{\ifsessionpending\textcolor{tbd}{#1}\else#1\fi}
 
 % The macros' fractions, printed for the prose and the tables (writing-style.md, rule 18)
 \usepackage{siunitx}

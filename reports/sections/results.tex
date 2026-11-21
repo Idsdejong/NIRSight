@@ -56,13 +56,17 @@ Bottom: the own subject under causal replay.}
 \end{table}
 
 \begin{plan}{P15}{The fixed design}
-\why{The first rung of C3 (RQ2): what the open-access dataset's order gives, and what is left.}
+\why{The first rung of C3 (RQ2): what the open-access dataset's order gives, and what is left; and
+whether the same design gives the same pattern in the own subject.}
 \contains{The three values: 31.1\,\% before onset, 49.2\,\% at 0\,s, 67.3\,\% over 1--10\,s, with
 record CIs where they exist; the rise and the peak at 5\,s. Good-signal subgroup: 17.2 $\to$ 44.2
-$\to$ 77.7\,\%, peak 90.5\,\% at 7\,s. R12, labelled exploratory, in one clause. Thumb vs other
-already at 59.5\,\% at 0\,s; no finger scheme rises; the finger null qualified once. No ``half the
-climb''.}
-\evidence{C3, F2, T2, R5, R12, R14.}
+$\to$ 77.7\,\%, peak 90.5\,\% at 7\,s. R12, labelled exploratory, in one clause. The own subject's
+fixed-order recording (R19): its level before onset with the Holm p of test (b), its value at
+onset and its peak; R (below chance, Holm $p < 0.05$): the pattern doesn't depend on the dataset
+or device; N: this subject doesn't show it, and if its mean over 1--10\,s doesn't differ from
+chance either, its runs carry too little signal to be read (M11). Thumb vs other already at
+59.5\,\% at 0\,s; no finger scheme rises; the finger null qualified once. No ``half the climb''.}
+\evidence{C3, F2, T2, R5, R12, R14, R19, M11.}
 \flow{Leads to P16: the own subject, where first the timing and then the order are loosened.}
 \length{6 sentences.}
 \end{plan}
@@ -79,6 +83,14 @@ The good-signal subgroup goes from \pct{\curveCausalGoodBeforeOnset} before onse
 peaks at \pct{\curveCausalGoodPeak} at \curveCausalGoodPeakTime\,s.
 In an exploratory analysis, this climb is the previous block's response at its phase in the fixed
 20\,s cycle, and neither the model's output nor the signal changes at onset.
+In the own subject, the fixed-order recording scores \pending{\pct{\fixLOneBeforeOnsetMean}}
+before onset (Holm-corrected \pending{\pval{\fixLOneBeforeOnsetHolmP}} against chance) and
+\pending{\pct{\fixLOneAtZeroMean}} at onset, and peaks at \pending{\pct{\fixLOnePeakMean}} at
+\pending{\fixLOnePeakTime}\,s.
+\RorN{The pattern before onset therefore does not depend on the open-access dataset or its
+device.}{This subject therefore
+does not show the pattern before onset\ifdim\fixLOneObjectiveHolmP pt<0.05pt\else, and its
+fixed-order runs carry too little signal to be read\fi.}
 Thumb vs other is already at \pct{\curveThumbAllAtZero} at onset, and neither finger scheme rises
 above its level before onset (Holm-corrected \pval{\fingersLTwoBAllRiseHolmP} and
 \pval{\fingersLThreeBAllRiseHolmP}).

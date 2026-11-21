@@ -7,7 +7,7 @@ any of its files exist or are opened._
 - **RQ:** RQ2 (trial order and timing)
 - **Paper elements:** Fig. 2b, Table II block 3, R16, R17, M10; the A or B text of the abstract,
   P4, P16, P19 and P22
-- **Plan committed:** this commit
+- **Plan committed:** `d00819a` (first `c3dafdf`, with 9 cued rests)
 - **Run:** pending, after the recording
 - **Command:** `PYTHONUTF8=1 uv run python -m tools.experiments.own_recording_schemes --subject 02 --prefix bal --stills 12 --out reports/experiments/data/own-recording-balanced`
 - **Data:** `reports/experiments/data/own-recording-balanced/`

@@ -6,7 +6,7 @@ This plan is committed before any of its files exist or are opened._
 - **Status:** planned
 - **RQ:** RQ2 (trial order and timing)
 - **Paper elements:** Fig. 2b, Table I, Table II, R19, M11; P9 and P15
-- **Plan committed:** this commit
+- **Plan committed:** `d00819a`; the tool in `a6686cb`
 - **Run:** pending, after the recording
 - **Command:** `PYTHONUTF8=1 uv run python -m tools.experiments.own_recording_schemes --subject 03 --prefix fix --fixed-order --out reports/experiments/data/own-recording-fixed-order`
 - **Data:** `reports/experiments/data/own-recording-fixed-order/`
@@ -27,7 +27,7 @@ configuration. Protocol: [own-recording-protocol-fixed.md](../own-recording-prot
 | Data | `data/bids/eps-finger-tapping-2026`, sub-03 (the same person as sub-01 and sub-02), runs 1–3, design `fixed order`, recorded right after sub-02's five runs with the cap left on. Run 3 only if the subject is still fresh; never fewer than 2. |
 | Order and timing | Every run is the same: 20 s initial rest, a 10 s rest, then thumb, index, middle, ring and little three times, each 10 s tap followed by a 10 s rest, and a 20 s final rest. Every rest follows a tap, and every tap a rest. |
 | Rest | The 10 s rest (marker 2), as in the open-access dataset. No late rest: the design has no cued rest. A check stops the run unless each run has 16 rests and 15 taps. |
-| Tool | `own_recording_schemes` gains `--fixed-order` before the run, in a commit of its own: rest is marker 2, there are no late rests and no matched control, and the trial check expects 16 rests and 15 taps per run. The predictable record reproduces unchanged under the changed tool. |
+| Tool | `own_recording_schemes --fixed-order` (`a6686cb`): rest is marker 2, there are no late rests and no matched control (no `groups.csv`, no `group` or `matched` column in `trials.csv`), and the trial check expects 16 rests and 15 taps per run. The predictable record reproduces byte for byte under the changed tool. |
 | Labels | Rest vs tap (L1, chance 0.50) is the scheme the paper reports. L2b, L3b and L3 run as well and stay in this record only. Balanced accuracy throughout. |
 | Analysis | Exactly the predictable record's otherwise: the same configuration (`047b7c4010`, logistic regression with balanced class weights), split (leave one run out, not in time order: three folds, or two with two runs), trial rule, scoring (every window, t = −5 to 10 s), quantities, bootstrap, permutations, sign flips and Holm families. See [its plan](own-recording-predictable.md#plan). The baseline is the 20 s initial rest. The trial rule leaves out each run's first trial, the rest before the first thumb. Expected with three runs: **45 rests and 45 taps** (9 thumb, 18 index–middle, 18 ring–little). |
 | Matched control | None. In a strict alternation every rest follows a tap and every tap a rest, so no two classes share their previous trial. |

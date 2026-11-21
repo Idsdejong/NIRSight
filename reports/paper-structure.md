@@ -76,7 +76,8 @@ Made with the user on 2026-11-20 and 2026-11-21; settled.
 | Table II | Combines both points: before onset, at 0 s, 1–10 s and the peak with its time, for the four regimes (all 22, then the six), and the own subject's curves. | One table carries both points; CIs and tests go in the prose. |
 | Fig. 2 | Rest vs tap only, two panels: (a) offline-only methods, (b) trial order, with the open-access dataset and the three own recordings. | The finger panels no longer carry a point. |
 | Balanced outcome | Decided by one rule on the balanced record: **A** if rest vs tap's rise has Holm p < 0.05 and a 95 % CI above 0, otherwise **B**. Both versions report the level before onset with its p. The rule lives in [the record's plan](experiments/own-recording-balanced.md#plan) and in `make_figures`'s outcome function. | Written before the data exist. |
-| Stand-ins | Until the balanced record exists, every `\bal…` macro is an alias of its `\pred…` macro, printed red through `\pending{…}`, and the A and B texts are both written (`\AorB`). Only versions A and B are written. | The paper is complete before the recording. |
+| Fixed-order reading | Decided by one rule on the fixed-order record: **R** (the open-access pattern reproduces in the own subject) if rest vs tap's level before onset is below 0.50 with Holm p < 0.05, otherwise **N**. Only P15's closing sentence differs. The rule lives in [the record's plan](experiments/own-recording-fixed-order.md#the-reading-rule) and in `make_figures`. | Written before the data exist. |
+| Stand-ins | Until the session's records exist, every `\bal…` and `\fix…` macro is an alias of its `\pred…` macro, printed red through `\pending{…}`, and the A/B and R/N texts are both written (`\AorB`, `\RorN`). | The paper is complete before the recording. |
 | Discussion | Ends with three recommendations (P20): evaluate causally on held-out runs; randomise order and timing and balance the preceding trial; report the level before onset, the value at onset and the time to peak. | |
 | Current work only | Code, records, documents and the paper describe only the current work. Superseded code paths, records, documents and evidence-map rows are deleted, not kept beside the new ones; git is the backup. | |
 
@@ -105,15 +106,15 @@ names, so they can be written before the data exist.
 | Finger schemes record | `\fingersLOneUnweighted<Group><Quantity>{Mean,CiLow,CiHigh}` (rest vs tap, causal), `…PeakTime`, `…RiseHolmP`; `\fingersLTwoB…` (thumb vs other) and `\fingersLThreeB…` (three groups), with BeforeOnset, Objective, Rise. |
 | Sweep record | `\sweepChosenMinusDefaultAll{Mean,CiLow,CiHigh,P}`, `\sweepChosenAllObjectiveMean`, `\sweepSelectionOptimismObjective{Mean,CiLow,CiHigh,P}`. |
 | Own-recording records | `\pred…` (predictable), `\bal…` (balanced) and `\fix…` (fixed order, without the matched curves): `\<p><Curve><Quantity><Stat>` with Curve LOne, LOneMatched, LTwoB, LThreeB, LThree, LThreeMatched; Quantity Objective, BeforeOnset, AtZero, Rise, AtThree, AtSix, Peak; Stat Mean, CiLow, CiHigh; `\<p><Curve>PeakTime`; for Objective, BeforeOnset and Rise `…P` and, for the four schemes, `…HolmP`; `\<p><Curve>Detectable{Objective,AtFive}`; `\<p>BadPairs{Min,Max}`. |
-| `figures/numbers.tex` (`make_figures`) | `\delay{Chosen,Default}{Filter,HalfWindow,Total}`; `\curve<Regime><Group>{BeforeOnset,AtZero,AtTwo,Peak,PeakTime}` from the regimes' group curves (peak over 0–10 s, first on a tie); `\curveThumb{All,Good}AtZero`. While the balanced record is missing: `\balIsStandIn` = 1 and `\bal<X>` = `\pred<X>` for every predictable macro. Once it exists: `\balIsStandIn` = 0 and `\balOutcome` = A or B. |
-| `report.tex` | `\pct`, `\pp`, `\pval` (prose), `\pctn`, `\ppn` (tables); `\pending{…}` around every `\bal…` number (red while pending); `\AorB{A text}{B text}`. |
+| `figures/numbers.tex` (`make_figures`) | `\delay{Chosen,Default}{Filter,HalfWindow,Total}`; `\curve<Regime><Group>{BeforeOnset,AtZero,AtTwo,Peak,PeakTime}` from the regimes' group curves (peak over 0–10 s, first on a tie); `\curveThumb{All,Good}AtZero`. While the balanced record is missing: `\balIsStandIn` = 1 and `\bal<X>` = `\pred<X>` for every predictable macro. Once it exists: `\balIsStandIn` = 0 and `\balOutcome` = A or B. Likewise for the fixed-order record: `\fixIsStandIn` = 1 and `\fix<X>` = `\pred<X>` for every predictable macro without `Matched`; once it exists, `\fixIsStandIn` = 0 and `\fixOutcome` = R (the pattern before onset reproduces) or N. |
+| `report.tex` | `\pct`, `\pp`, `\pval` (prose), `\pctn`, `\ppn` (tables); `\pending{…}` around every `\bal…` and `\fix…` number (red while the session is pending); `\AorB{A text}{B text}`; `\RorN{R text}{N text}`. |
 
 A typed number (a design fact or a value from a document without macros) carries a
 `% typed: <source>` comment on its line.
 
 ## Page budget
 
-The body ends on page 5 and the references follow, in both the A and the B build; `\label{body-end}`
+The body ends on page 5 and the references follow, in the A, B and N builds; `\label{body-end}`
 sits before the bibliography, and its page in the `.aux` is the check. If the pages run out, cut in
 this order:
 
@@ -131,17 +132,16 @@ this order:
 | 2 | The predictable-order record from a clean worktree; Fig. 2b, Table II block 3; superseded records and code deleted | Done: the record found no rise at all, so the paper states that its score is there before onset |
 | 3 | Prose: Sections II → III → IV → V → I → abstract, against the macros; A/B through `\AorB` | Done |
 | 4 | Both versions at 5 pages plus references; verification; evidence map, records index, memory | Done: the body ends on page 5 in both builds (A has 5 pages, B 6) |
-| 4b | The fixed-order recording added (2026-11-21): designs in `stimulus.json`, the protocol, both record plans. Still open before the recording: the tool's `--fixed-order`, the `\fix…` stand-ins, Table I's fourth column, Fig. 2b's fourth line, P9 and P15 | Open |
+| 4b | The fixed-order recording added (2026-11-21): designs in `stimulus.json`, the protocol, both record plans, the tool's `--fixed-order`, the `\fix…` stand-ins, Table I's fourth column, Fig. 2b's fourth line, Table II's row, P9, P15 and P21 | Done: the body ends on page 5 in the A, B and N builds (each 6 pages with the references) |
 | 5 | After the recording: the checklist below | Open |
 
 ## Finishing after the recording
 
 Run from the repository root unless a step says otherwise.
 
-1. **Before the recording** (needs the user's OK; `data/` is outside git): move, don't delete,
-   the four 18-November sub-02 pilot stimulus logs in
-   `data/bids/eps-finger-tapping-2026/sourcedata/nirsight/` into a subfolder, and add a note to
-   `participants.tsv`: sub-02 and sub-03 are the same person as sub-01.
+1. **After the recording** (`data/` is outside git): once the app has written the rows for
+   sub-02 and sub-03, add a note to `participants.tsv`: they are the same person as sub-01. (The
+   four 18-November sub-02 test logs were deleted on 2026-11-21, with the user's OK.)
 2. **Record** as [the protocol](own-recording-protocol-fixed.md) says: five runs of design
    `balanced`, seed 187996, subject 02; then two or three runs of design `fixed order`, subject
    03. A failed run is recorded again with the same run number.
@@ -162,12 +162,14 @@ Run from the repository root unless a step says otherwise.
 5. **Write both records' Results** from their tables: the balanced outcome (A or B), whether
    the fixed order's pattern reproduces, and the bad-pair counts.
 6. **Regenerate** with `PYTHONUTF8=1 uv run python -m tools.figures.make_figures --verbose`. Every
-   check passes; `figures/numbers.tex` now holds `\balIsStandIn` = 0 and `\balOutcome`, and no
-   aliases; Fig. 2 labels the green line "balanced".
-7. **Switch the paper to the record**: in `report.tex`, set `\balancedpendingfalse`.
-8. **Build** from `reports/`: `latexmk -pdf report`. The log prints `*** Outcome A` or `B`. Check
-   6 pages, `body-end` on page 5, no red text, no `??` (`pdftotext report.pdf - | grep "??"`).
-9. **Read once**: the abstract, P16, P19 and P22 for the outcome's version; Table II block 3;
+   check passes; `figures/numbers.tex` now holds `\balIsStandIn` = 0, `\balOutcome`,
+   `\fixIsStandIn` = 0 and `\fixOutcome`, and no aliases; Fig. 2's legend has no "stand-in".
+7. **Switch the paper to the records**: in `report.tex`, set `\sessionpendingfalse`. If sub-03 has
+   two runs, change "three runs" in P9 and the fixed-order cells of Table I (runs, scored trials).
+8. **Build** from `reports/`: `latexmk -pdf report`. The log prints `*** Outcome A` or `B`, `fixed
+   order R` or `N`. Check `body-end` on page 5, no red text, no `??`
+   (`pdftotext report.pdf - | grep "??"`).
+9. **Read once**: the abstract, P15, P16, P19 and P22 for the outcomes' versions; Table II block 3;
    Fig. 2b.
 10. **Bookkeeping**: evidence map rows R16, R19, T1, F2 and T2; the records index; commit "Own
     records of 24 November and the final paper".
