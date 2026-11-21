@@ -1,12 +1,18 @@
 # Rest vs tap on the predictable-order recording
 
-_Results pending: the plan below is committed before the run._
+_With the cued rest as the only rest, rest vs tap is already above chance before onset and doesn't
+rise after it. Its level before onset is 0.636 (95 % CI 0.566–0.702, chance 0.50, Holm p = 0.002),
+its value at onset 0.611, and its mean over 1–10 s 0.654 (0.598–0.708): a rise of +0.018 (−0.063 to
++0.099, Holm p = 1). The matched control (the cued rest against taps after a tap) is at 0.598 before
+onset and doesn't rise either (−0.002, −0.099 to +0.096). So the predictable order gives rest vs tap
+its score before any response to the current trial. No finger scheme rises. The subject has 2–4 bad
+pairs per run, more than the good-signal subgroup's limit of 2._
 
-- **Status:** planned; once run, pre-specified on data already seen
+- **Status:** pre-specified, on data already seen
 - **RQ:** RQ2 (trial order and timing)
 - **Paper elements:** Fig. 2b, Table II block 3, R15, R17
-- **Plan committed:** this commit
-- **Run:** pending
+- **Plan committed:** `c3dafdf`; the tool in `3eb76b6`
+- **Run:** 2026-11-21, at `f7eaadf`, from a clean worktree with `data/` linked (`settings.json`: `"dirty": false`); 61 s
 - **Command:** `PYTHONUTF8=1 uv run python -m tools.experiments.own_recording_schemes --subject 01 --prefix pred --out reports/experiments/data/own-recording-predictable`
 - **Data:** `reports/experiments/data/own-recording-predictable/`
 
@@ -41,11 +47,85 @@ record is pre-specified but runs on data already seen. The paper says so.
 
 ## Results
 
-Pending.
+Each run had 9 cued rests and 18 taps before the trial rule. After it the pooled curves hold the
+planned 42 cued rests and 88 taps (30 thumb, 30 index–middle, 28 ring–little); the matched control
+holds the 42 cued rests and 44 taps after a tap. The tables are the tool's output; the paper's
+numbers are in `numbers.tex`. CIs come from the bootstrap over trials; p for (a) and (b) from the
+within-run permutation, for (c) from the sign flip, each with 10 000 draws.
+
+Value (95 % CI):
+
+| Curve | Chance | Before onset (−5 to −1 s) | t = 0 s | Mean over 1–10 s | Rise | t = 3 s | t = 6 s | Peak (time) |
+|---|---:|---|---|---|---|---|---|---|
+| L1 | 0.500 | 0.636 (0.566 to 0.702) | 0.611 (0.522 to 0.699) | 0.654 (0.598 to 0.708) | +0.018 (−0.063 to +0.099) | 0.599 (0.510 to 0.692) | 0.643 (0.551 to 0.732) | 0.700 (0.613 to 0.783) (8 s) |
+| L1 matched | 0.500 | 0.598 (0.517 to 0.676) | 0.560 (0.455 to 0.665) | 0.596 (0.532 to 0.659) | −0.002 (−0.099 to +0.096) | 0.537 (0.433 to 0.641) | 0.592 (0.487 to 0.697) | 0.638 (0.533 to 0.741) (8 s) |
+| L2b | 0.500 | 0.509 (0.434 to 0.586) | 0.513 (0.420 to 0.613) | 0.516 (0.453 to 0.578) | +0.007 (−0.088 to +0.101) | 0.486 (0.384 to 0.594) | 0.571 (0.470 to 0.672) | 0.596 (0.488 to 0.704) (7 s) |
+| L3b | 0.333 | 0.321 (0.255 to 0.390) | 0.309 (0.217 to 0.408) | 0.352 (0.290 to 0.415) | +0.031 (−0.050 to +0.112) | 0.329 (0.237 to 0.430) | 0.374 (0.273 to 0.477) | 0.418 (0.317 to 0.520) (9 s) |
+| L3 | 0.250 | 0.311 (0.255 to 0.371) | 0.277 (0.209 to 0.348) | 0.320 (0.273 to 0.368) | +0.009 (−0.060 to +0.078) | 0.283 (0.216 to 0.357) | 0.304 (0.226 to 0.382) | 0.363 (0.282 to 0.443) (9 s) |
+| L3 matched | 0.250 | 0.289 (0.215 to 0.370) | 0.252 (0.173 to 0.343) | 0.298 (0.240 to 0.359) | +0.009 (−0.085 to +0.102) | 0.239 (0.162 to 0.326) | 0.330 (0.225 to 0.444) | 0.353 (0.248 to 0.461) (4 s) |
+
+Tests. Holm over L1, L2b, L3b and L3 within each of (a), (b) and (c); the matched curves
+uncorrected:
+
+| Curve | (a) mean over 1–10 s vs chance | (b) before onset vs chance | (c) rise vs 0 |
+|---|---|---|---|
+| L1 | p = 0.0001, Holm 0.0004 | p = 0.0005, Holm 0.002 | p = 0.68, Holm 1 |
+| L1 matched | p = 0.0056 | p = 0.02 | p = 0.98 |
+| L2b | p = 0.64, Holm 1 | p = 0.85, Holm 1 | p = 0.89, Holm 1 |
+| L3b | p = 0.57, Holm 1 | p = 0.73, Holm 1 | p = 0.46, Holm 1 |
+| L3 | p = 0.0049, Holm 0.015 | p = 0.026, Holm 0.078 | p = 0.81, Holm 1 |
+| L3 matched | p = 0.093 | p = 0.27 | p = 0.85 |
+
+The curve, balanced accuracy:
+
+| Curve | −5 s | −3 s | −1 s | 0 s | 1 s | 3 s | 5 s | 7 s | 10 s |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| L1 | 0.612 | 0.636 | 0.658 | 0.611 | 0.670 | 0.599 | 0.650 | 0.648 | 0.683 |
+| L1 matched | 0.572 | 0.608 | 0.619 | 0.560 | 0.608 | 0.537 | 0.616 | 0.591 | 0.626 |
+| L2b | 0.502 | 0.510 | 0.495 | 0.513 | 0.454 | 0.486 | 0.528 | 0.596 | 0.493 |
+| L3b | 0.354 | 0.317 | 0.297 | 0.309 | 0.310 | 0.329 | 0.340 | 0.396 | 0.352 |
+| L3 | 0.305 | 0.308 | 0.315 | 0.277 | 0.311 | 0.283 | 0.286 | 0.317 | 0.361 |
+| L3 matched | 0.263 | 0.302 | 0.294 | 0.252 | 0.283 | 0.239 | 0.293 | 0.317 | 0.327 |
+
+L1 by group, the share of trials predicted right (all and matched: balanced accuracy):
+
+| Group | Trials | −3 s | 0 s | 3 s | 6 s | 9 s |
+|---|---:|---:|---:|---:|---:|---:|
+| Cued rest | 42 | 0.74 | 0.64 | 0.62 | 0.55 | 0.55 |
+| Tap after tap | 44 | 0.48 | 0.48 | 0.45 | 0.64 | 0.66 |
+| Tap after a cued rest | 44 | 0.59 | 0.68 | 0.70 | 0.84 | 0.98 |
+| All | 130 | 0.64 | 0.61 | 0.60 | 0.64 | 0.68 |
+| Matched | 86 | 0.61 | 0.56 | 0.54 | 0.59 | 0.60 |
+
+Permutation threshold (95th percentile of the null) for the mean over 1–10 s: L1 0.552, L1 matched
+0.559, L2b 0.552, L3b 0.388, L3 0.292, L3 matched 0.296. L3's recall over 1–10 s: rest 0.471, thumb
+0.213, index–middle 0.313, ring–little 0.282. L3b's confusion lies near a third in every cell
+(the thumb is predicted as index–middle 0.423 of the time, as thumb 0.297).
+
+Bad pairs per run, by the good-signal subgroup's rule: 2, 2, 4, 3, 3. Every run but runs 1 and 2
+exceeds the subgroup's limit of 2.
+
+**Reading.**
+
+- **Rest vs tap scores before any response, and doesn't rise.** Its level before onset (0.636) is
+  above chance (Holm p = 0.002), and its mean over 1–10 s (0.654) is no higher: the rise is +0.018,
+  CI across 0. The groups show where the score comes from: before onset the cued rest is called
+  rest 0.74 of the time and the tap after a cued rest is called tap 0.59 of the time, while the tap
+  after a tap sits at 0.48. The preceding trial predicts the label, and the model reads it.
+- **The matched control doesn't rise either** (−0.002, CI −0.099 to +0.096). By the plan's reading
+  rule the order explains the rise. ⚠ The plan expected a pooled rise for the matched control to
+  remove; with the cued rest as the only rest there is none, because the score is already there
+  before onset. The record states that instead.
+- **Taps after a cued rest** reach 0.84 at 6 s and 0.98 at 9 s, against 0.64–0.66 for taps after a
+  tap. These taps follow at least 34 s without tapping (two rests of 12–20 s around a 10 s cued
+  rest), so no earlier tap's response overlaps theirs (reasoning, not tested).
+- **No finger scheme rises** (Holm p = 1 for L2b, L3b and L3), and L3's margin above chance is
+  rest's.
 
 ## Deviations
 
-Pending.
+None. The run's commit, `f7eaadf`, is one commit after the tool's `3eb76b6`; it changes documents
+only.
 
 ## Limits
 
