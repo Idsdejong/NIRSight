@@ -1,31 +1,27 @@
-% T1, typed. Every fact checked on 2026-11-19 against the data: the 67 events.tsv files of
-% finger-tapping-2025 and the 5 of eps-finger-tapping-2026 (trial order, counts, durations, what
-% precedes each trial), their *_nirs.json (rate, pairs), docs/development/datasets/
-% finger-tapping-2025.md, reports/own-recording-protocol.md, and the records' trial counts
-% (finger-schemes-fixed-order/subjects.csv, own-recording-schemes/trials.csv).
+% T1, typed. Sources: the 67 events.tsv files of finger-tapping-2025 (order, counts, durations),
+% docs/development/datasets/finger-tapping-2025.md; eps-finger-tapping-2026 sub-01's 5 events.tsv
+% and reports/own-recording-protocol.md; reports/own-recording-protocol-fixed.md (sub-02's design,
+% seed 43584, the shares preceded by a rest, 42 / 88 scored); the records' trial counts
+% (finger-schemes-fixed-order/subjects.csv, own-recording-predictable/settings.json).
 % Needs booktabs. Rows end in \tabularnewline because the cells are \raggedright.
 \footnotesize
 \setlength{\tabcolsep}{3pt}
-\begin{tabular}{@{}p{0.26\columnwidth}p{0.345\columnwidth}p{0.345\columnwidth}@{}}
+% The two own recordings' shared cells: columns 3 and 4 with the padding between them
+\newcommand{\sharedcells}[1]{\multicolumn{2}{p{\dimexpr 0.5\columnwidth+2\tabcolsep\relax}@{}}{\raggedright #1}}
+\begin{tabular}{@{}p{0.18\columnwidth}p{0.25\columnwidth}p{0.25\columnwidth}p{0.25\columnwidth}@{}}
 \toprule
- & \raggedright Open-access dataset & \raggedright Varied-order recording \tabularnewline
+ & \raggedright Open-access dataset & \raggedright Predictable order & \raggedright Balanced order \tabularnewline
 \midrule
-\raggedright Subjects (analysed / good-signal / total) & \raggedright 22 / 6 / 24 & \raggedright 1 / 1 / 1 \tabularnewline
-\raggedright Device, rate, pairs & \raggedright NIRScout, 3.91\,Hz, 48 (motor 16×16) & \raggedright NIRSport2, 5.09\,Hz, 48 (motor 16×16) \tabularnewline
-\raggedright Runs used & \raggedright Train run~1, test run~2 (run~3 of 16 for the selection) & \raggedright 5, leave one run out \tabularnewline
-\raggedright Trials per run & \raggedright 15 taps (3 per finger), 16 rests (15 in 8 of 67 runs) & \raggedright 18 taps (6 thumb, 3 per other finger), 9 stills \tabularnewline
-\raggedright Trial order & \raggedright One: thumb, index, middle, ring, little, three times, in all 67 runs & \raggedright Shuffled rounds; no condition twice in a row; runs 1 and 2 share one order \tabularnewline
-\raggedright Before each class & \raggedright Rest and tapping alternate & \raggedright Every still follows a tap (but a run's first); a tap follows a tap or a still \tabularnewline
-\raggedright Trial, rest & \raggedright 10\,s, 10\,s & \raggedright 10\,s, 12--20\,s \tabularnewline
-\midrule
-\raggedright \emph{Label schemes (chance): trials per class} & \raggedright \emph{per subject's test run} & \raggedright \emph{five held-out runs pooled} \tabularnewline
-\raggedright Rest vs tap (0.50) & \raggedright 15 / 15 & \raggedright 87 / 88 \tabularnewline
-\raggedright Thumb vs other (0.50) & \raggedright 3 / 12 & \raggedright 30 / 58 \tabularnewline
-\raggedright Thumb vs I--M vs R--L (0.33) & \raggedright 3 / 6 / 6 & \raggedright 30 / 30 / 28 \tabularnewline
-\raggedright Rest vs thumb vs I--M vs R--L (0.25) & \raggedright 15 / 3 / 6 / 6 & \raggedright 87 / 30 / 30 / 28 \tabularnewline
+\raggedright Subjects & \raggedright 22 analysed, 6 with good signal, of 24 & \sharedcells{1, one of the authors, recorded twice} \tabularnewline
+\raggedright Device, rate, pairs & \raggedright NIRScout, 3.91\,Hz, 48 & \sharedcells{NIRSport2 through Aurora, 5.09\,Hz, 48, the same montage} \tabularnewline
+\raggedright Trials per run & \raggedright 15 taps (3 per finger), 16 rests & \sharedcells{18 taps (6 thumb, 3 per other finger), 9 cued rests} \tabularnewline
+\raggedright Trial, rest & \raggedright 10\,s, 10\,s & \sharedcells{10\,s, 12--20\,s} \tabularnewline
+\raggedright Runs, split & \raggedright Train run~1, test run~2 & \sharedcells{5, leave one run out} \tabularnewline
+\raggedright Trial order & \raggedright One finger order in all 67 runs; rest and tapping alternate & \raggedright Shuffled; no condition twice in a row & \raggedright Shuffled; at most twice in a row; balanced for the preceding trial \tabularnewline
+\raggedright Before each class & \raggedright A tap before every rest, a rest before every tap & \raggedright A tap before every cued rest; a tap or a cued rest before a tap & \raggedright A rest before 33.3\,\% of rests and 33.0\,\% of taps \tabularnewline
+\raggedright Scored rests / taps & \raggedright 15 / 15 per test run & \sharedcells{42 / 88, five runs pooled} \tabularnewline
 \bottomrule
-\multicolumn{3}{@{}p{\columnwidth}@{}}{\scriptsize\raggedright The two finger-only schemes use the tap trials
-only. I--M: index--middle; R--L: ring--little. S19 and S20 have 14 rests in their test run. In
-the varied-order recording each run's first trial is left out, and rest is the still plus the last
-10\,s of the rest after it.} \tabularnewline
+\multicolumn{4}{@{}p{\columnwidth}@{}}{\scriptsize\raggedright Rest in the own recordings is the
+cued rest, and each run's first trial is left out. The predictable-order recording's runs~1 and~2
+share one order. Two open-access subjects have 14 rests in their test run.} \tabularnewline
 \end{tabular}

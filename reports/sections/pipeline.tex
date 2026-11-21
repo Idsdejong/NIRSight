@@ -1,232 +1,101 @@
-% sections/data-pipeline.tex -- Section II, Data and Real-Time Pipeline: P6--P10, T1, F4.
+% sections/pipeline.tex -- Section II, Real-Time Pipeline: P5--P7, Fig. 1.
 % \input from report.tex. Prose goes directly below each plan box; the boxes stay.
 
-\section{Data and Real-Time Pipeline}
-\label{sec:data}
+\section{Real-Time Pipeline}
+\label{sec:pipeline}
 
 \begin{plan}{}{Section plan}
-\why{Describes the instrument: what goes in (data), what happens to it (pipeline), and what is
-predicted (labels). Everything here is fixed before any result.}
-\contains{A: the two datasets (P6, P7). B: the pipeline and what the sweep searches (P8, P9).
-C: the label schemes (P10).}
-\length{About 800 words of prose, plus T1 and F4. The prose doesn't repeat what Table~I lists.}
+\why{Builds C1, the instrument: a program that decides causally, sample by sample, and whose
+replay of a recording equals its live session. Every result in Sections III--IV comes from it.}
+\contains{P5 what the program does and how data flow through it (Fig.~\ref{fig:program}); P6 the
+causal processing, ending at the chosen configuration and its delay; P7 the check that a replay
+equals the live session.}
+\length{About 450 words. LSL, SNIRF and BIDS detail sits in Fig.~\ref{fig:program}'s caption.}
 \end{plan}
 
-\subsection{Datasets}
-
-\begin{plan}{P6}{The existing dataset}
-\why{The reader needs to know what the data can and cannot test before reading any result.}
-\contains{Finger-tapping-2025: 24 subjects, NIRScout (64\,$\times$\,32) at 3.91\,Hz, 48 pairs, 10\,s tapping and
-10\,s rest in turn, right hand, no short channels, the same optode positions for every subject;
-the data Khan 2021 used.
-The 22 subjects with two runs are analysed. Six of them have good signal by a rule fixed in
-advance (at most 2 pairs flagged bad, SCI\,$<$\,0.6 or CV\,$>$\,15\,\% over the baseline, in
-both runs); every result is given for all 22 and for these six. One finger order (T I M R L,
-three times) in every run of every subject, and rest and tapping alternate. Consequences: rest vs
-tap can read the previous block, and the finger scores (L2b, L3b, L3) are an upper bound that may
-be the predecessor shortcut. They are labelled ``fixed order'' and shown with their level before
-onset. Point to Table~\ref{tab:datasets}.}
-\evidence{T1, M1, R5; \cite{khan2026dataset, khan2021fingers}. The device is NIRScout, as the
-dataset's own metadata gives it.}
-\flow{Leads to P7: the data without that confound.}
-\length{6 sentences plus the table.}
+\begin{plan}{P5}{The program and its data flow}
+\why{Tells the reader the instrument exists, can be checked, and is the code a BCI would run.}
+\contains{One plain sentence on what the program does for a BCI user: it turns a live fNIRS
+stream into a decision every second. Then: open source, Python; the graphical interface and the
+headless engine run the same session code; live input from Aurora, with the program's own
+experiment screen sending each cue to Aurora and the session; a replay feeds a recording to the same session
+in 0.25\,s packets. The repository link as a footnote. Point to Fig.~\ref{fig:program}.}
+\evidence{C1, F4; specification.md (capture, replay); lab-environment.md (Aurora 2025.2.6, LSL);
+\url{https://github.com/Idsdejong/NIRSight}.}
+\flow{Opens the section. Leads to P6: what the session does to each sample.}
+\length{4 sentences plus the footnote.}
 \end{plan}
 
-The main data are the open-access finger-movement dataset of Khan et al.~\cite{khan2026dataset},
-recorded with a NIRScout (NIRx), on which Khan et al.~\cite{khan2021fingers} classified
-individual finger movements (Table~\ref{tab:datasets}).
-Subjects tapped one finger of the right hand at a time, and 16 sources and 16 detectors covered
-the motor cortex.
-Every run of every subject used the same finger order, and rest and tapping alternated.
-Every result is given for the 22 subjects with two runs and for the good-signal subgroup
-($n = 6$), whose subjects have, by a rule fixed in advance, at most 2 source--detector pairs
-flagged bad in each run.
-A pair was flagged bad when, over the baseline, its scalp coupling index (SCI, the correlation
-between the two wavelengths in the cardiac band) was below 0.6 or its coefficient of variation
-exceeded 15\,\%.
-With this fixed order, rest vs tap can read the phase of the previous block, and the finger
-schemes (Section~\ref{sec:labels}) can score from the previous finger.
-Their scores on this dataset are therefore an upper bound, labelled \emph{fixed order} and shown
-with their level before onset (Section~\ref{sec:evaluation}).
-
-\begin{table}[!t]
-\centering
-\caption{Datasets and label schemes}
-\label{tab:datasets}
-\input{tables/t1-datasets.tex}
-\end{table}
-
-\begin{plan}{P7}{Own recording}
-\why{The only data with a varied finger order and unpredictable timing, so the finger answer of
-C2 rests on it. Its captured runs also feed the instrument check.}
-\contains{One subject, one of the authors (stated in the text). NIRSport2 in Aurora's
-16\,$\times$\,16 configuration at 5.09\,Hz (half the rate of a smaller montage), 48 pairs: the
-same channels and motor montage as finger-tapping-2025, so the two datasets differ in device and
-trial order, not in where they measure. Trials in random order, cued rest trials (still), rests of
-12--20\,s; 5 runs in one day, each with 18 taps (6 thumb, 3 of each other finger) and 9 stills.
-By an operator error, runs 1 and 2 share one trial order (the same seed and run number); state
-it, and that leaving the twin out of training too changes no conclusion (rest vs tap's rise
-+9.2 instead of +10.7\,pp, \texttt{\textbackslash ownTwinOut...}).
-No condition follows itself, and still is one condition against five fingers, so every still
-follows a tap (apart from a run's first trial, which isn't scored) and no thumb follows a thumb:
-the level before onset is the control here too. The twin-run check is stated here only, not
-again in Results.
-Rest is the still plus the last 10\,s of the rest after it, 18 against 18 per run; the late rest
-exists only offline, since a live session has no marker for it.}
-\evidence{eps-finger-tapping-2026's \texttt{events.tsv}; R9; paper-structure.md (label schemes).}
-\flow{Follows P6. Feeds P15 (instrument check), P16 (finger answer) and P18 (check of the sweep).}
-\length{4--5 sentences.}
-\end{plan}
-
-The varied-order recording is the only data here with a varied finger order and unpredictable
-timing, and its one subject is one of the authors.
-A NIRSport2 recorded it through Aurora, NIRx's acquisition software, with the same 48 channel arrangement as open access dataset.
-Its taps and cued rests (10\,s of keeping the hand still) came in shuffled order, and no condition
-followed itself.
-The first trial of each run was not scored.
-Every remaining cued rest therefore followed a tap, and no thumb followed a thumb.
-The level before onset is the control here as well.
-The rest class adds the late rest, the last 10\,s of the rest after a cued rest, which exists
-only offline because a live session has no marker for it.
-By an operator error, runs 1 and 2 share one trial order.
-Leaving this twin run out of training as well changes no conclusion, and the rise of rest vs tap
-(Section~\ref{sec:evaluation}) is then \pp{\ownTwinOutLOneRiseMean} (Holm-corrected
-\pval{\ownTwinOutLOneRiseHolmP}) against \pp{\ownChosenLOneRiseMean}.
-
-\subsection{The program and its causal pipeline}
-
-\begin{plan}{P8a}{The program: one code path for live and replayed data}
-\why{Builds C1 and tells the reader the instrument exists and can be checked: every number in the
-paper comes from the same session code that runs live.}
-\contains{An open-source Python program (a Qt app and a headless engine). Live: NIRSport2
-$\to$ Aurora $\to$ LSL, read as Aurora's raw wavelength channels with channel names from the
-stream description; the cues come from the app's own experiment screen, which sends each trigger
-over LSL to both Aurora and the app. A live session is captured as SNIRF into a BIDS dataset.
-Replay: a recording is released to the same session in 0.25\,s packets at any speed, max speed
-for the experiments, so a replay is the live session simulated, not a separate offline analysis.
-Why replay equals live: every stage is causal and is tested to give identical output for one
-chunk, many chunks and a prefix; a captured stream replayed with the same settings and model gives
-exactly the live samples, markers and predictions; a settings change rebuilds the pipeline from
-the raw history; a model never scores the span it was trained on. The repository link as a
-footnote. Point to Fig.~\ref{fig:program}.}
-\evidence{C1, M5, F4; specification.md (causality rules, capture); lab-environment.md (Aurora
-2025.2.6, LSL); \url{https://github.com/Idsdejong/NIRSight}.}
-\flow{Follows the datasets. Leads to P8: what the session does to each sample.}
-\length{4--5 sentences plus the footnote.}
-\end{plan}
-
-All processing ran in an open-source Python program (NumPy, SciPy, scikit-learn,
-MNE-LSL)\footnote{\url{https://github.com/Idsdejong/NIRSight}} whose Qt interface and headless engine
-run the same session code (Fig.~\ref{fig:program}).
-In live use, Aurora 2025.2.6 streams raw light intensities over the Lab Streaming Layer (LSL), and
-the program's experiment screen sends each trigger over LSL to both Aurora and the session.
-The session captures the stream as SNIRF (the standard fNIRS file format) in a Brain Imaging Data
-Structure (BIDS) dataset, and a replay feeds a recording to the same session in 0.25\,s packets.
-Every stage is causal and tested to give identical output for one chunk, many chunks, or a prefix,
-and a captured stream replays to exactly the live samples, markers and predictions.
-A model never scores the span of a recording it was trained on.
-%Improve for non-technical readers
+The program turns a live fNIRS stream into a decision every second that a BCI can act on, and it
+replays any recording through the same code (Fig.~\ref{fig:program}).
+It is open-source Python (NumPy, SciPy, scikit-learn, MNE-LSL), and its graphical interface and
+headless engine run one session code.\footnote{\url{https://github.com/Idsdejong/NIRSight}}
+In live use, NIRx's acquisition software Aurora streams the raw light intensities, and the
+program's experiment screen sends each cue to both Aurora and the session.
+A replay feeds a recording to the same session in 0.25\,s packets, so every result below comes
+from the code that runs live.
 
 \begin{figure}[!t]
 \centering
 \includegraphics[width=\columnwidth]{figures/f4-system.pdf}
-\caption{The system. Aurora streams the NIRSport2's raw light over LSL, and the experiment screen
-sends each trigger to both Aurora and the session. A live session is captured as SNIRF in a BIDS
-dataset, and a recording replays into the same session. Each stage processes one sample at a
-time. Delays are those of the chosen configuration: the filter's group delay at 0.1\,Hz and half
-the window, \delayChosenTotal\,s in all. Compute is the median time from a sample's arrival to
-its prediction.}
+\caption{The system. Aurora streams the NIRSport2's raw light over the Lab Streaming Layer (LSL),
+and the experiment screen sends each cue to both Aurora and the session. A live session is captured as
+SNIRF (the standard fNIRS file format) in a Brain Imaging Data Structure (BIDS) dataset, and a
+recording replays into the same session. Each stage processes one sample at a time. Delays are
+those of the chosen configuration: the filter's group delay at 0.1\,Hz and half the window,
+\delayChosenTotal\,s in all. Compute is the median time from a sample's arrival to its
+prediction.}
 \label{fig:program}
 \end{figure}
 
-\begin{plan}{P8}{Processing, and the replay-equals-live guarantee}
-\why{Builds C1. A reader must be able to check that nothing uses future samples.}
-\contains{The chain in order with parameters: raw $\to$ optical density (baseline mean)
-$\to$ modified Beer--Lambert (Prahl coefficients, DPF) $\to$ causal filter, one sample at a
-time; quality flags frozen at the baseline's end. The statement that all processing is causal,
-that everything learned is fitted on training data only, and that offline replay produces
-exactly the live session's features and predictions. Each stage's delay is in
-Fig.~\ref{fig:program}. Software named.}
-\evidence{C1, M5; \cite{yucel2021best}; methods.md.}
-\flow{Follows P8a. Leads to P9: what is computed from the signal.}
-\length{5 sentences.}
+\begin{plan}{P6}{Causal processing}
+\why{Builds C1. A reader must be able to check that nothing uses a later sample, which is what
+the offline-only methods of Section~\ref{sec:evaluation} break.}
+\contains{The chain with its parameters: raw $\to$ optical density (baseline mean) $\to$ modified
+Beer--Lambert (HbO, HbR) $\to$ causal Butterworth band-pass in second-order sections, one sample at
+a time; quality flags frozen at the baseline's end, bad pairs filled with their training mean;
+every stage tested on chunks and prefixes; everything learned fitted on training data only. Ends
+with the chosen configuration and its total delay, 3.9\,s against the default's 6.6\,s, chosen by
+the sweep of Section~\ref{sec:sweep}.}
+\evidence{C1, M2, M3, M5; L4 \cite{yucel2021best}; methods.md; sweep-plan.md.}
+\flow{Follows P5. Leads to P7: does the replay really equal the live session?}
+\length{6 sentences.}
 \end{plan}
 
+Every stage is causal, so no output depends on a later sample.
 Raw intensities were converted to optical density (OD, the negative natural log of the intensity
 over its mean in the initial rest, the baseline).
-The modified Beer--Lambert law converted OD to changes in oxygenated and deoxygenated haemoglobin
-(HbO and HbR), with Prahl's extinction coefficients and a differential pathlength factor of 6.
-A causal Butterworth band-pass in second-order sections then filtered each channel one sample at a
-time, so no stage reads a later sample.
-Quality flags came from the baseline period alone and were frozen at its end, and a pair flagged bad was
-read as missing and filled with its training mean.
-Every learned step was fitted on training data only, as everything learned must stay inside the
-training set~\cite{yucel2021best}.
-
-\begin{plan}{P9}{What is searched: filters, features and models}
-\why{Defines the space the sweep (P12) searches, so the chosen configuration is one point of a
-stated set and not a hand-picked setting.}
-\contains{Three sentences on the space: causal filters (family, cutoffs, order), window length
-and label delay; features per pair and chromophore (mean, slope, peak, minimum, higher moments,
-means of the window's segments); eight models, from shrinkage LDA to a Riemannian tangent-space
-model and MiniRocket. Everything adds no delay beyond the filter and the window. Then the chosen
-configuration, which every result below uses: causal Butterworth band-pass 0.02--0.2\,Hz of order
-2, 4\,s windows every 1\,s with no label delay, the mean and slope of HbO and HbR per pair, and
-logistic regression ($C$\,=\,1); total delay 3.9\,s, against the default's 6.6\,s.}
-\evidence{M2, M3, M6; L1, L2, L5, L13, L14, L19 \cite{cui2010speeded, naseer2016features,
-buccino2016hybrid, benerradi2023benchnirs, naher2025riemannian}; sweep-plan.md.}
-\flow{Follows P8. Leads to P10: what the models predict.}
-\length{4--5 sentences.}
-\end{plan}
-
-The sweep of Section~\ref{sec:evaluation} chose among 1256 configurations of causal filter, window
-(2--10\,s), label delay (0--4\,s) and eight models, from shrinkage
-LDA~\cite{benerradi2023benchnirs} to a Riemannian tangent-space model~\cite{naher2025riemannian}
-and MiniRocket.
-Features were the mean, slope, peak, minimum, higher moments and segment means of each pair's HbO,
-HbR, both or their sum~\cite{cui2010speeded, naseer2016features, buccino2016hybrid}, and no
-option added delay beyond the filter and the window.
-The chosen configuration is a causal Butterworth band-pass of 0.02--0.2\,Hz and order 2, 4\,s
-windows every 1\,s with no label delay, the mean and slope of HbO and HbR per pair, and logistic
-regression with $C = 1$.
+The modified Beer--Lambert law then gave changes in oxygenated and deoxygenated haemoglobin (HbO
+and HbR), with Prahl's extinction coefficients and a differential pathlength factor of 6.
+A Butterworth band-pass in second-order sections filtered each channel one sample at a time.
+Quality flags came from the baseline alone and were frozen at its end, and a pair flagged bad was
+filled with its training mean.
+Each stage is tested to give identical output for one chunk, many chunks or a prefix of a
+recording, and every learned step was fitted on training data only~\cite{yucel2021best}.
+The chosen configuration (Section~\ref{sec:sweep}) filters at 0.02--0.2\,Hz with order 2.
+It classifies 4\,s windows every 1\,s from the mean and slope of each pair's HbO and HbR, by
+logistic regression with $C = 1$.
 Its total delay, the filter's group delay at 0.1\,Hz plus half the window, is
 \delayChosenTotal\,s, against \delayDefaultTotal\,s for the default configuration (shrinkage LDA
 on 10\,s windows of a 0.01--0.2\,Hz band-pass).
 
-\subsection{Label schemes}
-\label{sec:labels}
-
-\begin{plan}{P10}{Four questions, from coarse to fine}
-\why{Builds the granularity axis of C2.}
-\contains{Rest vs tap (50\,\%); thumb vs another finger (tap trials, 50\,\%); thumb vs
-index--middle vs ring--little (tap trials, 33\,\%); the same plus rest (all trials, 25\,\%). Why
-this order: it follows the expected distinctness of finger maps, and ends at the four commands a
-BCI could use. The two finger-only schemes keep rest out, so their score can't come from rest;
-the last is read next to the third, and its per-class recall shows what rest adds. Classes are
-unequal, so every score is a balanced accuracy (the mean of the class recalls). Class weights for
-the finger schemes and the varied-order recording; rest vs tap on finger-tapping-2025 keeps the
-sweep's unweighted fit, which F2 and T2 plot and which weights change by $-0.000$ (review of
-2026-11-19). The schemes are
-in Table~\ref{tab:datasets}.}
-\evidence{M8; L11 \cite{ejaz2015hand}.}
-\flow{Ends Section~II. Section~III defines how these predictions are scored.}
+\begin{plan}{P7}{A replay equals the live session}
+\why{Completes C1 and lets every later number be read as what the live program would have
+decided. Moved here from Results.}
+\contains{The claim first: a replay gives exactly what the live session gave. Then the check: a
+run of the predictable-order recording streamed over LSL at real-time speed into the live path,
+from a stand-in for Aurora on the same machine; a replay of the live capture gives exactly the
+266 live predictions. Compute per sample: median 26\,ms, maximum 53\,ms, against the filter's
+1.9\,s.}
+\evidence{C1; docs/development/experiments/live-path-check.md (typed numbers).}
+\flow{Ends Section~II. Section~III describes the data and how each number is earned.}
 \length{3--4 sentences.}
 \end{plan}
 
-Four label schemes ask questions from coarse to fine, starting with rest vs tap on all trials
-% Just stick to the granularities wording here used in introduction, also move rephrase "ask questions"
-(Table~\ref{tab:datasets}).
-The finger schemes are thumb vs other and thumb vs index--middle vs ring--little (the three-group
-scheme) on the tap trials, and the four-class scheme, which adds rest to the three finger groups.
-This order follows the expected distinctness of finger maps, in which the thumb is most distinct
-and neighbouring fingers overlap most~\cite{ejaz2015hand}, and it ends at four commands a BCI
-could use.
-Thumb vs other and the three-group scheme leave rest out, so their scores can't come from rest,
-and the four-class scheme's recall per class shows what rest adds.
-Some classes are unequal, so every score is a balanced accuracy, the mean of the recalls of the
-classes.
-The finger schemes and the varied-order recording use class weights.
-Rest vs tap on the open-access dataset keeps the sweep's unweighted fit.
-Class weights would change its mean accuracy over 1--10\,s by
-\pp{\fingersLOneWeightsGainAllObjectiveCiLow} to \pp{\fingersLOneWeightsGainAllObjectiveCiHigh}
-(95\,\% CI).
+A replay gives exactly what the live session gave, so every result below is what the live
+program would have decided.
+To check this, a run of the predictable-order recording was streamed over LSL at real-time speed
+into the program's live path, from a stand-in for Aurora on the same machine.
+A replay of the live capture reproduced all 266 live predictions exactly. % typed: live-path-check.md
+Each prediction was issued a median 26\,ms and at most 53\,ms after its last sample arrived, % typed: live-path-check.md
+which is negligible against the filter's delay of \delayChosenFilter\,s.

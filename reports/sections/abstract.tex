@@ -1,46 +1,40 @@
 % sections/abstract.tex -- The abstract: A.
-% \input from report.tex. Prose goes directly below each plan box; the boxes stay.
+% \input from report.tex. Prose goes directly below the plan box; the box stays.
 
 \begin{abstract}
 \begin{plan}{A}{Abstract}
-\why{The only part most readers see. It must carry the four contributions and their headline
-numbers.}
-\contains{Built around three quantities the study supports: held-out balanced accuracy, its change
-from the level before onset, and the time to peak (review of 2026-11-19). Selection optimism stays
-in Results and Table~II. Earlier outline: (1) the problem: fNIRS BCIs need decisions within seconds, but
-published accuracies come from offline, non-causal analyses whose trial order and evaluation can
-carry part of the score; (2) what we did: a causal pipeline whose replay equals live processing,
-run on an existing dataset (22 subjects with two runs) and a single-subject recording with a varied
-order, with accuracy read against its level before onset; (3) what is decodable and when, for rest
-vs tap and the three finger schemes, with the value at 5--7\,s next to the mean; (4) what the four
-shortcuts add: zero-phase filtering, random k-fold, scoring the selection on its own data, and
-trial order; (5) that a sensible default sits near the best of 1256 configurations and a shorter
-pipeline delay doesn't make decoding earlier; (6) the take-away.}
-\evidence{C1--C4 rows; every number comes from a confirmatory record.}
+\why{The only part most readers see. It must carry both points and their headline numbers.}
+\contains{The problem: BCIs must decide causally, but published accuracies come from offline
+analyses. The two points. The method: a pipeline whose replay equals live processing, on the
+open-access dataset and two recordings of one subject with jittered timing, one in a predictable
+and one in a balanced order. Random k-fold 67.3 $\to$ 89.5\,\%, a step before any response;
+zero-phase moves the peak from 5 to 4\,s. The fixed design: 31.1\,\% before onset, 49.2\,\% at
+onset. The predictable order (from its record). The balanced order: the A or B sentence. The sweep
+in one clause. The take-away.}
+\evidence{C1--C4, R7, R13, R14, R15, R16; every number a macro.}
 \flow{Written last, from the finished Results.}
-\length{150--200 words.}
+\length{About 180 words; ``percentage points'' written out once if used.}
 \end{plan}
 
-Functional near-infrared spectroscopy (fNIRS) brain--computer interfaces must analyse brain signals within
-seconds, but published accuracies often come from offline analyses that can inflate them.
-A causal pipeline whose replay equals live processing was run on an open-access dataset (22
-subjects tapping fingers of the right hand in a fixed order) and on a single-subject recording with
-a varied order.
-Each model was tested on a held-out run, and its balanced accuracy was read against time since
-onset and against its level before onset, where no response to the current trial exists yet.
-On the open-access dataset, rest vs tap reaches \pct{\fingersLOneUnweightedAllObjectiveMean} over
-1--10\,s, from \pct{\fingersLOneUnweightedAllBeforeOnsetMean} before onset, and peaks at
-\pct{\fingersLOneUnweightedAllPeakMean} \fingersLOneUnweightedAllPeakTime\,s after onset.
-Random k-fold over the same windows gives \pct{\regimesKFoldAllObjectiveMean}, a gain of
-\pp{\regimesKFoldGainAllObjectiveMean} (percentage points).
-Zero-phase filtering mainly moves the curve about 1\,s earlier. % typed: R7
-No finger-only scheme rises above its level before onset on either dataset.
-On the varied-order recording, cued rests against taps that also followed a tap score
-\pct{\ownChosenLOneMatchedBeforeOnsetMean} before onset and
-\pct{\ownChosenLOneMatchedObjectiveMean} after, so the trial order explains the rise of rest vs tap
-there.
-A configuration with \delayChosenTotal\,s of filter and window delay instead of
-\delayDefaultTotal\,s peaks no earlier than the default, and their mean accuracies differ by
-\pp{\sweepChosenMinusDefaultAllMean}.
-Held-out accuracy is best reported with its level before onset and its time to peak.
+Brain--computer interfaces (BCIs) must decide from the data that have arrived, but published
+functional near-infrared spectroscopy (fNIRS) accuracies come from offline analyses.
+This study measures how much of such an accuracy comes from offline-only methods, which need later
+data, and from a trial order and timing that a model can learn.
+A pipeline whose replay equals live processing was run on an open-access dataset (22 subjects,
+fixed order and timing).
+It also ran on two recordings of one subject with jittered timing, one in a predictable and one in
+a balanced order.
+On the open-access dataset, random $k$-fold raised rest vs tap from
+\pct{\regimesCausalAllObjectiveMean} to \pct{\regimesKFoldAllObjectiveMean} over 1--10\,s, as a
+step before any response, and zero-phase filtering moved the peak from \curveCausalAllPeakTime\ to
+\curveZeroPhaseAllPeakTime\,s.
+Under causal replay, the fixed design gave \pct{\curveCausalAllBeforeOnset} before onset and
+\pct{\curveCausalAllAtZero} at onset.
+On the predictable-order recording, rest vs tap was already at \pct{\predLOneBeforeOnsetMean}
+before onset and did not rise after it.
+\AorB{In the balanced order, it rose by \pending{\pctn{\balLOneRiseMean}} percentage points above its
+level before onset.}{In the balanced order, it did not rise above its level before onset either.}
+A configuration chosen from 1256 scored no higher than the default.
+Online fNIRS accuracy is best reported from causal, held-out evaluation, with the level before
+onset, the value at onset and the time to peak.
 \end{abstract}

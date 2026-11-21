@@ -1,143 +1,134 @@
-% sections/discussion.tex -- Section V, Discussion and Conclusion: P19--P22.
+% sections/discussion.tex -- Section V, Discussion and Conclusion: P18--P22.
 % \input from report.tex. Prose goes directly below each plan box; the boxes stay.
 
 \section{Discussion and Conclusion}
+\label{sec:discussion}
 
 \begin{plan}{}{Section plan}
-\why{Turns the results into claims: how they relate to prior work and to physiology (P19), what
-they mean for real-time BCIs (P20), what limits them (P21), and the conclusion (P22).}
-\length{About 600 words.}
+\why{Turns the results into claims: the offline-only methods against the literature (P18), trial
+order (P19), what to do about both (P20), what limits the claims (P21), and the answer (P22).}
+\length{About 700 words, the list included.}
 \end{plan}
 
-\begin{plan}{P19}{Against the literature}
-\why{Explains why our numbers differ from published ones, closing the loop opened in P3--P4,
-and reads the granularity result physiologically.}
-\contains{Where inflation comes from, in one paragraph: the four shortcuts side by side
-(random k-fold +22\,pp; zero-phase filtering under 1\,pp but 1\,s earlier; selection on its own
-data +2.5\,pp, uncertain; trial order: below chance before onset in an alternation, a shortcut at
-onset in a fixed finger order, cancelling effects in a balanced one), and that each is invisible
-in a single offline number. Our numbers, at 5--7\,s, against Khan 2021 (BenchNIRS and Cui are
-stated in the Introduction and not repeated here). Khan 2021 reported 77\,\% for six classes on this
-dataset; under causal processing and a held-out run, no finger scheme rises above its level
-before onset, while random k-fold alone adds 22\,pp to rest vs tap: a fact about method, not
-blame. A rule meant to balance the order (no condition twice in a row) made
-its own shortcut, so the level before onset is worth reporting in any design. Then whether the
-granularity result follows finger-map distinctness: only in part, since the thumb isn't distinct
-either (R6).}
-\evidence{C3, R5, R6, R7, R9, R11, R13; L7, L9, L11, L26 (Schroeder's 19\,pp in EEG next to the
-22\,pp here; Waldert's untested zero-phase shift next to R7); \cite{khan2021fingers,
-schroeder2025evaluation, waldert2012fnirs, ejaz2015hand}.}
-\flow{Leads to P20: what this means in practice.}
-\length{5--6 sentences.}
+\begin{plan}{P18}{Offline-only methods against the literature}
+\why{Closes the loop opened in P2: the published numbers and this pipeline's, side by side.}
+\contains{Schroeder's +19\,pp in EEG and its expectation that slower signals are biased more,
+against +22\,pp here; fNIRSAtlas's 1.3 points on trial-locked epochs, which scopes the gain to
+windows over continuous runs (added after the literature check); Waldert's zero-phase shift, noted
+in passing, against the peak moving from 5 to 4\,s here; Khan's 77\,\% on this dataset against
+what causal replay with a held-out run finds, at 6\,s (rule 21). BenchNIRS stays in P2 only, since
+its drop mixes features and evaluation. Facts side by side, no blame words (rule 28).}
+\evidence{C2, R5, R7, R13; L7, L9, L26, L36 \cite{schroeder2025evaluation, makela2026fnirsatlas,
+waldert2012fnirs, khan2021fingers}.}
+\flow{Leads to P19: the second point.}
+\length{5 sentences.}
 \end{plan}
 
-None of the evaluation shortcuts shows in a single offline number.
-Schroeder et al.~\cite{schroeder2025evaluation} found that randomised k-fold raised EEG accuracy
-over pseudo-online by 19\,pp, and expected slower fNIRS to be biased more.
-Here random k-fold adds \pp{\regimesKFoldGainAllObjectiveMean} to rest vs tap.
-Zero-phase filtering moves the curve earlier, as Waldert et al.~\cite{waldert2012fnirs} noted in
-passing without a test.
-On the varied-order recording, the rule that no condition follows itself made its own shortcut,
-so the level before onset is worth reporting in any design.
-The model reads trial order and timing instead of the response under random k-fold, for the
-finger schemes on the open-access dataset and for rest vs tap on the varied-order recording.
-Rest vs tap on the open-access dataset is the exception, peaking at
-\fingersLOneUnweightedAllPeakTime\,s well above its level before onset.
-On that dataset, Khan et al.~\cite{khan2021fingers} reported 77\,\% for six classes from
-whole-trial windows.
-Under causal replay, the four-class scheme reaches \pct{\fingersLThreeAllAtSixMean} at 6\,s
-against 25\,\% chance, and rest vs tap \pct{\fingersLOneUnweightedAllAtSixMean}.
-The finger nulls match the overlap of finger maps only in part, since the most distinct finger,
-the thumb~\cite{ejaz2015hand}, is not separated either.
+Schroeder et al.~\cite{schroeder2025evaluation} found that randomised $k$-fold raised EEG accuracy % typed: L7
+over pseudo-online evaluation by 19\,pp, and expected slower signals such as fNIRS to be biased
+more.
+On this pipeline, random $k$-fold adds \pp{\regimesKFoldGainAllObjectiveMean} to rest vs tap.
+On trial-locked epochs, contiguous splits cost only 1.3 points across 23 fNIRS % typed: L36
+tasks~\cite{makela2026fnirsatlas}, so the gain here comes with windows over continuous runs, whose
+neighbours share samples and blocks.
+Waldert et al.~\cite{waldert2012fnirs} noted that zero-phase filtering moved a decoding curve % typed: L26
+3--5\,s earlier, and here it moves the peak from \curveCausalAllPeakTime\ to
+\curveZeroPhaseAllPeakTime\,s with little change in the mean.
+On the dataset behind the 77\,\% six-class result~\cite{khan2021fingers}, causal replay with a % typed: L9
+held-out run finds no finger scheme above its level before onset, and rest vs tap reaches
+\pct{\regimesCausalAllAtSixMean} at 6\,s.
 
-\begin{plan}{P20}{Implications for real-time fNIRS BCIs}
-\why{Gives the practitioner's take-away from C1, C3, C4 and the good-signal subgroup.}
-\contains{Report causal, replayed numbers, with the level before onset. A sensible default is
-near the best, the label delay matters most, and simple linear models are enough; a shorter
-pipeline delay doesn't buy earlier decisions, since the response sets the floor. Back-to-back
-commands are the realistic case: a tap right after a tap reaches 0.66--0.70 on the own
-recording, a tap after a long rest 0.91--0.98, mostly from overlapping responses; a design with
-long rests reports the flattering figure. Design advice: balance what comes before each class.
-Baseline signal quality, known before classification starts, as an early warning (0.78 against
-0.63; the subgroup rule was fixed in advance, but the idea came from this split, so the
-comparison is exploratory).}
-\evidence{C1, C3, C4, R2, R9, R10; L16 \cite{yucel2025fresh}.}
+\begin{plan}{P19}{Trial order}
+\why{Interprets C3: why a fixed alternation can't separate the current response from the previous
+one, and what the two own recordings add. The one hedge for the step beyond these data.}
+\contains{A fixed alternation can't separate the current response from the previous one. fNIRS is
+more exposed than EEG because its response is slow. Much of the open-access climb happens before
+onset, and all of the predictable-order score does, despite jittered timing (R15). The balanced
+order, A or B. One hedge for the generalisation.}
+\evidence{C3, R14, R15, R16; L1 \cite{cui2010speeded}; L27--L29.}
+\flow{Leads to P20: what a study can do about both points.}
+\length{5--6 sentences; A and B within a line of each other.}
+\end{plan}
+
+A fixed alternation cannot separate the current response from the previous one, because the two
+arrive together at every onset.
+fNIRS is more exposed to this than EEG, since its response peaks seconds after onset and fades into
+the next trial.
+On the open-access dataset much of rest vs tap's climb happens before onset, and on the
+predictable-order recording all of its score does, although the timing there was jittered.
+\AorB{With the order balanced, rest vs tap rose above its level before onset, so in this subject the
+response to the current trial is decodable once the order no longer helps.}{With the order balanced,
+rest vs tap did not rise, so in this subject no response to the current trial was decodable once the
+order no longer helped.}
+This likely holds for any design in which the class of the preceding trial predicts the next one,
+whatever its timing.
+
+\begin{plan}{P20}{Three recommendations}
+\why{The practitioner's take-away from C1--C3, as a numbered list (rule 9 amended).}
+\contains{(1) Evaluate causally on held-out runs; (2) randomise both the order and the timing and
+balance the preceding trial (Y\"ucel 2021 \S3.2.1, checked in L1); (3) report the level before
+onset, the value at onset and the time to peak. One closing sentence on C1: the program reports
+all three, live and in replay.}
+\evidence{C1--C3; \cite{yucel2021best}.}
 \flow{Leads to P21: what the claims don't cover.}
-\length{4--6 sentences.}
+\length{One lead-in sentence, three items, one sentence.}
 \end{plan}
 
-Scores are best reported from causal replay, with their level before onset.
-The default configuration comes near the best one, and linear models are enough.
-A shorter filter and window delay did not make the curve rise sooner here.
-Back-to-back commands are the realistic case.
-In an exploratory analysis of the varied-order recording with only the cued rest as rest, a tap
-after a long rest reaches 91--98\,\% at 7--9\,s. % typed: R9
-A tap right after a tap reaches 66--70\,\%. % typed: R9
-Most of that gap comes from overlapping responses.
-A design with long rests therefore reports the higher figure, and designs should balance what
+Three practices would show what a decoding score could do online.
+\begin{enumerate}
+\item Evaluate causally on held-out runs, as a live session would, and give results from
+offline-only methods only next to causal ones.
+\item Pseudo-randomise both the order of conditions and the intervals between them, as best
+practice already recommends for response estimation~\cite{yucel2021best}, and balance what
 precedes each class.
-In an exploratory comparison, the good-signal subgroup scores \pct{\sweepQualityChosenGoodMean}
-against \pct{\sweepQualityChosenOtherMean} for the other 16
-(\pp{\sweepQualityChosenDifference}; Mann--Whitney \pval{\sweepQualityChosenP}).
-Baseline signal quality can therefore serve as an early warning.
+\item Report the level before onset, the value at onset and the time to peak with the accuracy.
+\end{enumerate}
+A program whose replay equals its live session, such as the one released here, gives all three
+for every recording.
 
 \begin{plan}{P21}{Limitations}
 \why{States what the numbers can't support, before a reviewer does.}
-\contains{First: the finger answer rests on one subject, because finger-tapping-2025's fixed
-order makes its finger scores an upper bound. Second: that dataset's fixed 20\,s cycle, so rest
-vs tap can be scored partly from the cycle's phase and the sweep may favour settings that track
-it; the own recording is the check. Then, in one sentence each or less: the cued rest evokes
-about half a tap's response, so it isn't a null condition; the own recording's split isn't in
-time order, and its runs 1 and 2 share one order (leaving the twin out changes no conclusion,
-P7); no short channels, so systemic physiology isn't removed; the same optode positions for
-every subject (no evidence row says "template");
-small test sets per subject; the regimes weren't retuned, so C3 is a lower bound; the
-signal-quality result is exploratory.}
-\evidence{R4, R5, R8, R9; L17 \cite{mumford2014design}, L18 \cite{tachtsidis2016false}.}
+\contains{One subject for both own designs; device and subject differ from the open-access data;
+the predictable record ran on data already seen; its runs 1 and 2 share one order (a fact, no
+claim); the cued rest evokes about half a tap's HbR response (exploratory, typed); no short
+channels; the own split isn't in time order; small test sets; nothing retuned; finger nulls can't
+separate absent information from too few trials.}
+\evidence{R15, R16, R17; L18 \cite{tachtsidis2016false}; the GLM of the predictable-order
+recording (exploratory).}
 \flow{Leads to P22.}
-\length{4--5 sentences.}
+\length{5--6 sentences.}
 \end{plan}
 
-Whether finger groups can be told apart was tested without a fixed order in one subject only,
-since the open-access dataset's fixed order makes its finger scores an upper bound.
+Both own recordings come from one subject, whose device differs from the open-access dataset's.
+The predictable-order record was pre-specified but run on data already seen, and its runs 1 and 2
+share one order.
+In an exploratory GLM of that recording, the cued rest evokes about half a tap's HbR response, so % typed: exploratory GLM (sara-rest-vs-tap diagnosis, 2026-11-19)
+it is not a null condition.
+No short channels (pairs that sample only the scalp) were used, so task-locked systemic physiology
+can mimic or mask the response~\cite{tachtsidis2016false}.
+The own recordings' split is not in time order, test sets are small, and nothing was retuned for
+the offline-only methods.
 The finger nulls cannot tell absent information from too few trials.
-That dataset's fixed 20\,s cycle lets rest vs tap be scored partly from its phase, which the
-sweep may have favoured.
-In an exploratory GLM, the cued rest evokes about half a tap's HbR response, so it is not a null
-condition.
-The varied-order recording's split is not in time order.
-No short channels (pairs that sample only the scalp) were used, so task-locked systemic
-physiology can mimic or mask the response~\cite{tachtsidis2016false}.
-The optode positions are the same for every subject, test sets are small, and nothing was
-retuned, so the shortcuts' gains are lower bounds.
 
 \begin{plan}{P22}{Conclusion and future work}
-\why{Ends on the paper's answer to its title question: under honest evaluation, rest vs tap,
-peaking 5\,s after onset on the open-access dataset (the varied-order recording's 8\,s peak is
-explained by trial order, R9); no finger information on either dataset; what offline evaluation
-adds, k-fold above all.}
-\contains{One sentence or clause per contribution; C4 is one short clause (the sweep found nothing
-beyond a sensible default), without repeating P20's advice; one or two sentences of future work:
-dynamic stopping on
-classifier output (fNIRS early-decision work uses fixed thresholds or repetitions, L32
-\cite{zafar2018vector, vorreuther2023twoseconds});
-more subjects with a varied order whose design balances what comes before each class; longer
-trials or rests; a fixed and a random order in the same subject.}
-\evidence{C1--C4; L23 \cite{ahmadi2024stopping, ma2023utility}.}
+\why{Ends on the answer to the title question.}
+\contains{What survives online processing (causal replay against both offline-only methods); how
+much of the causal score is there before onset (open-access) or all of it (predictable order);
+what survives a balanced order (the A or B sentence); the sweep in one clause; future work: more
+subjects in a balanced order.}
+\evidence{C1--C4, R16.}
 \flow{Ends the paper.}
 \length{3--4 sentences.}
 \end{plan}
 
-Under causal replay that equals live processing, rest vs tap is the finest distinction decoded
-on the open-access dataset, and its group accuracy peaks \fingersLOneUnweightedAllPeakTime\,s
-after onset.
-Neither finger-only scheme rises above its level before onset on either dataset.
-Random k-fold adds the most of the offline shortcuts, and trial order can score before any
-response exists.
+Under causal replay that equals live processing, rest vs tap on the open-access dataset reaches
+\pct{\regimesCausalAllObjectiveMean} over 1--10\,s, against \pct{\regimesBothAllObjectiveMean}
+with both offline-only methods.
+Much of that causal score is already there before onset, and on the predictable-order recording
+all of it is.
+\AorB{With a balanced order, rest vs tap rises in this subject, so a response to the current trial
+survives online processing and a balanced order there.}{With a balanced order, rest vs tap does not
+rise in this subject, so no response to the current trial survives both online processing and a
+balanced order there.}
 The sweep found nothing beyond the default configuration.
-Dynamic stopping trades accuracy against decision time in EEG~\cite{ahmadi2024stopping,
-ma2023utility}.
-No fNIRS study was found that applies it to classifier output, where early-decision work uses
-fixed thresholds~\cite{zafar2018vector} or repetitions~\cite{vorreuther2023twoseconds}.
-More subjects in a varied order balanced for the preceding trial, and a fixed and a random order
-in one subject, would test whether finger groups can be told apart.
+More subjects in a balanced order, with randomised timing, would show how far this holds.

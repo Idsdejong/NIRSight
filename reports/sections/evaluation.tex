@@ -1,142 +1,191 @@
-% sections/evaluation.tex -- Section III, Evaluation Design: P11--P14.
+% sections/evaluation.tex -- Section III, Data and Evaluation: P8--P13, Table I, Fig. 2.
 % \input from report.tex. Prose goes directly below each plan box; the boxes stay.
 
-\section{Evaluation Design}
+\section{Data and Evaluation}
 \label{sec:evaluation}
 
-% F2 is placed here so that it floats to the top of the page where Results starts.
+% Fig. 2 is placed here so that it floats to the top of the page where Results starts.
 \begin{figure*}[!t]
 \centering
 \includegraphics[width=\textwidth]{figures/f2-time.pdf}
-\caption{Balanced accuracy against time since onset, one panel per label scheme, from coarse to
-fine. Blue: the open-access dataset, all 22 subjects (thick line, with its 95\,\% CI band) and the
-good-signal subgroup (thin line). Orange with dots: the varied-order recording, with its bootstrap
-95\,\% band over trials; orange dashed with open squares: its matched control. Grey dashed:
-chance. Grey shading: before onset, where no response to the current trial exists and the level
-is what the trial order gives.}
+\caption{Rest vs tap: balanced accuracy against time from onset. (a) Offline-only methods on the
+open-access dataset (all 22 subjects): causal replay, with its 95\,\% CI band, zero-phase
+filtering, random $k$-fold and both. (b) Trial order under causal replay: the open-access dataset
+(all 22 subjects with their band; thin line, the good-signal subgroup), the predictable-order
+recording (bootstrap 95\,\% band over trials) with its matched control (open squares), and the
+balanced-order recording. Shaded: before onset, where no response to the current trial exists yet.
+Dashed: chance.}
 \label{fig:time}
 \end{figure*}
 
 \begin{plan}{}{Section plan}
-\why{The methodological core of an evaluation paper: how a number is earned. Ordered as a
-reader asks: what is held out (P11), how settings are chosen (P12), what we compare against
-(P13), how results are tested (P14).}
-\length{About 600 words. Each term is defined here once and used without repeating it elsewhere.}
+\why{How each number is earned: the data (A), the causal evaluation and the offline-only methods
+(B, C), the sweep that fixed the configuration (D), and the statistics (E). Every term is defined
+here once.}
+\length{About 700 words, plus Table~\ref{tab:datasets}.}
 \end{plan}
 
-\begin{plan}{P11}{Split and decision time}
-\why{Defines held-out data and decision time, the basis of C2.}
-\contains{Finger-tapping-2025: train on run 1, test on run 2. Own recording: leave one run out,
-so every trial is tested once (each run's first trial isn't scored; Table~\ref{tab:datasets}
-gives the counts); the split isn't in time order. Trial-locked
-scoring: at $t$ seconds after a trial's onset, the trial takes the latest prediction issued by
-then, for $t$ from $-5$ to 10\,s. The reading rule: before onset no response to the current trial
-exists, so the level there is what the trial order gives, for every scheme on both datasets, and
-every curve is read as its rise above that level, not above chance. For the schemes with rest on
-the own recording, a matched control compares rest with taps that follow the same kind of trial.
-State that results are pseudo-online (replayed); the live path is checked in P15.}
-\evidence{M5, M8, M9, R9; \cite{schroeder2025evaluation}.}
-\flow{Leads to P12: with the split fixed, how are settings chosen without touching it?}
-\length{4--5 sentences.}
+\subsection{Datasets}
+\label{sec:data}
+
+\begin{plan}{P8}{The open-access dataset}
+\why{The fixed design of the ladder: the reader needs its order and timing before any result.}
+\contains{Khan's open-access dataset, NIRScout, right-hand finger tapping; the fixed finger order in
+all 67 runs (our own events.tsv check); rest and tapping alternate in 10\,s blocks (Khan 2021); the
+22 subjects with two runs; the good-signal subgroup and its rule, $n = 6$. Point to
+Table~\ref{tab:datasets}.}
+\evidence{T1, M1; \cite{khan2026dataset, khan2021fingers}; finger-tapping-2025's events.tsv.}
+\flow{Leads to P9: the two recordings that loosen the order and the timing.}
+\length{5 sentences plus the table.}
 \end{plan}
 
-All results are pseudo-online~\cite{schroeder2025evaluation}, replayed through the session code
-that Section~\ref{sec:results} checks against the live path. On the open-access dataset, each
-subject's model was trained on run 1 and tested on run 2. On the varied-order recording, each of
-the five runs was held out once and tested by a model trained on the other four. This split is not
-in time order. At $t$ seconds after onset, a trial took the latest prediction whose window had
-ended, for $t$ from $-5$ to 10\,s (Fig.~\ref{fig:time}). The program predicts only during trials,
-so the values before onset were computed offline. Before onset no response to the current trial
-% Explain why offline here, and do intricacies of the program need to be mentioned here? 
-exists, so the accuracy over $-5$ to $-1$\,s, called the level before onset, measures what the
-trial order gives. Every curve was therefore read as its rise, the mean over 1--10\,s minus the
-level before onset. For rest vs tap and the four-class
-scheme on the varied-order recording, the matched control scored the cued rest against the taps
-that follow a tap.
+The open-access finger-movement dataset of Khan et al.~\cite{khan2026dataset} was recorded with a
+NIRScout (NIRx), and Khan et al.~\cite{khan2021fingers} classified single fingers on it
+(Table~\ref{tab:datasets}).
+Subjects tapped one finger of the right hand at a time in 10\,s blocks that alternated with 10\,s
+of rest~\cite{khan2021fingers}.
+The finger order was the same in all 67 runs, as the dataset's event files show. % typed: own check of finger-tapping-2025 events.tsv (T1)
+All 22 subjects with two runs were analysed.
+The good-signal subgroup ($n = 6$) holds those with at most 2 source--detector pairs flagged bad
+in each run, by a rule fixed in advance.
+A pair was flagged bad when, over the baseline, its scalp coupling index was below 0.6 or its
+coefficient of variation exceeded 15\,\%. % typed: the subgroup's rule (M1)
+The scalp coupling index is the correlation of the two wavelengths in the cardiac band.
 
-\begin{plan}{P12}{Selection without test leakage}
-\why{Lets the paper report tuned numbers that are still fair. Builds the sweep of C4.}
-\contains{The sweep (preprocessing $\times$ features $\times$ hyperparameters $\times$ models)
-runs first, on rest vs tap. Every choice was made on run 3 (train on run 1, score run 3, and the
-reverse) of the 16 subjects with three runs; the reported numbers train on run 1 and test on
-run 2, which no choice saw, scored once after the choice was committed. One configuration for
-all subjects, scored by the mean balanced accuracy over $t$\,=\,1--10\,s, with the same search
-budget for every model. It is used unchanged for the finger schemes, the comparison regimes and
-the own recording. Its development score is kept, so what the selection itself adds is measured
-(P13).}
-\evidence{M4; L4 \cite{yucel2021best} (cited once, in P8); sweep-plan.md.}
-\flow{Follows P11. Leads to P13: the regimes we compare the causal result with.}
-\length{5 sentences.}
+\begin{table}[!t]
+\centering
+\caption{The three designs}
+\label{tab:datasets}
+\input{tables/t1-datasets.tex}
+\end{table}
+
+\begin{plan}{P9}{The own recordings}
+\why{The middle and last rungs of the ladder: the same subject in a predictable and a balanced
+order, so the comparison changes only the order.}
+\contains{One subject, one of the authors; NIRSport2 through Aurora with the same montage; 5 runs
+of 27 trials, 10\,s trials, rests of 12--20\,s. Predictable order: no condition twice in a row, so
+every cued rest follows a tap. Balanced order: repeats allowed, and the seed makes a rest precede
+about a third of every class. Only the order differs. Rest is the cued rest, the only rest with a
+live marker. Bad pairs per run against the subgroup's limit of 2 (the own subject has 2--4 in the
+predictable-order recording, so it doesn't meet the rule). Informed consent.}
+\evidence{T1, R17; own-recording-protocol.md, own-recording-protocol-fixed.md; the records'
+settings.json (bad pairs).}
+\flow{Follows P8. Leads to P10: how every curve is scored.}
+\length{6--7 sentences.}
 \end{plan}
 
-One configuration was chosen for all subjects, on rest vs tap, from a sweep of 1256
-configurations that gave every model the same search budget. For the 16 subjects with three runs, 
-each configuration was evaluated twice: first with run 1 for training and run 3 for validation, then 
-with their roles reversed. Run 2 was reserved for testing after configuration selection.
-Configurations were ranked by their mean balanced accuracy over 1--10\,s. No choice saw run 2, the
-test run, which was scored once, after the choice was committed. The chosen configuration was used
-for the finger schemes, the comparison regimes and the varied-order recording, changed only by the
-class weights of Section~\ref{sec:labels}. Its development score was kept to measure what the selection itself adds.
+Two recordings of one subject, one of the authors, add jittered timing and then a balanced order
+(Table~\ref{tab:datasets}).
+Both used a NIRSport2 through Aurora, with the open-access dataset's 48-pair motor montage, and
+five runs of 18 taps and 9 cued rests (10\,s of keeping the hand still) each.
+Trials lasted 10\,s, and the rests between them 12--20\,s.
+In the predictable-order recording no condition followed itself, so every cued rest followed a tap.
+In the balanced-order recording a condition could follow itself, and the seed was chosen so that a
+rest precedes about a third of every class.
+Only the order differs between the two, and rest is the cued rest, the only rest a live session
+marks.
+The subject had \predBadPairsMin--\predBadPairsMax\ bad pairs per run in the predictable-order
+recording and \pending{\balBadPairsMin--\balBadPairsMax} in the balanced one, against the
+subgroup's limit of 2.
+The subject gave informed consent.
 
-\begin{plan}{P13}{Comparison regimes}
-\why{Builds C3: the effect of offline evaluation can only be measured against identical
-settings.}
-\contains{Four shortcuts, each against the same causal result. The chosen configuration, rest vs
-tap, under (1) causal replay, run 1 to run 2; (2) the same with the filter run forwards and
-backwards over the whole run; (3) random k-fold over the windows of both runs, and (2) and (3)
-together, as a typical offline study would; (4) the selection
-scored on its own data: the chosen configuration's development score against its test score,
-each minus the default's, on the 16 development subjects. Nothing is retuned, so each difference
-is a lower bound on what a study tuned offline would gain. The fourth shortcut, trial order, is
-the level before onset of P11.}
-\evidence{C3, M7, R11; L7, L8 \cite{schroeder2025evaluation, carrara2024pseudoonline}.}
-\flow{Follows P12. Leads to P14.}
+\subsection{Causal evaluation}
+
+\begin{plan}{P10}{Pseudo-online scoring, and what the time before onset measures}
+\why{Defines held-out data, decision time and the reading rule, the basis of both points. Answers
+``why are the values before onset computed offline''.}
+\contains{Pseudo-online through the session code. Splits: run 1 to run 2 for the open-access
+dataset; leave one run out for the own recordings, not in time order. $t$ from $-5$ to 10\,s. The
+level before onset and the value at onset measure what the order gives. The program predicts only
+within trials (docs/program/decisions.md), so the values before onset come from the same models
+applied to every window. The rise; the matched control.}
+\evidence{M5, M8, M9; \cite{schroeder2025evaluation}.}
+\flow{Leads to P11: the same models under the offline-only methods.}
+\length{7 sentences.}
+\end{plan}
+
+Every causal result is pseudo-online~\cite{schroeder2025evaluation}, with each held-out run
+replayed through the session code.
+On the open-access dataset, each subject's model was trained on run 1 and tested on run 2.
+On the own recordings, each run was held out once and tested by a model trained on the other
+four, a split that is not in time order.
+At $t$ seconds after onset, a trial took the latest prediction whose window had ended, for $t$ from
+$-5$ to 10\,s.
+Before onset no response to the current trial exists.
+The accuracy over $-5$ to $-1$\,s, the level before onset, and the accuracy at 0\,s, the value at
+onset, therefore measure what the trial order and timing give.
+The program predicts only within trials, so these values come from the same models applied to
+every window of the replay.
+A curve shows a response through its rise, the mean over 1--10\,s minus its level before onset.
+On the predictable-order recording, the matched control scored the cued rest against only the taps
+that follow a tap, so both classes share their previous trial.
+
+\subsection{Offline-only methods}
+
+\begin{plan}{P11}{Zero-phase filtering and random k-fold}
+\why{Builds C2: their effect is measured against identical settings.}
+\contains{Zero-phase over whole runs; random k-fold (10 stratified folds over both runs' windows);
+both. The chosen configuration, nothing retuned, so the gains are lower bounds.}
+\evidence{C2, M7; L7, L8 \cite{schroeder2025evaluation, carrara2024pseudoonline}.}
+\flow{Follows P10. Leads to P12: where the configuration came from.}
 \length{4 sentences.}
 \end{plan}
 
-As in EEG comparisons of offline and pseudo-online evaluation~\cite{schroeder2025evaluation,
-carrara2024pseudoonline}, each of four shortcuts was measured against causal replay of the chosen
-configuration on rest vs tap (Table~\ref{tab:regimes}). Zero-phase filtering ran the same
-band-pass forwards and backwards over each whole run. Random k-fold pooled the windows of both runs
-into 10 stratified folds, alone and together with zero-phase filtering, as a typical offline study
-would. Selection optimism is the gain from scoring the chosen configuration on the data that
-chose it. On the 16 development subjects, it was the development gain over the default
-configuration minus the test gain. It was pre-specified, but measured on data already seen.
-Nothing was retuned, so each difference is a lower bound on what a study tuned offline would gain. The fourth shortcut, trial order, was read from the level before onset (Fig.~\ref{fig:time}).
+As in EEG comparisons of offline and pseudo-online
+evaluation~\cite{schroeder2025evaluation, carrara2024pseudoonline}, two offline-only methods were
+applied to the chosen configuration on the open-access dataset.
+Zero-phase filtering ran the same band-pass forwards and backwards over each whole run.
+Random $k$-fold pooled the windows of both runs into 10 stratified folds, alone and with
+zero-phase filtering.
+Nothing was retuned, so each gain is a lower bound on what a study tuned offline would find.
 
-\begin{plan}{P14}{Metrics and statistics}
-\why{Makes every number in Results interpretable and comparable with other BCI papers.}
-\contains{Balanced accuracy and its chance levels are in P10; don't repeat them. Single
-numbers: the mean over $t$\,=\,1--10\,s, the values at 3 and 6\,s, and the peak with its time;
-next to a literature number from whole-trial windows, the value at 5--7\,s. Latency: the time to
-peak, not an onset: on finger-tapping-2025 the curve climbs through onset from the previous
-block's phase in the fixed cycle, with no change at $t$\,=\,0 in the model's output or the signal
-(R12, exploratory), so an onset there would measure the cycle. No onset is reported anywhere, so
-it isn't defined. Finger-tapping-2025: subjects as $n$, the mean with
-its 95\,\% CI, paired Wilcoxon tests between regimes and between models, Holm correction within
-each family. Own recording: one subject, so intervals come from a bootstrap over its test trials
-and tests from a permutation of their labels; each scheme's permutation threshold (95th
-percentile under permuted labels; renamed from ``smallest detectable accuracy'' after the review)
-is stated (for the mean over 1--10\,s: 0.54, 0.55, 0.39 and 0.29;
-\texttt{\textbackslash ownChosen...DetectableObjective}).}
-\evidence{R6, R12.}
-\flow{Ends the method. Results follow in contribution order.}
+\subsection{Sweep and selection}
+\label{sec:sweep}
+
+\begin{plan}{P12}{The sweep that fixed the configuration}
+\why{Builds C4 and shows the chosen configuration wasn't picked on the test. Half its earlier
+length.}
+\contains{Preprocessing changes results (the cited preprocessing studies); 1256 configurations;
+development on 16 subjects (run 1 and run 3, both ways); run 2 tested once. The default
+configuration; selection optimism defined.}
+\evidence{C4, M4, R11; L16, L31 \cite{yucel2025fresh, khan2020filters, fischer2026density,
+vonluhmann2020glm}, L19 \cite{naher2025riemannian}; sweep-plan.md.}
+\flow{Follows P11. Leads to P13: schemes and statistics.}
+\length{4--5 sentences.}
+\end{plan}
+
+Preprocessing choices change fNIRS results~\cite{yucel2025fresh} and decoding
+accuracy~\cite{khan2020filters, fischer2026density, vonluhmann2020glm}, so the configuration was
+chosen by a sweep.
+It scored 1256 configurations of filter, window, label delay, features and eight models, from
+shrinkage LDA to a Riemannian tangent-space model~\cite{naher2025riemannian}, with the same search
+budget per model.
+Every choice was made on the 16 subjects with three runs, by the mean balanced accuracy over
+1--10\,s with run 1 for training and run 3 for validation, and the reverse.
+Run 2 was tested once, after the choice was committed.
+Selection optimism, the gain from scoring the chosen configuration on the data that chose it, is
+its development gain over the default configuration minus its test gain.
+
+\subsection{Label schemes and statistics}
+
+\begin{plan}{P13}{Rest vs tap, and how results are tested}
+\why{Makes every number in Results interpretable.}
+\contains{Rest vs tap is the scheme; the two finger schemes appear only as order evidence.
+Balanced accuracy and class weights. Subjects or trials as the unit; Holm; the permutation
+threshold for the own recordings.}
+\evidence{M8; R5.}
+\flow{Ends the method. Results follow the two points in order.}
 \length{5 sentences.}
 \end{plan}
 
-Each curve was summarised by its mean over 1--10\,s, its values at 3 and 6\,s, and its peak.
-The time to peak belongs to the group curve and does not give the earliest reliable decision on a
-single trial. Next to a literature number from whole-trial windows, the value at
-5--7\,s is given. In an exploratory analysis, rest vs tap on the open-access dataset climbs
-through onset from the previous block's phase in the fixed cycle. Neither the model's output nor
-the signal changes at $t = 0$, so an onset there would measure the cycle. On the open-access
-dataset, subjects were the unit of analysis, and means carry t-based 95\,\% CIs. Two-sided
-Wilcoxon signed-rank tests compared regimes and models in pairs, and a scheme's level before onset
-with chance and its rise with zero. On the varied-order recording, with one subject, intervals
-came from a bootstrap over test trials and p values from permutation tests. On both datasets, p
-values were Holm-corrected within each family of tests. A scheme's permutation threshold is the
-95th percentile of its mean over 1--10\,s under permuted labels. It is
-\pct{\ownChosenLOneDetectableObjective} for rest vs tap,
-\pct{\ownChosenLTwoBDetectableObjective} for thumb vs other,
-\pct{\ownChosenLThreeBDetectableObjective} for the three-group scheme and
-\pct{\ownChosenLThreeDetectableObjective} for the four-class scheme.
+Rest vs tap is the scheme reported, with chance at 50\,\%. % typed: chance level
+Thumb vs other and thumb vs index--middle vs ring--little, on the tap trials of the open-access
+dataset, serve only as evidence of the order.
+Every score is a balanced accuracy, the mean of the class recalls, and the own recordings' models
+used balanced class weights.
+On the open-access dataset subjects were the unit, means carry t-based 95\,\% CIs, and two-sided
+Wilcoxon signed-rank tests compared paired results.
+On the own recordings trials were the unit, with intervals from a bootstrap over trials.
+Their p values came from permutations of the labels within runs and, for the rise, from a
+per-trial sign flip.
+Holm correction ran within each family of tests.
