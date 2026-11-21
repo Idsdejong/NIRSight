@@ -1,15 +1,24 @@
-"""The paper's figures F2 and F3, table T2 and F4's delays, from the experiment records.
+"""The paper's figures F2 and F3, table T2 and the generated macros, from the experiment records.
 
 Reads only committed record data under ``reports/experiments/data/`` (``curves.csv``, which git
-ignores, isn't needed), checks that what it plots reproduces the records' own numbers, and stops
-without writing anything when one doesn't. Writes:
+ignores, isn't needed), checks that what it plots and writes reproduces the records' own numbers,
+and stops without writing anything when one doesn't. Writes:
 
-- ``reports/figures/f2-time.pdf`` (and ``.png``): balanced accuracy against time since onset, one
-  panel per label scheme, finger-tapping-2025 against the own recording.
+- ``reports/figures/f2-time.pdf`` (and ``.png``): balanced accuracy against time from onset.
+  Panel (a): the open-access dataset under causal replay and the offline-only methods
+  (zero-phase filtering, random k-fold, both). Panel (b): causal replay over three trial
+  orders: the open-access dataset (all 22 and the good-signal six), the own subject's
+  predictable-order recording with its matched control, and the balanced-order recording.
 - ``reports/figures/f3-sweep.pdf`` (and ``.png``): every configuration's test score against its
   total delay. Each model's choice against the overall choice is still checked, not drawn.
-- ``reports/figures/numbers.tex``: each pipeline stage's delay for F4, chosen and default.
-- ``reports/tables/t2-regimes.tex``: rest vs tap under each shortcut, every number a record macro.
+- ``reports/figures/numbers.tex``: each pipeline stage's delay for F4, chosen and default; the
+  group mean curves' values (``\\curve…``); and the balanced-order record's state
+  (``\\balIsStandIn``, and ``\\balOutcome`` or the stand-in aliases ``\\bal…`` → ``\\pred…``).
+- ``reports/tables/t2-regimes.tex``: rest vs tap under each method and trial order, every number
+  a macro.
+
+While the balanced-order record doesn't exist, its line in F2b and its row in T2 show the
+predictable-order record, marked as a stand-in.
 
 T1 (``reports/tables/t1-datasets.tex``) is typed, not made here.
 
@@ -32,6 +41,7 @@ matplotlib.use("Agg")
 
 import matplotlib.pyplot as plt  # noqa: E402
 import numpy as np  # noqa: E402
+from matplotlib.transforms import Affine2D, ScaledTranslation  # noqa: E402
 
 from fnirs_analyses.processing.base import PipelineContext  # noqa: E402
 from fnirs_analyses.processing.frequency_response import preset_delays  # noqa: E402
@@ -42,8 +52,9 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 RECORDS = REPO_ROOT / "reports" / "experiments" / "data"
 SWEEP_RECORD = RECORDS / "rq4-sweep-finger-tapping"
 FINGER_RECORD = RECORDS / "finger-schemes-fixed-order"
-OWN_RECORD = RECORDS / "own-recording-schemes"
 REGIMES_RECORD = RECORDS / "offline-regimes-rest-vs-tap"
+PREDICTABLE_RECORD = RECORDS / "own-recording-predictable"
+BALANCED_RECORD = RECORDS / "own-recording-balanced"
 FIGURES = REPO_ROOT / "reports" / "figures"
 TABLES = REPO_ROOT / "reports" / "tables"
 
@@ -54,34 +65,39 @@ OVERALL = "overall"  # the pool of the overall choice in the sweep's files
 FT_RATE_HZ = 3.90625  # finger-tapping-2025's sample rate, the sweep's delays' input
 TIMES = np.arange(-5.0, 11.0)  # F2's x: seconds from onset
 OBJECTIVE_SECONDS = (1.0, 10.0)  # the mean over t = 1–10 s
-
-SCHEMES = ("L1", "L2b", "L3b", "L3")
-TITLES = {
-    "L1": "Rest vs tap",
-    "L2b": "Thumb vs other",
-    "L3b": "Thumb vs index–middle\nvs ring–little",
-    "L3": "Three finger groups\nplus rest",
-}
-CHANCE = {"L1": 0.5, "L2b": 0.5, "L3b": 1 / 3, "L3": 0.25}
-MATCHED = ("L1", "L3")  # the own recording's schemes with a matched control
+BEFORE_ONSET_SECONDS = (-5.0, -1.0)  # the mean before onset
+PEAK_SECONDS = (0.0, 10.0)  # where the peak is looked for
+CHANCE = 0.5  # rest vs tap
+GOOD_SIGNAL = ["01", "05", "06", "09", "11", "20"]
 HOLM_ALPHA = 0.05
 # The sweep record's specification curve, as its text gives it (min, median, max).
 SPECIFICATION_RANGE = ("0.489", "0.572", "0.696")
 # The F4 delays the records give: the chosen configuration's total and the default's.
 RECORD_TOTALS = {"Chosen": "3.9", "Default": "6.6"}
 
-# Two colours with one meaning each in every figure (Okabe–Ito; both pass the CVD and contrast
-# checks on white). The own recording also has markers on its line, for greyscale print.
-FT_COLOUR = "#0072B2"  # finger-tapping-2025
-OWN_COLOUR = "#D55E00"  # the own recording
+# The offline-regimes record's regimes: macro word and the name in its CSVs.
+REGIMES = (("Causal", "causal"), ("ZeroPhase", "zero_phase"), ("KFold", "kfold"), ("Both", "both"))
+# The groups: macro word and the name in over-time.csv.
+GROUPS = (("All", "all"), ("Good", "good"))
+# The own records' curves that F2 and T2 use: name in the CSVs and macro word.
+OWN_CURVES = {"L1": "LOne", "L1 matched": "LOneMatched"}
+
+# Okabe–Ito colours, each with one meaning in every figure (all pass the CVD and contrast checks
+# on white): the dataset. The method or the trial order is the line style or the marker.
+FT_COLOUR = "#0072B2"  # the open-access dataset, finger-tapping-2025
+OWN_COLOUR = "#D55E00"  # the own subject's predictable-order recording
+BALANCED_COLOUR = "#009E73"  # the own subject's balanced-order recording
+KFOLD_COLOUR = "#333333"  # random k-fold on the open-access dataset
 INK = "#1a1a1a"
 MUTED = "#555555"
 GUIDE = "#8c8c8c"
 SHADE = "#efefef"
 POINT_GREY = "#b4b4b4"
+DASHED = (0, (4, 1.5))
 
 FULL_WIDTH_IN = 7.16
 COLUMN_WIDTH_IN = 3.5
+F2_HEIGHT_IN = 2.3
 F3_HEIGHT_IN = 2.4  # one panel at column width
 STYLE = {
     "font.family": "STIXGeneral",  # Times-like and shipped with matplotlib: the same everywhere
@@ -132,7 +148,7 @@ def read_macros(path: Path) -> dict[str, str]:
 
 @dataclass(frozen=True, slots=True)
 class Curve:
-    """A curve against time since onset: its points, and a 95 % band when it has one."""
+    """A curve against time from onset: its points, and a 95 % band when it has one."""
 
     t: np.ndarray
     value: np.ndarray
@@ -142,30 +158,45 @@ class Curve:
     def at(self, t: float) -> float:
         return float(self.value[np.flatnonzero(self.t == t)[0]])
 
+    def mean_over(self, span: tuple[float, float]) -> float:
+        inside = (self.t >= span[0]) & (self.t <= span[1])
+        return float(self.value[inside].mean())
+
+    def peak(self) -> tuple[float, float]:
+        """The highest value over t = 0–10 s and its time, the first on a tie."""
+        inside = np.flatnonzero((self.t >= PEAK_SECONDS[0]) & (self.t <= PEAK_SECONDS[1]))
+        best = inside[int(np.argmax(self.value[inside]))]
+        return float(self.value[best]), float(self.t[best])
+
 
 PerSubject = dict[str, dict[float, float]]  # subject → t → balanced accuracy
 
 
-def ft_subject_curves() -> tuple[dict[str, PerSubject], set[str]]:
-    """Return finger-tapping-2025's per-subject curves per scheme, and the six of good signal.
-
-    L1 is the sweep's chosen configuration (``test/selected.csv``); L2b, L3b and L3 are the
-    finger-schemes record, with balanced class weights, as it reports them."""
-    curves: dict[str, PerSubject] = {scheme: defaultdict(dict) for scheme in SCHEMES}
-    for row in read_rows(SWEEP_RECORD / "test" / "selected.csv"):
-        if row["pool"] == OVERALL and row["scheme"] == "L1":
-            if row["configuration"] != CHOSEN:
-                raise ValueError(f"The overall choice is {row['configuration']}, not {CHOSEN}")
-            curves["L1"][row["subject"]][float(row["t_seconds"])] = float(row["balanced_accuracy"])
+def regime_subject_curves(record: Path) -> tuple[dict[str, PerSubject], set[str]]:
+    """Return the offline-regimes record's per-subject curves per regime (by CSV name), and the
+    subjects of good signal."""
+    curves: dict[str, PerSubject] = defaultdict(lambda: defaultdict(dict))
     included = set()
-    for row in read_rows(FINGER_RECORD / "curves-schemes.csv"):
+    for row in read_rows(record / "curves-regimes.csv"):
         if row["included"] == "yes":
             included.add(row["subject"])
-        if row["scheme"] != "L1" and row["weights"] == "balanced":
-            curves[row["scheme"]][row["subject"]][float(row["t_seconds"])] = float(
-                row["balanced_accuracy"]
-            )
-    return {scheme: dict(found) for scheme, found in curves.items()}, included
+        curves[row["regime"]][row["subject"]][float(row["t_seconds"])] = float(
+            row["balanced_accuracy"]
+        )
+    return {regime: dict(found) for regime, found in curves.items()}, included
+
+
+def thumb_subject_curves(record: Path) -> tuple[PerSubject, set[str]]:
+    """Return the finger-schemes record's per-subject thumb-vs-other curves (L2b, balanced class
+    weights), and the subjects of good signal."""
+    curves: PerSubject = defaultdict(dict)
+    included = set()
+    for row in read_rows(record / "curves-schemes.csv"):
+        if row["included"] == "yes":
+            included.add(row["subject"])
+        if row["scheme"] == "L2b" and row["weights"] == "balanced":
+            curves[row["subject"]][float(row["t_seconds"])] = float(row["balanced_accuracy"])
+    return dict(curves), included
 
 
 def group_curve(per_subject: PerSubject, subjects: Iterable[str]) -> Curve:
@@ -180,20 +211,11 @@ def group_curve(per_subject: PerSubject, subjects: Iterable[str]) -> Curve:
     )
 
 
-def subject_objectives(per_subject: PerSubject) -> dict[str, float]:
-    """Return each subject's mean balanced accuracy over t = 1–10 s."""
-    low, high = OBJECTIVE_SECONDS
-    return {
-        subject: float(np.mean([v for t, v in curve.items() if low <= t <= high]))
-        for subject, curve in per_subject.items()
-    }
-
-
-def own_curves() -> dict[str, Curve]:
-    """Return the own recording's curves under the chosen configuration, by curve name
+def own_curves(record: Path) -> dict[str, Curve]:
+    """Return an own recording's curves under the chosen configuration, by curve name
     (``"L1"``, ``"L1 matched"``, …), with the record's bootstrap band over trials."""
     rows = defaultdict(list)
-    for row in read_rows(OWN_RECORD / "curves-schemes.csv"):
+    for row in read_rows(record / "curves-schemes.csv"):
         if row["configuration"] == "chosen":
             rows[row["curve"]].append(row)
     curves = {}
@@ -206,6 +228,50 @@ def own_curves() -> dict[str, Curve]:
             np.array([float(row["ci_high"]) for row in found]),
         )
     return curves
+
+
+def balanced_exists(record: Path) -> bool:
+    """Whether the balanced-order record has been committed."""
+    return (record / "numbers.tex").exists()
+
+
+def balanced_outcome(record: Path) -> str:
+    """Return the balanced-order recording's outcome from its ``comparisons.csv``: ``"A"`` when
+    rest vs tap's rise (chosen configuration: the mean over t = 1–10 s minus the level before
+    onset, t = −5 to −1 s) survives Holm and its 95 % CI lies above zero, otherwise ``"B"``.
+    Raise when that row or its Holm p is missing."""
+    rows = [
+        row
+        for row in read_rows(record / "comparisons.csv")
+        if row["configuration"] == "chosen" and row["curve"] == "L1" and row["quantity"] == "rise"
+    ]
+    if len(rows) != 1:
+        raise ValueError(f"{len(rows)} chosen L1 rise rows in {record}; expected 1")
+    if not rows[0]["p_holm"]:
+        raise ValueError(f"The chosen L1 rise row in {record} has no Holm p")
+    detected = float(rows[0]["p_holm"]) < HOLM_ALPHA and float(rows[0]["ci_low"]) > 0
+    return "A" if detected else "B"
+
+
+_PRED_NAME = re.compile(r"\\newcommand\{\\pred([A-Za-z]+)\}")
+
+
+def balanced_macros(predictable: Path, balanced: Path) -> str:
+    """Return the ``numbers.tex`` lines that mark the balanced-order record's state.
+
+    Without the record: ``\\balIsStandIn`` is 1 and every ``\\pred…`` macro of the
+    predictable-order record gets an alias ``\\bal…``. With it: ``\\balIsStandIn`` is 0 and
+    ``\\balOutcome`` gives the outcome; the paper then inputs the record's own ``\\bal…``."""
+    if not balanced_exists(balanced):
+        rests = _PRED_NAME.findall((predictable / "numbers.tex").read_text(encoding="utf-8"))
+        lines = ["\\newcommand{\\balIsStandIn}{1}"]
+        lines += [f"\\newcommand{{\\bal{rest}}}{{\\pred{rest}}}" for rest in rests]
+    else:
+        lines = [
+            "\\newcommand{\\balIsStandIn}{0}",
+            f"\\newcommand{{\\balOutcome}}{{{balanced_outcome(balanced)}}}",
+        ]
+    return "\n".join(lines) + "\n"
 
 
 @dataclass(frozen=True, slots=True)
@@ -279,6 +345,35 @@ def model_comparisons() -> list[ModelComparison]:
 
 
 # --------------------------------------------------------------------------------------------
+# The group mean curves' values, as macros
+
+
+GroupCurves = dict[tuple[str, str], Curve]  # (regime word, group word) → mean curve
+
+
+def curve_values(groups: GroupCurves, thumb: Mapping[str, Curve]) -> dict[str, str]:
+    """Return the ``\\curve…`` macros' values, by name, as ``numbers.tex`` writes them: fractions
+    to three decimals, peak times in whole seconds."""
+    values = {}
+    for (regime, group), curve in groups.items():
+        name = f"curve{regime}{group}"
+        peak, peak_time = curve.peak()
+        values[f"{name}BeforeOnset"] = f"{curve.mean_over(BEFORE_ONSET_SECONDS):.3f}"
+        values[f"{name}AtZero"] = f"{curve.at(0.0):.3f}"
+        values[f"{name}AtTwo"] = f"{curve.at(2.0):.3f}"
+        values[f"{name}Peak"] = f"{peak:.3f}"
+        values[f"{name}PeakTime"] = f"{peak_time:.0f}"
+    for group, curve in thumb.items():
+        values[f"curveThumb{group}AtZero"] = f"{curve.at(0.0):.3f}"
+    return values
+
+
+def lines_of(values: Mapping[str, str]) -> str:
+    """Return the macros as ``\\newcommand`` lines."""
+    return "".join(f"\\newcommand{{\\{name}}}{{{value}}}\n" for name, value in values.items())
+
+
+# --------------------------------------------------------------------------------------------
 # Checks: every plotted value against the records' own numbers
 
 
@@ -305,68 +400,112 @@ class Checks:
             )
 
 
-def check_f2(checks: Checks, ft: Mapping[str, PerSubject], included: set[str]) -> None:
-    """F2's values against the sweep, finger-schemes and own-recording records."""
-    sweep_curve = {float(row["t_seconds"]): row for row in read_rows(SWEEP_RECORD / "curve.csv")}
-    for group, subjects in (("all", set(ft["L1"])), ("included", included)):
-        curve = group_curve(ft["L1"], subjects)
-        for t, value in zip(curve.t, curve.value, strict=True):
-            expected = float(sweep_curve[t][f"overall_{group}"])
-            checks.close(f"F2 L1 {group} at t = {t:g} s (sweep curve.csv)", value, expected)
-    summary = {
-        (row["group"], row["metric"]): row
-        for row in read_rows(SWEEP_RECORD / "summary.csv")
-        if row["pool"] == OVERALL
+def check_curves(
+    checks: Checks,
+    groups: GroupCurves,
+    thumb: Mapping[str, Curve],
+    values: Mapping[str, str],
+) -> None:
+    """The group mean curves against the offline-regimes record's ``over-time.csv`` and
+    ``numbers.tex``, the sweep's ``curve.csv`` and the finger-schemes record's macros."""
+    over_time = {
+        (row["group"], row["regime"], float(row["t_seconds"])): row
+        for row in read_rows(REGIMES_RECORD / "over-time.csv")
     }
-    finger = {
-        (row["group"], row["scheme"], row["quantity"]): row
-        for row in read_rows(FINGER_RECORD / "comparisons.csv")
-        if row["weights"] == "balanced" and row["quantity"] == "objective"
-    }
-    sweep_macros = read_macros(SWEEP_RECORD / "numbers.tex")
-    for scheme in SCHEMES:
-        objectives = subject_objectives(ft[scheme])
-        for group, subjects in (("all", set(objectives)), ("included", included)):
-            stats = summarize([objectives[s] for s in sorted(subjects)])
-            if scheme == "L1":
-                row, source = summary[(group, "objective")], "sweep summary.csv"
-            else:
-                finger_group = "good" if group == "included" else group
-                row, source = finger[(finger_group, scheme, "objective")], "finger comparisons.csv"
-            what = f"F2 {scheme} {group}, mean over 1–10 s ({source})"
-            checks.close(what, stats.mean, float(row["mean"]))
-            checks.close(f"{what}, CI low", stats.ci_low, float(row["ci_low"]))
-            checks.close(f"{what}, CI high", stats.ci_high, float(row["ci_high"]))
-    l1 = summarize(list(subject_objectives(ft["L1"]).values())).mean
-    checks.same(
-        "F2 L1, the 22 (\\sweepChosenAllObjectiveMean)",
-        f"{l1:.3f}",
-        sweep_macros["sweepChosenAllObjectiveMean"],
-    )
-    checks.same("F2 subjects", len(ft["L1"]), 22)
-    checks.same("F2 good-signal subjects", sorted(included), ["01", "05", "06", "09", "11", "20"])
+    regime_names, group_names = dict(REGIMES), dict(GROUPS)
+    for (regime, group), curve in groups.items():
+        assert curve.low is not None and curve.high is not None
+        for i, t in enumerate(curve.t):
+            row = over_time[(group_names[group], regime_names[regime], t)]
+            what = f"Curve {regime} {group} at t = {t:g} s (over-time.csv)"
+            checks.close(what, curve.value[i], float(row["mean"]))
+            checks.close(f"{what}, CI low", curve.low[i], float(row["ci_low"]))
+            checks.close(f"{what}, CI high", curve.high[i], float(row["ci_high"]))
 
-    own = own_curves()
-    comparisons = {
-        (row["curve"], row["quantity"]): float(row["value"])
-        for row in read_rows(OWN_RECORD / "comparisons.csv")
+    sweep_curve = {float(row["t_seconds"]): row for row in read_rows(SWEEP_RECORD / "curve.csv")}
+    for group, column in (("All", "overall_all"), ("Good", "overall_included")):
+        curve = groups[("Causal", group)]
+        for t, value in zip(curve.t, curve.value, strict=True):
+            what = f"Curve Causal {group} at t = {t:g} s (sweep curve.csv {column})"
+            checks.close(what, value, float(sweep_curve[t][column]))
+
+    regimes = read_macros(REGIMES_RECORD / "numbers.tex")
+    for (regime, group), curve in groups.items():
+        for quantity, value in (
+            ("Objective", curve.mean_over(OBJECTIVE_SECONDS)),
+            ("AtThree", curve.at(3.0)),
+            ("AtSix", curve.at(6.0)),
+        ):
+            name = f"regimes{regime}{group}{quantity}Mean"
+            checks.same(f"Curve {regime} {group} (\\{name})", f"{value:.3f}", regimes[name])
+
+    fingers = read_macros(FINGER_RECORD / "numbers.tex")
+    for group in ("All", "Good"):
+        for quantity in ("BeforeOnset", "Peak"):
+            name = f"fingersLOneUnweighted{group}{quantity}Mean"
+            got = values[f"curveCausal{group}{quantity}"]
+            checks.same(f"\\curveCausal{group}{quantity} (\\{name})", got, fingers[name])
+        name = f"fingersLOneUnweighted{group}PeakTime"
+        got = values[f"curveCausal{group}PeakTime"]
+        checks.same(f"\\curveCausal{group}PeakTime (\\{name})", got, fingers[name])
+
+    finger_rows = {
+        row["group"]: row
+        for row in read_rows(FINGER_RECORD / "comparisons.csv")
+        if row["scheme"] == "L2b"
+        and row["weights"] == "balanced"
+        and row["quantity"] == "objective"
+    }
+    for group, curve in thumb.items():
+        checks.close(
+            f"Thumb vs other {group}, mean over 1–10 s (finger comparisons.csv)",
+            curve.mean_over(OBJECTIVE_SECONDS),
+            float(finger_rows[group.lower()]["mean"]),
+        )
+    sweep = read_macros(SWEEP_RECORD / "numbers.tex")
+    checks.same(
+        "Curve Causal All, mean over 1–10 s (\\sweepChosenAllObjectiveMean)",
+        f"{groups[('Causal', 'All')].mean_over(OBJECTIVE_SECONDS):.3f}",
+        sweep["sweepChosenAllObjectiveMean"],
+    )
+
+
+def check_own(checks: Checks, record: Path, prefix: str) -> dict[str, Curve]:
+    """An own record's F2 curves against its ``comparisons.csv`` and the macros T2 names;
+    return the curves."""
+    curves = own_curves(record)
+    objectives = {
+        row["curve"]: float(row["value"])
+        for row in read_rows(record / "comparisons.csv")
         if row["configuration"] == "chosen" and row["quantity"] == "objective"
     }
-    low, high = OBJECTIVE_SECONDS
-    for name, curve in own.items():
-        inside = (curve.t >= low) & (curve.t <= high)
-        checks.close(
-            f"F2 own {name}, mean over 1–10 s (own comparisons.csv)",
-            float(curve.value[inside].mean()),
-            comparisons[(name, "objective")],
-        )
-        checks.same(f"F2 own {name} times", list(curve.t), list(TIMES))
+    macros = read_macros(record / "numbers.tex")
+    for name, word in OWN_CURVES.items():
+        curve = curves[name]
+        what = f"F2 {record.name} {name}"
+        checks.same(f"{what} times", list(curve.t), list(TIMES))
         assert curve.low is not None and curve.high is not None
         checks.same(
-            f"F2 own {name}: the band holds the curve",
+            f"{what}: the band holds the curve",
             bool(np.all((curve.low <= curve.value) & (curve.value <= curve.high))),
             True,
         )
+        checks.close(
+            f"{what}, mean over 1–10 s (comparisons.csv)",
+            curve.mean_over(OBJECTIVE_SECONDS),
+            objectives[name],
+        )
+        peak, peak_time = curve.peak()
+        for quantity, value in (
+            ("ObjectiveMean", f"{curve.mean_over(OBJECTIVE_SECONDS):.3f}"),
+            ("BeforeOnsetMean", f"{curve.mean_over(BEFORE_ONSET_SECONDS):.3f}"),
+            ("AtZeroMean", f"{curve.at(0.0):.3f}"),
+            ("PeakMean", f"{peak:.3f}"),
+            ("PeakTime", f"{peak_time:.0f}"),
+        ):
+            macro = f"{prefix}{word}{quantity}"
+            checks.same(f"{what} (\\{macro})", value, macros.get(macro))
+    return curves
 
 
 def check_f3(
@@ -494,8 +633,8 @@ def f4_delays(checks: Checks, configurations: Sequence[Configuration]) -> dict[s
 
 
 def delay_macros(found: Mapping[str, Delays]) -> str:
-    """Return ``numbers.tex``: each delay in s to one decimal, as the paper gives them."""
-    lines = ["% Generated by tools.figures.make_figures from frequency_response; don't edit."]
+    """Return each delay in s to one decimal, as the paper gives them, as macros."""
+    lines = []
     for label, item in found.items():
         for part, value in (
             ("Filter", item.filter_seconds),
@@ -507,85 +646,101 @@ def delay_macros(found: Mapping[str, Delays]) -> str:
 
 
 # --------------------------------------------------------------------------------------------
-# T2: rest vs tap under each shortcut, every number a record macro
+# T2: rest vs tap under each method and trial order, every number a macro
 
-T2_COLUMNS = (("Objective", "1--10\\,s"), ("AtThree", "3\\,s"), ("AtSix", "6\\,s"))
 T2_REGIMES = (
-    ("Causal replay", "regimesCausal", None),
-    ("Zero-phase filter", "regimesZeroPhase", "regimesZeroPhaseGain"),
-    ("Random $k$-fold", "regimesKFold", "regimesKFoldGain"),
-    ("Both", "regimesBoth", "regimesBothGain"),
+    ("Causal replay", "Causal"),
+    ("Zero-phase filtering", "ZeroPhase"),
+    ("Random $k$-fold", "KFold"),
+    ("Both", "Both"),
 )
-T2_SELECTION = (
-    ("Development gain", "sweepSelectionDevGain"),
-    ("Test gain", "sweepSelectionTestGain"),
+T2_OWN = (
+    ("Predictable order", "predLOne", False),
+    ("Matched control", "predLOneMatched", False),
+    ("Balanced order", "balLOne", True),
 )
-T2_OPTIMISM = "sweepSelectionOptimism"
-T2_FOOTNOTE = "regimesKFoldRunTwoGainAllObjectiveMean"
 
 
 def t2_table(macros: Mapping[str, str], checks: Checks) -> str:
     """Return T2's ``tabular``; fail (through ``checks``) when a macro it names is missing.
 
-    Three blocks, in the prose's units: the accuracy under each regime (%), each shortcut's paired
-    gain over causal replay (pp) and the selection optimism (pp). Only the gains carry their CIs,
-    in small type on the line below; they are the comparisons the text tests."""
+    Three blocks of balanced accuracy in percent: the open-access dataset's 22 and its
+    good-signal six under each method, and the own subject's recordings under causal replay. The
+    balanced-order row is wrapped in ``\\pending``. No intervals: the text gives them."""
 
-    def name(prefix: str, column: str, stat: str, group: str = "All") -> str:
-        full = f"{prefix}{group}{column}{stat}"
+    def name(full: str) -> str:
         checks.same(f"T2 macro \\{full} exists", full in macros, True)
-        return full
+        return f"\\{full}"
 
-    def level_row(label: str, prefix: str) -> str:
-        """The mean accuracies in percent, one line."""
-        cells = [f"\\pctn{{\\{name(prefix, column, 'Mean')}}}" for column, _ in T2_COLUMNS]
+    def row(label: str, names: Sequence[str], *, pending: bool = False) -> str:
+        before, zero, objective, peak, peak_time = (name(n) for n in names)
+        cells = [
+            f"\\pctn{{{before}}}",
+            f"\\pctn{{{zero}}}",
+            f"\\pctn{{{objective}}}",
+            f"\\pctn{{{peak}}} ({peak_time}\\,s)",
+        ]
+        if pending:
+            cells = [f"\\pending{{{cell}}}" for cell in cells]
         return f"{label} & " + " & ".join(cells) + " \\\\"
 
-    def gain_row(label: str, prefix: str, group: str = "All") -> str:
-        """The mean gains in signed points, their CIs in small type on the line below."""
-        means = [f"\\ppn{{\\{name(prefix, column, 'Mean', group)}}}" for column, _ in T2_COLUMNS]
-        intervals = [
-            f"{{\\scriptsize[\\pctn{{\\{name(prefix, column, 'CiLow', group)}}},"
-            f" \\pctn{{\\{name(prefix, column, 'CiHigh', group)}}}]}}"
-            for column, _ in T2_COLUMNS
-        ]
-        return (
-            f"{label} & " + " & ".join(means) + " \\\\\n & " + " & ".join(intervals) + " \\\\[1pt]"
-        )
-
     def block(title: str) -> list[str]:
-        return ["\\midrule", f"\\multicolumn{{4}}{{@{{}}l}}{{\\emph{{{title}}}}} \\\\"]
+        return ["\\midrule", f"\\multicolumn{{5}}{{@{{}}l}}{{\\emph{{{title}}}}} \\\\"]
 
-    checks.same(f"T2 macro \\{T2_FOOTNOTE} exists", T2_FOOTNOTE in macros, True)
     lines = [
         "% T2, generated by tools.figures.make_figures from the records' numbers.tex; don't edit.",
-        "% Needs booktabs, the records' numbers.tex files and report.tex's \\pctn and \\ppn.",
+        "% Needs booktabs, the records' numbers.tex files, figures/numbers.tex and report.tex's",
+        "% \\pctn and \\pending.",
         "\\footnotesize",
         "\\setlength{\\tabcolsep}{4pt}",
-        "\\begin{tabular*}{\\columnwidth}{@{\\extracolsep{\\fill}}lccc@{}}",
+        "\\begin{tabular*}{\\columnwidth}{@{\\extracolsep{\\fill}}lcccc@{}}",
         "\\toprule",
-        " & \\multicolumn{3}{c}{Time after onset} \\\\",
-        "\\cmidrule(l){2-4}",
-        " & " + " & ".join(f"{header}" for _, header in T2_COLUMNS) + " \\\\",
-        *block("Balanced accuracy (\\%), open-access dataset, 22 subjects"),
+        " & \\multicolumn{4}{c}{Balanced accuracy (\\%)} \\\\",
+        "\\cmidrule(l){2-5}",
+        " & Before onset & 0\\,s & 1--10\\,s & Peak (time) \\\\",
     ]
-    lines += [level_row(label, prefix) for label, prefix, _ in T2_REGIMES]
-    lines += block("Gain over causal replay (pp), mean [95\\,\\% CI]")
-    lines += [gain_row(label, difference) for label, _, difference in T2_REGIMES if difference]
-    lines += block("Selection optimism (pp), 16 development subjects")
-    lines += [gain_row(label, prefix, group="") for label, prefix in T2_SELECTION]
+    for group, title in (
+        ("All", "Open-access dataset, all 22 subjects"),
+        ("Good", "Good-signal subgroup ($n = 6$)"),
+    ):
+        lines += block(title)
+        for label, regime in T2_REGIMES:
+            curve = f"curve{regime}{group}"
+            lines.append(
+                row(
+                    label,
+                    (
+                        f"{curve}BeforeOnset",
+                        f"{curve}AtZero",
+                        f"regimes{regime}{group}ObjectiveMean",
+                        f"{curve}Peak",
+                        f"{curve}PeakTime",
+                    ),
+                )
+            )
+    lines += block("Own subject, causal replay")
+    for label, prefix, pending in T2_OWN:
+        lines.append(
+            row(
+                label,
+                (
+                    f"{prefix}BeforeOnsetMean",
+                    f"{prefix}AtZeroMean",
+                    f"{prefix}ObjectiveMean",
+                    f"{prefix}PeakMean",
+                    f"{prefix}PeakTime",
+                ),
+                pending=pending,
+            )
+        )
     lines += [
-        gain_row("Development $-$ test", T2_OPTIMISM, group=""),
         "\\bottomrule",
         "\\end{tabular*}",
         # Below the tabular, not a row in it: a full-width row would push its slack into the last
         # column instead of letting \fill share it out.
         "\\par\\smallskip",
-        "\\parbox{\\columnwidth}{\\scriptsize 1--10\\,s is the mean over that"
-        " span. Gains are paired, per subject: each shortcut minus causal replay, and the chosen"
-        " configuration minus the default; development $-$ test is the difference of those two"
-        " gains. Intervals are t-based over subjects. Random $k$-fold scores both runs' trials;"
-        f" on run~2's trials alone it adds \\ppn{{\\{T2_FOOTNOTE}}}\\,pp over 1--10\\,s.}}",
+        "\\parbox{\\columnwidth}{\\scriptsize Before onset: mean over $-5$ to $-1$\\,s."
+        " Peak: highest value over 0--10\\,s. Intervals and tests are in the text.}",
     ]
     return "\n".join(lines) + "\n"
 
@@ -594,77 +749,312 @@ def t2_table(macros: Mapping[str, str], checks: Checks) -> str:
 # Drawing
 
 
-# Each panel's line labels as (text, colour, t, accuracy, ha, va), in data coordinates, placed
-# by eye where no line crosses them: each sits on the side of its line away from the others.
-F2_LABELS = {
-    "L1": (
-        ("good-signal", FT_COLOUR, 5.0, 0.935, "center", "bottom"),
-        ("open-access", FT_COLOUR, 10.0, 0.36, "right", "top"),
-        ("matched", OWN_COLOUR, -2.0, 0.66, "center", "bottom"),
-        ("varied-order", OWN_COLOUR, 5.0, 0.485, "center", "top"),
-    ),
-    "L2b": (
-        ("open-access", FT_COLOUR, 2.6, 0.715, "center", "bottom"),
-        ("varied-order", OWN_COLOUR, 2.8, 0.415, "center", "top"),
-    ),
-    "L3b": (
-        ("open-access", FT_COLOUR, 2.5, 0.52, "center", "bottom"),
-        ("varied-order", OWN_COLOUR, 2.8, 0.29, "center", "top"),
-    ),
-    # Right of onset the two orange lines cross each other too often for a label to name one,
-    # and before onset no clear space is wide enough for "varied-order": only "matched" is
-    # labelled, over the matched line where it is well above the other.
-    "L3": (
-        ("open-access", FT_COLOUR, 10.0, 0.21, "right", "top"),
-        ("matched", OWN_COLOUR, -2.0, 0.38, "center", "bottom"),
-    ),
-}
+@dataclass(frozen=True, slots=True)
+class Line:
+    """A line of F2 with its label: the curve, how it is drawn, and where its label may sit."""
+
+    curve: Curve
+    label: str
+    colour: str
+    width: float = 1.0
+    style: object = "-"
+    marker: str | None = None
+    open_marker: bool = False
+    band: bool = False
+    at_end: bool = False  # the label sits right of the axes, level with the line's last point
+    zorder: float = 3
+
+    def plot_kwargs(self, marker_size: float) -> dict:
+        kwargs = {"color": self.colour, "lw": self.width, "ls": self.style}
+        if self.marker:
+            kwargs |= {"marker": self.marker, "ms": marker_size}
+            kwargs |= {"mfc": "white", "mew": 0.7} if self.open_marker else {"mew": 0}
+        return kwargs
 
 
-def draw_f2(ft: Mapping[str, PerSubject], included: set[str]) -> plt.Figure:
-    own = own_curves()
-    fig, axes = plt.subplots(1, 4, figsize=(FULL_WIDTH_IN, 2.0), sharey=True, layout="constrained")
-    fig.get_layout_engine().set(w_pad=0.02, h_pad=0.02, wspace=0.04)
-    for ax, scheme in zip(axes, SCHEMES, strict=True):
-        ax.axvspan(-5, 0, color=SHADE, lw=0, zorder=0)
-        ax.axvline(0, color=GUIDE, lw=0.6, zorder=1)
-        ax.axhline(CHANCE[scheme], color=GUIDE, lw=0.6, ls=(0, (3, 2)), zorder=1)
+MARKER_SIZE = {"o": 2.2, "s": 2.6, "^": 2.8}
+LABEL_GAP_PT = 1.5  # between a label and its line
+LABEL_PAD_PT = 2.0  # around a label, clear of the other lines, guides and labels
+LABEL_STEP = 0.025  # how far a label moves away from its line per step, in accuracy
+LABEL_STEPS = 12  # the most steps; a label moved away is joined to its line by a leader
+TOGETHER = 0.01  # lines this close under a label count as one, in accuracy
+SWATCH_PT = 9.0  # the line sample before a label
+SWATCH_GAP_PT = 2.0
+END_GAP_PT = 6.0  # between a line's last point and its end label's sample
+END_TOP_PT = 5.0  # an end label's top above the level, which puts its first row's middle on it
 
-        everyone = group_curve(ft[scheme], set(ft[scheme]))
-        six = group_curve(ft[scheme], included)
-        mine = own[scheme]
-        ax.fill_between(mine.t, mine.low, mine.high, color=OWN_COLOUR, alpha=0.14, lw=0, zorder=2)
-        ax.fill_between(
-            everyone.t, everyone.low, everyone.high, color=FT_COLOUR, alpha=0.18, lw=0, zorder=2
+Box = tuple[float, float, float, float]  # left, bottom, right, top in data coordinates
+
+
+def draw_lines(ax: plt.Axes, lines: Sequence[Line]) -> None:
+    for line in lines:
+        curve = line.curve
+        if line.band:
+            assert curve.low is not None and curve.high is not None
+            alpha = 0.18 if line.colour == FT_COLOUR else 0.14
+            ax.fill_between(curve.t, curve.low, curve.high, color=line.colour, alpha=alpha, lw=0)
+        size = MARKER_SIZE.get(line.marker or "", 0.0)
+        ax.plot(curve.t, curve.value, zorder=line.zorder, **line.plot_kwargs(size))
+
+
+def place_labels(ax: plt.Axes, lines: Sequence[Line]) -> None:
+    """Put each line's label next to it, from the data.
+
+    Candidates run along the line, just above or below it, and then step by step farther away.
+    A label's box must stay inside the axes and clear of the other lines, the onset line and the
+    labels already placed; a label moved away from its line is joined to it by a short leader,
+    which must cross no other line. Of the clear places the nearest to the line wins, then one off
+    the chance line, then the one farthest from the other lines. The labels with the fewest clear
+    places right next to their line go first.
+    A short sample of the line precedes the label, so lines that run together stay told apart.
+    ``at_end`` lines are obstacles here but get their label from ``end_label``. Needs the
+    figure's layout to be final."""
+    fig = ax.figure
+    fig.canvas.draw()
+    renderer = fig.canvas.get_renderer()
+    origin = ax.transData.transform((0.0, 0.0))
+    unit = ax.transData.transform((1.0, 1.0)) - origin  # pixels per s and per unit of accuracy
+    points = fig.dpi / 72
+    x_low, x_high = ax.get_xlim()
+    y_low, y_high = ax.get_ylim()
+    fine = np.linspace(x_low, x_high, 601)
+    traces = [np.interp(fine, line.curve.t, line.curve.value) for line in lines]
+    gap = LABEL_GAP_PT * points / unit[1]
+    pad = (LABEL_PAD_PT * points / unit[0], LABEL_PAD_PT * points / unit[1])
+    swatch = SWATCH_PT * points / unit[0]
+    swatch_gap = SWATCH_GAP_PT * points / unit[0]
+
+    texts, sizes = [], []
+    labelled = [index for index, line in enumerate(lines) if not line.at_end]
+    for line in lines:
+        if line.at_end:
+            texts.append(None)
+            sizes.append((0.0, 0.0))
+            continue
+        text = ax.text(
+            0, 0, line.label, color=line.colour, fontsize=8, ha="left", va="bottom", linespacing=1.0
         )
-        ax.plot(six.t, six.value, color=FT_COLOUR, lw=0.6, zorder=3)
-        if scheme in MATCHED:
-            matched = own[f"{scheme} matched"]
-            ax.plot(
-                matched.t,
-                matched.value,
-                color=OWN_COLOUR,
-                lw=1.0,
-                ls=(0, (4, 1.5)),
-                marker="s",
-                ms=2.6,
-                mfc="white",
-                mew=0.7,
-                zorder=4,
-            )
-        ax.plot(mine.t, mine.value, color=OWN_COLOUR, lw=1.1, marker="o", ms=2.2, mew=0, zorder=5)
-        ax.plot(everyone.t, everyone.value, color=FT_COLOUR, lw=1.5, zorder=6)
+        text.set_in_layout(False)
+        extent = text.get_window_extent(renderer)
+        texts.append(text)
+        sizes.append((swatch + swatch_gap + extent.width / unit[0], extent.height / unit[1]))
 
-        for text, colour, x, y, ha, va in F2_LABELS[scheme]:
-            ax.text(x, y, text, ha=ha, va=va, color=colour, fontsize=8)
-        ax.set_title(TITLES[scheme], loc="left", linespacing=1.0)
-        ax.set_xlim(-5, 10)
-        ax.set_xticks([-5, 0, 5, 10])
-        ax.set_ylim(0, 1)
-        ax.set_yticks([0, 0.25, 0.5, 0.75, 1.0])
-        ax.set_yticklabels(["0", "0.25", "0.5", "0.75", "1"])
-    axes[0].set_ylabel("Balanced accuracy")
+    def best_place(index: int, placed: Sequence[Box]) -> tuple[Box, float | None, int]:
+        """The best box for a label, its leader's x (``None`` when it has none) and how many
+        clear places it has right next to its line."""
+        width, height = sizes[index]
+        lefts = np.arange(x_low, x_high - width, 0.1)
+        best: tuple[tuple[int, int, int, float], Box, float | None] | None = None
+        next_to = 0
+        for left in lefts:
+            inside = (fine >= left) & (fine <= left + width)
+            own = traces[index][inside]
+            centre = left + width / 2
+            anchor = float(np.interp(centre, fine, traces[index]))
+            for side in (1, -1):
+                for step in range(LABEL_STEPS + 1):
+                    shift = side * step * LABEL_STEP
+                    if side == 1:
+                        bottom = own.max() + gap + shift
+                    else:
+                        bottom = own.min() - gap - height + shift
+                    box = (left, bottom, left + width, bottom + height)
+                    if bottom < y_low or bottom + height > y_high:
+                        continue
+                    clashes, clearance = _clashes(box, fine, traces, index, placed, pad)
+                    leader = None
+                    if step:
+                        leader = (anchor, bottom if side == 1 else bottom + height)
+                        clashes += _crossings(centre, leader, fine, traces, index)
+                    elif not clashes:
+                        next_to += 1
+                    on_chance = int(bottom - pad[1] <= CHANCE <= bottom + height + pad[1])
+                    score = (clashes, step, on_chance, -clearance)
+                    if best is None or score < best[0]:
+                        best = (score, box, None if leader is None else centre)
+                    if not clashes:
+                        break  # farther steps on this side only score worse
+        assert best is not None, f"no place for the label {lines[index].label!r}"
+        return best[1], best[2], next_to
+
+    order = sorted(labelled, key=lambda index: best_place(index, [])[2])
+    placed: list[Box] = []
+    for index in order:
+        line, text = lines[index], texts[index]
+        assert text is not None
+        box, leader_x = best_place(index, placed)[:2]
+        left, bottom, _, top = box
+        placed.append(box)
+        text.set_position((left + swatch + swatch_gap, bottom))
+        if leader_x is not None:
+            anchor = float(np.interp(leader_x, fine, traces[index]))
+            edge = bottom if bottom > anchor else top
+            ax.plot([leader_x, leader_x], [anchor, edge], color=line.colour, lw=0.5)
+        # The sample, beside the label's first line: the line's style, with one marker in its
+        # middle when the line has them.
+        rows = line.label.count("\n") + 1
+        middle = top - (top - bottom) / rows * 0.55
+        sample = line.plot_kwargs(MARKER_SIZE.get(line.marker or "", 0.0))
+        ax.plot(
+            [left, left + swatch / 2, left + swatch],
+            [middle] * 3,
+            markevery=[1],
+            zorder=line.zorder,
+            **sample,
+        )
+
+
+def end_label(ax: plt.Axes, line: Line) -> None:
+    """Label a line just right of the axes, level with its last point: a sample of the line,
+    then the label, whose first row is centred on that level. The figure's layout makes room."""
+    fig = ax.figure
+    t, value = float(line.curve.t[-1]), float(line.curve.value[-1])
+    anchor = ScaledTranslation(t, value, ax.transData)
+    start = END_GAP_PT
+    sample = line.plot_kwargs(MARKER_SIZE.get(line.marker or "", 0.0))
+    ax.plot(
+        [start, start + SWATCH_PT / 2, start + SWATCH_PT],
+        [0, 0, 0],
+        transform=Affine2D().scale(1 / 72) + fig.dpi_scale_trans + anchor,
+        markevery=[1],
+        clip_on=False,
+        **sample,
+    )
+    ax.annotate(
+        line.label,
+        (t, value),
+        xytext=(start + SWATCH_PT + SWATCH_GAP_PT, END_TOP_PT),
+        textcoords="offset points",
+        ha="left",
+        va="top",
+        color=line.colour,
+        fontsize=8,
+        linespacing=1.0,
+        annotation_clip=False,
+    )
+
+
+def _clashes(
+    box: Box,
+    fine: np.ndarray,
+    traces: Sequence[np.ndarray],
+    own: int,
+    placed: Sequence[Box],
+    pad: tuple[float, float],
+) -> tuple[int, float]:
+    """How many other lines, guides and labels a label's box hits, and its clearance from the
+    other lines (capped, in units of accuracy). A line that runs together with the label's own
+    under the box (within ``TOGETHER``) is no obstacle: the label is next to both."""
+    left, bottom, right, top = box
+    pad_x, pad_y = pad
+    near = (fine >= left - pad_x) & (fine <= right + pad_x)
+    clashes, clearance = 0, 0.2
+    for index, trace in enumerate(traces):
+        ys = trace[near]
+        if index == own or np.abs(ys - traces[own][near]).max() <= TOGETHER:
+            continue
+        if np.any((ys >= bottom - pad_y) & (ys <= top + pad_y)):
+            clashes += 1
+        distance = np.minimum(np.abs(ys - bottom), np.abs(ys - top)).min()
+        clearance = min(clearance, float(distance))
+    if left - pad_x <= 0 <= right + pad_x:
+        clashes += 1
+    for other in placed:
+        if not (
+            right + pad_x < other[0]
+            or other[2] + pad_x < left
+            or top + pad_y < other[1]
+            or other[3] + pad_y < bottom
+        ):
+            clashes += 1
+    return clashes, clearance
+
+
+def _crossings(
+    x: float,
+    leader: tuple[float, float],
+    fine: np.ndarray,
+    traces: Sequence[np.ndarray],
+    own: int,
+) -> int:
+    """How many other lines a vertical leader at ``x`` from ``leader[0]`` to ``leader[1]``
+    crosses."""
+    low, high = sorted(leader)
+    return sum(
+        int(low <= float(np.interp(x, fine, trace)) <= high)
+        for index, trace in enumerate(traces)
+        if index != own
+    )
+
+
+def style_panel(ax: plt.Axes, title: str) -> None:
+    ax.axvspan(-5, 0, color=SHADE, lw=0, zorder=0)
+    ax.axvline(0, color=GUIDE, lw=0.6, zorder=1)
+    ax.axhline(CHANCE, color=GUIDE, lw=0.6, ls=(0, (3, 2)), zorder=1)
+    ax.set_title(title, loc="left")
+    ax.set_xlim(-5, 10)
+    ax.set_xticks([-5, 0, 5, 10])
+    ax.set_ylim(0, 1)
+    ax.set_yticks([0, 0.25, 0.5, 0.75, 1.0])
+    ax.set_yticklabels(["0", "0.25", "0.5", "0.75", "1"])
+
+
+def draw_f2(
+    groups: GroupCurves,
+    predictable: Mapping[str, Curve],
+    balanced: Curve,
+    *,
+    stand_in: bool,
+) -> plt.Figure:
+    """F2: (a) the offline-only methods on the open-access dataset, all 22; (b) causal replay
+    over the trial orders."""
+    fig, (left, right) = plt.subplots(
+        1, 2, figsize=(FULL_WIDTH_IN, F2_HEIGHT_IN), sharey=True, layout="constrained"
+    )
+    fig.get_layout_engine().set(w_pad=0.02, h_pad=0.02, wspace=0.04)
+    style_panel(left, "(a) Offline-only methods, open-access dataset")
+    style_panel(right, "(b) Trial order, causal replay")
+    left.set_ylabel("Balanced accuracy")
     fig.supxlabel("Time from onset (s)", fontsize=8)
+
+    methods = [
+        Line(groups[("Causal", "All")], "causal", FT_COLOUR, 1.5, band=True, zorder=6),
+        Line(groups[("ZeroPhase", "All")], "zero-phase", FT_COLOUR, 1.0, DASHED, zorder=5),
+        Line(groups[("KFold", "All")], "random k-fold", KFOLD_COLOUR, 1.0, zorder=4),
+        Line(groups[("Both", "All")], "both", KFOLD_COLOUR, 1.0, DASHED, zorder=3),
+    ]
+    orders = [
+        Line(
+            balanced,
+            "balanced\n(stand-in)" if stand_in else "balanced",
+            BALANCED_COLOUR,
+            1.1,
+            marker="^",
+            band=True,
+            at_end=True,
+            zorder=5,
+        ),
+        Line(groups[("Causal", "All")], "open-access", FT_COLOUR, 1.5, band=True, zorder=7),
+        Line(groups[("Causal", "Good")], "good-signal", FT_COLOUR, 0.6, zorder=3),
+        Line(predictable["L1"], "predictable", OWN_COLOUR, 1.1, marker="o", band=True, zorder=6),
+        Line(
+            predictable["L1 matched"],
+            "matched",
+            OWN_COLOUR,
+            1.0,
+            DASHED,
+            marker="s",
+            open_marker=True,
+            zorder=4,
+        ),
+    ]
+    draw_lines(left, methods)
+    draw_lines(right, orders)
+    for line in orders:
+        if line.at_end:
+            end_label(right, line)
+    place_labels(left, methods)
+    place_labels(right, orders)
     return fig
 
 
@@ -757,17 +1147,46 @@ def make(
     *,
     verbose: bool = False,
 ) -> list[Path]:
-    """Check everything against the records, then write the figures, T2 and the delays.
-    Return the written paths. Raise ``SystemExit`` before writing when a check fails."""
+    """Check everything against the records, then write the figures, T2 and the macros.
+    Return the written paths. Raise ``SystemExit`` before writing when a check fails.
+
+    The records are read from the module's ``…_RECORD`` constants."""
     plt.rcParams.update(STYLE)
     checks = Checks()
-    ft, included = ft_subject_curves()
+
+    regimes, included = regime_subject_curves(REGIMES_RECORD)
+    thumb, thumb_included = thumb_subject_curves(FINGER_RECORD)
+    subjects = {"All": set(regimes["causal"]), "Good": included}
+    groups = {
+        (regime, group): group_curve(regimes[name], subjects[group])
+        for regime, name in REGIMES
+        for group, _ in GROUPS
+    }
+    thumb_groups = {group: group_curve(thumb, subjects[group]) for group, _ in GROUPS}
+    values = curve_values(groups, thumb_groups)
+    checks.same("Subjects", len(subjects["All"]), 22)
+    checks.same("Good-signal subjects", sorted(included), GOOD_SIGNAL)
+    checks.same("Thumb vs other subjects", sorted(thumb), sorted(subjects["All"]))
+    checks.same("Thumb vs other good-signal subjects", sorted(thumb_included), GOOD_SIGNAL)
+    check_curves(checks, groups, thumb_groups, values)
+
+    stand_in = not balanced_exists(BALANCED_RECORD)
+    predictable = check_own(checks, PREDICTABLE_RECORD, "pred")
+    balanced = predictable if stand_in else check_own(checks, BALANCED_RECORD, "bal")
+    balanced_lines = balanced_macros(PREDICTABLE_RECORD, BALANCED_RECORD)
+
     configurations = specification()
     comparisons = model_comparisons()
-    check_f2(checks, ft, included)
     check_f3(checks, configurations, comparisons)
     found_delays = f4_delays(checks, configurations)
-    macros = read_macros(REGIMES_RECORD / "numbers.tex") | read_macros(SWEEP_RECORD / "numbers.tex")
+
+    macros = read_macros(REGIMES_RECORD / "numbers.tex") | values
+    macros |= read_macros(PREDICTABLE_RECORD / "numbers.tex")
+    macros |= (
+        dict(_MACRO.findall(balanced_lines))
+        if stand_in
+        else read_macros(BALANCED_RECORD / "numbers.tex")
+    )
     table = t2_table(macros, checks)
     checks.finish()
     if verbose:
@@ -775,12 +1194,19 @@ def make(
             report(f"  {line}")
     report(f"{len(checks.passed)} checks against the records passed.")
 
-    written = save(draw_f2(ft, included), figures, "f2-time")
+    written = save(
+        draw_f2(groups, predictable, balanced["L1"], stand_in=stand_in), figures, "f2-time"
+    )
     written += save(draw_f3(configurations), figures, "f3-sweep")
     figures.mkdir(parents=True, exist_ok=True)
     tables.mkdir(parents=True, exist_ok=True)
     numbers = figures / "numbers.tex"
-    numbers.write_text(delay_macros(found_delays), encoding="utf-8", newline="\n")
+    numbers.write_text(
+        "% Generated by tools.figures.make_figures from frequency_response and the records;"
+        " don't edit.\n" + delay_macros(found_delays) + lines_of(values) + balanced_lines,
+        encoding="utf-8",
+        newline="\n",
+    )
     t2 = tables / "t2-regimes.tex"
     t2.write_text(table, encoding="utf-8", newline="\n")
     return [*written, numbers, t2]
