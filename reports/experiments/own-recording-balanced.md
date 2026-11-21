@@ -5,7 +5,7 @@ any of its files exist or are opened._
 
 - **Status:** planned
 - **RQ:** RQ2 (trial order and timing)
-- **Paper elements:** Fig. 2b, Table II block 3, R16, R17, M10; the A or B text of the abstract,
+- **Paper elements:** Fig. 3b, Table II block 3, R16, R17, M10; the A or B text of the abstract,
   P4, P16, P19 and P22
 - **Plan committed:** `d00819a` (first `c3dafdf`, with 9 cued rests)
 - **Run:** pending, after the recording

@@ -10,7 +10,7 @@ run, more than the good-signal subgroup's limit of 2._
 
 - **Status:** pre-specified, on data already seen
 - **RQ:** RQ2 (trial order and timing)
-- **Paper elements:** Fig. 2b, Table II block 3, R9, R15, R17
+- **Paper elements:** Fig. 3b, Table II block 3, R9, R15, R17
 - **Plan committed:** `35315a3`; the tool in `581a202`
 - **Run:** 2026-11-21, at `70d34fc`, from a clean worktree with `data/` linked (`settings.json`: `"dirty": false`); 72 s
 - **Command:** `PYTHONUTF8=1 uv run python -m tools.experiments.own_recording_schemes --subject 01 --prefix pred --stills 9 --out reports/experiments/data/own-recording-predictable`

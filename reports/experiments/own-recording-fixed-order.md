@@ -5,7 +5,7 @@ This plan is committed before any of its files exist or are opened._
 
 - **Status:** planned
 - **RQ:** RQ2 (trial order and timing)
-- **Paper elements:** Fig. 2b, Table I, Table II, R19, M11; P9 and P15
+- **Paper elements:** Fig. 3b, Table I, Table II, R19, M11; P9 and P15
 - **Plan committed:** `d00819a`; the tool in `a6686cb`
 - **Run:** pending, after the recording
 - **Command:** `PYTHONUTF8=1 uv run python -m tools.experiments.own_recording_schemes --subject 03 --prefix fix --fixed-order --out reports/experiments/data/own-recording-fixed-order`

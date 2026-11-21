@@ -1,10 +1,11 @@
 % T1, typed. Sources: the 67 events.tsv files of finger-tapping-2025 (order, counts, durations),
 % docs/development/datasets/finger-tapping-2025.md; eps-finger-tapping-2026 sub-01's 5 events.tsv
 % and reports/own-recording-protocol.md; reports/own-recording-protocol-fixed.md (sub-02's design:
-% 12 cued rests, seed 187996, the shares preceded by a cued rest, 118 / 87 scored; sub-03's fixed
+% 12 cued rests, seed 187996, 118 / 87 scored; sub-03's fixed
 % design: 15 taps and 16 rests a run, 3 runs, 45 / 45 scored); the records' trial counts
 % (finger-schemes-fixed-order/subjects.csv, own-recording-predictable/settings.json).
 % If sub-03 has only two runs, its runs and scored cells change (the finishing checklist says so).
+% The trial order and what precedes each class are in Fig. 2 and P9, not here.
 % Needs booktabs. Rows end in \tabularnewline because the cells are \raggedright.
 \footnotesize
 \setlength{\tabcolsep}{2.5pt}
@@ -22,8 +23,6 @@
 \raggedright Trials per run & \spanfirsttwo{15 taps (3 per finger), 16 rests} & \raggedright 18 taps (6 thumb, 3 per other finger), 9 cued rests & \raggedright The same taps, 12 cued rests \tabularnewline
 \raggedright Trial lengths & \spanfirsttwo{Tap 10\,s, rest 10\,s} & \spanlasttwo{Tap and cued rest 10\,s; pauses of 12--20\,s between trials} \tabularnewline
 \raggedright Runs, split & \raggedright Train run~1, test run~2 & \raggedright 3, leave one run out & \spanlasttwo{5, leave one run out} \tabularnewline
-\raggedright Trial order & \spanfirsttwo{One finger order in every run; rest and tapping alternate} & \raggedright Shuffled; no condition twice in a row & \raggedright Shuffled; at most twice in a row; balanced for the preceding trial \tabularnewline
-\raggedright Before each class & \spanfirsttwo{A tap before every rest, a rest before every tap} & \raggedright A tap before every cued rest; a cued rest before every late rest; a tap or a cued rest before a tap & \raggedright A cued rest before 60.2\,\% of rests and 56.3\,\% of taps \tabularnewline
 \raggedright Scored rests / taps & \raggedright 15 / 15 per test run & \raggedright 45 / 45, runs pooled & \raggedright 87 / 88, runs pooled & \raggedright 118 / 87, runs pooled \tabularnewline
 \bottomrule
 \multicolumn{5}{@{}p{\columnwidth}@{}}{\scriptsize\raggedright Rest in the predictable and balanced

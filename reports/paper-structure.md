@@ -40,8 +40,8 @@ Each fact lives in one of these files, and the others link to it.
 
 | | Question | Data | Shown in |
 |---|---|---|---|
-| RQ1 | **Offline-only methods.** How much accuracy, and how much earlier a peak, do zero-phase filtering and random k-fold add over causal replay of the same pipeline? | Open-access dataset: all 22 subjects, the good-signal subgroup next to them | Fig. 2a, Table II blocks 1–2 |
-| RQ2 | **Trial order and timing.** How much of rest vs tap's score is there before onset and at onset, in a fixed, a predictable and a balanced design? Does rest vs tap rise above its level before onset once the order is balanced? | Open-access dataset; predictable-order, balanced-order and fixed-order recordings | Fig. 2b, Table II blocks 1–3 |
+| RQ1 | **Offline-only methods.** How much accuracy, and how much earlier a peak, do zero-phase filtering and random k-fold add over causal replay of the same pipeline? | Open-access dataset: all 22 subjects, the good-signal subgroup next to them | Fig. 3a, Table II blocks 1–2 |
+| RQ2 | **Trial order and timing.** How much of rest vs tap's score is there before onset and at onset, in a fixed, a predictable and a balanced design? Does rest vs tap rise above its level before onset once the order is balanced? | Open-access dataset; predictable-order, balanced-order and fixed-order recordings | Fig. 3b, Table II blocks 1–3 |
 | RQ3 | **The sweep.** Does a configuration chosen from 1256 beat the default, and does a shorter filter and window delay make the curve rise sooner? | Open-access dataset: develop on 16 subjects, test once on 22 | Fig. 4 |
 
 The reading rules, defined once in Section III of the paper:
@@ -74,8 +74,8 @@ Made with the user on 2026-11-20 and 2026-11-21; settled.
 | Reported subjects | All 22 subjects with two runs are the primary result. The good-signal subgroup (n = 6) is reported next to them: at most 2 pairs flagged bad (SCI < 0.6 or CV > 15 % over the baseline) in run 1 and in run 2, fixed in advance. The own subject is set beside the subgroup descriptively, with its bad-pair counts: 2–4 per run under the same rule, so it doesn't meet it. | The subgroup is the closest open-access comparison for one subject with a full montage. Device, split, training size and n differ, so no causal wording. |
 | Offline-only methods | Zero-phase filtering over whole runs, random k-fold (10 stratified folds over both runs' windows), and both, on the chosen configuration, not re-chosen for them, so the gains likely understate what a study working offline throughout would report. Selection optimism moves into the sweep paragraph. | One change at a time. |
 | Table II | Combines both points: before onset, at 0 s, 1–10 s and the peak with its time, for the four regimes (all 22, then the six), and the own subject's curves. | One table carries both points; CIs and tests go in the prose. |
-| Fig. 2 | Rest vs tap only, two panels: (a) offline-only methods, (b) trial order, with the open-access dataset and the three own recordings. | The finger panels no longer carry a point. |
-| Fig. 3 | The designs' trial order on one time scale (F1), drawn in Claude Design; P9 and P10 point to its panels as examples. | Added 2026-11-21: the late rest and the preceding trial were hard to follow from text. |
+| Fig. 2 | The designs' trial order on one time scale (F1), drawn in Claude Design, first in the source so that it's numbered before the time figure. It carries the trial order and what precedes each class (Table I no longer does), and P8 and P9 say from it why each design gives the class away or not: the fixed order through the previous block, the predictable order through a fixed previous trial for each kind of rest, while the balanced order doesn't. P3, P10, P15, P16 and P19 point to its panels as examples. | Added 2026-11-21: the late rest and the preceding trial were hard to follow from text. |
+| Fig. 3 | Rest vs tap only, two panels: (a) offline-only methods, (b) trial order, with the open-access dataset and the three own recordings. | The finger panels no longer carry a point. |
 | Balanced outcome | Decided by one rule on the balanced record: **A** if rest vs tap's rise has Holm p < 0.05 and a 95 % CI above 0, otherwise **B**. Both versions report the level before onset with its p. The rule lives in [the record's plan](experiments/own-recording-balanced.md#plan) and in `make_figures`'s outcome function. | Written before the data exist. |
 | Fixed-order reading | Decided by one rule on the fixed-order record: **R** (the open-access pattern reproduces in the own subject) if rest vs tap's level before onset is below 0.50 with Holm p < 0.05, otherwise **N**. Only P15's closing sentence differs. The rule lives in [the record's plan](experiments/own-recording-fixed-order.md#the-reading-rule) and in `make_figures`. | Written before the data exist. |
 | Stand-ins | Until the session's records exist, every `\bal…` and `\fix…` macro is an alias of its `\pred…` macro, printed red through `\pending{…}`, and the A/B and R/N texts are both written (`\AorB`, `\RorN`). | The paper is complete before the recording. |
@@ -130,10 +130,10 @@ this order:
 | Phase | What | Status |
 |---|---|---|
 | 1 | Plan, style, this file, the two record plans, `report.tex` mechanics; bad-pair count; the own-recording tool and `make_figures` reworked; literature checks | Done (2026-11-21) |
-| 2 | The predictable-order record from a clean worktree; Fig. 2b, Table II block 3; superseded records and code deleted | Done: the record found no rise at all, so the paper states that its score is there before onset |
+| 2 | The predictable-order record from a clean worktree; Fig. 3b, Table II block 3; superseded records and code deleted | Done: the record found no rise at all, so the paper states that its score is there before onset |
 | 3 | Prose: Sections II → III → IV → V → I → abstract, against the macros; A/B through `\AorB` | Done |
 | 4 | Both versions at 5 pages plus references; verification; evidence map, records index, memory | Done: the body ends on page 5 in both builds (A has 5 pages, B 6) |
-| 4b | The fixed-order recording added (2026-11-21): designs in `stimulus.json`, the protocol, both record plans, the tool's `--fixed-order`, the `\fix…` stand-ins, Table I's fourth column, Fig. 2b's fourth line, Table II's row, P9, P15 and P21 | Done: the body ends on page 5 in the A, B and N builds (each 6 pages with the references) |
+| 4b | The fixed-order recording added (2026-11-21): designs in `stimulus.json`, the protocol, both record plans, the tool's `--fixed-order`, the `\fix…` stand-ins, Table I's fourth column, Fig. 3b's fourth line, Table II's row, P9, P15 and P21 | Done: the body ends on page 5 in the A, B and N builds (each 6 pages with the references) |
 | 5 | After the recording: the checklist below | Open |
 
 ## Finishing after the recording
@@ -164,14 +164,14 @@ Run from the repository root unless a step says otherwise.
    the fixed order's pattern reproduces, and the bad-pair counts.
 6. **Regenerate** with `PYTHONUTF8=1 uv run python -m tools.figures.make_figures --verbose`. Every
    check passes; `figures/numbers.tex` now holds `\balIsStandIn` = 0, `\balOutcome`,
-   `\fixIsStandIn` = 0 and `\fixOutcome`, and no aliases; Fig. 2's legend has no "stand-in".
+   `\fixIsStandIn` = 0 and `\fixOutcome`, and no aliases; Fig. 3's legend has no "stand-in".
 7. **Switch the paper to the records**: in `report.tex`, set `\sessionpendingfalse`. If sub-03 has
    two runs, change "three runs" in P9 and the fixed-order cells of Table I (runs, scored trials).
 8. **Build** from `reports/`: `latexmk -pdf report`. The log prints `*** Outcome A` or `B`, `fixed
    order R` or `N`. Check `body-end` on page 5, no red text, no `??`
    (`pdftotext report.pdf - | grep "??"`).
 9. **Read once**: the abstract, P15, P16, P19 and P22 for the outcomes' versions; Table II block 3;
-   Fig. 2b.
+   Fig. 3b.
 10. **Bookkeeping**: evidence map rows R16, R19, T1, F2 and T2; the records index; commit "Own
     records of 24 November and the final paper".
 11. **Before submission**: the repository (github.com/Idsdejong/NIRSight) is public, with a tagged
