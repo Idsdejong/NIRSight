@@ -60,10 +60,10 @@ The scalp coupling index is the correlation of the two wavelengths in the cardia
 \input{tables/t1-datasets.tex}
 \end{table}
 
-% Fig. (designs): drawn in Claude Design from the typed design facts below; a red box until the
-% PDF is in figures/. Excerpts: the open-access dataset's block order (finger-tapping-2025
-% events.tsv, as in sub-03's design); sub-01 run 1, trials 4-10 (events.tsv); sub-02 run 3,
-% trials 2-8 (own-recording-protocol-fixed.md, seed 187996).
+% Fig. (designs): drawn in Claude Design from the typed design facts below; a red box if the PDF
+% is missing from figures/. Excerpts: the open-access dataset's block order (finger-tapping-2025
+% events.tsv, as in sub-03's design); sub-01 run 1, trials 5-11 (events.tsv); sub-02 run 5,
+% trials 5-11 (own-recording-protocol-fixed.md, seed 187996).
 \begin{figure}[!t]
 \centering
 \IfFileExists{figures/f1-designs.pdf}
@@ -72,10 +72,7 @@ The scalp coupling index is the correlation of the two wavelengths in the cardia
   trial order of the three designs (figures/f1-designs.pdf)}}}}
 \caption{Trial order in the three designs, on one time scale. (a) The open-access dataset and the
 fixed-order recording, the same in every run. (b) The predictable-order recording, run~1, trials
-4--10. (c) The balanced-order recording, run~3, trials 2--8. Letters give the tapping finger; the
-late rest is the last 10\,s of the pause after a cued rest. A square under each scored trial shows
-whether the trial before it was a tap (filled) or a rest (open). In (b), the matched control
-scores only the trials with a filled square.}
+5--11. (c) The balanced-order recording, run~5, trials 5--11.}
 \label{fig:designs}
 \end{figure}
 
@@ -150,8 +147,8 @@ The program predicts only within trials, so these values come from the same mode
 every window of the replay.
 A curve shows a response through its rise, the mean over 1--10\,s minus its level before onset.
 On the predictable-order recording, the matched control scored only the cued rests and the taps
-after a tap, so both classes share their previous trial (the filled squares in
-Fig.~\ref{fig:designs}b).
+after a tap, so both classes share their previous trial.
+In Fig.~\ref{fig:designs}b these are the cued rests at 74 and 128\,s and the taps at 26 and 49\,s.
 
 \subsection{Offline-only methods}
 
