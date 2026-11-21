@@ -125,11 +125,11 @@ this order:
 
 | Phase | What | Status |
 |---|---|---|
-| 1 | Plan, style, this file, the two record plans, `report.tex` mechanics; bad-pair count; the own-recording tool and `make_figures` reworked; literature checks | In progress |
-| 2 | The predictable-order record from a clean worktree; Fig. 2b, Table II block 3; superseded records and code deleted | |
-| 3 | Prose: Sections II → III → IV → V → I → abstract, against the macros; A/B through `\AorB` | |
-| 4 | Both versions at 5 pages plus references; verification; evidence map, records index, memory | |
-| 5 | After the recording: the checklist below | |
+| 1 | Plan, style, this file, the two record plans, `report.tex` mechanics; bad-pair count; the own-recording tool and `make_figures` reworked; literature checks | Done (2026-11-21) |
+| 2 | The predictable-order record from a clean worktree; Fig. 2b, Table II block 3; superseded records and code deleted | Done: the record found no rise at all, so the paper states that its score is there before onset |
+| 3 | Prose: Sections II → III → IV → V → I → abstract, against the macros; A/B through `\AorB` | Done |
+| 4 | Both versions at 5 pages plus references; verification; evidence map, records index, memory | Done: the body ends on page 5 in both builds (A has 5 pages, B 6) |
+| 5 | After the recording: the checklist below | Open |
 
 ## Finishing after the recording
 
