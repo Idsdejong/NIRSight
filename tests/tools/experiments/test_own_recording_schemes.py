@@ -1,5 +1,6 @@
-"""The own-recording schemes: rest is the cued rest ``still``, 9 against 18 taps per run; trials
-are grouped by the previous cued trial; leaving one run out uses only the design's runs; the bad
+"""The own-recording schemes: rest is the cued rest ``still`` plus the late rest, 2 × the stills
+against 18 taps per run; trials are grouped by the previous cued trial and the matched control
+keeps the stills and taps after a tap; leaving one run out uses only the design's runs; the bad
 pairs reach the record; the macro names carry the design's prefix; the pooled scores, bootstrap,
 permutations and sign flips are what the record's plan says."""
 
@@ -22,10 +23,13 @@ from tools.experiments.own_recording_schemes import (
     AFTER_STILL,
     AFTER_TAP,
     DRAWS,
+    LATE_REST_GROUP,
     SCHEMES_BY_NAME,
-    STILL_GROUP,
+    STILL_AFTER_STILL,
+    STILL_AFTER_TAP,
     TIMES,
     Design,
+    LateRestCache,
     Pooled,
     balanced,
     bootstrap_curves,
@@ -44,7 +48,6 @@ from tools.experiments.own_recording_schemes import (
     two_sided_p,
 )
 from tools.experiments.paper_numbers import write_numbers
-from tools.experiments.signal_cache import SignalCache
 from tools.experiments.subjects import SubjectInclusion
 from tools.experiments.sweep import Configuration
 from tools.training.training import (
@@ -56,31 +59,73 @@ from tools.training.training import (
 PREDICTABLE = Design("01", "pred", (1, 2, 3, 4, 5))
 
 
-def test_the_rest_class_is_the_cued_rest_and_the_finger_schemes_have_none() -> None:
+def test_the_rest_class_is_the_cued_and_the_late_rest_and_the_finger_schemes_have_none() -> None:
     l1, l3 = SCHEMES_BY_NAME["L1"].classes, SCHEMES_BY_NAME["L3"].classes
     assert l1.index_of("still") == l1.names.index("rest")
+    assert l1.index_of("late rest") == l1.names.index("rest")
     assert l3.index_of("still") == 0
-    assert l1.index_of("rest") == NO_CLASS  # the between-trial rest is in no class
-    assert l1.classes[l1.names.index("rest")][1] == ("still",)
+    assert l3.index_of("late rest") == 0
+    assert l1.index_of("rest") == NO_CLASS  # the rest of a rest is in no class
+    assert l1.classes[l1.names.index("rest")][1] == ("still", "late rest")
     assert "rest" not in SCHEMES_BY_NAME["L2b"].classes.names
     assert SCHEMES_BY_NAME["L3b"].classes.names == ("thumb", "index_middle", "ring_little")
 
 
 def test_trials_are_grouped_by_the_previous_cued_trial() -> None:
-    names = ["thumb", "rest", "still", "rest", "index", "rest", "ring", "rest"]
+    names = [
+        "thumb", "rest", "still", "rest", "late rest", "index", "rest", "ring", "rest",
+        "still", "rest", "late rest", "still", "rest", "late rest", "thumb",
+    ]  # fmt: skip
     markers = [Marker(10.0 * i, name) for i, name in enumerate(names)]
 
     groups = trial_groups(markers)
 
     assert groups == {
-        0.0: "",  # the first tap has no previous trial
-        20.0: STILL_GROUP,
-        40.0: AFTER_STILL,  # the between-trial rest isn't a cued trial
-        60.0: AFTER_TAP,
+        0.0: "",  # the first cued trial has no previous one
+        20.0: STILL_AFTER_TAP,
+        40.0: LATE_REST_GROUP,
+        50.0: AFTER_STILL,  # neither the rest nor the late rest is a cued trial
+        70.0: AFTER_TAP,
+        90.0: STILL_AFTER_TAP,
+        110.0: LATE_REST_GROUP,
+        120.0: STILL_AFTER_STILL,
+        140.0: LATE_REST_GROUP,
+        150.0: AFTER_STILL,
+    }
+    assert trial_groups([Marker(0.0, "still"), Marker(10.0, "thumb")]) == {
+        0.0: "",
+        10.0: AFTER_STILL,
     }
 
 
-def test_a_design_needs_a_letters_only_prefix_and_two_distinct_runs() -> None:
+def test_the_matched_control_keeps_the_stills_and_taps_after_a_tap() -> None:
+    groups = (
+        STILL_AFTER_TAP, STILL_AFTER_STILL, LATE_REST_GROUP, AFTER_TAP, AFTER_STILL, "",
+    )  # fmt: skip
+    n, m = len(groups), len(TIMES)
+    pooled = Pooled(
+        SCHEMES_BY_NAME["L1"].classes,
+        np.zeros((n, m), dtype=np.int64),
+        np.array([0, 0, 0, 1, 1, 1]),
+        np.ones(n, dtype=np.int64),
+        np.arange(n, dtype=np.float64),
+        ("still", "still", "late rest", "thumb", "index", "ring"),
+        groups,
+    )
+
+    matched = pooled.matched()
+
+    assert matched.groups == (STILL_AFTER_TAP, AFTER_TAP)
+    assert matched.names == ("still", "thumb")
+    assert matched.onsets.tolist() == [0.0, 3.0]
+
+
+def test_a_design_needs_a_letters_only_prefix_two_distinct_runs_and_a_still() -> None:
+    assert PREDICTABLE.stills == 9
+    assert Design("02", "bal", (1, 2), 14).stills == 14
+    for stills in (0, -1):
+        with pytest.raises(ValueError, match="one or more cued rests"):
+            Design("02", "bal", (1, 2), stills)
     with pytest.raises(ValueError, match="letters only"):
         Design("01", "pred1", (1, 2))
     with pytest.raises(ValueError, match="two or more"):
@@ -125,7 +170,7 @@ class _FakeCache:
         return SimpleNamespace(used=lambda: path)
 
     def prepared(self, path: Path, setup: object) -> SimpleNamespace:
-        markers = (Marker(10.0, "still"), Marker(30.0, "thumb"))
+        markers = (Marker(5.0, "index"), Marker(10.0, "still"), Marker(30.0, "thumb"))
         return SimpleNamespace(translated_markers=markers, baseline=SimpleNamespace(end=0.0))
 
 
@@ -162,8 +207,8 @@ def test_leaving_one_run_out_uses_only_the_designs_runs(monkeypatch: pytest.Monk
         "sub-01-run-2-held-out-c": [1, 3],
         "sub-01-run-3-held-out-c": [1, 2],
     }
-    assert pooled.runs.tolist() == [1, 1, 2, 2, 3, 3]
-    assert pooled.groups == (STILL_GROUP, AFTER_STILL) * 3
+    assert pooled.runs.tolist() == [1, 1, 1, 2, 2, 2, 3, 3, 3]
+    assert pooled.groups == ("", STILL_AFTER_TAP, AFTER_STILL) * 3
 
 
 def test_the_bad_pairs_reach_the_settings_the_csv_and_the_macros(
@@ -315,15 +360,40 @@ def test_the_chosen_point_is_found_on_every_scheme() -> None:
     assert all(item.factory is balanced_logistic_regression for item in found.values())
 
 
+def _run_with(names: list[str]) -> SimpleNamespace:
+    markers = tuple(Marker(10.0 * i, name) for i, name in enumerate(names))
+    return SimpleNamespace(translated_markers=markers, ref=SimpleNamespace(describe=lambda: "run"))
+
+
+def test_the_count_check_needs_a_late_rest_per_still_and_18_taps() -> None:
+    taps = ["thumb"] * 18
+    good = _run_with(["still", "rest", "late rest"] * 2 + taps)
+
+    assert check_trials(good, 2) == {"rest": 4, "tapping": 18}  # type: ignore[arg-type]
+    with pytest.raises(ValueError, match="expected"):
+        check_trials(good, 3)  # type: ignore[arg-type]
+    with pytest.raises(ValueError, match="expected"):
+        check_trials(_run_with(["still", "rest", "late rest"] * 2 + taps[1:]), 2)  # type: ignore[arg-type]
+    # Four rests, but three stills and one late rest: not a late rest per still.
+    with pytest.raises(ValueError, match="1 late rests"):
+        check_trials(_run_with(["still"] * 3 + ["late rest"] + taps), 2)  # type: ignore[arg-type]
+
+
 @pytest.mark.data
 @pytest.mark.parametrize("run", PREDICTABLE.runs)
-def test_every_run_of_sub_01_has_9_rests_and_18_taps(run: int) -> None:
+def test_every_run_of_sub_01_has_9_stills_9_late_rests_and_18_taps(run: int) -> None:
     path = recording(run, subject="01")
     if not path.is_file():
         pytest.skip(f"needs {path}")
     setup = setup_for(SCHEMES_BY_NAME["L1"].classes)
-    prepared = SignalCache().prepared(path, setup)
+    prepared = LateRestCache().prepared(path, setup)
 
-    assert check_trials(prepared) == {"rest": 9, "tapping": 18}
+    assert check_trials(prepared, PREDICTABLE.stills) == {"rest": 18, "tapping": 18}
     names = [marker.value for marker in prepared.translated_markers]
     assert names.count("still") == 9
+    assert names.count("late rest") == 9
+    groups = trial_groups(prepared.translated_markers)
+    stills = [groups[m.time] for m in prepared.translated_markers if m.value == "still"]
+    # The predictable order: every still follows a tap, unless it is the run's first cued trial.
+    assert stills.count(STILL_AFTER_TAP) >= 8
+    assert set(stills) <= {STILL_AFTER_TAP, ""}

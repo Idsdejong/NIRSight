@@ -3,19 +3,22 @@
     PYTHONUTF8=1 uv run python -m tools.experiments.own_recording_schemes \\
         --subject 01 --prefix pred --out reports/experiments/data/own-recording-predictable
     PYTHONUTF8=1 uv run python -m tools.experiments.own_recording_schemes \\
-        --subject 02 --prefix bal --out reports/experiments/data/own-recording-balanced
+        --subject 02 --prefix bal --stills N --out reports/experiments/data/own-recording-balanced
 
 The first gives ``reports/experiments/own-recording-predictable.md`` (sub-01, the predictable
-order: no condition twice in a row, so every cued rest follows a tap), the second
-``reports/experiments/own-recording-balanced.md`` (sub-02, the balanced order). Both read
-eps-finger-tapping-2026, runs 1–5 unless ``--runs`` names others. Each run is held out once and
-scored by a model trained on the other runs, so every trial is tested once; the held-out runs'
-trials are pooled into one curve per scheme.
+order: 9 cued rests per run and no condition twice in a row, so every cued rest follows a tap),
+the second ``reports/experiments/own-recording-balanced.md`` (sub-02, the balanced order: a
+condition may come twice in a row, so a cued rest can follow a cued rest), with N its cued rests
+per run as ``reports/own-recording-protocol-fixed.md`` gives. Both read eps-finger-tapping-2026,
+runs 1–5 unless ``--runs`` names others. Each run is held out once and scored by a model trained
+on the other runs, so every trial is tested once; the held-out runs' trials are pooled into one
+curve per scheme.
 
-- **Rest** is the cued rest ``still`` only, the only rest with a live marker: 9 rests against 18
-  taps per run (``check_trials``).
+- **Rest** is the cued rest ``still`` plus the late rest, the last 10 s of each rest after a
+  still, added in memory by ``with_late_rests`` (``LateRestCache``), in training and in the
+  held-out run alike: 2 × ``--stills`` rests against 18 taps per run (``check_trials``).
 - **Schemes**: L1, L2b, L3b and L3 of ``tools/datasets/finger_tapping.py``, their rest class
-  being ``still`` (``own_scheme``).
+  accepting ``still`` and ``late rest`` (``own_scheme``).
 - **Configuration**: the sweep's choice ``047b7c4010``, the grid point built on this dataset's
   setup with the baseline from the markers, its logistic regression given
   ``class_weight="balanced"`` (``balanced``).
@@ -24,6 +27,8 @@ trials are pooled into one curve per scheme.
 - **Statistics** over trials: a bootstrap within class for CIs; permutation of the labels within
   each held-out run for the mean over 1–10 s and the level before onset against chance; a
   per-trial sign flip for the rise. Holm over the four schemes.
+- **Matched control**: the cued rests after a tap with the taps after a tap, the same previous
+  cued trial; late rests and trials after a still are left out.
 - **Bad pairs**: each run's pairs flagged bad, under the good-signal subgroup's rule
   (``tools/experiments/subjects.py``).
 
@@ -56,12 +61,18 @@ from tools.experiments.grid import BASE, MODELS, SPACE, Grid
 from tools.experiments.offline_regimes import write_csv
 from tools.experiments.paper_numbers import NamedNumber, write_numbers
 from tools.experiments.results import tree_state
-from tools.experiments.signal_cache import SignalCache
+from tools.experiments.signal_cache import SignalCache, prepared_key
 from tools.experiments.splits import first_gradable_offset
 from tools.experiments.subject_statistics import holm
 from tools.experiments.subjects import MAX_BAD_PAIRS, SubjectInclusion, apply_inclusion
 from tools.experiments.sweep import Configuration, longest_window_seconds
 from tools.experiments.sweep_dataset import pair_count, refined
+from tools.training.train_eps_finger_tapping_2026 import (
+    LATE_REST,
+    LATE_REST_SECONDS,
+    STILL,
+    with_late_rests,
+)
 from tools.training.training import (
     EstimatorFactory,
     TrainingSetup,
@@ -80,10 +91,10 @@ DRAWS = 10_000  # bootstrap draws and permutations each
 CHUNK = 1_000  # draws computed at once
 CHOSEN = "chosen"  # the configuration column's value
 MODEL, POINT_ID = "logistic", "047b7c4010"  # the sweep's overall choice: the grid's model and id
-STILL = "still"  # the cued rest's marker name
-REST_NAME = "rest"  # the rest class's name in the schemes
+DEFAULT_STILLS = 9  # cued rests per run unless --stills says otherwise (sub-01's protocol)
+TAPS = 18  # taps per run
+REST_NAME, TAP_NAME = "rest", "tapping"  # L1's class names
 FINGERS = ("thumb", "index", "middle", "ring", "little")
-EXPECTED_TRIALS = {REST_NAME: 9, "tapping": 18}  # per run under L1, before the trial rule
 TIMES = np.arange(-5.0, 11.0)  # scored and reported
 OBJECTIVE_SECONDS = (1.0, 10.0)
 BEFORE_SECONDS = (-5.0, -1.0)  # the level before onset
@@ -91,11 +102,12 @@ PEAK_SECONDS = (0.0, 10.0)
 NULL_AT_SECONDS = 5.0  # the single t of the smallest detectable accuracy
 AT = {"at_0s": 0.0, "at_3s": 3.0, "at_6s": 6.0}
 QUANTITIES = ("objective", "before_onset", "at_0s", "rise", "at_3s", "at_6s", "peak")
-# Groups by the previous cued trial (a tap or a still).
-STILL_GROUP = "still"
+# Groups by the previous cued trial (a tap or a still); a late rest always follows a still.
+STILL_AFTER_TAP, STILL_AFTER_STILL = "still after tap", "still after still"
+LATE_REST_GROUP = "late rest"
 AFTER_TAP, AFTER_STILL = "tap after tap", "tap after still"
-GROUPS = (STILL_GROUP, AFTER_TAP, AFTER_STILL)
-MATCHED_GROUPS = (STILL_GROUP, AFTER_TAP)  # the same previous trial: a tap
+GROUPS = (STILL_AFTER_TAP, STILL_AFTER_STILL, LATE_REST_GROUP, AFTER_TAP, AFTER_STILL)
+MATCHED_GROUPS = (STILL_AFTER_TAP, AFTER_TAP)  # the same previous cued trial: a tap
 MATCHED = "matched"
 TRIALS_FILE = "trials.csv"
 CURVES_FILE = "curves-schemes.csv"
@@ -109,12 +121,13 @@ QUALITY_FILE = "quality.csv"
 
 @dataclass(frozen=True, slots=True)
 class Design:
-    """The recording analysed: the subject's label, the prefix of its macro names (letters only)
-    and the runs, each held out once."""
+    """The recording analysed: the subject's label, the prefix of its macro names (letters only),
+    the runs, each held out once, and the cued rests (``still``) per run."""
 
     subject: str
     prefix: str
     runs: tuple[int, ...]
+    stills: int = DEFAULT_STILLS
 
     def __post_init__(self) -> None:
         if not self.prefix.isascii() or not self.prefix.isalpha():
@@ -125,6 +138,8 @@ class Design:
             raise ValueError(
                 f"Leaving one run out needs two or more distinct runs; got {self.runs}"
             )
+        if self.stills < 1:
+            raise ValueError(f"A run needs one or more cued rests; got {self.stills}")
 
     def recordings(self) -> tuple[Path, ...]:
         return tuple(recording(run, subject=self.subject) for run in self.runs)
@@ -134,9 +149,10 @@ class Design:
 
 
 def own_scheme(scheme: LabelScheme) -> LabelScheme:
-    """Return ``scheme`` with its rest class being the cued rest ``still``."""
+    """Return ``scheme`` with its rest class accepting the cued rest and the late rest."""
     classes = tuple(
-        (name, (STILL,) if name == REST_NAME else labels) for name, labels in scheme.classes.classes
+        (name, (STILL, LATE_REST) if name == REST_NAME else labels)
+        for name, labels in scheme.classes.classes
     )
     return LabelScheme(scheme.name, Classes(classes))
 
@@ -223,6 +239,24 @@ def recording(run: int, *, subject: str) -> Path:
     return DATASET / f"sub-{subject}" / "nirs" / name
 
 
+class LateRestCache(SignalCache):
+    """A ``SignalCache`` whose prepared runs hold a ``late rest`` marker for each rest after a
+    still (``with_late_rests``), so every window is labelled with the rest class. The signal
+    doesn't depend on the markers, only the labels do."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self._late: dict[tuple[object, ...], PreparedRun] = {}
+
+    def prepared(self, path: Path, setup: TrainingSetup) -> PreparedRun:
+        key = (path, *prepared_key(setup))
+        if key not in self._late:
+            run = super().prepared(path, setup)
+            markers = with_late_rests(run.markers, run.settings.markers, LATE_REST_SECONDS)
+            self._late[key] = replace(run, markers=markers)
+        return self._late[key]
+
+
 def class_trials(markers: Sequence[Marker], classes: Classes) -> dict[str, int]:
     """Return the number of translated ``markers`` in each class, by class name."""
     counts = {name: 0 for name in classes.names}
@@ -233,12 +267,18 @@ def class_trials(markers: Sequence[Marker], classes: Classes) -> dict[str, int]:
     return counts
 
 
-def check_trials(prepared: PreparedRun) -> dict[str, int]:
+def check_trials(prepared: PreparedRun, stills: int) -> dict[str, int]:
     """Return a prepared run's L1 trials by class, before the trial rule; raise ``ValueError``
-    unless rest (``still``) has 9 and tap 18, as the protocol gives."""
+    unless rest (still + late rest) has 2 × ``stills``, of which ``stills`` late rests, and tap
+    18, as the protocol gives."""
     counts = class_trials(prepared.translated_markers, SCHEMES_BY_NAME["L1"].classes)
-    if counts != EXPECTED_TRIALS:
-        raise ValueError(f"{prepared.ref.describe()}: {counts}; expected {EXPECTED_TRIALS}")
+    late = sum(marker.value == LATE_REST for marker in prepared.translated_markers)
+    expected = {REST_NAME: 2 * stills, TAP_NAME: TAPS}
+    if counts != expected or late != stills:
+        raise ValueError(
+            f"{prepared.ref.describe()}: {counts} with {late} late rests; expected {expected} "
+            f"with {stills} late rests"
+        )
     return counts
 
 
@@ -279,21 +319,24 @@ def gradable(prepared: PreparedRun, longest: float) -> tuple[Marker, ...]:
 
 
 def trial_groups(markers: Sequence[Marker]) -> dict[float, str]:
-    """Return each trial's group by its onset, from the translated ``markers``: a still, or a tap
-    by its previous cued trial (a tap or a still). The first tap has none ("")."""
+    """Return each trial's group by its onset, from the translated ``markers``: a late rest, or a
+    still or tap by its previous cued trial (a tap or a still). The first cued trial has none
+    ("")."""
     found: dict[float, str] = {}
     previous: str | None = None
     for marker in markers:
         name = marker.value
-        if name == STILL:
-            found[marker.time] = STILL_GROUP
-        elif name in FINGERS:
-            if previous is None:
-                found[marker.time] = ""
-            else:
-                found[marker.time] = AFTER_STILL if previous == STILL else AFTER_TAP
-        else:
+        if name == LATE_REST:
+            found[marker.time] = LATE_REST_GROUP
             continue
+        if name != STILL and name not in FINGERS:
+            continue
+        if previous is None:
+            found[marker.time] = ""
+        elif name == STILL:
+            found[marker.time] = STILL_AFTER_STILL if previous == STILL else STILL_AFTER_TAP
+        else:
+            found[marker.time] = AFTER_STILL if previous == STILL else AFTER_TAP
         previous = name
     return found
 
@@ -339,7 +382,7 @@ class Pooled:
         )
 
     def matched(self) -> Pooled:
-        """Return the matched control: stills and taps after a tap."""
+        """Return the matched control: the stills and the taps after a tap."""
         return self.subset(np.array([group in MATCHED_GROUPS for group in self.groups]))
 
     def scores(self) -> TrialScores:
@@ -387,7 +430,7 @@ def _mean_over_classes(recall: np.ndarray) -> np.ndarray:
 
 
 def score_runs(
-    cache: SignalCache, configuration: Configuration, longest: float, design: Design
+    cache: LateRestCache, configuration: Configuration, longest: float, design: Design
 ) -> Pooled:
     """Return the configuration's trials over the design's held-out runs: each run scored by a
     model fitted on every window with a class of the design's other runs, every window
@@ -1063,21 +1106,25 @@ def main(arguments: Sequence[str] | None = None) -> int:
     parser.add_argument("--subject", required=True, help="the subject's label, as 01")
     parser.add_argument("--prefix", required=True, help="the macro names' prefix: pred or bal")
     parser.add_argument("--runs", type=int, nargs="+", default=list(DEFAULT_RUNS))
+    parser.add_argument("--stills", type=int, default=DEFAULT_STILLS, help="the cued rests per run")
     parser.add_argument("--out", required=True, type=Path)
     options = parser.parse_args(arguments)
-    design = Design(options.subject, options.prefix, tuple(options.runs))
+    design = Design(options.subject, options.prefix, tuple(options.runs), options.stills)
     out = options.out
     if out.exists() and any(out.iterdir()):
         raise FileExistsError(f"{out} isn't empty; a record is never overwritten")
     state = tree_state(REPO_ROOT)  # before the run: what it writes must not count
     found, longest = configurations(design)
-    cache = SignalCache()
+    cache = LateRestCache()
     l1_setup = found["L1"].setup
     trials_per_run = {
-        str(run): check_trials(cache.prepared(path, l1_setup))
+        str(run): check_trials(cache.prepared(path, l1_setup), design.stills)
         for run, path in zip(design.runs, design.recordings(), strict=True)
     }
-    print(f"{DATASET.name} sub-{design.subject}: 9 rests and 18 taps in each of runs {design.runs}")
+    print(
+        f"{DATASET.name} sub-{design.subject}: {design.stills} stills, {design.stills} late rests "
+        f"and {TAPS} taps in each of runs {design.runs}"
+    )
     inclusion = bad_pairs(design)
     quality = quality_rows(design, inclusion)
     print(f"Bad pairs per run: {dict(zip(design.runs, inclusion.bad_pairs, strict=True))}")
@@ -1113,7 +1160,9 @@ def main(arguments: Sequence[str] | None = None) -> int:
         "runs": list(design.runs),
         "recordings": [path.name for path in design.recordings()],
         "split": "leave one run out: each run scored by a model fitted on the other runs",
-        "rest": f"{STILL}: the cued rest only",
+        "stills_per_run": design.stills,
+        "rest": f"{STILL} + {LATE_REST}: the last {LATE_REST_SECONDS:g} s of each rest after a "
+        f"{STILL}",
         "trials_per_run_before_the_rule": trials_per_run,
         "bad_pairs": quality_settings(design, inclusion),
         "configurations": [
