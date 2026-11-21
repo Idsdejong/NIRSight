@@ -1,22 +1,35 @@
-# Paper plan: what and when can a causal fNIRS pipeline decode?
+# Paper plan: how much of fNIRS decoding accuracy survives online processing and a balanced trial order?
 
-An **evaluation paper**, not a "new classifier" paper. The contribution is a causal pipeline whose
-offline replay equals live processing, used as an instrument to measure **what is left of an fNIRS
-motor-decoding score once the evaluation's shortcuts are removed, and when it appears**: what can be
-decoded from finger tapping, how early, and how much of a score comes from offline evaluation and
-trial order instead of the response. 5 pages plus references, IEEE two-column: about 3,500 words
-of prose next to three figures and two tables, and only references the text cites.
+An **evaluation paper**, IEEE conference format, 5 pages plus references (about 3,500 words of
+prose next to three figures and two tables). It makes two points:
+
+1. **Offline-only methods.** Published fNIRS accuracies often rest on methods that can't run
+   online: zero-phase filtering needs later samples, and random k-fold trains on later and
+   neighbouring windows. On this pipeline they add a lot, but an online system can't use them.
+2. **Learnable trial order and timing.** In a fixed alternation the current trial's response and
+   the previous trial's fading response always arrive together, so a model can score from the
+   previous trial. The evidence is a ladder of three designs: the open-access dataset (fixed order
+   and timing), the predictable-order recording (jittered timing, but every cued rest follows a
+   tap) and the balanced-order recording (the same subject, cap and montage, with the order
+   balanced for the preceding trial).
+
+The open-source causal pipeline whose replay equals live processing is the instrument and a
+contribution of its own. A sweep over 1256 configurations stays, in short. Claims are scoped to the
+data ("in this subject", "on this dataset"), with one hedge for the step beyond them.
 
 This is a bachelor project that leads to a conference paper. Every step below feeds a figure, a
-table or a sentence of the paper. Everything else is under [if time allows](#if-time-allows).
+table or a sentence of the paper.
 
 | Kept in | What |
 |---|---|
-| This file | The plan: research questions, decisions, datasets, label schemes, order of work |
-| [report.tex](report.tex) | The paper: every paragraph with a plan box (why, contents, evidence, flow, length). Prose goes under each box; `\planfalse` hides the boxes. |
-| [evidence-map.md](evidence-map.md) | Every paper element, the evidence behind it and its status; the literature and gap claims. Update after every experiment. |
-| [sweep-plan.md](sweep-plan.md) | The sweep (RQ4): what it searches, the selection rule and the data it chooses on |
-| [own-recording-protocol.md](own-recording-protocol.md) | The recording of 18 November 2026 |
+| This file | The plan: research questions, decisions, datasets, the macro-name contract, the order of work and the checklist for after the recording |
+| [report.tex](report.tex) and [sections/](sections/) | The paper: every paragraph with a plan box (why, contents, evidence, flow, length) and its prose directly below |
+| [writing-style.md](writing-style.md) | The writing rules every paragraph follows (local file, not in git) |
+| [evidence-map.md](evidence-map.md) | Every paper element, the evidence behind it and its status; the literature and gap claims |
+| [literature-check.md](literature-check.md) | The literature checks, with quotes |
+| [sweep-plan.md](sweep-plan.md) | The sweep: what it searches, the selection rule and the data it chooses on |
+| [own-recording-protocol.md](own-recording-protocol.md) | The predictable-order recording of 18 November 2026 |
+| [own-recording-protocol-fixed.md](own-recording-protocol-fixed.md) | The balanced-order recording of 24 November 2026: why, seed, run orders, session |
 | [experiments/](experiments/README.md) | One record per paper experiment, with its committed plan and data |
 | [references.bib](references.bib) | The bibliography the paper cites |
 
@@ -24,186 +37,136 @@ Each fact lives in one of these files, and the others link to it.
 
 ## Research questions
 
-| | Question | Data | Steps | Shown in |
-|---|---|---|---|---|
-| RQ1 | **What** is decodable: at which label granularity does the rise above the level before onset stop? | Both datasets | 3, 5 | F2 |
-| RQ2 | **When**: how soon after onset does each label rise, and when does it peak? Does a shorter pipeline delay make it rise sooner? | Both datasets | 0, 2, 3, 5 | F2 |
-| RQ3 | **What does offline evaluation add?** Four shortcuts, each against causal replay: zero-phase filtering, random k-fold, scoring the chosen configuration on the data that chose it, and trial order. | finger-tapping-2025; trial order on both | 2b, 3, 4, 5 | T2, F2 |
-| RQ4 | **Which preprocessing, feature and model choices matter**, for accuracy and for delay? | finger-tapping-2025, checked on the own recording | 1, 2, 5 | F3 |
+| | Question | Data | Shown in |
+|---|---|---|---|
+| RQ1 | **Offline-only methods.** How much accuracy, and how much earlier a peak, do zero-phase filtering and random k-fold add over causal replay of the same pipeline? | Open-access dataset: all 22 subjects, the good-signal subgroup next to them | Fig. 2a, Table II blocks 1–2 |
+| RQ2 | **Trial order and timing.** How much of rest vs tap's score is there before onset and at onset, in a fixed, a predictable and a balanced design? Does rest vs tap rise above its level before onset once the order is balanced? | Open-access dataset; predictable-order recording; balanced-order recording | Fig. 2b, Table II blocks 1–3 |
+| RQ3 | **The sweep.** Does a configuration chosen from 1256 beat the default, and does a shorter filter and window delay make the curve rise sooner? | Open-access dataset: develop on 16 subjects, test once on 22 | Fig. 3 |
 
-- **RQ1 and RQ2 share one figure** and one contribution: accuracy against time since onset, one
-  panel per label scheme.
-- **The reading rule: every curve is read as its rise above its own level before onset, not
-  above chance.** Before onset no response to the current trial exists, so the level there is
-  what the trial order gives. Every curve runs from −5 s, and the level differs per dataset:
-  - finger-tapping-2025, rest vs tap: **below** chance (0.25 for the 22 at −5 s, 0.11 for the six).
-    Rest and tapping alternate on a fixed cycle, so the model reads the previous block.
-  - finger-tapping-2025, finger schemes: one finger order in every run, so the previous finger
-    predicts the current one. Expected above chance before onset, but by the planned measure
-    (−5 to −1 s) they aren't; L2b climbs to 0.595 at t = 0 instead, from windows that end before
-    onset, and doesn't rise after it. No finger scheme rises above its level before onset (step 3,
-    [finger schemes](experiments/finger-schemes-fixed-order.md), R5). So the value at t = 0 is
-    reported next to the level before onset from here on.
-  - Own recording: no condition follows itself (`max_in_a_row=1`). Still is one condition and the
-    fingers are five, so every still follows a tap, and rest vs tap scores 0.61–0.66 before onset
-    ([order confound](experiments/order-confound-own-recording.md), R9). The same rule means a
-    thumb never follows a thumb, so the finger schemes aren't free of it either. For the schemes
-    with a rest class (L1, L3), the **matched control** is drawn as well: still against tap after
-    a tap, the two groups with the same previous trial.
-- **Trial order is one of RQ3's four shortcuts.** F2's level before onset measures it; T2 holds
-  the other three.
-- **RQ2 is answered by the time to peak on finger-tapping-2025, not by an onset** (step 0,
-  [early rise](experiments/early-rise-rest-vs-tap.md), R12). Rest vs tap's rise at t = 1 s is the
-  previous block's response at its phase in the fixed 20 s cycle. The curve climbs steadily from
-  before onset, with no kink at t = 0, and neither the model's output nor HbO/HbR leaves its
-  pre-onset trend within 3 s. So "the first t above the level before onset" picks up that climb
-  (−2 s), not a response. There the level before onset is a ramp, not a flat line. The time to
-  peak is 5 s for the 22 (chosen and default) and 5–7 s for the six. On the own recording's
-  matched curve, whose rests are jittered, there is no onset under the chosen configuration
-  (step 5), and rest vs tap peaks at 8 s.
-- **Pipeline delay isn't the bottleneck** (R10). The sweep's choice has 2.7 s less nominal delay
-  than the default, but its curve doesn't rise sooner. On the own recording t = 1–4 s is at chance
-  under every configuration. The response sets the floor. One sentence in Results, not a figure.
-- **The models are part of RQ4.** The sweep compares them; no other experiment does.
-- **The pipeline itself** (replay equals live) is the method, not a question. The paper presents
-  the program in Section II.B (P8a in [report.tex](report.tex)):
-  - live input from Aurora over LSL, and the app's triggers sent to Aurora and the app;
-  - replay through the same session code;
-  - the guarantees behind replay = live;
-  - the repository link. The repository is private now, so it needs to be public, with a tagged
-    release, before submission;
-  - F4: a system overview diagram showing Aurora, the trigger input, the program, the
-    classifier's output and the BCI, with each pipeline stage's delay written on it (the former
-    F1). A placeholder; the diagram is made later.
-- **The instrument check (step 6) needs no new recording.** The app doesn't save live
-  predictions ([formats](../docs/program/formats.md)), so the own recording's sessions can't be
-  compared with their live output. Instead a captured run is played through LSL by
-  `fnirs_streaming.replay_stream`, which stands in for Aurora, into the app's live path, and its
-  predictions are compared with a headless replay of the same run.
+The reading rules, defined once in Section III of the paper:
 
-The steps are in the [order of work](#order-of-work); F and T are rows of the
-[evidence map](evidence-map.md#figures-and-tables).
+- **The level before onset** is the accuracy over −5 to −1 s. No response to the current trial
+  exists yet, so it measures what the order and timing give.
+- **The value at onset** is the accuracy at 0 s, from windows that end at onset.
+- **The rise** is the mean over 1–10 s minus the level before onset. A curve shows a response only
+  if it rises.
+- **The matched control** (predictable order): the cued rest against taps that follow a tap, the
+  two groups with the same previous trial. The order explains the rise when the matched control
+  doesn't rise ([its record](experiments/own-recording-predictable.md#plan) fixes the rule).
+- **Latency is the time to peak**, not an onset: on the open-access dataset the curve climbs
+  through onset from the previous block's phase, so an onset would measure the cycle.
+- The program predicts only within trials ([decision](../docs/program/decisions.md#predictions-only-during-trials-2026-11-17)),
+  so the values before onset come from the same models applied to every window of the replay.
 
 ## Decisions
 
+Made with the user on 2026-11-20 and 2026-11-21; settled.
+
 | Question | Decision | Why |
 |---|---|---|
-| Datasets | finger-tapping-2025 and the own recording. Sport2 is [on hold](#on-hold-sport2). No transfer between datasets or subjects. **No more own recordings**: the own recording is the five runs of 18 November 2026. | Sport2's marker timing is unresolved. Transfer is a different paper. |
-| Configuration | **One for all subjects, chosen by the sweep on rest vs tap**, then used unchanged for every label scheme, for the RQ3 regimes and on the own recording. The rule is in the [sweep plan](sweep-plan.md#data-policy-choices-never-see-the-reported-test). | Tuning on finger-tapping-2025's finger labels would select for the predecessor shortcut, and one subject is too little to tune on. |
-| Reported subjects | **All 22 subjects with two runs are the primary result.** The six with good signal are reported next to them as a subgroup. Their rule was fixed in advance: at most 2 pairs flagged bad (SCI < 0.6 or CV > 15 % over the baseline) in run 1 and in run 2. | With n = 6 a paired Wilcoxon test can't go below p = 0.031, so it can't survive Holm with two comparisons. The six still answer a real question: what a subject with good signal can expect. |
-| Label schemes | **Four are reported, from coarse to fine: L1, L2b, L3b and L3** ([label schemes](#label-schemes)). Each panel has its own chance level (50, 50, 33 and 25 %). | They step from rest vs tap to the four commands a BCI could use. L2b and L3b keep rest out, so their score can't come from rest; L3 is the command set with rest, read next to L3b to see what rest adds. |
-| Fixed finger order | finger-tapping-2025's finger scores (L2b, L3b, L3) are reported as an **order-confounded upper bound**, labelled "fixed order", with their level before onset, never as the RQ1 answer. The finger answer comes from the own recording, and the paper states that it rests on one subject. | Every run of every subject has the same order (67 of 67 runs), so the previous finger predicts the current one, in a held-out run as much as in training. Khan 2021 used this dataset, so the measurement bears on its finger accuracy. |
-| Models | Eight, compared in the sweep only. F2 and T2 use the model the sweep chooses. | In every comparison so far, subjects differ more than models do. |
-| RQ3 regimes | The chosen configuration under zero-phase filtering, under random k-fold, and under both together (what a typical offline study does, the figure to set against Khan 2021), **not retuned**. The selection row compares the chosen configuration's development objective with its test objective, each minus the default's, on the 16 development subjects. Trial order is read from F2. | It changes one thing at a time and needs no further sweep. The paper calls the result a lower bound on the inflation. |
-| Time axis | Curves run from −5 to 10 s around onset. Single numbers are the mean over t = 1–10 s (the sweep's objective), the values at 3 and 6 s, and the peak with its time. Next to a literature number from whole-trial windows, the value at 5–7 s is given, since the mean over 1–10 s includes seconds in which nothing can be decoded yet. The app predicts and scores only during trials; the part before onset is computed offline, on every window ([decision](../docs/program/decisions.md#predictions-only-during-trials-2026-11-17)). | On finger-tapping-2025, t = 10 s is the next onset, where every model is at chance. |
-| Statistics | finger-tapping-2025: subjects as n, the mean with its t-based 95 % CI, paired Wilcoxon tests, Holm within each family. Own recording: one subject, so its intervals and tests come from its test trials (bootstrap over trials, permutation of labels), and the paper states per scheme the smallest accuracy that differs from chance. | A subject's own score rests on about 30 trials, 3 per finger, so finger schemes on finger-tapping-2025 are read at group level only. |
-| Own-recording split | **Leave one run out**: each of the 5 runs is held out once and scored by a model trained on the other 4, so every trial is tested once: 90 taps (30 thumb, 30 index–middle, 30 ring–little) and 90 rests. The split isn't in time order, and the paper says so. | The last run alone holds 6 thumb and 6 index–middle trials, which can't answer anything. Each run is a separate recording, so a later run may train a model for an earlier one offline. |
-| Figures | F1 (the pipeline strip) is merged into F4: each stage's delay is written on the system diagram. The own recording's group table stays in its record; the paper gives it one sentence and the matched line in F2. | 5 pages hold three figures and two tables at most. |
-| Side experiments | Timestral and MtReNIRS run [if time allows](#if-time-allows). They enter the paper only with good results. | |
+| Title and order | "How Much of fNIRS Decoding Accuracy Survives Online Processing and a Balanced Trial Order?" Offline-only methods first, then trial order. | The two points are the paper's contribution to the field. |
+| Trial order evidence | Three designs, from fixed to balanced. The predictable-order recording stays as the middle rung. The finger schemes get one sentence, as evidence of the order effect. | Sub-01 → sub-02 changes only the order: same person, cap, montage, device, trial counts and timing. |
+| Naming | The paper names the own recordings by design: "the predictable-order recording" and "the balanced-order recording". | The reader needs the design, not the session. |
+| Datasets | The open-access finger-tapping dataset (finger-tapping-2025) and eps-finger-tapping-2026 sub-01 (18 Nov) and sub-02 (24 Nov). No transfer between datasets or subjects. Sport2 is out (its markers are protocol seconds, not triggers; [sanity run](../docs/development/experiments/sanity-run.md#sport2-on-hold)). | |
+| Configuration | One for all subjects, chosen by the sweep on rest vs tap, then used unchanged for every regime and dataset, with balanced class weights on the own recordings. The rule is in the [sweep plan](sweep-plan.md#data-policy-choices-never-see-the-reported-test). | One subject is too little to tune on. |
+| Own recordings | Rest is the cued rest only, the only rest with a live marker. One configuration (the chosen one); no sweep check there. Leave one run out over the five runs, not in time order (the paper says so). Each run's first trial isn't scored. | A class without a live marker would exist only offline. |
+| Reported subjects | All 22 subjects with two runs are the primary result. The good-signal subgroup (n = 6) is reported next to them: at most 2 pairs flagged bad (SCI < 0.6 or CV > 15 % over the baseline) in run 1 and in run 2, fixed in advance. The own subject is set beside the subgroup descriptively, with its bad-pair counts: 2–4 per run under the same rule, so it doesn't meet it. | The subgroup is the closest open-access comparison for one subject with a full montage. Device, split, training size and n differ, so no causal wording. |
+| Offline-only methods | Zero-phase filtering over whole runs, random k-fold (10 stratified folds over both runs' windows), and both, on the chosen configuration, not retuned, so the gains are lower bounds. Selection optimism moves into the sweep paragraph. | One change at a time. |
+| Table II | Combines both points: before onset, at 0 s, 1–10 s and the peak with its time, for the four regimes (all 22, then the six), and the own subject's three curves. | One table carries both points; CIs and tests go in the prose. |
+| Fig. 2 | Rest vs tap only, two panels: (a) offline-only methods, (b) trial order. | The finger panels no longer carry a point. |
+| Balanced outcome | Decided by one rule on the balanced record: **A** if rest vs tap's rise has Holm p < 0.05 and a 95 % CI above 0, otherwise **B**. Both versions report the level before onset with its p. The rule lives in [the record's plan](experiments/own-recording-balanced.md#plan) and in `make_figures`'s outcome function. | Written before the data exist. |
+| Stand-ins | Until the balanced record exists, every `\bal…` macro is an alias of its `\pred…` macro, printed red through `\pending{…}`, and the A and B texts are both written (`\AorB`). Only versions A and B are written. | The paper is complete before the recording. |
+| Discussion | Ends with three recommendations (P20): evaluate causally on held-out runs; randomise order and timing and balance the preceding trial; report the level before onset, the value at onset and the time to peak. | |
+| Current work only | Code, records, documents and the paper describe only the current work. Superseded code paths, records, documents and evidence-map rows are deleted, not kept beside the new ones; git is the backup. | |
 
 ## Datasets
 
-| | finger-tapping-2025 | Own recording |
-|---|---|---|
-| Subjects | 24 (S25 excluded). 22 have two runs (the test), 16 have three (development), 6 pass the good-signal rule. | 1, one of the authors (`eps-finger-tapping-2026`; `failed-attempt-own` isn't used in the paper) |
-| Device | NIRScout, 3.91 Hz, 48 pairs | NIRSport2 in Aurora's 16 × 16 configuration, 5.09 Hz (half of the 10.17 Hz of a smaller montage), 48 pairs: the same channels and motor montage as finger-tapping-2025 |
-| Protocol | 10 s tapping and 10 s rest in turn; thumb, index, middle, ring, little, three times; the same in every run | 10 s trials in random order, with cued rest trials (`still`) and rests of 12–20 s; no condition twice in a row, so never two stills in a row and every still after a tap. All runs used seed 1, and runs 1 and 2 were both started as "run 1", so they share one order (M9) |
-| Amount | 15 tap and 16 rest trials per run | 5 runs on 18 November 2026, final. Per run: 18 taps (6 thumb, 3 of each other finger) and 9 stills, plus 9 late rests (below), so 18 against 18 |
-| What it can test | Rest vs tap on 22 subjects; finger schemes only as an upper bound | All four schemes with a varied order, in one subject; the instrument check, by playing a captured run through LSL |
-| Details | [Dataset notes](../docs/development/datasets/finger-tapping-2025.md) | [Protocol](own-recording-protocol.md) |
+| | Open-access dataset | Predictable-order recording | Balanced-order recording |
+|---|---|---|---|
+| Repository name | finger-tapping-2025 | eps-finger-tapping-2026 sub-01 | eps-finger-tapping-2026 sub-02 |
+| Subjects | 24 (S25 excluded); 22 with two runs (the test), 16 with three (development), 6 pass the good-signal rule | 1, one of the authors | The same person, cap and montage |
+| Device | NIRScout, 3.91 Hz, 48 pairs | NIRSport2 through Aurora (16 × 16), 5.09 Hz, 48 pairs, the same motor montage | The same |
+| Order | One finger order in all 67 runs; rest and tapping alternate in 10 s blocks | Shuffled; no condition twice in a row, so every cued rest follows a tap; all runs seed 1, runs 1 and 2 share one order | Shuffled, a condition at most twice in a row; seed 43584 chosen so that a rest precedes about a third of every class |
+| Per run | 15 taps, 16 rests | 18 taps (6 thumb, 3 of each other finger), 9 cued rests; 10 s trials, rests of 12–20 s | The same |
+| Scored | Run 1 → run 2 | 5 runs, leave one run out; 42 cued rests, 88 taps | 5 runs, leave one run out; 42 cued rests, 88 taps |
+| Record | [offline regimes](experiments/offline-regimes-rest-vs-tap.md), [finger schemes](experiments/finger-schemes-fixed-order.md), [sweep](experiments/rq4-sweep-finger-tapping.md) | [own-recording-predictable](experiments/own-recording-predictable.md) | [own-recording-balanced](experiments/own-recording-balanced.md) |
+| Details | [Dataset notes](../docs/development/datasets/finger-tapping-2025.md) | [Protocol](own-recording-protocol.md) | [Protocol](own-recording-protocol-fixed.md) |
 
-## Label schemes
+## Macro-name contract
 
-The names are the tools'.
+Every result number in the paper is a macro. The prose and the tables are written against these
+names, so they can be written before the data exist.
 
-| Scheme | Classes | Trials used | Chance | In the paper |
-|---|---|---|---|---|
-| L1 | rest vs tap | all | 50 % | F2, T2, F3 |
-| L2b | thumb vs another finger | tap trials | 50 % | F2 |
-| L3b | thumb vs index–middle vs ring–little | tap trials | 33 % | F2 |
-| L3 | rest vs thumb vs index–middle vs ring–little | all | 25 % | F2 |
-| L2, L4 | rest / thumb / other; index–middle vs ring–little | | 33 %, 50 % | Not reported |
+| Source | Names |
+|---|---|
+| Offline regimes record | `\regimes<Regime><Group><Quantity><Stat>`: Regime Causal, ZeroPhase, KFold, Both; Group All, Good; Quantity Objective, AtThree, AtSix; Stat Mean, CiLow, CiHigh, Sd. Gains: `\regimes<Regime>Gain<Group><Quantity>{Mean,CiLow,CiHigh}` and `…ObjectiveP`, `…ObjectiveHolmP`. |
+| Finger schemes record | `\fingersLOneUnweighted<Group><Quantity>{Mean,CiLow,CiHigh}` (rest vs tap, causal), `…PeakTime`, `…RiseHolmP`; `\fingersLTwoB…` (thumb vs other) and `\fingersLThreeB…` (three groups), with BeforeOnset, Objective, Rise. |
+| Sweep record | `\sweepChosenMinusDefaultAll{Mean,CiLow,CiHigh,P}`, `\sweepChosenAllObjectiveMean`, `\sweepSelectionOptimismObjective{Mean,CiLow,CiHigh,P}`. |
+| Own-recording records | `\pred…` (predictable) and `\bal…` (balanced): `\<p><Curve><Quantity><Stat>` with Curve LOne, LOneMatched, LTwoB, LThreeB, LThree, LThreeMatched; Quantity Objective, BeforeOnset, AtZero, Rise, AtThree, AtSix, Peak; Stat Mean, CiLow, CiHigh; `\<p><Curve>PeakTime`; for Objective, BeforeOnset and Rise `…P` and, for the four schemes, `…HolmP`; `\<p><Curve>Detectable{Objective,AtFive}`; `\<p>BadPairs{Min,Max}`. |
+| `figures/numbers.tex` (`make_figures`) | `\delay{Chosen,Default}{Filter,HalfWindow,Total}`; `\curve<Regime><Group>{BeforeOnset,AtZero,AtTwo,Peak,PeakTime}` from the regimes' group curves (peak over 0–10 s, first on a tie); `\curveThumb{All,Good}AtZero`. While the balanced record is missing: `\balIsStandIn` = 1 and `\bal<X>` = `\pred<X>` for every predictable macro. Once it exists: `\balIsStandIn` = 0 and `\balOutcome` = A or B. |
+| `report.tex` | `\pct`, `\pp`, `\pval` (prose), `\pctn`, `\ppn` (tables); `\pending{…}` around every `\bal…` number (red while pending); `\AorB{A text}{B text}`. |
 
-- **The prediction** (Ejaz 2015, L11): thumb vs other survives; the split of the other fingers
-  doesn't, so L3b's errors lie between index–middle and ring–little.
-- **L3 against L3b.** Rest can carry L3's whole margin. L3 is read next to L1 and L3b, and its
-  per-class recall says whether rest carries it.
-- **Class balance.** Per run on finger-tapping-2025: L2b has 3 thumb trials against 12 others; L3
-  has 16 rests against 3, 6 and 6. On the own recording: 18 rests, 6 thumb, 6 index–middle and 6
-  ring–little. So every score is a balanced accuracy and the models use class weights.
-- **L3b** was added to `tools/datasets/finger_tapping.py` in step 3.
-- **Rest on the own recording** is the cued rest (`still`) plus a **late rest**: the last 10 s of
-  each rest that follows a still, added offline (`with_late_rests` in
-  `tools/training/train_eps_finger_tapping_2026.py`). That gives 18 rests against 18 taps per run. The
-  other rests between trials follow a tap, so they aren't a class. A live session has no late-rest
-  marker, so the late rest exists only in offline scoring, and the paper says so.
+A typed number (a design fact or a value from a document without macros) carries a
+`% typed: <source>` comment on its line.
+
+## Page budget
+
+The body ends on page 5 and the references follow, in both the A and the B build; `\label{body-end}`
+sits before the bibliography, and its page in the `.aux` is the check. If the pages run out, cut in
+this order:
+
+1. P17, the sweep, to three sentences.
+2. The side-by-side with the good-signal subgroup (P16) to one clause.
+3. P21's limitations merged into fewer sentences.
+4. Fig. 3 from 2.4 to 2.0 in high.
+5. P5's opening sentence on what the program does for a user.
 
 ## Order of work
 
-Steps 0–4 and 7 are done ([RQ4 sweep](experiments/rq4-sweep-finger-tapping.md),
-[early rise](experiments/early-rise-rest-vs-tap.md),
-[offline regimes](experiments/offline-regimes-rest-vs-tap.md),
-[finger schemes](experiments/finger-schemes-fixed-order.md),
-[own-recording schemes](experiments/own-recording-schemes.md)), and step 6
-([live-path check](../docs/development/experiments/live-path-check.md)). All steps are done.
+| Phase | What | Status |
+|---|---|---|
+| 1 | Plan, style, this file, the two record plans, `report.tex` mechanics; bad-pair count; the own-recording tool and `make_figures` reworked; literature checks | In progress |
+| 2 | The predictable-order record from a clean worktree; Fig. 2b, Table II block 3; superseded records and code deleted | |
+| 3 | Prose: Sections II → III → IV → V → I → abstract, against the macros; A/B through `\AorB` | |
+| 4 | Both versions at 5 pages plus references; verification; evidence map, records index, memory | |
+| 5 | After the recording: the checklist below | |
 
-**What the steps found, in one line each** (details in the [evidence map](evidence-map.md)):
-information stops after rest vs tap on both datasets (C2); random k-fold adds 22 pp, zero-phase
-filtering moves the curve 1 s earlier, selection a few uncertain points, trial order a shortcut in
-both designs (C3); the sweep's choice doesn't beat the default on either dataset (C4, R8).
+## Finishing after the recording
 
-| # | Step | Data | Feeds | Needs building |
-|---|---|---|---|---|
-| 0 | Check the jump from t = 0 to 1 s in rest vs tap: the previous block's decay (R4), or the scoring's switch at onset | Step 2's test split | How RQ2's onset is read (P14), R12 | Done: the previous block's phase; no scoring artefact |
-| 1 | Sweep, development stage; commit the chosen configuration | Runs 1 and 3 of 16 subjects, L1 | F3 | Done |
-| 2 | Sweep, test stage, run once | Run 1 → 2 of 22 subjects, L1 | F2 (rest vs tap), F3, the model comparison, the good-signal subgroup | Done |
-| 2b | Selection optimism: the chosen configuration's development objective against its test objective, each minus the default's | Steps 1 and 2's files, the 16 development subjects | T2's selection row, R11 | Done: optimism +2.5 pp, CI across 0 |
-| 3 | The chosen configuration on L2b, L3b and L3, from −5 s | Run 1 → 2 of 22 subjects | F2 (finger panels, "fixed order"), R5 | Done: no finger scheme rises above its level before onset |
-| 4 | The chosen configuration under zero-phase filtering and under random k-fold | Run 1 → 2 of 22 subjects, L1 | T2 | Done: k-fold +22.2 pp, both +23.0 pp, zero-phase +0.7 pp |
-| 5 | The chosen and the default configuration on the own recording, L1, L2b, L3b and L3, from −5 s, leaving one run out; rest = still + late rest; the matched groups for L1 and L3 | The 5 runs | F2 (own recording), R6, R8, R9 (rerun with the paper's rest class) | Done: only L1 rises, not under the matched control; C ties D |
-| 6 | The instrument check: play a captured run through LSL into the app's live path and compare its predictions with a headless replay; latency per sample | One run of the own recording | P15, C1 | Done: live = replay of its capture, 266 of 266; median 26 ms per sample |
-| 7 | The signal-quality comparison (R2) as a line of `paper_numbers` | Step 2's `selected.csv` | P20 | Done: +14.3 pp (p = 0.021) under the choice, +10.4 pp (p = 0.020) under the default |
+Run from the repository root unless a step says otherwise.
 
-- **Steps 1 and 2** are the [sweep plan](sweep-plan.md). The launcher refuses the test stage until
-  the development record is committed.
-- **Step 5 checks the sweep's choice.** finger-tapping-2025 alternates rest and tapping on a fixed
-  20 s cycle, so a configuration can score there by tracking the cycle. The own recording's rests
-  are jittered. Its rest vs tap is order-confounded too (R9), so the check is read on the matched
-  control as well. If the chosen configuration beats the default there, the choice holds.
-- **Each experiment gets a record** in [experiments/](experiments/README.md), and its rows in the
-  [evidence map](evidence-map.md) are updated after it runs.
-- **If the pages run out**, cut in this order: F3's model panel to a sentence (done after the
-  Introduction and Discussion were written, 2026-11-19), then T1's dataset block to text.
-
-## If time allows
-
-None of these is needed for the paper.
-
-- **Timestral and MtReNIRS** ([plans](../docs/development/plans/)), with the resting-state blocks
-  as unlabelled data.
-- **A sweep on the own recording** per label scheme: develop on runs 1 → 2.
-- **More controls**: rest windows that start later, a global or PCA component fitted on rest, a
-  predecessor-only null.
-- **Learning curves** on the own recording: accuracy against calibration trials.
-- **The GLM of the order-confound record as a tool** (a tap after a long rest gives about 1.2× the
-  HbR response). Without it the paper states the overlap qualitatively.
-- **L2**, and a hierarchical classifier against a flat one for L3.
+1. **Before the recording** (needs the user's OK; `data/` is outside git): move, don't delete,
+   the four 18-November sub-02 pilot stimulus logs in
+   `data/bids/eps-finger-tapping-2026/sourcedata/nirsight/` into a subfolder, and add a note to
+   `participants.tsv`: sub-02 is the same person as sub-01.
+2. **Record** five runs as [the protocol](own-recording-protocol-fixed.md) says (design
+   `balanced`, seed 43584, subject 02). A failed run is recorded again with the same run number.
+3. **Checks after the recording**, as the protocol lists them: one stimulus log per run, each
+   `events.tsv` holding its column's 27 cues in order, trigger counts matching the capture.
+4. **Run the balanced record from a clean worktree.** The record's
+   [plan](experiments/own-recording-balanced.md) is already committed.
+   - `git worktree add ..\fnirs-record HEAD`, then in it `mklink /J data <repo>\data` (cmd).
+   - In the worktree, `git status --porcelain` must print nothing.
+   - `PYTHONUTF8=1 uv run python -m tools.experiments.own_recording_schemes --subject 02 --prefix bal --out reports/experiments/data/own-recording-balanced`,
+     with `--runs` only if a run couldn't be recorded again (the record then says which).
+   - Check `settings.json`: `"dirty": false`, subject 02, prefix bal, the runs, the bad-pair
+     counts. Copy the data folder into the main tree and commit it; remove the worktree.
+5. **Write the record's Results** from its tables, and note the outcome (A or B) and the
+   bad-pair counts.
+6. **Regenerate** with `PYTHONUTF8=1 uv run python -m tools.figures.make_figures --verbose`. Every
+   check passes; `figures/numbers.tex` now holds `\balIsStandIn` = 0 and `\balOutcome`, and no
+   aliases; Fig. 2 labels the green line "balanced".
+7. **Switch the paper to the record**: in `report.tex`, set `\balancedpendingfalse`.
+8. **Build** from `reports/`: `latexmk -pdf report`. The log prints `*** Outcome A` or `B`. Check
+   6 pages, `body-end` on page 5, no red text, no `??` (`pdftotext report.pdf - | grep "??"`).
+9. **Read once**: the abstract, P16, P19 and P22 for the outcome's version; Table II block 3;
+   Fig. 2b.
+10. **Bookkeeping**: evidence map rows R16, F2 and T2; the records index; commit "Balanced record
+    and the final paper".
+11. **Before submission**: the repository (github.com/Idsdejong/NIRSight) is public, with a tagged
+    release.
+12. Submit.
 
 ## Future work (named in the paper, not done)
 
-These need recordings, and no more are made.
-
-- **A fixed-order run against random runs in the same subject**: what the order adds, measured
-  directly.
-- **More subjects with a varied order** whose design balances what comes before each class (allow
-  still after still, or count the taps as one condition when balancing pairs).
-- **Longer trials or rests**, so the response has time to rise and fade within a trial.
-- **A dynamic stopping rule.** No fNIRS study was found (G4).
-
-## On hold: Sport2
-
-Sport2 (20 subjects, NIRSport2, five rotated rounds in one run) is out of the plan. Its markers
-are the protocol's whole seconds, not recorded triggers, and its authors haven't replied. A timing
-check suggests the markers are about 2.3 s late in every subject, but it can't rule out an error
-of a whole 20 s cycle for three of them. The check, what would bring Sport2 back and what it would
-add are in the [sanity run](../docs/development/experiments/sanity-run.md#sport2-on-hold).
+- More subjects in a balanced order, with randomised timing.

@@ -44,6 +44,8 @@ library/
 report.*
 !report.tex
 !report.pdf
+# The B and plan builds (report.tex's header)
+/reports/report-*.*
 
 # Packaging output
 build/

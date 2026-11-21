@@ -2,19 +2,26 @@
 %
 % Every paragraph of the paper has a plan box saying why it is there, what it contains, the
 % evidence it rests on (evidence-map.md IDs and bib keys) and how it connects to the paragraphs
-% around it. Write each paragraph's prose directly below its box. Set \planfalse to hide the
-% boxes and the argument map, which leaves the paper itself.
+% around it. Each paragraph's prose sits directly below its box. The boxes and the argument map
+% show only in the plan build.
 %
-% Each section, with its plan boxes and floats, is its own file under sections/, so writing
-% sessions can work in parallel. This file keeps the preamble, the argument map, the keywords and
-% the bibliography. The writing rules are in writing-style.md.
+% Each section, with its plan boxes and floats, is its own file under sections/. This file keeps
+% the preamble, the numbers, the argument map, the keywords and the bibliography. The writing
+% rules are in writing-style.md; the plan (research questions, decisions, the macro-name contract,
+% the checklist for after the balanced recording) is in paper-structure.md.
 %
-% Paragraph IDs (P1, P2, ...) are the paper's own; C, F, T, R, M, L and G IDs refer to
-% evidence-map.md. The plan itself (research questions, decisions, order of work) is in
-% paper-structure.md. The page budget (5 pages plus references, about 3,500 words of prose) applies
-% to the paper with \planfalse, not to the boxes.
+% Paragraph IDs: Introduction P1-P4, Real-Time Pipeline P5-P7, Data and Evaluation P8-P13,
+% Results P14-P17, Discussion and Conclusion P18-P22. C, F, T, R, M, L and G IDs refer to
+% evidence-map.md. The page budget (the body ends on page 5, the references follow) applies to
+% the paper without the boxes; \label{body-end} before the bibliography is the check.
 %
-% Build: pdflatex report, bibtex report, pdflatex report, pdflatex report.
+% Builds, from reports/:
+%   Version A:   latexmk -pdf report
+%   Version B:   latexmk -pdf -jobname=report-B -usepretex='\def\outcomeB{}' report
+%   Plan boxes:  latexmk -pdf -jobname=report-plan -usepretex='\def\planmode{}' report
+% While \balancedpendingtrue, the balanced-order numbers are stand-ins (printed red) and the
+% outcome comes from the command line (A unless \outcomeB is defined). For the submission,
+% \balancedpendingfalse: the outcome then comes from the balanced record, through make_figures.
 
 \documentclass[conference]{IEEEtran}
 
@@ -28,14 +35,31 @@
 \usepackage[most]{tcolorbox}
 \usepackage[hidelinks]{hyperref}
 
+% A number that is a stand-in until the balanced-order record exists
+\definecolor{tbd}{HTML}{B03A2E}
+
 % The experiments' numbers, generated from their records' data (never typed by hand)
+\newif\ifbalancedpending \balancedpendingtrue  % false only for the submission build
 \input{experiments/data/rq4-sweep-finger-tapping/numbers.tex}
 \input{experiments/data/offline-regimes-rest-vs-tap/numbers.tex}
 \input{experiments/data/finger-schemes-fixed-order/numbers.tex}
-\input{experiments/data/own-recording-schemes/numbers.tex}
-\input{figures/numbers.tex}
+\input{experiments/data/own-recording-predictable/numbers.tex}
+\IfFileExists{experiments/data/own-recording-balanced/numbers.tex}
+  {\input{experiments/data/own-recording-balanced/numbers.tex}}{}
+\input{figures/numbers.tex} % delays, \curve..., \balIsStandIn, \balOutcome or the aliases
+\ifbalancedpending\else\ifnum\balIsStandIn=1
+  \errmessage{Stand-in still in use: run the balanced record and make_figures}%
+  \csname @@end\endcsname\fi\fi
+\newif\ifoutcomeA \outcomeAtrue
+\ifbalancedpending \ifdefined\outcomeB\outcomeAfalse\fi     % drafts: command line
+\else \if B\balOutcome\outcomeAfalse\fi\fi                  % final: the rule decides
+\typeout{*** Outcome \ifoutcomeA A\else B\fi\ifbalancedpending\space(stand-in)\fi}
+% \AorB{text for A}{text for B}: the sentence the balanced record's outcome selects
+\newcommand{\AorB}[2]{\ifoutcomeA#1\else#2\fi}
+% \pending{...}: a balanced-order number, red while it is a stand-in
+\newcommand{\pending}[1]{\ifbalancedpending\textcolor{tbd}{#1}\else#1\fi}
 
-% The macros' fractions, printed for the prose (writing-style.md, rule 18)
+% The macros' fractions, printed for the prose and the tables (writing-style.md, rule 18)
 \usepackage{siunitx}
 % Numbers in the surrounding text's font, size and weight (Times, bold in the abstract), not in
 % the math font
@@ -53,15 +77,14 @@
 % \pval{\macro}: p < 0.001, or p = the macro's value
 \newcommand{\pval}[1]{\ifdim#1pt<0.001pt $p<0.001$\else $p=#1$\fi}
 
-% Plan mode
+% Plan mode: the boxes and the argument map show only with \planmode defined (see the builds)
 
 \newif\ifplan
-% \plantrue
 \planfalse
+\ifdefined\planmode\plantrue\fi
 
 \definecolor{planframe}{HTML}{3B6EA5}
 \definecolor{planback}{HTML}{EEF3F9}
-\definecolor{tbd}{HTML}{B03A2E}
 
 % \begin{plan}{P3}{Short title} \why{...} \contains{...} \evidence{...} \flow{...} \end{plan}
 \NewDocumentEnvironment{plan}{m m +b}{%
@@ -80,19 +103,9 @@
 \newcommand{\flow}[1]{\planfield{Flow:}{#1}}
 \newcommand{\length}[1]{\planfield{Length:}{#1}}
 
-% A number that comes from an experiment: shown red until the results macros define it.
-\newcommand{\tbd}[1]{\textcolor{tbd}{[#1]}}
-
-% An empty figure or table, with what it will show.
-\newcommand{\placeholder}[2]{%
-  \fbox{\parbox[c][#1][c]{0.92\columnwidth}{\centering\footnotesize\itshape #2}}}
-% The same over both columns, for a figure*.
-\newcommand{\wideplaceholder}[2]{%
-  \fbox{\parbox[c][#1][c]{0.96\textwidth}{\centering\footnotesize\itshape #2}}}
-
 \begin{document}
 
-\title{What Can Causal fNIRS Decode During Finger Tapping, and When?}
+\title{How Much of fNIRS Decoding Accuracy Survives Online Processing and a Balanced Trial Order?}
 
 \author{\IEEEauthorblockN{Ids de Jong, Lorenz Jung, Karin Pereyra, Sara Sand, Justin Yarger}
 \IEEEauthorblockA{European Project Semester, Oslo Metropolitan University\\
@@ -103,20 +116,20 @@ Oslo, Norway}}
 \ifplan
 \begin{table*}[!t]
 \centering
-\caption{Argument map (plan only). Each contribution answers one gap, is built in Methods,
-shown in Results and interpreted in the Discussion. The paragraphs appear in this order in every
-section, so a reader meets the contributions in the same sequence four times.}
+\caption{Argument map (plan only). Each contribution answers a gap in the Introduction, is built
+in Sections II--III, shown in Results and interpreted in the Discussion. The two points (C2, C3)
+appear in the same order in every section.}
 \label{tab:argument}
 \footnotesize
-\begin{tabular}{@{}p{0.30\textwidth}p{0.08\textwidth}p{0.12\textwidth}p{0.13\textwidth}p{0.13\textwidth}p{0.12\textwidth}@{}}
+\begin{tabular}{@{}p{0.32\textwidth}p{0.06\textwidth}p{0.10\textwidth}p{0.13\textwidth}p{0.16\textwidth}p{0.12\textwidth}@{}}
 \toprule
-Contribution & Question & Gap (Intro) & Built in (Methods) & Shown in (Results) & Interpreted in \\
+Contribution & Question & Gap (Intro) & Built in & Shown in & Interpreted in \\
 \midrule
-C1 A causal pipeline whose offline replay equals live processing & -- & P2 (G5) & P8a, P8 & P15 & P20 \\
-C2 Accuracy against time since onset, for four label granularities, read against the level before onset & RQ1, RQ2 & P2, P3 (G5, G6) & P10, P11 & P16, Fig.~\ref{fig:time} & P19 \\
-C3 What four evaluation shortcuts add to a score: zero-phase filtering, random k-fold, scoring the selection on its own data, trial order & RQ3 & P4 (G1, G2, G6) & P11, P13 & P16, P17, Table~\ref{tab:regimes} & P19, P20 \\
-C4 Which preprocessing, feature and model choices matter, for accuracy and delay & RQ4 & P4 (G3) & P9, P12 & P18, Fig.~\ref{fig:sweep} & P20 \\
-Throughout: all 22 subjects, with the six of good signal next to them (M1, R2) & -- & -- & P6 & P16--P18 & P20 \\
+C1 An open-source causal pipeline whose replay equals live processing & -- & P1 & P5, P6 & P7, Fig.~\ref{fig:program} & P20 \\
+C2 What offline-only methods (zero-phase filtering, random k-fold) add to accuracy and to timing, on one pipeline and dataset & RQ1 & P2 (G1, G2) & P10, P11 & P14, Fig.~\ref{fig:time}a, Table~\ref{tab:regimes} & P18, P20 \\
+C3 The level before onset and the value at onset as checks for trial order, over three designs from fixed to balanced & RQ2 & P3 (G6, G7) & P8, P9, P10, P13 & P15, P16, Fig.~\ref{fig:time}b, Table~\ref{tab:regimes} & P19, P20, P22 \\
+C4 A sweep of 1256 configurations scored on accuracy and delay & RQ3 & P4 & P6, P12 & P17, Fig.~\ref{fig:sweep} & P22 \\
+Throughout: all 22 subjects, with the good-signal subgroup next to them (M1); the own subject set beside the subgroup & -- & -- & P8, P9 & P14--P16 & P21 \\
 \bottomrule
 \end{tabular}
 \end{table*}
@@ -125,12 +138,12 @@ Throughout: all 22 subjects, with the six of good signal next to them (M1, R2) &
 \input{sections/abstract}
 
 \begin{IEEEkeywords}
-fNIRS, brain-computer interface, real-time, causal processing, motor execution, evaluation
+fNIRS, brain--computer interface, real-time, causal processing, cross-validation, trial order
 \end{IEEEkeywords}
 
 \input{sections/introduction}
 
-\input{sections/data-pipeline}
+\input{sections/pipeline}
 
 \input{sections/evaluation}
 
@@ -138,6 +151,7 @@ fNIRS, brain-computer interface, real-time, causal processing, motor execution, 
 
 \input{sections/discussion}
 
+\label{body-end}
 \bibliographystyle{IEEEtran}
 \bibliography{references}
 
