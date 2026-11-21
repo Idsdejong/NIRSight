@@ -6,19 +6,22 @@ and stops without writing anything when one doesn't. Writes:
 
 - ``reports/figures/f2-time.pdf`` (and ``.png``): balanced accuracy against time from onset.
   Panel (a): the open-access dataset under causal replay and the offline-only methods
-  (zero-phase filtering, random k-fold, both). Panel (b): causal replay over three trial
-  orders: the open-access dataset (all 22 and the good-signal six), the own subject's
-  predictable-order recording with its matched control, and the balanced-order recording.
+  (zero-phase filtering, random k-fold, both). Panel (b): causal replay over the trial orders:
+  the open-access dataset (all 22 and the good-signal six), and the own subject's fixed-order
+  recording, predictable-order recording with its matched control, and balanced-order
+  recording.
 - ``reports/figures/f3-sweep.pdf`` (and ``.png``): every configuration's test score against its
   total delay. Each model's choice against the overall choice is still checked, not drawn.
 - ``reports/figures/numbers.tex``: each pipeline stage's delay for F4, chosen and default; the
-  group mean curves' values (``\\curve…``); and the balanced-order record's state
-  (``\\balIsStandIn``, and ``\\balOutcome`` or the stand-in aliases ``\\bal…`` → ``\\pred…``).
+  group mean curves' values (``\\curve…``); the balanced-order record's state
+  (``\\balIsStandIn``, and ``\\balOutcome`` or the stand-in aliases ``\\bal…`` → ``\\pred…``);
+  and the fixed-order record's (``\\fixIsStandIn``, and ``\\fixOutcome`` or the aliases
+  ``\\fix…`` → ``\\pred…``, the matched control's left out).
 - ``reports/tables/t2-regimes.tex``: rest vs tap under each method and trial order, every number
   a macro.
 
-While the balanced-order record doesn't exist, its line in F2b and its row in T2 show the
-predictable-order record, marked as a stand-in.
+While the balanced-order or the fixed-order record doesn't exist, its line in F2b and its row in
+T2 show the predictable-order record's rest vs tap, marked as a stand-in.
 
 T1 (``reports/tables/t1-datasets.tex``) is typed, not made here.
 
@@ -55,6 +58,7 @@ FINGER_RECORD = RECORDS / "finger-schemes-fixed-order"
 REGIMES_RECORD = RECORDS / "offline-regimes-rest-vs-tap"
 PREDICTABLE_RECORD = RECORDS / "own-recording-predictable"
 BALANCED_RECORD = RECORDS / "own-recording-balanced"
+FIXED_RECORD = RECORDS / "own-recording-fixed-order"
 FIGURES = REPO_ROOT / "reports" / "figures"
 TABLES = REPO_ROOT / "reports" / "tables"
 
@@ -81,12 +85,15 @@ REGIMES = (("Causal", "causal"), ("ZeroPhase", "zero_phase"), ("KFold", "kfold")
 GROUPS = (("All", "all"), ("Good", "good"))
 # The own records' curves that F2 and T2 use: name in the CSVs and macro word.
 OWN_CURVES = {"L1": "LOne", "L1 matched": "LOneMatched"}
+# The fixed-order record has no matched control: rest vs tap only.
+FIXED_CURVES = ("L1",)
 
 # Okabe–Ito colours, each with one meaning in every figure (all pass the CVD and contrast checks
 # on white): the dataset. The method or the trial order is the line style or the marker.
 FT_COLOUR = "#0072B2"  # the open-access dataset, finger-tapping-2025
 OWN_COLOUR = "#D55E00"  # the own subject's predictable-order recording
 BALANCED_COLOUR = "#009E73"  # the own subject's balanced-order recording
+FIXED_COLOUR = "#CC79A7"  # the own subject's fixed-order recording
 KFOLD_COLOUR = "#333333"  # random k-fold on the open-access dataset
 INK = "#1a1a1a"
 MUTED = "#555555"
@@ -270,6 +277,54 @@ def balanced_macros(predictable: Path, balanced: Path) -> str:
         lines = [
             "\\newcommand{\\balIsStandIn}{0}",
             f"\\newcommand{{\\balOutcome}}{{{balanced_outcome(balanced)}}}",
+        ]
+    return "\n".join(lines) + "\n"
+
+
+def fixed_exists(record: Path) -> bool:
+    """Whether the fixed-order record has been committed."""
+    return (record / "numbers.tex").exists()
+
+
+def fixed_outcome(record: Path) -> str:
+    """Return the fixed-order recording's outcome from its ``comparisons.csv``: ``"R"`` (the
+    open-access dataset's pattern reproduces) when rest vs tap's level before onset (chosen
+    configuration, the mean over t = −5 to −1 s) is below 0.50 with Holm p < 0.05, otherwise
+    ``"N"``. Raise when that row or its Holm p is missing."""
+    rows = [
+        row
+        for row in read_rows(record / "comparisons.csv")
+        if row["configuration"] == "chosen"
+        and row["curve"] == "L1"
+        and row["quantity"] == "before_onset"
+    ]
+    if len(rows) != 1:
+        raise ValueError(f"{len(rows)} chosen L1 before-onset rows in {record}; expected 1")
+    if not rows[0]["p_holm"]:
+        raise ValueError(f"The chosen L1 before-onset row in {record} has no Holm p")
+    below = float(rows[0]["p_holm"]) < HOLM_ALPHA and float(rows[0]["value"]) < CHANCE
+    return "R" if below else "N"
+
+
+def fixed_macros(predictable: Path, fixed: Path) -> str:
+    """Return the ``numbers.tex`` lines that mark the fixed-order record's state.
+
+    Without the record: ``\\fixIsStandIn`` is 1 and every ``\\pred…`` macro of the
+    predictable-order record but the matched control's (``…Matched…``; the fixed order has
+    none) gets an alias ``\\fix…``. With it: ``\\fixIsStandIn`` is 0 and ``\\fixOutcome`` gives
+    the outcome; the paper then inputs the record's own ``\\fix…``."""
+    if not fixed_exists(fixed):
+        rests = _PRED_NAME.findall((predictable / "numbers.tex").read_text(encoding="utf-8"))
+        lines = ["\\newcommand{\\fixIsStandIn}{1}"]
+        lines += [
+            f"\\newcommand{{\\fix{rest}}}{{\\pred{rest}}}"
+            for rest in rests
+            if "Matched" not in rest
+        ]
+    else:
+        lines = [
+            "\\newcommand{\\fixIsStandIn}{0}",
+            f"\\newcommand{{\\fixOutcome}}{{{fixed_outcome(fixed)}}}",
         ]
     return "\n".join(lines) + "\n"
 
@@ -470,9 +525,12 @@ def check_curves(
     )
 
 
-def check_own(checks: Checks, record: Path, prefix: str) -> dict[str, Curve]:
-    """An own record's F2 curves against its ``comparisons.csv`` and the macros T2 names;
-    return the curves."""
+def check_own(
+    checks: Checks, record: Path, prefix: str, names: Iterable[str] = tuple(OWN_CURVES)
+) -> dict[str, Curve]:
+    """An own record's F2 curves (``names``, of ``OWN_CURVES``) against its ``comparisons.csv``
+    and the macros T2 names; return the curves. A record without the matched control, the
+    fixed-order one, checks ``FIXED_CURVES``."""
     curves = own_curves(record)
     objectives = {
         row["curve"]: float(row["value"])
@@ -480,8 +538,8 @@ def check_own(checks: Checks, record: Path, prefix: str) -> dict[str, Curve]:
         if row["configuration"] == "chosen" and row["quantity"] == "objective"
     }
     macros = read_macros(record / "numbers.tex")
-    for name, word in OWN_CURVES.items():
-        curve = curves[name]
+    for name in names:
+        word, curve = OWN_CURVES[name], curves[name]
         what = f"F2 {record.name} {name}"
         checks.same(f"{what} times", list(curve.t), list(TIMES))
         assert curve.low is not None and curve.high is not None
@@ -655,6 +713,7 @@ T2_REGIMES = (
     ("Both", "Both"),
 )
 T2_OWN = (
+    ("Fixed order", "fixLOne", True),
     ("Predictable order", "predLOne", False),
     ("Matched control", "predLOneMatched", False),
     ("Balanced order", "balLOne", True),
@@ -666,7 +725,8 @@ def t2_table(macros: Mapping[str, str], checks: Checks) -> str:
 
     Three blocks of balanced accuracy in percent: the open-access dataset's 22 and its
     good-signal six under each method, and the own subject's recordings under causal replay. The
-    balanced-order row is wrapped in ``\\pending``. No intervals: the text gives them."""
+    fixed-order and balanced-order rows are wrapped in ``\\pending``. No intervals: the text
+    gives them."""
 
     def name(full: str) -> str:
         checks.same(f"T2 macro \\{full} exists", full in macros, True)
@@ -772,7 +832,7 @@ class Line:
         return kwargs
 
 
-MARKER_SIZE = {"o": 2.2, "s": 2.6, "^": 2.8}
+MARKER_SIZE = {"o": 2.2, "s": 2.6, "^": 2.8, "D": 2.2}
 LABEL_GAP_PT = 1.5  # between a label and its line
 LABEL_PAD_PT = 2.0  # around a label, clear of the other lines, guides and labels
 LABEL_STEP = 0.025  # how far a label moves away from its line per step, in accuracy
@@ -782,6 +842,8 @@ SWATCH_PT = 9.0  # the line sample before a label
 SWATCH_GAP_PT = 2.0
 END_GAP_PT = 6.0  # between a line's last point and its end label's sample
 END_TOP_PT = 5.0  # an end label's top above the level, which puts its first row's middle on it
+END_ROW_PT = 9.0  # an end label's row height (8 pt text, line spacing 1)
+END_STACK_GAP_PT = 1.5  # between end labels stacked one below the other
 
 Box = tuple[float, float, float, float]  # left, bottom, right, top in data coordinates
 
@@ -904,18 +966,50 @@ def place_labels(ax: plt.Axes, lines: Sequence[Line]) -> None:
         )
 
 
-def end_label(ax: plt.Axes, line: Line) -> None:
+def end_drops(ax: plt.Axes, lines: Sequence[Line]) -> list[float]:
+    """How far, in points, each ``at_end`` line's label moves down from its level so the end
+    labels don't overlap: from the highest last point down, each label's top stays below the one
+    above it. Lines that aren't ``at_end`` get 0."""
+    ax.figure.canvas.draw()
+    points = ax.figure.dpi / 72
+    levels = {
+        index: float(ax.transData.transform((line.curve.t[-1], line.curve.value[-1]))[1]) / points
+        for index, line in enumerate(lines)
+        if line.at_end
+    }
+    drops = [0.0] * len(lines)
+    floor = np.inf  # the lowest bottom so far, in points
+    for index in sorted(levels, key=lambda index: -levels[index]):
+        top = min(levels[index] + END_TOP_PT, floor - END_STACK_GAP_PT)
+        drops[index] = levels[index] + END_TOP_PT - top
+        floor = top - (lines[index].label.count("\n") + 1) * END_ROW_PT
+    return drops
+
+
+def end_label(ax: plt.Axes, line: Line, drop_pt: float = 0.0) -> None:
     """Label a line just right of the axes, level with its last point: a sample of the line,
-    then the label, whose first row is centred on that level. The figure's layout makes room."""
+    then the label, whose first row is centred on that level. The figure's layout makes room.
+    ``drop_pt`` moves the sample and the label down (``end_drops``); a leader then joins the
+    sample to the line's last point."""
     fig = ax.figure
     t, value = float(line.curve.t[-1]), float(line.curve.value[-1])
     anchor = ScaledTranslation(t, value, ax.transData)
     start = END_GAP_PT
+    in_points = Affine2D().scale(1 / 72) + fig.dpi_scale_trans + anchor
     sample = line.plot_kwargs(MARKER_SIZE.get(line.marker or "", 0.0))
+    if drop_pt:
+        ax.plot(
+            [0, start],
+            [0, -drop_pt],
+            transform=in_points,
+            color=line.colour,
+            lw=0.5,
+            clip_on=False,
+        )
     ax.plot(
         [start, start + SWATCH_PT / 2, start + SWATCH_PT],
-        [0, 0, 0],
-        transform=Affine2D().scale(1 / 72) + fig.dpi_scale_trans + anchor,
+        [-drop_pt] * 3,
+        transform=in_points,
         markevery=[1],
         clip_on=False,
         **sample,
@@ -923,7 +1017,7 @@ def end_label(ax: plt.Axes, line: Line) -> None:
     ax.annotate(
         line.label,
         (t, value),
-        xytext=(start + SWATCH_PT + SWATCH_GAP_PT, END_TOP_PT),
+        xytext=(start + SWATCH_PT + SWATCH_GAP_PT, END_TOP_PT - drop_pt),
         textcoords="offset points",
         ha="left",
         va="top",
@@ -1003,8 +1097,10 @@ def draw_f2(
     groups: GroupCurves,
     predictable: Mapping[str, Curve],
     balanced: Curve,
+    fixed: Curve,
     *,
     stand_in: bool,
+    fixed_stand_in: bool,
 ) -> plt.Figure:
     """F2: (a) the offline-only methods on the open-access dataset, all 22; (b) causal replay
     over the trial orders."""
@@ -1034,6 +1130,16 @@ def draw_f2(
             at_end=True,
             zorder=5,
         ),
+        Line(
+            fixed,
+            "fixed (own)\n(stand-in)" if fixed_stand_in else "fixed (own)",
+            FIXED_COLOUR,
+            1.1,
+            marker="D",
+            band=True,
+            at_end=True,
+            zorder=5,
+        ),
         Line(groups[("Causal", "All")], "open-access", FT_COLOUR, 1.5, band=True, zorder=7),
         Line(groups[("Causal", "Good")], "good-signal", FT_COLOUR, 0.6, zorder=3),
         Line(predictable["L1"], "predictable", OWN_COLOUR, 1.1, marker="o", band=True, zorder=6),
@@ -1050,9 +1156,9 @@ def draw_f2(
     ]
     draw_lines(left, methods)
     draw_lines(right, orders)
-    for line in orders:
+    for line, drop in zip(orders, end_drops(right, orders), strict=True):
         if line.at_end:
-            end_label(right, line)
+            end_label(right, line, drop)
     place_labels(left, methods)
     place_labels(right, orders)
     return fig
@@ -1174,6 +1280,9 @@ def make(
     predictable = check_own(checks, PREDICTABLE_RECORD, "pred")
     balanced = predictable if stand_in else check_own(checks, BALANCED_RECORD, "bal")
     balanced_lines = balanced_macros(PREDICTABLE_RECORD, BALANCED_RECORD)
+    fixed_stand_in = not fixed_exists(FIXED_RECORD)
+    fixed = predictable if fixed_stand_in else check_own(checks, FIXED_RECORD, "fix", FIXED_CURVES)
+    fixed_lines = fixed_macros(PREDICTABLE_RECORD, FIXED_RECORD)
 
     configurations = specification()
     comparisons = model_comparisons()
@@ -1187,6 +1296,11 @@ def make(
         if stand_in
         else read_macros(BALANCED_RECORD / "numbers.tex")
     )
+    macros |= (
+        dict(_MACRO.findall(fixed_lines))
+        if fixed_stand_in
+        else read_macros(FIXED_RECORD / "numbers.tex")
+    )
     table = t2_table(macros, checks)
     checks.finish()
     if verbose:
@@ -1194,16 +1308,26 @@ def make(
             report(f"  {line}")
     report(f"{len(checks.passed)} checks against the records passed.")
 
-    written = save(
-        draw_f2(groups, predictable, balanced["L1"], stand_in=stand_in), figures, "f2-time"
+    f2 = draw_f2(
+        groups,
+        predictable,
+        balanced["L1"],
+        fixed["L1"],
+        stand_in=stand_in,
+        fixed_stand_in=fixed_stand_in,
     )
+    written = save(f2, figures, "f2-time")
     written += save(draw_f3(configurations), figures, "f3-sweep")
     figures.mkdir(parents=True, exist_ok=True)
     tables.mkdir(parents=True, exist_ok=True)
     numbers = figures / "numbers.tex"
     numbers.write_text(
         "% Generated by tools.figures.make_figures from frequency_response and the records;"
-        " don't edit.\n" + delay_macros(found_delays) + lines_of(values) + balanced_lines,
+        " don't edit.\n"
+        + delay_macros(found_delays)
+        + lines_of(values)
+        + balanced_lines
+        + fixed_lines,
         encoding="utf-8",
         newline="\n",
     )
