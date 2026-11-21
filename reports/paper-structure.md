@@ -50,8 +50,8 @@ The reading rules, defined once in Section III of the paper:
 - **The value at onset** is the accuracy at 0 s, from windows that end at onset.
 - **The rise** is the mean over 1–10 s minus the level before onset. A curve shows a response only
   if it rises.
-- **The matched control** (predictable order): the cued rest against taps that follow a tap, the
-  two groups with the same previous trial. The order explains the rise when the matched control
+- **The matched control**: the cued rests and the taps whose previous cued trial is a tap; late
+  rests and trials after a cued rest are left out. The order explains the rise when the matched control
   doesn't rise ([its record](experiments/own-recording-predictable.md#plan) fixes the rule).
 - **Latency is the time to peak**, not an onset: on the open-access dataset the curve climbs
   through onset from the previous block's phase, so an onset would measure the cycle.
@@ -69,7 +69,7 @@ Made with the user on 2026-11-20 and 2026-11-21; settled.
 | Naming | The paper names the own recordings by design: "the predictable-order recording" and "the balanced-order recording". | The reader needs the design, not the session. |
 | Datasets | The open-access finger-tapping dataset (finger-tapping-2025) and eps-finger-tapping-2026 sub-01 (18 Nov) and sub-02 (24 Nov). No transfer between datasets or subjects. Sport2 is out (its markers are protocol seconds, not triggers; [sanity run](../docs/development/experiments/sanity-run.md#sport2-on-hold)). | |
 | Configuration | One for all subjects, chosen by the sweep on rest vs tap, then used unchanged for every regime and dataset, with balanced class weights on the own recordings. The rule is in the [sweep plan](sweep-plan.md#data-policy-choices-never-see-the-reported-test). | One subject is too little to tune on. |
-| Own recordings | Rest is the cued rest only, the only rest with a live marker. One configuration (the chosen one); no sweep check there. Leave one run out over the five runs, not in time order (the paper says so). Each run's first trial isn't scored. | A class without a live marker would exist only offline. |
+| Own recordings | Rest is the cued rest plus the late rest, the last 10 s of each rest that follows a cued rest, as the recordings were designed (decided 2026-11-19, kept 2026-11-21). One configuration (the chosen one); no sweep check there. Leave one run out over the five runs, not in time order (the paper says so). Each run's first trial isn't scored. | The program schedules every rest, so a live session knows when a late rest starts. The balanced-order recording has more cued rests, so that the rest class, late rests included, stays balanced for the preceding trial. |
 | Reported subjects | All 22 subjects with two runs are the primary result. The good-signal subgroup (n = 6) is reported next to them: at most 2 pairs flagged bad (SCI < 0.6 or CV > 15 % over the baseline) in run 1 and in run 2, fixed in advance. The own subject is set beside the subgroup descriptively, with its bad-pair counts: 2–4 per run under the same rule, so it doesn't meet it. | The subgroup is the closest open-access comparison for one subject with a full montage. Device, split, training size and n differ, so no causal wording. |
 | Offline-only methods | Zero-phase filtering over whole runs, random k-fold (10 stratified folds over both runs' windows), and both, on the chosen configuration, not retuned, so the gains are lower bounds. Selection optimism moves into the sweep paragraph. | One change at a time. |
 | Table II | Combines both points: before onset, at 0 s, 1–10 s and the peak with its time, for the four regimes (all 22, then the six), and the own subject's three curves. | One table carries both points; CIs and tests go in the prose. |
