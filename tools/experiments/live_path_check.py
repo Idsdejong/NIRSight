@@ -78,6 +78,7 @@ from tools.training.training import fit, prepared_windows
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
 # EDIT THESE CONSTANTS
+SUBJECT = "01"
 TRAIN_RUNS = (1, 2, 3, 4)
 TEST_RUN = 5
 MODEL = "logistic"
@@ -134,7 +135,7 @@ class _Collect(logging.Handler):
 def chosen_configuration() -> Configuration:
     """Return the sweep's choice on rest (``still``) vs tap, found by id in the refine grid."""
     scheme = LabelScheme("L1", CLASSES)
-    grid = grid_for(scheme, pair_count(recording(TRAIN_RUNS[0])))
+    grid = grid_for(scheme, pair_count(recording(TRAIN_RUNS[0], subject=SUBJECT)))
     found = [item for item in refined(grid) if item.model == MODEL and item.id == POINT_ID]
     if len(found) != 1:
         raise ValueError(f"The grid has {len(found)} {MODEL} points {POINT_ID}; expected 1")
@@ -146,7 +147,10 @@ def train(configuration: Configuration) -> Model:
     setup = configuration.setup
     windows = [
         prepared_windows(
-            prepare_recording(recording(run), setup.baseline_rule, setup.thresholds), setup
+            prepare_recording(
+                recording(run, subject=SUBJECT), setup.baseline_rule, setup.thresholds
+            ),
+            setup,
         ).used()
         for run in TRAIN_RUNS
     ]
@@ -435,7 +439,7 @@ def main() -> int:
     model_file = model_path(dataset, MODEL_NAME)
     model_file.parent.mkdir(parents=True, exist_ok=True)
     save_model(model_file, model)
-    source_path = recording(TEST_RUN)
+    source_path = recording(TEST_RUN, subject=SUBJECT)
     source = read_bids_recording(source_path)
     settings = replay_settings(source_path, configuration.setup)
     capture_path = dataset / "sub-01" / "nirs" / source_path.name

@@ -72,7 +72,6 @@ The shared modules have no commands of their own; launchers call them. See
 |---|---|---|
 | `tools.experiments.run_to_run_finger_tapping` | `data/bids/finger-tapping-2025`, at most 2 bad pairs, LDA, SVM and XGBoost, seed 0 | Each subject's trial-locked balanced accuracy on run 2 (its mean over t = 1–10 s and its values at t = 3, 6 and 10 s) and each group's mean, SD and 95 % CI on the console |
 | `tools.experiments.sweep_dataset --dataset finger-tapping-2025 --stage develop --grid screen --out <record>` | The dataset's entry in `DATASETS` (develop on run 1 → 3 and 3 → 1, test run 1 → 2), the grid from `GRIDS`, seed 0, 5 replays, 4 jobs | The record's files; the choice and the best configurations on the console. `--stage test --development <record>` scores the test once; `--dry-run` only estimates the time |
-| `tools.experiments.order_confound --dataset eps-finger-tapping-2026 --out <folder>` | `data/bids/<dataset>`, `sub-01`, every run held out once, the sweep's choice with balanced class weights, rest = `still`, seed 0 | `groups.csv` and `settings.json` in the folder: the share right per t from −5 to 10 s for still, tap after a tap and tap after a still, plus `all` and `matched`; the table on the console |
 | `tools.experiments.last_run_held_out_finger_tapping` | `data/bids/finger-tapping-2025`, rest vs tapping and which finger, Reference and TS-inspired, LDA, SVM, logistic regression and XGBoost, seed 0 | Each subject's trial-locked balanced accuracy on their last run, the summaries and the paired differences on the console |
 
 ## Audits and reviews

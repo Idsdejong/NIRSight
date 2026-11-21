@@ -1,8 +1,12 @@
-"""The own-recording schemes: rest is still + late rest, 18 against 18 per run; trials are grouped
-by the previous cued trial; the pooled scores, bootstrap, permutations and sign flips are what the
-record's plan says."""
+"""The own-recording schemes: rest is the cued rest ``still``, 9 against 18 taps per run; trials
+are grouped by the previous cued trial; leaving one run out uses only the design's runs; the bad
+pairs reach the record; the macro names carry the design's prefix; the pooled scores, bootstrap,
+permutations and sign flips are what the record's plan says."""
 
 from __future__ import annotations
+
+from pathlib import Path
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
@@ -10,23 +14,25 @@ import pytest
 from fnirs_analyses.classify.model import NO_CLASS, Classes
 from fnirs_analyses.classify.predictions import Predictions
 from fnirs_analyses.classify.scoring import score_trials
+from fnirs_analyses.core.baseline import BaselineMarkers
 from fnirs_analyses.core.events import Marker
 from tools.experiments import own_recording_schemes as own
+from tools.experiments.offline_regimes import write_csv
 from tools.experiments.own_recording_schemes import (
     AFTER_STILL,
     AFTER_TAP,
     DRAWS,
-    LATE_REST_GROUP,
     SCHEMES_BY_NAME,
     STILL_GROUP,
     TIMES,
-    LateRestCache,
+    Design,
     Pooled,
     balanced,
     bootstrap_curves,
-    check_late_rests,
+    check_trials,
     class_weights,
     null_curves,
+    numbers,
     peak_time,
     permuted_labels,
     pooled_scores,
@@ -37,26 +43,31 @@ from tools.experiments.own_recording_schemes import (
     trial_groups,
     two_sided_p,
 )
+from tools.experiments.paper_numbers import write_numbers
+from tools.experiments.signal_cache import SignalCache
+from tools.experiments.subjects import SubjectInclusion
 from tools.experiments.sweep import Configuration
-from tools.training.train_eps_finger_tapping_2026 import LATE_REST
 from tools.training.training import (
     balanced_logistic_regression,
     logistic_regression,
     shrinkage_lda,
 )
 
+PREDICTABLE = Design("01", "pred", (1, 2, 3, 4, 5))
 
-def test_the_rest_class_is_still_and_late_rest_and_the_finger_schemes_have_none() -> None:
+
+def test_the_rest_class_is_the_cued_rest_and_the_finger_schemes_have_none() -> None:
     l1, l3 = SCHEMES_BY_NAME["L1"].classes, SCHEMES_BY_NAME["L3"].classes
-    assert l1.index_of("still") == l1.index_of(LATE_REST) == l1.names.index("rest")
-    assert l3.index_of("still") == l3.index_of(LATE_REST) == 0
+    assert l1.index_of("still") == l1.names.index("rest")
+    assert l3.index_of("still") == 0
     assert l1.index_of("rest") == NO_CLASS  # the between-trial rest is in no class
+    assert l1.classes[l1.names.index("rest")][1] == ("still",)
     assert "rest" not in SCHEMES_BY_NAME["L2b"].classes.names
     assert SCHEMES_BY_NAME["L3b"].classes.names == ("thumb", "index_middle", "ring_little")
 
 
 def test_trials_are_grouped_by_the_previous_cued_trial() -> None:
-    names = ["thumb", "rest", "still", "rest", LATE_REST, "index", "rest", "ring", "rest"]
+    names = ["thumb", "rest", "still", "rest", "index", "rest", "ring", "rest"]
     markers = [Marker(10.0 * i, name) for i, name in enumerate(names)]
 
     groups = trial_groups(markers)
@@ -64,10 +75,131 @@ def test_trials_are_grouped_by_the_previous_cued_trial() -> None:
     assert groups == {
         0.0: "",  # the first tap has no previous trial
         20.0: STILL_GROUP,
-        40.0: LATE_REST_GROUP,
-        50.0: AFTER_STILL,  # the late rest isn't a cued trial: the still is the previous one
-        70.0: AFTER_TAP,
+        40.0: AFTER_STILL,  # the between-trial rest isn't a cued trial
+        60.0: AFTER_TAP,
     }
+
+
+def test_a_design_needs_a_letters_only_prefix_and_two_distinct_runs() -> None:
+    with pytest.raises(ValueError, match="letters only"):
+        Design("01", "pred1", (1, 2))
+    with pytest.raises(ValueError, match="two or more"):
+        Design("01", "pred", (1,))
+    with pytest.raises(ValueError, match="two or more"):
+        Design("01", "pred", (1, 1))
+    assert Design("02", "bal", (1, 2)).recordings() == (
+        recording(1, subject="02"),
+        recording(2, subject="02"),
+    )
+    assert recording(5, subject="01").name == "sub-01_task-motor_run-05_nirs.snirf"
+
+
+def test_the_macro_names_start_with_the_designs_prefix() -> None:
+    names = [number.name for number in numbers(Design("02", "bal", (1, 2, 3, 4, 5)))]
+
+    assert all(name.startswith("bal") for name in names)
+    assert not any(name.startswith("own") or "Chosen" in name for name in names)
+    assert len(names) == len(set(names))
+    for name in (
+        "balLOneRiseHolmP",
+        "balLOnePeakTime",
+        "balLOneMatchedBeforeOnsetMean",
+        "balLOneMatchedRiseP",
+        "balLThreeMatchedObjectiveCiHigh",
+        "balLTwoBDetectableAtFive",
+        "balLThreeRecallRestCiLow",
+        "balLThreeBConfusionThumbAsRingLittle",
+        "balBadPairsMin",
+        "balBadPairsMax",
+    ):
+        assert name in names
+    assert "balLOneMatchedRiseHolmP" not in names  # Holm is over the four schemes only
+    assert "balLOneAtZeroP" not in names  # p values for the three tested quantities only
+    assert [n.name for n in numbers(PREDICTABLE)][0].startswith("pred")
+
+
+class _FakeCache:
+    """Windows that name their run's file, and prepared runs with a still and a tap."""
+
+    def windows(self, path: Path, setup: object) -> SimpleNamespace:
+        return SimpleNamespace(used=lambda: path)
+
+    def prepared(self, path: Path, setup: object) -> SimpleNamespace:
+        markers = (Marker(10.0, "still"), Marker(30.0, "thumb"))
+        return SimpleNamespace(translated_markers=markers, baseline=SimpleNamespace(end=0.0))
+
+
+def test_leaving_one_run_out_uses_only_the_designs_runs(monkeypatch: pytest.MonkeyPatch) -> None:
+    design = Design("01", "pred", (1, 2, 3))
+    trained: dict[str, list[Path]] = {}
+
+    def fake_fit(train, setup, name, model, factory, seed):
+        trained[name] = list(train)
+        return name
+
+    def fake_score(predictions, classes, markers, times, within_trial):
+        onsets = np.array([marker.time for marker in markers])
+        return SimpleNamespace(
+            predicted=np.zeros((len(onsets), len(times)), dtype=np.int64),
+            expected=np.array([classes.index_of(m.value) for m in markers]),
+            onsets=onsets,
+        )
+
+    monkeypatch.setattr(own, "fit", fake_fit)
+    monkeypatch.setattr(own, "held_out_predictions", lambda model, test, every_window: None)
+    monkeypatch.setattr(own, "score_trials", fake_score)
+    configuration = SimpleNamespace(
+        setup=SimpleNamespace(classes=SCHEMES_BY_NAME["L1"].classes), name="c", model="logistic"
+    )
+
+    pooled = own.score_runs(_FakeCache(), configuration, 4.0, design)  # type: ignore[arg-type]
+
+    def runs_of(paths: list[Path]) -> list[int]:
+        return [int(path.name.split("run-")[1][:2]) for path in paths]
+
+    assert {name: runs_of(paths) for name, paths in trained.items()} == {
+        "sub-01-run-1-held-out-c": [2, 3],
+        "sub-01-run-2-held-out-c": [1, 3],
+        "sub-01-run-3-held-out-c": [1, 2],
+    }
+    assert pooled.runs.tolist() == [1, 1, 2, 2, 3, 3]
+    assert pooled.groups == (STILL_GROUP, AFTER_STILL) * 3
+
+
+def test_the_bad_pairs_reach_the_settings_the_csv_and_the_macros(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    design = Design("01", "pred", (1, 2, 3))
+    calls = []
+
+    def fake_inclusion(runs, *, baseline_rule):
+        calls.append((dict(runs), baseline_rule))
+        return [SubjectInclusion("01", tuple(runs["01"]), (0, 3, 1), False)]
+
+    monkeypatch.setattr(own, "apply_inclusion", fake_inclusion)
+
+    inclusion = own.bad_pairs(design)
+    rows = own.quality_rows(design, inclusion)
+    settings = own.quality_settings(design, inclusion)
+    write_csv(tmp_path / own.QUALITY_FILE, rows)
+    write_numbers(
+        tmp_path / "numbers.tex",
+        tmp_path,
+        [n for n in numbers(design) if "BadPairs" in n.name],
+    )
+
+    ((runs, rule),) = calls
+    assert runs == {"01": design.recordings()}
+    assert isinstance(rule, BaselineMarkers)
+    assert rows == [
+        {"run": 1, "bad_pairs": 0},
+        {"run": 2, "bad_pairs": 3},
+        {"run": 3, "bad_pairs": 1},
+    ]
+    assert settings == {"per_run": {"1": 0, "2": 3, "3": 1}, "max_bad_pairs": 2, "included": False}
+    text = (tmp_path / "numbers.tex").read_text(encoding="utf-8")
+    assert "\\newcommand{\\predBadPairsMin}{0}" in text
+    assert "\\newcommand{\\predBadPairsMax}{3}" in text
 
 
 def _pooled(expected: list[int], predicted: list[list[int]], runs: list[int]) -> Pooled:
@@ -158,45 +290,40 @@ def test_class_weights_give_the_balanced_mean_and_a_null_rise_isnt_significant()
     assert sign_flip_p(strong, np.repeat([0, 1], 20), 2, 0) < 0.001
 
 
-def test_balanced_weights_the_logistic_regression_and_gives_the_lda_uniform_priors() -> None:
+def test_balanced_weights_the_logistic_regression_and_refuses_anything_else() -> None:
     setup = setup_for(SCHEMES_BY_NAME["L3"].classes)
     logistic = Configuration("x", "L3", "logistic", setup, logistic_regression)
-    lda = Configuration(
-        "y", "L3", "lda", setup, shrinkage_lda, {"lineardiscriminantanalysis__shrinkage": "auto"}
-    )
+    lda = Configuration("y", "L3", "lda", setup, shrinkage_lda)
 
     assert balanced(logistic).factory is balanced_logistic_regression
-    found = balanced(lda)
-    assert found.factory is shrinkage_lda
-    assert found.parameters["lineardiscriminantanalysis__priors"] == (0.25,) * 4
-    assert found.parameters["lineardiscriminantanalysis__shrinkage"] == "auto"
+    with pytest.raises(ValueError, match="no balanced form"):
+        balanced(lda)
     with pytest.raises(ValueError, match="tunes itself"):
         balanced(Configuration("z", "L3", "logistic", setup, logistic_regression, {}, {"C": [1]}))
 
 
-def test_the_chosen_and_default_points_are_found_on_every_scheme() -> None:
-    if not recording(1).is_file():
-        pytest.skip(f"needs {recording(1)}")
-    found, longest = own.configurations()
+@pytest.mark.data
+def test_the_chosen_point_is_found_on_every_scheme() -> None:
+    if not recording(1, subject="01").is_file():
+        pytest.skip(f"needs {recording(1, subject='01')}")
+    found, longest = own.configurations(PREDICTABLE)
 
     assert longest == 10.0
-    assert {item.id for (name, _), item in found.items() if name == own.CHOSEN} == {"047b7c4010"}
-    assert {item.id for (name, _), item in found.items() if name == own.DEFAULT} == {"d97983d73e"}
-    chosen = found[own.CHOSEN, "L1"]
-    assert chosen.setup.window.window_seconds == 4.0
-    assert chosen.factory is balanced_logistic_regression
-    assert found[own.DEFAULT, "L1"].setup.window.window_seconds == 10.0
+    assert set(found) == set(SCHEMES_BY_NAME)
+    assert {item.id for item in found.values()} == {"047b7c4010"}
+    assert found["L1"].setup.window.window_seconds == 4.0
+    assert all(item.factory is balanced_logistic_regression for item in found.values())
 
 
-@pytest.mark.parametrize("run", own.RUNS)
-def test_the_late_rests_give_18_rests_against_18_taps_in_every_run(run: int) -> None:
-    path = recording(run)
+@pytest.mark.data
+@pytest.mark.parametrize("run", PREDICTABLE.runs)
+def test_every_run_of_sub_01_has_9_rests_and_18_taps(run: int) -> None:
+    path = recording(run, subject="01")
     if not path.is_file():
         pytest.skip(f"needs {path}")
     setup = setup_for(SCHEMES_BY_NAME["L1"].classes)
-    prepared = LateRestCache().prepared(path, setup)
+    prepared = SignalCache().prepared(path, setup)
 
-    assert check_late_rests(prepared) == {"rest": 18, "tapping": 18}
+    assert check_trials(prepared) == {"rest": 9, "tapping": 18}
     names = [marker.value for marker in prepared.translated_markers]
-    assert names.count(LATE_REST) == 9
     assert names.count("still") == 9

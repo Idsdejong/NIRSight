@@ -1,30 +1,36 @@
-"""The four label schemes on the own recording, leaving one run out (step 5).
+"""The four label schemes on one subject of the own recording, leaving one run out.
 
     PYTHONUTF8=1 uv run python -m tools.experiments.own_recording_schemes \\
-        --out reports/experiments/data/own-recording-schemes
+        --subject 01 --prefix pred --out reports/experiments/data/own-recording-predictable
+    PYTHONUTF8=1 uv run python -m tools.experiments.own_recording_schemes \\
+        --subject 02 --prefix bal --out reports/experiments/data/own-recording-balanced
 
-eps-finger-tapping-2026 sub-01, runs 1–5 (``reports/experiments/own-recording-schemes.md``). Each
-run is held out once and scored by a model trained on the other four, so every trial is tested
-once; the five held-out runs' trials are pooled into one curve per scheme.
+The first gives ``reports/experiments/own-recording-predictable.md`` (sub-01, the predictable
+order: no condition twice in a row, so every cued rest follows a tap), the second
+``reports/experiments/own-recording-balanced.md`` (sub-02, the balanced order). Both read
+eps-finger-tapping-2026, runs 1–5 unless ``--runs`` names others. Each run is held out once and
+scored by a model trained on the other runs, so every trial is tested once; the held-out runs'
+trials are pooled into one curve per scheme.
 
-- **Rest** is the cued rest ``still`` plus the late rest, the last 10 s of each rest after a
-  still, added in memory by ``with_late_rests`` (``LateRestCache``), in training and in the
-  held-out run alike: 18 rests against 18 taps per run (``check_late_rests``).
+- **Rest** is the cued rest ``still`` only, the only rest with a live marker: 9 rests against 18
+  taps per run (``check_trials``).
 - **Schemes**: L1, L2b, L3b and L3 of ``tools/datasets/finger_tapping.py``, their rest class
-  accepting ``still`` and ``late rest`` (``own_scheme``).
-- **Configurations**: the sweep's choice C (``047b7c4010``) and the program's default D
-  (``d97983d73e``), the same grid points built on this dataset's setup with the baseline from the
-  markers, then given balanced classes (``balanced``): C's logistic regression
-  ``class_weight="balanced"``, D's LDA uniform priors.
+  being ``still`` (``own_scheme``).
+- **Configuration**: the sweep's choice ``047b7c4010``, the grid point built on this dataset's
+  setup with the baseline from the markers, its logistic regression given
+  ``class_weight="balanced"`` (``balanced``).
 - **Scoring**: every window (``within_trial=False``), t = −5 to 10 s; the sweep's trial rule (a
   trial counts from W_max − ½ s after its run's baseline ends).
 - **Statistics** over trials: a bootstrap within class for CIs; permutation of the labels within
   each held-out run for the mean over 1–10 s and the level before onset against chance; a
-  per-trial sign flip for the rise and for C minus D. Holm over the four schemes under C.
+  per-trial sign flip for the rise. Holm over the four schemes.
+- **Bad pairs**: each run's pairs flagged bad, under the good-signal subgroup's rule
+  (``tools/experiments/subjects.py``).
 
 Writes ``settings.json``, ``trials.csv``, ``curves-schemes.csv``, ``groups.csv``,
-``comparisons.csv``, ``recall-L3.csv``, ``confusion-L3b.csv``, ``null.csv`` and ``numbers.tex``
-(through ``paper_numbers``), and prints the record's tables.
+``comparisons.csv``, ``recall-L3.csv``, ``confusion-L3b.csv``, ``null.csv``, ``quality.csv`` and
+``numbers.tex`` (through ``paper_numbers``, every name starting with ``--prefix``), and prints the
+record's tables.
 """
 
 from __future__ import annotations
@@ -50,41 +56,34 @@ from tools.experiments.grid import BASE, MODELS, SPACE, Grid
 from tools.experiments.offline_regimes import write_csv
 from tools.experiments.paper_numbers import NamedNumber, write_numbers
 from tools.experiments.results import tree_state
-from tools.experiments.signal_cache import SignalCache, prepared_key
+from tools.experiments.signal_cache import SignalCache
 from tools.experiments.splits import first_gradable_offset
 from tools.experiments.subject_statistics import holm
+from tools.experiments.subjects import MAX_BAD_PAIRS, SubjectInclusion, apply_inclusion
 from tools.experiments.sweep import Configuration, longest_window_seconds
 from tools.experiments.sweep_dataset import pair_count, refined
-from tools.training.train_eps_finger_tapping_2026 import (
-    LATE_REST,
-    LATE_REST_SECONDS,
-    STILL,
-    with_late_rests,
-)
 from tools.training.training import (
     EstimatorFactory,
     TrainingSetup,
     balanced_logistic_regression,
     fit,
     logistic_regression,
-    shrinkage_lda,
 )
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
 # EDIT THESE CONSTANTS
 DATASET = REPO_ROOT / "data" / "bids" / "eps-finger-tapping-2026"
-SUBJECT = "01"
-RUNS = (1, 2, 3, 4, 5)
+DEFAULT_RUNS = (1, 2, 3, 4, 5)  # the runs used unless --runs names others
 SEED = 0  # estimators, the bootstrap and the permutations
 DRAWS = 10_000  # bootstrap draws and permutations each
 CHUNK = 1_000  # draws computed at once
-CHOSEN, DEFAULT = "chosen", "default"
-# (name, the grid's model, the point's id): C, the sweep's overall choice; D, the program's default
-CONFIGURATIONS = ((CHOSEN, "logistic", "047b7c4010"), (DEFAULT, "lda", "d97983d73e"))
-DIFFERENCE = f"{CHOSEN} minus {DEFAULT}"
+CHOSEN = "chosen"  # the configuration column's value
+MODEL, POINT_ID = "logistic", "047b7c4010"  # the sweep's overall choice: the grid's model and id
+STILL = "still"  # the cued rest's marker name
 REST_NAME = "rest"  # the rest class's name in the schemes
 FINGERS = ("thumb", "index", "middle", "ring", "little")
+EXPECTED_TRIALS = {REST_NAME: 9, "tapping": 18}  # per run under L1, before the trial rule
 TIMES = np.arange(-5.0, 11.0)  # scored and reported
 OBJECTIVE_SECONDS = (1.0, 10.0)
 BEFORE_SECONDS = (-5.0, -1.0)  # the level before onset
@@ -92,10 +91,10 @@ PEAK_SECONDS = (0.0, 10.0)
 NULL_AT_SECONDS = 5.0  # the single t of the smallest detectable accuracy
 AT = {"at_0s": 0.0, "at_3s": 3.0, "at_6s": 6.0}
 QUANTITIES = ("objective", "before_onset", "at_0s", "rise", "at_3s", "at_6s", "peak")
-# Groups by the previous cued trial (a tap or a still); a late rest always follows a still.
-STILL_GROUP, LATE_REST_GROUP = "still", "late rest"
+# Groups by the previous cued trial (a tap or a still).
+STILL_GROUP = "still"
 AFTER_TAP, AFTER_STILL = "tap after tap", "tap after still"
-GROUPS = (STILL_GROUP, LATE_REST_GROUP, AFTER_TAP, AFTER_STILL)
+GROUPS = (STILL_GROUP, AFTER_TAP, AFTER_STILL)
 MATCHED_GROUPS = (STILL_GROUP, AFTER_TAP)  # the same previous trial: a tap
 MATCHED = "matched"
 TRIALS_FILE = "trials.csv"
@@ -105,16 +104,39 @@ COMPARISONS_FILE = "comparisons.csv"
 RECALL_FILE = "recall-L3.csv"
 CONFUSION_FILE = "confusion-L3b.csv"
 NULL_FILE = "null.csv"
+QUALITY_FILE = "quality.csv"
 
 
-# --- Schemes and configurations ---------------------------------------------------------------
+@dataclass(frozen=True, slots=True)
+class Design:
+    """The recording analysed: the subject's label, the prefix of its macro names (letters only)
+    and the runs, each held out once."""
+
+    subject: str
+    prefix: str
+    runs: tuple[int, ...]
+
+    def __post_init__(self) -> None:
+        if not self.prefix.isascii() or not self.prefix.isalpha():
+            raise ValueError(
+                f"The prefix names LaTeX commands, so letters only; got {self.prefix!r}"
+            )
+        if len(set(self.runs)) != len(self.runs) or len(self.runs) < 2:
+            raise ValueError(
+                f"Leaving one run out needs two or more distinct runs; got {self.runs}"
+            )
+
+    def recordings(self) -> tuple[Path, ...]:
+        return tuple(recording(run, subject=self.subject) for run in self.runs)
+
+
+# --- Schemes and the configuration ------------------------------------------------------------
 
 
 def own_scheme(scheme: LabelScheme) -> LabelScheme:
-    """Return ``scheme`` with its rest class accepting the cued rest and the late rest."""
+    """Return ``scheme`` with its rest class being the cued rest ``still``."""
     classes = tuple(
-        (name, (STILL, LATE_REST) if name == REST_NAME else labels)
-        for name, labels in scheme.classes.classes
+        (name, (STILL,) if name == REST_NAME else labels) for name, labels in scheme.classes.classes
     )
     return LabelScheme(scheme.name, Classes(classes))
 
@@ -143,45 +165,40 @@ def grid_for(scheme: LabelScheme, n_pairs: int) -> Grid:
 
 
 def balanced(configuration: Configuration) -> Configuration:
-    """Return ``configuration`` with classes that weigh the same: the logistic regression with
-    ``class_weight="balanced"``, the LDA with uniform priors. Raise ``ValueError`` for another
-    estimator or one tuned inside calibration."""
+    """Return ``configuration`` with classes that weigh the same: its logistic regression with
+    ``class_weight="balanced"``. Raise ``ValueError`` for another estimator or one tuned inside
+    calibration."""
     if configuration.inner_grid:
-        raise ValueError(f"{configuration.name} tunes itself; it isn't C or D")
+        raise ValueError(f"{configuration.name} tunes itself; it isn't the sweep's choice")
     if configuration.factory is logistic_regression:
         return replace(configuration, factory=balanced_logistic_regression)
-    if configuration.factory is shrinkage_lda:
-        k = len(configuration.setup.classes)
-        priors = tuple(1.0 / k for _ in range(k))
-        parameters = {**configuration.parameters, "lineardiscriminantanalysis__priors": priors}
-        return replace(configuration, parameters=parameters)
     raise ValueError(f"{configuration.name}: no balanced form of {configuration.factory.__name__}")
 
 
-def configurations() -> tuple[dict[tuple[str, str], Configuration], float]:
-    """Return each configuration by (name, scheme), balanced, and the grid's longest window.
+def configurations(design: Design) -> tuple[dict[str, Configuration], float]:
+    """Return the sweep's choice on each scheme by scheme name, balanced, and the grid's longest
+    window.
 
-    C and D are found by id in L1's grid (the sweep's refine grid, so the same points), then
-    rebuilt on each scheme's classes. Raise ``ValueError`` when an id isn't found or a scheme's
+    The point is found by id in L1's grid (the sweep's refine grid, so the same point), then
+    rebuilt on each scheme's classes. Raise ``ValueError`` when the id isn't found or a scheme's
     point differs from L1's in anything but its classes.
     """
-    n_pairs = pair_count(recording(RUNS[0]))
+    n_pairs = pair_count(recording(design.runs[0], subject=design.subject))
     l1 = grid_for(SCHEMES_BY_NAME["L1"], n_pairs)
     every = refined(l1)
-    found: dict[tuple[str, str], Configuration] = {}
-    for name, model, point_id in CONFIGURATIONS:
-        matches = [item for item in every if item.model == model and item.id == point_id]
-        if len(matches) != 1:
-            raise ValueError(f"L1's grid has {len(matches)} {model} points {point_id}; expected 1")
-        (reference,) = matches
-        (spec,) = [item for item in l1.models if item.name == model]
-        for scheme in SCHEMES:
-            built = grid_for(scheme, n_pairs).configuration(spec, reference.values)
-            if built.id != point_id or built.parameters != reference.parameters:
-                raise ValueError(f"{scheme.name}: the point gives {built.name}, not {point_id}")
-            if replace(built.setup, classes=reference.setup.classes) != reference.setup:
-                raise ValueError(f"{scheme.name}: {built.name}'s setup differs beyond classes")
-            found[name, scheme.name] = balanced(built)
+    matches = [item for item in every if item.model == MODEL and item.id == POINT_ID]
+    if len(matches) != 1:
+        raise ValueError(f"L1's grid has {len(matches)} {MODEL} points {POINT_ID}; expected 1")
+    (reference,) = matches
+    (spec,) = [item for item in l1.models if item.name == MODEL]
+    found: dict[str, Configuration] = {}
+    for scheme in SCHEMES:
+        built = grid_for(scheme, n_pairs).configuration(spec, reference.values)
+        if built.id != POINT_ID or built.parameters != reference.parameters:
+            raise ValueError(f"{scheme.name}: the point gives {built.name}, not {POINT_ID}")
+        if replace(built.setup, classes=reference.setup.classes) != reference.setup:
+            raise ValueError(f"{scheme.name}: {built.name}'s setup differs beyond classes")
+        found[scheme.name] = balanced(built)
     return found, longest_window_seconds(every)
 
 
@@ -197,32 +214,13 @@ def estimator(configuration: Configuration) -> EstimatorFactory:
     return build
 
 
-# --- Late rests -------------------------------------------------------------------------------
+# --- Runs and trials --------------------------------------------------------------------------
 
 
-def recording(run: int) -> Path:
-    """Return the file of the subject's run ``run``."""
-    return (
-        DATASET / f"sub-{SUBJECT}" / "nirs" / f"sub-{SUBJECT}_task-motor_run-{run:02d}_nirs.snirf"
-    )
-
-
-class LateRestCache(SignalCache):
-    """A ``SignalCache`` whose prepared runs hold a ``late rest`` marker for each rest after a
-    still (``with_late_rests``), so every window is labelled with the paper's rest class. The
-    signal doesn't depend on the markers, only the labels do."""
-
-    def __init__(self) -> None:
-        super().__init__()
-        self._late: dict[tuple[object, ...], PreparedRun] = {}
-
-    def prepared(self, path: Path, setup: TrainingSetup) -> PreparedRun:
-        key = (path, *prepared_key(setup))
-        if key not in self._late:
-            run = super().prepared(path, setup)
-            markers = with_late_rests(run.markers, run.settings.markers, LATE_REST_SECONDS)
-            self._late[key] = replace(run, markers=markers)
-        return self._late[key]
+def recording(run: int, *, subject: str) -> Path:
+    """Return the file of ``subject``'s run ``run``."""
+    name = f"sub-{subject}_task-motor_run-{run:02d}_nirs.snirf"
+    return DATASET / f"sub-{subject}" / "nirs" / name
 
 
 def class_trials(markers: Sequence[Marker], classes: Classes) -> dict[str, int]:
@@ -235,13 +233,42 @@ def class_trials(markers: Sequence[Marker], classes: Classes) -> dict[str, int]:
     return counts
 
 
-def check_late_rests(prepared: PreparedRun) -> dict[str, int]:
-    """Return a prepared run's L1 trials by class; raise ``ValueError`` unless rest (still + late
-    rest) and tap have 18 each, as the protocol gives."""
+def check_trials(prepared: PreparedRun) -> dict[str, int]:
+    """Return a prepared run's L1 trials by class, before the trial rule; raise ``ValueError``
+    unless rest (``still``) has 9 and tap 18, as the protocol gives."""
     counts = class_trials(prepared.translated_markers, SCHEMES_BY_NAME["L1"].classes)
-    if set(counts.values()) != {18}:
-        raise ValueError(f"{prepared.ref.describe()}: {counts}; expected 18 rests and 18 taps")
+    if counts != EXPECTED_TRIALS:
+        raise ValueError(f"{prepared.ref.describe()}: {counts}; expected {EXPECTED_TRIALS}")
     return counts
+
+
+def bad_pairs(design: Design) -> SubjectInclusion:
+    """Return each run's pairs flagged bad under the good-signal subgroup's rule, with the
+    baseline from the markers as in training."""
+    (found,) = apply_inclusion(
+        {design.subject: design.recordings()}, baseline_rule=BaselineMarkers()
+    )
+    return found
+
+
+def quality_rows(design: Design, inclusion: SubjectInclusion) -> list[dict[str, object]]:
+    """Return a row per run: its pairs flagged bad."""
+    return [
+        {"run": run, "bad_pairs": count}
+        for run, count in zip(design.runs, inclusion.bad_pairs, strict=True)
+    ]
+
+
+def quality_settings(design: Design, inclusion: SubjectInclusion) -> dict[str, object]:
+    """Return the bad pairs for ``settings.json``: per run, the rule's maximum and whether every
+    run is within it."""
+    return {
+        "per_run": {
+            str(run): count for run, count in zip(design.runs, inclusion.bad_pairs, strict=True)
+        },
+        "max_bad_pairs": MAX_BAD_PAIRS,
+        "included": all(count <= MAX_BAD_PAIRS for count in inclusion.bad_pairs),
+    }
 
 
 def gradable(prepared: PreparedRun, longest: float) -> tuple[Marker, ...]:
@@ -252,15 +279,12 @@ def gradable(prepared: PreparedRun, longest: float) -> tuple[Marker, ...]:
 
 
 def trial_groups(markers: Sequence[Marker]) -> dict[float, str]:
-    """Return each trial's group by its onset, from the translated ``markers``: a still, a late
-    rest, or a tap by its previous cued trial (a tap or a still). The first tap has none ("")."""
+    """Return each trial's group by its onset, from the translated ``markers``: a still, or a tap
+    by its previous cued trial (a tap or a still). The first tap has none ("")."""
     found: dict[float, str] = {}
     previous: str | None = None
     for marker in markers:
         name = marker.value
-        if name == LATE_REST:
-            found[marker.time] = LATE_REST_GROUP
-            continue
         if name == STILL:
             found[marker.time] = STILL_GROUP
         elif name in FINGERS:
@@ -363,34 +387,30 @@ def _mean_over_classes(recall: np.ndarray) -> np.ndarray:
 
 
 def score_runs(
-    cache: LateRestCache,
-    configuration: Configuration,
-    longest: float,
-    training: Mapping[int, Sequence[int]] | None = None,
+    cache: SignalCache, configuration: Configuration, longest: float, design: Design
 ) -> Pooled:
-    """Return the configuration's trials over the held-out runs: each run scored by a model fitted
-    on every window with a class of the other runs, every window predicted. ``training`` gives a
-    held-out run's training runs instead (the twin-out check); a run it leaves out keeps the
-    others."""
+    """Return the configuration's trials over the design's held-out runs: each run scored by a
+    model fitted on every window with a class of the design's other runs, every window
+    predicted."""
     setup = configuration.setup
     classes = setup.classes
     parts = []
-    for held_out in RUNS:
-        others = [run for run in RUNS if run != held_out]
-        runs = others if training is None else training.get(held_out, others)
-        if held_out in runs:
-            raise ValueError(f"Run {held_out} can't train the model it is held out from")
-        train = [cache.windows(recording(run), setup).used() for run in runs]
+    for held_out in design.runs:
+        others = [run for run in design.runs if run != held_out]
+        train = [
+            cache.windows(recording(run, subject=design.subject), setup).used() for run in others
+        ]
         model = fit(
             train,
             setup,
-            f"sub-{SUBJECT}-run-{held_out}-held-out-{configuration.name}",
+            f"sub-{design.subject}-run-{held_out}-held-out-{configuration.name}",
             configuration.model,
             estimator(configuration),
             SEED,
         )
-        test = cache.windows(recording(held_out), setup)
-        prepared = cache.prepared(recording(held_out), setup)
+        path = recording(held_out, subject=design.subject)
+        test = cache.windows(path, setup)
+        prepared = cache.prepared(path, setup)
         scores = score_trials(
             held_out_predictions(model, test, every_window=True),
             classes,
@@ -611,33 +631,6 @@ def analyse(name: str, configuration: str, pooled: Pooled, *, tested: bool) -> C
     )
 
 
-def onset(result: CurveResult) -> float | None:
-    """Return the first t ≥ 1 s whose bootstrap interval lies above the curve's level before
-    onset; None when there is none."""
-    level = result.observed()["before_onset"]
-    lows = np.nanpercentile(result.draws, 2.5, axis=0)
-    for index in np.flatnonzero(TIMES >= 1.0):
-        if lows[index] > level:
-            return float(TIMES[index])
-    return None
-
-
-def difference(chosen: CurveResult, default: CurveResult) -> dict[str, float]:
-    """Return R8: C minus D in the mean over 1–10 s on the same trials, its bootstrap interval
-    (the same resampled trials for both) and the sign-flip p of the per-trial differences."""
-    a, b = chosen.pooled, default.pooled
-    if not (np.array_equal(a.onsets, b.onsets) and np.array_equal(a.expected, b.expected)):
-        raise ValueError(f"{chosen.name}: C and D don't score the same trials")
-    value = chosen.observed()["objective"] - default.observed()["objective"]
-    low, high = _interval(
-        quantities(chosen.draws, chosen.peak_at)["objective"]
-        - quantities(default.draws, default.peak_at)["objective"]
-    )
-    per_trial = per_trial_share(a, OBJECTIVE_SECONDS) - per_trial_share(b, OBJECTIVE_SECONDS)
-    p = sign_flip_p(per_trial, a.expected, len(a.classes), SEED)
-    return {"value": value, "ci_low": low, "ci_high": high, "p": p}
-
-
 # --- Rows -------------------------------------------------------------------------------------
 
 
@@ -645,11 +638,11 @@ def _class_name(classes: Classes, index: int) -> str:
     return "" if index == NO_CLASS else classes.names[index]
 
 
-def trial_rows(results: Mapping[tuple[str, str], CurveResult]) -> list[dict[str, object]]:
-    """Return a row per configuration, scheme, trial and t: its class, group, whether it is in
-    the matched control, the prediction and whether it is right."""
+def trial_rows(results: Mapping[str, CurveResult]) -> list[dict[str, object]]:
+    """Return a row per scheme, trial and t: its class, group, whether it is in the matched
+    control, the prediction and whether it is right."""
     rows = []
-    for (configuration, curve), result in results.items():
+    for curve, result in results.items():
         if curve not in SCHEMES_BY_NAME:
             continue
         pooled = result.pooled
@@ -658,7 +651,7 @@ def trial_rows(results: Mapping[tuple[str, str], CurveResult]) -> list[dict[str,
                 predicted = int(pooled.predicted[i, j])
                 rows.append(
                     {
-                        "configuration": configuration,
+                        "configuration": result.configuration,
                         "scheme": curve,
                         "run": int(pooled.runs[i]),
                         "onset_seconds": round(float(pooled.onsets[i]), 6),
@@ -676,16 +669,16 @@ def trial_rows(results: Mapping[tuple[str, str], CurveResult]) -> list[dict[str,
     return rows
 
 
-def curve_rows(results: Mapping[tuple[str, str], CurveResult]) -> list[dict[str, object]]:
-    """Return a row per configuration, curve and t: balanced accuracy, bootstrap CI, trials."""
+def curve_rows(results: Mapping[str, CurveResult]) -> list[dict[str, object]]:
+    """Return a row per curve and t: balanced accuracy, bootstrap CI, trials."""
     rows = []
-    for (configuration, curve), result in results.items():
+    for curve, result in results.items():
         low, high = np.nanpercentile(result.draws, [2.5, 97.5], axis=0)
         counted = result.pooled.scored.sum(axis=0)
         for j, t in enumerate(TIMES):
             rows.append(
                 {
-                    "configuration": configuration,
+                    "configuration": result.configuration,
                     "curve": curve,
                     "chance": result.chance,
                     "t_seconds": float(t),
@@ -698,52 +691,47 @@ def curve_rows(results: Mapping[tuple[str, str], CurveResult]) -> list[dict[str,
     return rows
 
 
-def group_rows(results: Mapping[tuple[str, str], CurveResult]) -> list[dict[str, object]]:
-    """Return L1's share right per group and t, with the trials counted, per configuration; and
-    the balanced accuracy of all trials and of the matched ones."""
+def group_rows(results: Mapping[str, CurveResult]) -> list[dict[str, object]]:
+    """Return L1's share right per group and t, with the trials counted; and the balanced accuracy
+    of all trials and of the matched ones."""
     rows = []
-    for name, _, _ in CONFIGURATIONS:
-        pooled = results[name, "L1"].pooled
-        for group in (*GROUPS, "all", MATCHED):
-            if group == "all":
-                share, n = results[name, "L1"].curve, pooled.scored.sum(axis=0)
-            elif group == MATCHED:
-                share, n = results[name, f"L1 {MATCHED}"].curve, pooled.matched().scored.sum(axis=0)
-            else:
-                members = pooled.subset(np.array([g == group for g in pooled.groups]))
-                share = _recall(members.right, members.scored)
-                n = members.scored.sum(axis=0)
-            for j, t in enumerate(TIMES):
-                rows.append(
-                    {
-                        "configuration": name,
-                        "group": group,
-                        "t_seconds": float(t),
-                        "right": float(share[j]),
-                        "trials": int(n[j]),
-                    }
-                )
+    pooled = results["L1"].pooled
+    for group in (*GROUPS, "all", MATCHED):
+        if group == "all":
+            share, n = results["L1"].curve, pooled.scored.sum(axis=0)
+        elif group == MATCHED:
+            share, n = results[f"L1 {MATCHED}"].curve, pooled.matched().scored.sum(axis=0)
+        else:
+            members = pooled.subset(np.array([g == group for g in pooled.groups]))
+            share = _recall(members.right, members.scored)
+            n = members.scored.sum(axis=0)
+        for j, t in enumerate(TIMES):
+            rows.append(
+                {
+                    "configuration": results["L1"].configuration,
+                    "group": group,
+                    "t_seconds": float(t),
+                    "right": float(share[j]),
+                    "trials": int(n[j]),
+                }
+            )
     return rows
 
 
 FAMILY_TESTS = {"objective": "a", "before_onset": "b", "rise": "c"}
 
 
-def comparison_rows(
-    results: Mapping[tuple[str, str], CurveResult],
-    differences: Mapping[str, Mapping[str, float]],
-    onsets: Mapping[str, float | None],
-) -> list[dict[str, object]]:
-    """Return per configuration, curve and quantity its value and bootstrap CI, with (a)–(c) for
-    the chosen configuration's curves, Holm-corrected over the four schemes; R8; the onsets."""
+def comparison_rows(results: Mapping[str, CurveResult]) -> list[dict[str, object]]:
+    """Return per curve and quantity its value and bootstrap CI, with (a)–(c) where tested,
+    Holm-corrected over the four schemes."""
     rows: list[dict[str, object]] = []
     family: dict[str, dict[str, float]] = {}
-    for (configuration, curve), result in results.items():
+    for curve, result in results.items():
         observed, intervals, p_values = result.observed(), result.intervals(), result.p_values()
         n = np.bincount(result.pooled.expected, minlength=len(result.pooled.classes))
         for quantity in QUANTITIES:
             row: dict[str, object] = {
-                "configuration": configuration,
+                "configuration": result.configuration,
                 "curve": curve,
                 "quantity": quantity,
                 "chance": result.chance,
@@ -772,50 +760,14 @@ def comparison_rows(
         for row in rows:
             if row["test"] == test and row["curve"] in adjusted:
                 row["p_holm"] = adjusted[str(row["curve"])]
-    for curve, found in differences.items():
-        rows.append(
-            {
-                "configuration": DIFFERENCE,
-                "curve": curve,
-                "quantity": "objective",
-                "chance": 0.0,
-                "value": found["value"],
-                "ci_low": found["ci_low"],
-                "ci_high": found["ci_high"],
-                "t_seconds": "",
-                "trials": int(len(results[CHOSEN, curve].pooled.expected)),
-                "test": "paired sign flip",
-                "against": 0.0,
-                "p": found["p"],
-                "p_holm": "",
-            }
-        )
-    for configuration, found in onsets.items():
-        rows.append(
-            {
-                "configuration": configuration,
-                "curve": f"L1 {MATCHED}",
-                "quantity": "onset",
-                "chance": 0.5,
-                "value": "",
-                "ci_low": "",
-                "ci_high": "",
-                "t_seconds": "none" if found is None else found,
-                "trials": int(len(results[configuration, f"L1 {MATCHED}"].pooled.expected)),
-                "test": "",
-                "against": "",
-                "p": "",
-                "p_holm": "",
-            }
-        )
     return rows
 
 
-def null_rows(results: Mapping[tuple[str, str], CurveResult]) -> list[dict[str, object]]:
+def null_rows(results: Mapping[str, CurveResult]) -> list[dict[str, object]]:
     """Return per tested curve the 95th percentile of the permutation null for the mean over
     1–10 s and for t = ``NULL_AT_SECONDS``: the smallest accuracy that differs from chance."""
     rows = []
-    for (configuration, curve), result in results.items():
+    for curve, result in results.items():
         if result.null is None:
             continue
         for quantity, values in (
@@ -824,7 +776,7 @@ def null_rows(results: Mapping[tuple[str, str], CurveResult]) -> list[dict[str, 
         ):
             rows.append(
                 {
-                    "configuration": configuration,
+                    "configuration": result.configuration,
                     "curve": curve,
                     "quantity": quantity,
                     "chance": result.chance,
@@ -835,53 +787,50 @@ def null_rows(results: Mapping[tuple[str, str], CurveResult]) -> list[dict[str, 
     return rows
 
 
-def recall_rows(results: Mapping[tuple[str, str], CurveResult]) -> list[dict[str, object]]:
-    """Return L3's recall per configuration and class, averaged over 1–10 s, with its CI."""
+def recall_rows(results: Mapping[str, CurveResult]) -> list[dict[str, object]]:
+    """Return L3's recall per class, averaged over 1–10 s, with its CI."""
     rows = []
-    for configuration, _, _ in CONFIGURATIONS:
-        result = results[configuration, "L3"]
-        columns = within(OBJECTIVE_SECONDS)
-        observed = result.recall[columns].mean(axis=0)
-        draws = result.recall_draws[:, columns].mean(axis=1)
-        n = np.bincount(result.pooled.expected, minlength=len(result.pooled.classes))
-        for k, name in enumerate(result.pooled.classes.names):
-            low, high = _interval(draws[:, k])
+    result = results["L3"]
+    columns = within(OBJECTIVE_SECONDS)
+    observed = result.recall[columns].mean(axis=0)
+    draws = result.recall_draws[:, columns].mean(axis=1)
+    n = np.bincount(result.pooled.expected, minlength=len(result.pooled.classes))
+    for k, name in enumerate(result.pooled.classes.names):
+        low, high = _interval(draws[:, k])
+        rows.append(
+            {
+                "configuration": result.configuration,
+                "class": name,
+                "recall": float(observed[k]),
+                "ci_low": low,
+                "ci_high": high,
+                "trials": int(n[k]),
+            }
+        )
+    return rows
+
+
+def confusion_rows(results: Mapping[str, CurveResult]) -> list[dict[str, object]]:
+    """Return L3b's confusion over 1–10 s, rows true (each sums to 1)."""
+    rows = []
+    result = results["L3b"]
+    matrix = confusion_over(result.pooled.scores(), OBJECTIVE_SECONDS)
+    names = result.pooled.classes.names
+    for i, true in enumerate(names):
+        for j, predicted in enumerate(names):
             rows.append(
                 {
-                    "configuration": configuration,
-                    "class": name,
-                    "recall": float(observed[k]),
-                    "ci_low": low,
-                    "ci_high": high,
-                    "trials": int(n[k]),
+                    "configuration": result.configuration,
+                    "true": true,
+                    "predicted": predicted,
+                    "proportion": float(matrix[i, j]),
                 }
             )
     return rows
 
 
-def confusion_rows(results: Mapping[tuple[str, str], CurveResult]) -> list[dict[str, object]]:
-    """Return L3b's confusion over 1–10 s per configuration, rows true (each sums to 1)."""
-    rows = []
-    for configuration, _, _ in CONFIGURATIONS:
-        result = results[configuration, "L3b"]
-        matrix = confusion_over(result.pooled.scores(), OBJECTIVE_SECONDS)
-        names = result.pooled.classes.names
-        for i, true in enumerate(names):
-            for j, predicted in enumerate(names):
-                rows.append(
-                    {
-                        "configuration": configuration,
-                        "true": true,
-                        "predicted": predicted,
-                        "proportion": float(matrix[i, j]),
-                    }
-                )
-    return rows
-
-
 # --- Numbers ----------------------------------------------------------------------------------
 
-CONFIGURATION_WORDS = {CHOSEN: "Chosen", DEFAULT: "Default", DIFFERENCE: "ChosenMinusDefault"}
 CURVE_WORDS = {
     "L1": "LOne",
     f"L1 {MATCHED}": "LOneMatched",
@@ -906,90 +855,77 @@ CLASS_WORDS = {
     "ring_little": "RingLittle",
 }
 P_FORMAT = ".2g"
+INTERVAL_WORDS = (("ci_low", "CiLow"), ("ci_high", "CiHigh"))
 
 
-def numbers(comparisons: Sequence[Mapping[str, object]]) -> list[NamedNumber]:
-    """Return F2's own-recording numbers, R8's and the smallest detectable accuracies, all prefixed
-    ``own``."""
+def numbers(design: Design) -> list[NamedNumber]:
+    """Return the record's numbers for the paper, every name starting with the design's
+    prefix: each curve's quantities with CIs and p values, the smallest detectable accuracies,
+    L3's recall, L3b's confusion and the bad pairs."""
+    p = design.prefix
     found = []
-    for configuration, _, _ in CONFIGURATIONS:
-        for curve in CURVES:
-            for quantity in QUANTITIES:
-                stem = (
-                    f"own{CONFIGURATION_WORDS[configuration]}{CURVE_WORDS[curve]}"
-                    f"{QUANTITY_WORDS[quantity]}"
+    for curve in CURVES:
+        for quantity in QUANTITIES:
+            stem = f"{p}{CURVE_WORDS[curve]}{QUANTITY_WORDS[quantity]}"
+            where = {"configuration": CHOSEN, "curve": curve, "quantity": quantity}
+            for column, word in (("value", "Mean"), *INTERVAL_WORDS):
+                found.append(NamedNumber(f"{stem}{word}", COMPARISONS_FILE, where, column))
+            if quantity == "peak":
+                found.append(
+                    NamedNumber(
+                        f"{stem}Time", COMPARISONS_FILE, where, "t_seconds", number_format=".0f"
+                    )
                 )
-                where = {"configuration": configuration, "curve": curve, "quantity": quantity}
-                for column, word in (("value", "Mean"), ("ci_low", "CiLow"), ("ci_high", "CiHigh")):
-                    found.append(NamedNumber(f"{stem}{word}", COMPARISONS_FILE, where, column))
-                if quantity == "peak":
+            if quantity in FAMILY_TESTS:
+                columns = [("p", "P")]
+                if curve in SCHEMES_BY_NAME:
+                    columns.append(("p_holm", "HolmP"))
+                for column, word in columns:
                     found.append(
                         NamedNumber(
-                            f"{stem}Time", COMPARISONS_FILE, where, "t_seconds", number_format=".0f"
+                            f"{stem}{word}",
+                            COMPARISONS_FILE,
+                            where,
+                            column,
+                            number_format=P_FORMAT,
                         )
                     )
-                if configuration == CHOSEN and quantity in FAMILY_TESTS:
-                    columns = [("p", "P")]
-                    if curve in SCHEMES_BY_NAME:
-                        columns.append(("p_holm", "HolmP"))
-                    for column, word in columns:
-                        found.append(
-                            NamedNumber(
-                                f"{stem}{word}",
-                                COMPARISONS_FILE,
-                                where,
-                                column,
-                                number_format=P_FORMAT,
-                            )
-                        )
-    for curve in ("L1", f"L1 {MATCHED}"):
-        stem = f"ownChosenMinusDefault{CURVE_WORDS[curve]}Objective"
-        where = {"configuration": DIFFERENCE, "curve": curve, "quantity": "objective"}
-        for column, word in (("value", "Mean"), ("ci_low", "CiLow"), ("ci_high", "CiHigh")):
-            found.append(NamedNumber(f"{stem}{word}", COMPARISONS_FILE, where, column))
-        found.append(NamedNumber(f"{stem}P", COMPARISONS_FILE, where, "p", number_format=P_FORMAT))
-    for row in comparisons:
-        if row["quantity"] == "onset" and row["t_seconds"] != "none":
-            word = CONFIGURATION_WORDS[str(row["configuration"])]
-            where = {"configuration": str(row["configuration"]), "quantity": "onset"}
-            found.append(
-                NamedNumber(
-                    f"own{word}LOneMatchedOnsetTime",
-                    COMPARISONS_FILE,
-                    where,
-                    "t_seconds",
-                    number_format=".0f",
-                )
-            )
     for curve in CURVES:
         for quantity, word in (("objective", "Objective"), (f"at_{NULL_AT_SECONDS:g}s", "AtFive")):
             where = {"configuration": CHOSEN, "curve": curve, "quantity": quantity}
             found.append(
                 NamedNumber(
-                    f"ownChosen{CURVE_WORDS[curve]}Detectable{word}", NULL_FILE, where, "null_p95"
+                    f"{p}{CURVE_WORDS[curve]}Detectable{word}", NULL_FILE, where, "null_p95"
                 )
             )
-    for configuration, _, _ in CONFIGURATIONS:
-        prefix = f"own{CONFIGURATION_WORDS[configuration]}"
-        for name in SCHEMES_BY_NAME["L3"].classes.names:
-            where = {"configuration": configuration, "class": name}
-            for column, word in (("recall", "Mean"), ("ci_low", "CiLow"), ("ci_high", "CiHigh")):
-                found.append(
-                    NamedNumber(
-                        f"{prefix}LThreeRecall{CLASS_WORDS[name]}{word}", RECALL_FILE, where, column
-                    )
+    for name in SCHEMES_BY_NAME["L3"].classes.names:
+        where = {"configuration": CHOSEN, "class": name}
+        for column, word in (("recall", "Mean"), *INTERVAL_WORDS):
+            found.append(
+                NamedNumber(f"{p}LThreeRecall{CLASS_WORDS[name]}{word}", RECALL_FILE, where, column)
+            )
+    names = SCHEMES_BY_NAME["L3b"].classes.names
+    for true in names:
+        for predicted in names:
+            found.append(
+                NamedNumber(
+                    f"{p}LThreeBConfusion{CLASS_WORDS[true]}As{CLASS_WORDS[predicted]}",
+                    CONFUSION_FILE,
+                    {"configuration": CHOSEN, "true": true, "predicted": predicted},
+                    "proportion",
                 )
-        names = SCHEMES_BY_NAME["L3b"].classes.names
-        for true in names:
-            for predicted in names:
-                found.append(
-                    NamedNumber(
-                        f"{prefix}LThreeBConfusion{CLASS_WORDS[true]}As{CLASS_WORDS[predicted]}",
-                        CONFUSION_FILE,
-                        {"configuration": configuration, "true": true, "predicted": predicted},
-                        "proportion",
-                    )
-                )
+            )
+    for statistic, word in (("min", "Min"), ("max", "Max")):
+        found.append(
+            NamedNumber(
+                f"{p}BadPairs{word}",
+                QUALITY_FILE,
+                {},
+                "bad_pairs",
+                statistic,
+                number_format=".0f",
+            )
+        )
     return found
 
 
@@ -1011,38 +947,37 @@ def report(
     nulls: Sequence[Mapping[str, object]],
     recall: Sequence[Mapping[str, object]],
     confusion: Sequence[Mapping[str, object]],
+    quality: Sequence[Mapping[str, object]],
 ) -> str:
     """Return the record's tables as Markdown."""
-    by = {(r["configuration"], r["curve"], r["quantity"]): r for r in comparisons}
+    by = {(r["curve"], r["quantity"]): r for r in comparisons}
     columns = ("before_onset", "at_0s", "objective", "rise", "at_3s", "at_6s")
-    lines = []
-    for configuration, _, _ in CONFIGURATIONS:
-        lines += [
-            f"{configuration}, value (bootstrap 95 % CI):",
-            "",
-            "| Curve | Chance | Before onset (−5 to −1 s) | t = 0 s | Mean over 1–10 s | Rise | "
-            "t = 3 s | t = 6 s | Peak (time) |",
-            "|---|---:|---|---|---|---|---|---|---|",
-        ]
-        for curve in CURVES:
-            cells = []
-            for quantity in columns:
-                row = by[configuration, curve, quantity]
-                sign = "+" if quantity == "rise" else ""
-                cells.append(
-                    _ci(float(row["value"]), float(row["ci_low"]), float(row["ci_high"]), sign)
-                )
-            top = by[configuration, curve, "peak"]
+    lines = [
+        "Value (bootstrap 95 % CI):",
+        "",
+        "| Curve | Chance | Before onset (−5 to −1 s) | t = 0 s | Mean over 1–10 s | Rise | "
+        "t = 3 s | t = 6 s | Peak (time) |",
+        "|---|---:|---|---|---|---|---|---|---|",
+    ]
+    for curve in CURVES:
+        cells = []
+        for quantity in columns:
+            row = by[curve, quantity]
+            sign = "+" if quantity == "rise" else ""
             cells.append(
-                f"{_ci(float(top['value']), float(top['ci_low']), float(top['ci_high']))} "
-                f"({float(top['t_seconds']):g} s)"
+                _ci(float(row["value"]), float(row["ci_low"]), float(row["ci_high"]), sign)
             )
-            chance = float(by[configuration, curve, "objective"]["chance"])
-            lines.append(f"| {curve} | {chance:.3f} | " + " | ".join(cells) + " |")
-        lines.append("")
+        top = by[curve, "peak"]
+        cells.append(
+            f"{_ci(float(top['value']), float(top['ci_low']), float(top['ci_high']))} "
+            f"({float(top['t_seconds']):g} s)"
+        )
+        chance = float(by[curve, "objective"]["chance"])
+        lines.append(f"| {curve} | {chance:.3f} | " + " | ".join(cells) + " |")
     lines += [
-        "Tests, chosen: (a), (b) permutation within run; (c) sign flip; Holm over the four "
-        "schemes (matched curves uncorrected):",
+        "",
+        "Tests: (a), (b) permutation within run; (c) sign flip; Holm over the four schemes "
+        "(matched curves uncorrected):",
         "",
         "| Curve | (a) mean over 1–10 s vs chance | (b) before onset vs chance | (c) rise vs 0 |",
         "|---|---|---|---|",
@@ -1050,56 +985,38 @@ def report(
     for curve in CURVES:
         cells = []
         for quantity in FAMILY_TESTS:
-            row = by[CHOSEN, curve, quantity]
+            row = by[curve, quantity]
             holm_p = f", Holm {_p(row['p_holm'])}" if row["p_holm"] != "" else ""
             cells.append(f"p = {_p(row['p'])}{holm_p}")
         lines.append(f"| {curve} | " + " | ".join(cells) + " |")
     shown = (-5.0, -3.0, -1.0, 0.0, 1.0, 3.0, 5.0, 7.0, 10.0)
-    for configuration, _, _ in CONFIGURATIONS:
-        values = {
-            (r["curve"], r["t_seconds"]): r for r in curves if r["configuration"] == configuration
-        }
-        lines += [
-            "",
-            f"Balanced accuracy, {configuration}:",
-            "",
-            "| Curve | " + " | ".join(f"{t:g} s" for t in shown) + " |",
-            "|---|" + "---:|" * len(shown),
-        ]
-        for curve in CURVES:
-            cells = [f"{float(values[curve, t]['balanced_accuracy']):.3f}" for t in shown]
-            lines.append(f"| {curve} | " + " | ".join(cells) + " |")
-    at = (-3.0, 0.0, 3.0, 6.0, 9.0)
-    for configuration, _, _ in CONFIGURATIONS:
-        values = {
-            (r["group"], r["t_seconds"]): r for r in groups if r["configuration"] == configuration
-        }
-        names = list(dict.fromkeys(r["group"] for r in groups))
-        lines += [
-            "",
-            f"L1 groups, {configuration}: share right (all and matched: balanced accuracy):",
-            "",
-            "| Group | Trials | " + " | ".join(f"{t:g} s" for t in at) + " |",
-            "|---|---:|" + "---:|" * len(at),
-        ]
-        for name in names:
-            trials = max(int(values[name, t]["trials"]) for t in TIMES)
-            cells = [f"{float(values[name, t]['right']):.2f}" for t in at]
-            lines.append(f"| {name} | {trials} | " + " | ".join(cells) + " |")
-    lines += ["", "Onset (L1 matched) and R8:", ""]
-    for row in comparisons:
-        if row["quantity"] == "onset":
-            lines.append(f"- onset, {row['configuration']}: {row['t_seconds']}")
-    for curve in ("L1", f"L1 {MATCHED}"):
-        row = by[DIFFERENCE, curve, "objective"]
-        lines.append(
-            f"- {DIFFERENCE}, {curve}: "
-            f"{_ci(float(row['value']), float(row['ci_low']), float(row['ci_high']), '+')}, "
-            f"p = {_p(row['p'])}"
-        )
+    values = {(r["curve"], r["t_seconds"]): r for r in curves}
     lines += [
         "",
-        "Smallest detectable accuracy (95th percentile of the permutation null), chosen:",
+        "Balanced accuracy:",
+        "",
+        "| Curve | " + " | ".join(f"{t:g} s" for t in shown) + " |",
+        "|---|" + "---:|" * len(shown),
+    ]
+    for curve in CURVES:
+        cells = [f"{float(values[curve, t]['balanced_accuracy']):.3f}" for t in shown]
+        lines.append(f"| {curve} | " + " | ".join(cells) + " |")
+    at = (-3.0, 0.0, 3.0, 6.0, 9.0)
+    shares = {(r["group"], r["t_seconds"]): r for r in groups}
+    lines += [
+        "",
+        "L1 groups: share right (all and matched: balanced accuracy):",
+        "",
+        "| Group | Trials | " + " | ".join(f"{t:g} s" for t in at) + " |",
+        "|---|---:|" + "---:|" * len(at),
+    ]
+    for name in dict.fromkeys(r["group"] for r in groups):
+        trials = max(int(shares[name, t]["trials"]) for t in TIMES)
+        cells = [f"{float(shares[name, t]['right']):.2f}" for t in at]
+        lines.append(f"| {name} | {trials} | " + " | ".join(cells) + " |")
+    lines += [
+        "",
+        "Smallest detectable accuracy (95th percentile of the permutation null):",
         "",
         "| Curve | Chance | Mean over 1–10 s | t = 5 s |",
         "|---|---:|---:|---:|",
@@ -1111,29 +1028,28 @@ def report(
             f"{float(of['objective']['null_p95']):.3f} | "
             f"{float(of[f'at_{NULL_AT_SECONDS:g}s']['null_p95']):.3f} |"
         )
-    for configuration, _, _ in CONFIGURATIONS:
-        lines += ["", f"L3 recall over 1–10 s, {configuration}:", ""]
-        for r in recall:
-            if r["configuration"] == configuration:
-                lines.append(
-                    f"- {r['class']} ({r['trials']}): "
-                    f"{_ci(float(r['recall']), float(r['ci_low']), float(r['ci_high']))}"
-                )
-        names = SCHEMES_BY_NAME["L3b"].classes.names
-        cells = {
-            (r["true"], r["predicted"]): float(r["proportion"])
-            for r in confusion
-            if r["configuration"] == configuration
-        }
-        lines += [
-            "",
-            f"L3b confusion over 1–10 s, rows true, {configuration}:",
-            "",
-            "| True \\ predicted | " + " | ".join(names) + " |",
-            "|---|" + "---:|" * len(names),
-        ]
-        for true in names:
-            lines.append(f"| {true} | " + " | ".join(f"{cells[true, p]:.3f}" for p in names) + " |")
+    lines += ["", "L3 recall over 1–10 s:", ""]
+    for r in recall:
+        lines.append(
+            f"- {r['class']} ({r['trials']}): "
+            f"{_ci(float(r['recall']), float(r['ci_low']), float(r['ci_high']))}"
+        )
+    names = SCHEMES_BY_NAME["L3b"].classes.names
+    cells = {(r["true"], r["predicted"]): float(r["proportion"]) for r in confusion}
+    lines += [
+        "",
+        "L3b confusion over 1–10 s, rows true:",
+        "",
+        "| True \\ predicted | " + " | ".join(names) + " |",
+        "|---|" + "---:|" * len(names),
+    ]
+    for true in names:
+        lines.append(f"| {true} | " + " | ".join(f"{cells[true, p]:.3f}" for p in names) + " |")
+    lines += [
+        "",
+        f"Bad pairs per run (the rule's maximum: {MAX_BAD_PAIRS}): "
+        + ", ".join(f"run {r['run']}: {r['bad_pairs']}" for r in quality),
+    ]
     return "\n".join(lines)
 
 
@@ -1141,40 +1057,40 @@ def report(
 
 
 def main(arguments: Sequence[str] | None = None) -> int:
-    """Score the schemes leaving one run out under C and D; write and print the record."""
+    """Score the schemes leaving one run out under the sweep's choice; write and print the
+    record."""
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--subject", required=True, help="the subject's label, as 01")
+    parser.add_argument("--prefix", required=True, help="the macro names' prefix: pred or bal")
+    parser.add_argument("--runs", type=int, nargs="+", default=list(DEFAULT_RUNS))
     parser.add_argument("--out", required=True, type=Path)
     options = parser.parse_args(arguments)
+    design = Design(options.subject, options.prefix, tuple(options.runs))
     out = options.out
     if out.exists() and any(out.iterdir()):
         raise FileExistsError(f"{out} isn't empty; a record is never overwritten")
     state = tree_state(REPO_ROOT)  # before the run: what it writes must not count
-    found, longest = configurations()
-    cache = LateRestCache()
-    l1_setup = found[CHOSEN, "L1"].setup
-    late_rests = {}
-    for run in RUNS:
-        prepared = cache.prepared(recording(run), l1_setup)
-        late_rests[str(run)] = check_late_rests(prepared)
-    print(f"{DATASET.name}: 18 rests and 18 taps in each of runs {RUNS}", flush=True)
-    results: dict[tuple[str, str], CurveResult] = {}
-    for (configuration, scheme), item in found.items():
-        print(f"{configuration} {scheme}: {item.name}", flush=True)
-        pooled = score_runs(cache, item, longest)
-        tested = configuration == CHOSEN
-        results[configuration, scheme] = analyse(scheme, configuration, pooled, tested=tested)
+    found, longest = configurations(design)
+    cache = SignalCache()
+    l1_setup = found["L1"].setup
+    trials_per_run = {
+        str(run): check_trials(cache.prepared(path, l1_setup))
+        for run, path in zip(design.runs, design.recordings(), strict=True)
+    }
+    print(f"{DATASET.name} sub-{design.subject}: 9 rests and 18 taps in each of runs {design.runs}")
+    inclusion = bad_pairs(design)
+    quality = quality_rows(design, inclusion)
+    print(f"Bad pairs per run: {dict(zip(design.runs, inclusion.bad_pairs, strict=True))}")
+    results: dict[str, CurveResult] = {}
+    for scheme, item in found.items():
+        print(f"{scheme}: {item.name}", flush=True)
+        pooled = score_runs(cache, item, longest, design)
+        results[scheme] = analyse(scheme, CHOSEN, pooled, tested=True)
         if scheme in WITH_REST:
             name = f"{scheme} {MATCHED}"
-            results[configuration, name] = analyse(
-                name, configuration, pooled.matched(), tested=tested
-            )
-    results = {(c, curve): results[c, curve] for c, _, _ in CONFIGURATIONS for curve in CURVES}
-    differences = {
-        curve: difference(results[CHOSEN, curve], results[DEFAULT, curve])
-        for curve in ("L1", f"L1 {MATCHED}")
-    }
-    onsets = {c: onset(results[c, f"L1 {MATCHED}"]) for c, _, _ in CONFIGURATIONS}
-    comparisons = comparison_rows(results, differences, onsets)
+            results[name] = analyse(name, CHOSEN, pooled.matched(), tested=True)
+    results = {curve: results[curve] for curve in CURVES}
+    comparisons = comparison_rows(results)
     curves = curve_rows(results)
     groups = group_rows(results)
     nulls = null_rows(results)
@@ -1188,17 +1104,21 @@ def main(arguments: Sequence[str] | None = None) -> int:
     write_csv(out / RECALL_FILE, recall)
     write_csv(out / CONFUSION_FILE, confusion)
     write_csv(out / NULL_FILE, nulls)
-    l1 = results[CHOSEN, "L1"].pooled
+    write_csv(out / QUALITY_FILE, quality)
+    l1 = results["L1"].pooled
     settings = {
         "dataset": DATASET.name,
-        "subject": SUBJECT,
-        "recordings": [recording(run).name for run in RUNS],
-        "split": "leave one run out: each run scored by a model fitted on the other four",
-        "rest": f"{STILL} + {LATE_REST}: the last {LATE_REST_SECONDS:g} s of a rest after a still",
-        "trials_per_run_before_the_rule": late_rests,
+        "subject": design.subject,
+        "prefix": design.prefix,
+        "runs": list(design.runs),
+        "recordings": [path.name for path in design.recordings()],
+        "split": "leave one run out: each run scored by a model fitted on the other runs",
+        "rest": f"{STILL}: the cued rest only",
+        "trials_per_run_before_the_rule": trials_per_run,
+        "bad_pairs": quality_settings(design, inclusion),
         "configurations": [
             {
-                "name": configuration,
+                "name": CHOSEN,
                 "scheme": scheme,
                 "configuration": item.name,
                 "values": dict(item.values),
@@ -1209,7 +1129,7 @@ def main(arguments: Sequence[str] | None = None) -> int:
                 "baseline_rule": repr(item.setup.baseline_rule),
                 "thresholds": repr(item.setup.thresholds),
             }
-            for (configuration, scheme), item in found.items()
+            for scheme, item in found.items()
         ],
         "scoring": "every window (within_trial=False), t = -5 to 10 s, 1 s steps, runs pooled",
         "first_trial_offset_seconds": first_gradable_offset(longest),
@@ -1217,10 +1137,10 @@ def main(arguments: Sequence[str] | None = None) -> int:
             curve: {
                 name: int(count)
                 for name, count in zip(
-                    results[CHOSEN, curve].pooled.classes.names,
+                    results[curve].pooled.classes.names,
                     np.bincount(
-                        results[CHOSEN, curve].pooled.expected,
-                        minlength=len(results[CHOSEN, curve].pooled.classes),
+                        results[curve].pooled.expected,
+                        minlength=len(results[curve].pooled.classes),
                     ),
                     strict=True,
                 )
@@ -1238,8 +1158,8 @@ def main(arguments: Sequence[str] | None = None) -> int:
         "dirty": state.dirty,
     }
     (out / "settings.json").write_text(json.dumps(settings, indent=2) + "\n", encoding="utf-8")
-    write_numbers(out / "numbers.tex", out, numbers(comparisons))
-    print(report(comparisons, curves, groups, nulls, recall, confusion))
+    write_numbers(out / "numbers.tex", out, numbers(design))
+    print(report(comparisons, curves, groups, nulls, recall, confusion, quality))
     print(f"Written to {out}")
     return 0
 
