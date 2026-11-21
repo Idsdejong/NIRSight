@@ -95,9 +95,10 @@ test:     train R1 → score R2                            (all 22, scored once)
 
 ### The own recording
 
-Nothing is chosen on it. The configuration chosen above runs unchanged, next to the default:
-trained on every session before the last and tested on the last. A sweep of its own (develop on
-session 1 → 2) is only [if time allows](paper-structure.md#if-time-allows).
+Nothing is chosen on the own recordings. The configuration chosen above runs unchanged on both,
+with balanced class weights, each run held out once
+([predictable order](experiments/own-recording-predictable.md),
+[balanced order](experiments/own-recording-balanced.md)).
 
 Sport2's splits, if it comes back, are in its
 [on-hold note](../docs/development/experiments/sanity-run.md#sport2-on-hold).

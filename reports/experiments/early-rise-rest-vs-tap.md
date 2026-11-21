@@ -46,8 +46,7 @@ half the onsets are 0.01 s later than the grid, so the first window ending after
 onset for those trials, while the session doesn't count them yet. Before t = 0.5 s a session has
 no prediction from the trial at all. The sweep scores every window throughout (`sweep.py`, with
 `within_trial=False` over its whole curve), so its curve has no switch at onset. **Reach:** none
-on the sweep's objective (t = 1–10 s) or on F2. The [order confound](order-confound-own-recording.md)
-tool switches mode at onset, but scores from 1 s, where the modes agree.
+on the sweep's objective (t = 1–10 s) or on F2.
 
 The 22, mean (95 % CI):
 

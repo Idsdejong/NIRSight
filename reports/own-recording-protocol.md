@@ -1,22 +1,20 @@
 # Own recording: one subject, NIRSport2, 18 November 2026
 
-Status 2026-11-19: **recorded, and final**. The paper's own recording is `eps-finger-tapping-2026`,
-sub-01, five random runs on 18 November 2026 in Aurora's 16 × 16 configuration (5.09 Hz, 48
-pairs); no more sessions are recorded. The plan below is kept as it was written before the
-recording. Where the recording differs from it: five runs in one day instead of three sessions,
-18 taps and 9 stills per run instead of 24 trials with 4 stills, no fixed-order run, and no live
-predictions saved (the app doesn't save them), so the instrument check plays a captured run
-through LSL instead ([paper plan](paper-structure.md#order-of-work), step 6). The earlier attempt
-is `failed-attempt-own` and isn't used in the paper.
+Status: **recorded**. This is the paper's predictable-order recording, `eps-finger-tapping-2026`
+sub-01, five runs on 18 November 2026 in Aurora's 16 × 16 configuration (5.09 Hz, 48 pairs). The
+plan below is kept as it was written before the recording. Where the recording differs from it: five
+runs in one day instead of three sessions, 18 taps and 9 cued rests per run instead of 24 trials
+with 4 cued rests, no fixed-order run, and no live predictions saved (the app doesn't save them), so
+the live-path check plays a captured run through LSL instead. The earlier attempt is
+`failed-attempt-own` and isn't used in the paper. The same subject was recorded again in a balanced
+order ([protocol](own-recording-protocol-fixed.md)).
 
 What it adds to the [paper plan](paper-structure.md#research-questions):
 
-- **The finger answer of RQ1 and RQ2.** It is the only data with a varied finger order, cued rest
-  trials and rests of unpredictable length.
-- **A check of the sweep's choice (RQ4)** on timing a model can't predict.
-- **Live runs**, which test that replay equals live on real hardware.
-
-One subject can't generalise across people, and the paper says so.
+- **The middle rung of the trial-order ladder (RQ2).** Its timing is jittered, but no condition
+  follows itself, so every cued rest follows a tap
+  ([record](experiments/own-recording-predictable.md)).
+- **The live-path check** of the pipeline, by playing one of its runs through LSL.
 
 ## Before the first session
 

@@ -1,9 +1,9 @@
 # Own recording, fixed: a balanced order, Tuesday 24 November 2026
 
-Why this recording is made and what it changes in the paper:
-[own-recording-fix.md](own-recording-fix.md). The setup, markers, instruction and cue screen are
-those of [the first protocol](own-recording-protocol.md) and the 18 November recording; only the
-trial order is new.
+Why this recording is made, how it is analysed and the rule that decides what the paper says:
+[the balanced record](experiments/own-recording-balanced.md). The setup, markers, instruction and
+cue screen are those of [the first protocol](own-recording-protocol.md) and the 18 November
+recording; only the trial order is new.
 
 ## What stays the same
 
@@ -93,8 +93,7 @@ and the run number; the table is printed from the dataset's `stimulus.json` with
 | Length | 13.0 min | 13.5 min | 12.6 min | 13.0 min | 13.0 min |
 
 What the analysis scores: each run's first trial is left out, as before, which leaves 42 cued
-rests and 88 taps (30 thumb, 28 index–middle, 30 ring–little). Rest is the cued rest only; the
-late rest of the first recording is not used.
+rests and 88 taps (30 thumb, 28 index–middle, 30 ring–little). Rest is the cued rest only.
 
 | Scored trials | n | Preceded by a rest | Preceded by a thumb |
 |---|---|---|---|
