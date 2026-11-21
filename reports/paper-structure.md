@@ -1,7 +1,7 @@
 # Paper plan: how much of fNIRS decoding accuracy survives online processing and a balanced trial order?
 
 An **evaluation paper**, IEEE conference format, 5 pages plus references (about 3,500 words of
-prose next to three figures and two tables). It makes two points:
+prose next to four figures and two tables). It makes two points:
 
 1. **Offline-only methods.** Published fNIRS accuracies often rest on methods that can't run
    online: zero-phase filtering needs later samples, and random k-fold trains on later and
@@ -42,7 +42,7 @@ Each fact lives in one of these files, and the others link to it.
 |---|---|---|---|
 | RQ1 | **Offline-only methods.** How much accuracy, and how much earlier a peak, do zero-phase filtering and random k-fold add over causal replay of the same pipeline? | Open-access dataset: all 22 subjects, the good-signal subgroup next to them | Fig. 2a, Table II blocks 1–2 |
 | RQ2 | **Trial order and timing.** How much of rest vs tap's score is there before onset and at onset, in a fixed, a predictable and a balanced design? Does rest vs tap rise above its level before onset once the order is balanced? | Open-access dataset; predictable-order, balanced-order and fixed-order recordings | Fig. 2b, Table II blocks 1–3 |
-| RQ3 | **The sweep.** Does a configuration chosen from 1256 beat the default, and does a shorter filter and window delay make the curve rise sooner? | Open-access dataset: develop on 16 subjects, test once on 22 | Fig. 3 |
+| RQ3 | **The sweep.** Does a configuration chosen from 1256 beat the default, and does a shorter filter and window delay make the curve rise sooner? | Open-access dataset: develop on 16 subjects, test once on 22 | Fig. 4 |
 
 The reading rules, defined once in Section III of the paper:
 
@@ -70,11 +70,12 @@ Made with the user on 2026-11-20 and 2026-11-21; settled.
 | Naming | The paper names the own recordings by design: "the predictable-order recording", "the balanced-order recording" and "the fixed-order recording". | The reader needs the design, not the session. |
 | Datasets | The open-access finger-tapping dataset (finger-tapping-2025) and eps-finger-tapping-2026 sub-01 (18 Nov), sub-02 and sub-03 (24 Nov), one person. No transfer between datasets or subjects. Sport2 is out (its markers are protocol seconds, not triggers; [sanity run](../docs/development/experiments/sanity-run.md#sport2-on-hold)). | |
 | Configuration | One for all subjects, chosen by the sweep on rest vs tap, then used unchanged for every regime and dataset, with balanced class weights on the own recordings. The rule is in the [sweep plan](sweep-plan.md#data-policy-choices-never-see-the-reported-test). | One subject is too little to tune on. |
-| Own recordings | Rest is the cued rest plus the late rest, the last 10 s of each rest that follows a cued rest, as the recordings were designed (decided 2026-11-19, kept 2026-11-21). One configuration (the chosen one); no sweep check there. Leave one run out over each recording's runs, not in time order (the paper says so). Each run's first trial isn't scored. | The program schedules every rest, so a live session knows when a late rest starts. The balanced-order recording has more cued rests (12 a run), so that the rest class, late rests included, stays balanced for the preceding trial. The fixed-order recording has no cued rest; its rest is the 10 s rest, as in the open-access dataset. |
+| Own recordings | Rest is the cued rest plus the late rest, the last 10 s of the pause that follows a cued rest, as the recordings were designed (decided 2026-11-19, kept 2026-11-21). The paper calls the 12–20 s gaps between trials pauses, so that "rest" names only the class and the cued rest. One configuration (the chosen one); no sweep check there. Leave one run out over each recording's runs, not in time order (the paper says so). Each run's first trial isn't scored. | The program schedules every pause, so a live session knows when a late rest starts. The balanced-order recording has more cued rests (12 a run), so that the rest class, late rests included, stays balanced for the preceding trial. The fixed-order recording has no cued rest; its rest is the 10 s rest, as in the open-access dataset. |
 | Reported subjects | All 22 subjects with two runs are the primary result. The good-signal subgroup (n = 6) is reported next to them: at most 2 pairs flagged bad (SCI < 0.6 or CV > 15 % over the baseline) in run 1 and in run 2, fixed in advance. The own subject is set beside the subgroup descriptively, with its bad-pair counts: 2–4 per run under the same rule, so it doesn't meet it. | The subgroup is the closest open-access comparison for one subject with a full montage. Device, split, training size and n differ, so no causal wording. |
-| Offline-only methods | Zero-phase filtering over whole runs, random k-fold (10 stratified folds over both runs' windows), and both, on the chosen configuration, not retuned, so the gains are lower bounds. Selection optimism moves into the sweep paragraph. | One change at a time. |
+| Offline-only methods | Zero-phase filtering over whole runs, random k-fold (10 stratified folds over both runs' windows), and both, on the chosen configuration, not re-chosen for them, so the gains likely understate what a study working offline throughout would report. Selection optimism moves into the sweep paragraph. | One change at a time. |
 | Table II | Combines both points: before onset, at 0 s, 1–10 s and the peak with its time, for the four regimes (all 22, then the six), and the own subject's curves. | One table carries both points; CIs and tests go in the prose. |
 | Fig. 2 | Rest vs tap only, two panels: (a) offline-only methods, (b) trial order, with the open-access dataset and the three own recordings. | The finger panels no longer carry a point. |
+| Fig. 3 | The designs' trial order on one time scale (F1), drawn in Claude Design; P9 and P10 point to its panels as examples. | Added 2026-11-21: the late rest and the preceding trial were hard to follow from text. |
 | Balanced outcome | Decided by one rule on the balanced record: **A** if rest vs tap's rise has Holm p < 0.05 and a 95 % CI above 0, otherwise **B**. Both versions report the level before onset with its p. The rule lives in [the record's plan](experiments/own-recording-balanced.md#plan) and in `make_figures`'s outcome function. | Written before the data exist. |
 | Fixed-order reading | Decided by one rule on the fixed-order record: **R** (the open-access pattern reproduces in the own subject) if rest vs tap's level before onset is below 0.50 with Holm p < 0.05, otherwise **N**. Only P15's closing sentence differs. The rule lives in [the record's plan](experiments/own-recording-fixed-order.md#the-reading-rule) and in `make_figures`. | Written before the data exist. |
 | Stand-ins | Until the session's records exist, every `\bal…` and `\fix…` macro is an alias of its `\pred…` macro, printed red through `\pending{…}`, and the A/B and R/N texts are both written (`\AorB`, `\RorN`). | The paper is complete before the recording. |
@@ -121,7 +122,7 @@ this order:
 1. P17, the sweep, to three sentences.
 2. The side-by-side with the good-signal subgroup (P16) to one clause.
 3. P21's limitations merged into fewer sentences.
-4. Fig. 3 from 2.4 to 2.0 in high.
+4. Fig. 4, the sweep, from 2.4 to 2.0 in high.
 5. P5's opening sentence on what the program does for a user.
 
 ## Order of work

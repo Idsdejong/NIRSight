@@ -60,38 +60,61 @@ The scalp coupling index is the correlation of the two wavelengths in the cardia
 \input{tables/t1-datasets.tex}
 \end{table}
 
+% Fig. (designs): drawn in Claude Design from the typed design facts below; a red box until the
+% PDF is in figures/. Excerpts: the open-access dataset's block order (finger-tapping-2025
+% events.tsv, as in sub-03's design); sub-01 run 1, trials 4-10 (events.tsv); sub-02 run 3,
+% trials 2-8 (own-recording-protocol-fixed.md, seed 187996).
+\begin{figure}[!t]
+\centering
+\IfFileExists{figures/f1-designs.pdf}
+  {\includegraphics[width=\columnwidth]{figures/f1-designs.pdf}}
+  {\fbox{\parbox[c][1.9in][c]{0.95\columnwidth}{\centering\textcolor{tbd}{Figure pending: the
+  trial order of the three designs (figures/f1-designs.pdf)}}}}
+\caption{Trial order in the three designs, on one time scale. (a) The open-access dataset and the
+fixed-order recording, the same in every run. (b) The predictable-order recording, run~1, trials
+4--10. (c) The balanced-order recording, run~3, trials 2--8. Letters give the tapping finger; the
+late rest is the last 10\,s of the pause after a cued rest. A square under each scored trial shows
+whether the trial before it was a tap (filled) or a rest (open). In (b), the matched control
+scores only the trials with a filled square.}
+\label{fig:designs}
+\end{figure}
+
 \begin{plan}{P9}{The own recordings}
 \why{The own subject's rungs of the ladder: the fixed design again, then a predictable and a
 balanced order. The fixed-order recording ties the open-access pattern to the design rather than
 the dataset; predictable to balanced changes the order and the cued rests it needs.}
 \contains{One subject, one of the authors; NIRSport2 through Aurora with the same montage.
-Predictable and balanced order: 5 runs of 18 taps, 10\,s trials, rests of 12--20\,s. Predictable
+Predictable and balanced order: 5 runs of 18 taps, 10\,s trials, pauses of 12--20\,s. Predictable
 order: 9 cued rests a run, no condition twice in a row, so every cued rest follows a tap. Balanced
-order: 12 cued rests a run, repeats allowed. Rest is the cued rest plus the late rest; the program
-schedules every rest, so a live session knows when a late rest starts. A late rest always follows
+order: 12 cued rests a run, repeats allowed. Rest is the cued rest plus the late rest, the last
+10\,s of the pause after a cued rest, at least 24\,s after the last tap; the program schedules
+every pause, so a live session knows when a late rest starts. Each design sentence points to its
+panel of Fig.~\ref{fig:designs}. A late rest always follows
 a cued rest, hence the extra cued rests: a cued rest precedes 60.2\,\% of the rests and 56.3\,\% of
 the taps. Fixed order: 3 runs of the open-access design right after the balanced runs, cap on,
 rest the 10\,s rest. Bad pairs per run against the subgroup's limit of 2 (2--4 in the
 predictable-order recording). Informed consent.}
-\evidence{T1, R17, M9; own-recording-protocol.md, own-recording-protocol-fixed.md; the records'
-settings.json (bad pairs).}
+\evidence{T1, F1, R17, M9; own-recording-protocol.md, own-recording-protocol-fixed.md; the
+records' settings.json (bad pairs).}
 \flow{Follows P8. Leads to P10: how every curve is scored.}
-\length{10 sentences.}
+\length{11 sentences.}
 \end{plan}
 
 Three recordings of one subject, one of the authors, used a NIRSport2 through Aurora with the
 open-access dataset's 48-pair motor montage (Table~\ref{tab:datasets}).
 The predictable-order and balanced-order recordings each had five runs of 18 taps, with 10\,s
-trials and rests of 12--20\,s between them.
+trials and pauses of 12--20\,s between them.
 In the predictable-order recording no condition followed itself, so each of a run's 9 cued rests
-(10\,s of keeping the hand still) followed a tap.
-In the balanced-order recording a condition could follow itself, and a run had 12 cued rests.
-Rest was the cued rest plus the late rest, the last 10\,s of each rest after a cued rest.
-The program schedules every rest, so a live session knows when a late rest starts.
+(10\,s of keeping the hand still) followed a tap (Fig.~\ref{fig:designs}b).
+In the balanced-order recording a condition could follow itself, and a run had 12 cued rests
+(Fig.~\ref{fig:designs}c).
+Rest was the cued rest plus the late rest, the last 10\,s of the pause after a cued rest, at least % typed: pauses of 12-20 s, so 12 + 10 + 2 s
+24\,s after the last tap.
+The program schedules every pause, so a live session knows when a late rest starts.
 A late rest always follows a cued rest, so the balanced order needed the extra cued rests.
 With them, a cued rest precedes 60.2\,\% of its rests and 56.3\,\% of its taps. % typed: own-recording-protocol-fixed.md (seed 187996)
 Right after the balanced-order runs, with the cap left on, the fixed-order recording repeated the
-open-access design in three runs, with the 10\,s rest as rest. % typed: own-recording-protocol-fixed.md (sub-03; 3 runs unless only 2 were recorded)
+open-access design in three runs, with the 10\,s rest as rest (Fig.~\ref{fig:designs}a). % typed: own-recording-protocol-fixed.md (sub-03; 3 runs unless only 2 were recorded)
 The subject had \predBadPairsMin--\predBadPairsMax\ bad pairs per run in the predictable-order
 recording, and \pending{\balBadPairsMin--\balBadPairsMax} and
 \pending{\fixBadPairsMin--\fixBadPairsMax} in the balanced-order and fixed-order ones, against the
@@ -127,17 +150,19 @@ The program predicts only within trials, so these values come from the same mode
 every window of the replay.
 A curve shows a response through its rise, the mean over 1--10\,s minus its level before onset.
 On the predictable-order recording, the matched control scored only the cued rests and the taps
-after a tap, so both classes share their previous trial.
+after a tap, so both classes share their previous trial (the filled squares in
+Fig.~\ref{fig:designs}b).
 
 \subsection{Offline-only methods}
 
 \begin{plan}{P11}{Zero-phase filtering and random k-fold}
 \why{Builds C2: their effect is measured against identical settings.}
 \contains{Zero-phase over whole runs; random k-fold (10 stratified folds over both runs' windows);
-both. The chosen configuration, nothing retuned, so the gains are lower bounds.}
+both. The chosen configuration, not re-chosen for them; a study working offline throughout would
+pick what scores best offline, so the gains likely understate what it would report.}
 \evidence{C2, M7; L7, L8 \cite{schroeder2025evaluation, carrara2024pseudoonline}.}
 \flow{Follows P10. Leads to P12: where the configuration came from.}
-\length{4 sentences.}
+\length{5 sentences.}
 \end{plan}
 
 As in EEG comparisons of offline and pseudo-online
@@ -146,7 +171,9 @@ applied to the chosen configuration on the open-access dataset.
 Zero-phase filtering ran the same band-pass forwards and backwards over each whole run.
 Random $k$-fold pooled the windows of both runs into 10 stratified folds, alone and with
 zero-phase filtering.
-Nothing was retuned, so each gain is a lower bound on what a study tuned offline would find.
+The configuration was not re-chosen for them.
+A study that works offline throughout would pick the configuration that scores best offline, so
+the gains measured here likely understate what such a study would report.
 
 \subsection{Sweep and selection}
 \label{sec:sweep}

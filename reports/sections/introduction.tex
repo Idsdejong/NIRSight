@@ -12,9 +12,9 @@ the contributions (P4). Related work lives inside P2 and P3.}
 
 \begin{plan}{P1}{The stake: a score counts only if it could be reached online}
 \why{Every later gap reads as a problem for online use, not only for accuracy.}
-\contains{Real-time fNIRS BCIs exist (Turbo-Satori, Robinson, Cui). The response peaks about 6\,s
-after onset (Cui, checked quote) and detection needs 6--7\,s (Zafar). A score matters for a BCI
-only if it could be reached online.}
+\contains{The response peaks about 6\,s after onset (Cui, checked quote) and detection needs
+6--7\,s (Zafar). fNIRS BCIs (Turbo-Satori, Robinson, Cui) must classify data as it arrives. A
+score matters for a BCI only if it could be reached online.}
 \evidence{L15, L10, L1, L22, L34 \cite{luhrs2017turbosatori, robinson2016realtime,
 cui2010speeded, zafar2018vector}.}
 \flow{Leads to P2: what published scores rest on.}
@@ -23,11 +23,11 @@ cui2010speeded, zafar2018vector}.}
 
 Functional near-infrared spectroscopy (fNIRS) measures the haemodynamic response, the change in
 cortical blood oxygenation that follows neural activity.
-Real-time brain--computer interfaces (BCIs) have been built on
-it~\cite{luhrs2017turbosatori, robinson2016realtime, cui2010speeded}.
 The response peaks about 6\,s after onset~\cite{cui2010speeded}, and Zafar and % typed: L34, L22
 Hong~\cite{zafar2018vector} reported that detecting activation took 6--7\,s.
-A BCI must decide from the data that have arrived so far.
+Brain--computer interfaces (BCIs) built on
+fNIRS~\cite{luhrs2017turbosatori, robinson2016realtime, cui2010speeded} must classify data as it
+arrives.
 A decoding score therefore matters for a BCI only if an online system could have reached it.
 
 \begin{plan}{P2}{Offline-only methods}
@@ -35,9 +35,11 @@ A decoding score therefore matters for a BCI only if an online system could have
 and what is missing.}
 \contains{Define offline-only methods: zero-phase filtering needs later samples, random k-fold
 trains on later and neighbouring windows. Khan 2021: 77\,\% for six classes on this dataset, with
-\texttt{filtfilt} and no train/test split described. BenchNIRS: 70.4\,\% reported, 44.4\,\% under
-nested within-subject cross-validation; the literature check found that the features differ too,
-so the drop isn't put down to the evaluation alone. EEG: random k-fold +19\,pp
+\texttt{filtfilt} and no train/test split described. Bak: 70.4\,\% for three tapping classes
+(chance 33.3\,\%), each trial tested on a model trained on all the others, later ones included.
+BenchNIRS: 44.4\,\% on the same data, tuned inside the training folds; the literature check found
+that the features differ too, so the gap isn't put down to the evaluation alone. EEG: random
+k-fold +19\,pp
 (Schroeder); offline evaluation reorders algorithms (Carrara). fNIRS papers report offline and
 pseudo-online results side by side (Shin). Waldert noted the zero-phase effect in passing. Gap:
 never measured on one causal fNIRS pipeline, for accuracy and timing.}
@@ -45,7 +47,7 @@ never measured on one causal fNIRS pipeline, for accuracy and timing.}
 bak2019dataset, schroeder2025evaluation, carrara2024pseudoonline, shin2018pseudoonline,
 waldert2012fnirs}.}
 \flow{Leads to P3: the second thing a score can rest on.}
-\length{7 sentences.}
+\length{9 sentences.}
 \end{plan}
 
 Many published accuracies rest on methods that need data an online system does not have yet,
@@ -54,8 +56,11 @@ Zero-phase filtering runs a filter forwards and backwards, so each output depend
 samples, and random $k$-fold trains on windows recorded after and next to the test window.
 Khan et al.~\cite{khan2021fingers} reported 77\,\% for six classes on the open-access dataset used % typed: L9
 here, with zero-phase filtering and no train/test split described.
-A motor dataset reported at 70.4\,\% with leave-one-trial-out~\cite{bak2019dataset} reached % typed: L5
-44.4\,\% under nested within-subject cross-validation with other features~\cite{benerradi2023benchnirs}. % typed: L5
+Bak et al.~\cite{bak2019dataset} reported 70.4\,\% for three tapping classes (chance 33.3\,\%), % typed: L5
+testing each trial on a model trained on all the others, later ones included.
+On the same data, a benchmark that tuned its models inside the training folds reached % typed: L5
+44.4\,\%~\cite{benerradi2023benchnirs}. % typed: L5
+It also used other features, so the gap cannot be put down to the evaluation alone.
 In EEG, random $k$-fold raised accuracy over pseudo-online evaluation by 19 percentage points (pp)
 on average~\cite{schroeder2025evaluation}, and offline evaluation reordered
 algorithms~\cite{carrara2024pseudoonline}.
