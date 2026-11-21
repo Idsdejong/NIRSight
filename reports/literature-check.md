@@ -1220,3 +1220,357 @@ existing bib entries aren't repeated):
   doi     = {10.1364/BOE.434936},
 }
 ```
+
+---
+
+## 7. Checks for the rewritten paper (2026-11-21)
+
+Date: 2026-11-21. Checks the claims the rewritten paper adds: trial order and timing as a
+confound, and how published accuracies were evaluated. Nothing in sections 1–6 was redone; rows
+L1–L32 and G1–G6 are referred to by number. Method as in the header: local PDFs read with
+`pdftotext`, other papers in full text (Europe PMC XML, arXiv, the publisher's PDF through the
+Semantic Scholar mirror), quotes verbatim, pages are PDF pages unless a journal page is given.
+
+| # | Claim | Verdict |
+|---|---|---|
+| 7.1 | Yücel 2021 §3.2.1 recommends pseudo-randomising condition order and ISI | Holds |
+| 7.2 | Cui 2010: response peaks about 6 s after onset; 10 s tapping alternating with 20 s rest | Holds; no jitter reported |
+| 7.3 | BenchNIRS 44.4 % on Bak 2019 is nested within-subject stratified CV; Bak reported 70.4 % | Holds with a correction (the two numbers differ in more than the evaluation) |
+| 7.4 | Buccino 2016's 92.4 % (rest vs task, fNIRS mean + slope): how evaluated | Holds: random 10-fold over trials, stated |
+| 7.5 | Bak 2019's "zero-order filter" is zero-phase | Doesn't hold: no forward–backward filtering stated |
+| 7.6a | No fNIRS decoding study balances the preceding trial or tests what the order contributes | Holds (narrowed wording below) |
+| 7.6b | No fNIRS study uses pre-onset accuracy as a leakage or order check (beyond G6) | Holds; one new close case (Ning 2022, preprint) |
+| 7.6c | Fixed alternation and fixed timing in open fNIRS motor datasets | Holds for the OsloMet datasets; Bak 2019 and Zhou 2026 randomise |
+| 7.7 | fNIRS random k-fold against block-wise on the same pipeline | One new hit: fNIRSAtlas (arXiv 2026), about 1 point on average |
+
+### 7.1 — `yucel2021best` §3.2.1: holds
+
+§3.2.1 "Experimental design (or 'study design')", p. 6 (journal page 012101-6): "Physiological
+confounds that are temporally correlated with the stimulus also need to be considered. For
+instance, a participant's breathing pattern may align with the stimulation blocks if they are
+presented at regular intervals. This may increase false-positive responses. These issues can be
+minimized through thoughtful experimental design that reduces anticipatory effects, for example,
+by pseudo-randomizing both the order of conditions and the length of the interstimulus interval.
+These considerations may be informative to report when describing the experimental design of the
+study."
+
+The reason given is physiology locked to a regular design and anticipation, for response
+estimation; it says nothing about decoding. Table 1's checklist (p. 23) asks block and event
+designs to report "the order in which the blocks or trials are presented; the duration of each
+block or trial; and the duration of interblock or intertrial intervals."
+
+**Wording:** "Best practice recommends pseudo-randomising both the order of conditions and the
+interstimulus interval [Yücel 2021, §3.2.1], so that physiology and anticipation can't lock to a
+regular design."
+
+### 7.2 — `cui2010speeded`: holds
+
+- p. 1, Introduction: "The hemodynamic response typically peaks about 6s following stimulus
+  onset. This delay presents an important challenge for BCI systems using hemodynamic signals: it
+  would be prohibitively inconvenient to wait .6s following a mental command for a BCI to respond."
+  (".6s" is the PDF text layer's rendering of ">6s".)
+- p. 2, Methods, "Experimental procedure": "The task consisted of 10s of finger tapping alternating
+  with 20s rest periods. The first participant completed 20 periods of tapping and the remaining
+  five participants completed 10. … When the word ``Tap'' appeared on the screen, they began
+  tapping the fingers on their right hand at a rate of 3–4 taps per second. When ``xxx'' appeared on
+  the screen, they stopped tapping."
+
+Fixed timing: the paper gives single values (10 s, 20 s) and mentions no jitter or randomisation.
+With two classes in strict alternation the order is fixed by construction. "Fixed" is a reading of
+the description, not the paper's word.
+
+**Wording:** "Cui et al. alternated 10 s of tapping with 20 s of rest, with no jitter reported."
+
+### 7.3 — `benerradi2023benchnirs`: holds with a correction
+
+Evaluation, p. 7 (§2.6, generalised approach): "The outer cross-validation consisted in a group
+five-fold cross-validation to leave the test set out … The inner cross-validation consisted in
+another group three-fold cross-validation to separate training and validation set. This inner
+cross-validation was used for hyperparameter optimisation". Personalised approach, p. 8: "The same
+procedure as the generalised approach was used but with each participant of each dataset
+individually. The only difference being that the outer and inner cross-validations consisted in
+stratified five- and three-fold cross-validations, respectively instead of group k-fold, such that
+the class distribution remained balanced in the training, validation, and test sets." Table 5
+(p. 12, personalised): Bak 2019, SVC "0.444[14/30]". Comparison, p. 13: "Bak et al. (2019) with
+linear SVC using the average for each channel on 5 s moving time windows reached an average
+accuracy of 70.4% on their motor execution dataset, compared to 44.4% in our results."
+
+Corrections:
+
+- The two numbers differ in much more than the evaluation. BenchNIRS averaged channels into
+  regions of interest (p. 5: "In the end, the shape of each example is 4 × 100, representing 2
+  channels of HbO and 2 channels of HbR by 100 time points (10 s of 10 Hz signals)") and used mean,
+  standard deviation and slope of whole 10 s epochs. Bak used 20 channels × 2 chromophores × three
+  window means (120 features).
+- Bak's 70.4 % is leave-one-out over trials within subject with three fixed windows (0–5, 5–10,
+  10–15 s), not "5 s moving time windows" (see 7.5).
+- BenchNIRS's within-subject split is stratified k-fold; the paper doesn't say whether the folds
+  were shuffled or contiguous, so it can't be called block-wise. "Strict" in L5 means nested CV with
+  in-fold tuning, not a temporal split.
+- BenchNIRS filtered with "an infinite impulse response (IIR) Butterworth filter of order 4" in
+  MNE-Python (p. 5); the phase isn't stated (MNE's IIR default is forward–backward, but that is an
+  inference, not the paper's text).
+
+**Wording:** "On the same data, a nested within-subject evaluation with region-averaged features
+reached 44.4 %, against the 70.4 % the dataset paper reported with leave-one-trial-out [Benerradi
+2023; Bak 2019]." Don't present the drop as caused by the evaluation alone.
+
+### 7.4 — `buccino2016hybrid`: holds (evaluation stated)
+
+Source: PLoS ONE 11:e0146610, full text from Europe PMC (PMC4701662).
+
+- Paradigm: "The trials for each block were randomized, but the number of trials were evenly
+  distributed, so that for each block 5 trials for each class were acquired." "Every trial started
+  with 6 seconds of rest, and the subject was instructed for the following 6 seconds to move
+  according to the screen direction (Right Arm, Left Arm, Right Hand, Left Hand) at a self-paced
+  rhythm. Every trial lasted 12 seconds".
+- Evaluation (Methods, classification): "The performance of each classifier was evaluated by means
+  of a 10-fold cross validation. At each iteration, randomly, 90% of the trials served as training
+  set, LDA were estimated and the accuracy, i.e. the ratio between correct predictions and the total
+  number of predictions, was computed on the remaining 10% of the trials, the testing set.
+  Accuracies were computed using features from the interval [+2, +6] s after the task visual cue.
+  For the Rest-Task classifier, Rest features were computed from the interval [−4, 0] s before the
+  task cue presentation."
+- Results (Table 1): "Table 1 shows the performance, in terms of average accuracy among all subjects
+  ± its standard deviation, obtained by predicting the label of each time segment using the
+  corresponding features (1 s time window with 50% overlap)." 92.4 ± 5.3 % is fNIRS AV-SL, 15
+  subjects.
+- Preprocessing: "HbO and HbR signals were then filtered with a 4th order IIR Butterworth filter
+  between 0.01 and 0.2 Hz." "After the filtering step, both EEG and fNIRS time series of each
+  measurement channel were normalized by subtracting the mean and dividing by the standard deviation
+  of the entire signals." The filter phase isn't stated; the z-scoring uses the whole recording,
+  which can't run online.
+
+So: random 10-fold over trials, offline. The rest window is the 4 s just before the cue of the same
+trial, and every trial is 6 s rest then 6 s movement, so rest vs task has fixed timing and fixed
+order (rest always precedes task) although the movement type is randomised. The Methods name a
+[+2, +6] s window, the Results 1 s segments; the paper doesn't reconcile them.
+
+**Wording:** "92.4 % for rest vs task (random 10-fold over trials, offline; rest taken from the 4 s
+before each cue) [Buccino 2016]."
+
+### 7.5 — `bak2019dataset` filter: doesn't hold as zero-phase
+
+Source: Electronics 8:1486, publisher's PDF (MDPI refuses automated download; read from the
+Semantic Scholar copy of the same PDF).
+
+- §3.1, p. 4: "The concentration changes with respect to the oxygenated and reduced hemoglobin
+  (HbO/R) were band-pass filtered through a zero-order filter implemented by the third-order
+  Butterworth filter with a passband of 0.01–0.1 Hz to remove the physiological noises and DC offset.
+  The HbO/R values were segmented into epochs ranging from -2 to 28 s relative to the task onset".
+  "Phase", "forward", "backward" and `filtfilt` occur nowhere in the paper; the processing was done
+  "using MATLAB 2019a" (p. 4).
+- §3.2, pp. 4–5: "three time windows in the ranges of 0–5 s, 5–10 s, and 10–15 s within epochs were
+  employed to compute the average HbO/R for each of the 20 channels"; "Leave-one-out
+  cross-validation (LOOCV) was applied to validate the fNIRS dataset. LOOCV allocates a single trial
+  data to a test set and the rest of the trial data to a training set"; "Feature vectors were
+  standardized using the mean and standard deviation of the features included in the training set".
+- §4.2, p. 5: "The grand average of the ternary classification accuracy was estimated at 70.4% ±
+  18.4%."
+
+By the rule for this check, Bak 2019 does **not** count as zero-phase. What the text does show:
+the filter ran on the continuous recording before epoching, and evaluation was leave-one-trial-out
+within subject. Correction to section 5, G5: "in fixed windows with zero-phase filtering: Bak
+2019" should read "in fixed windows; filter phase not stated".
+
+**Wording:** "Bak et al. band-pass filtered the whole recording before epoching (a 'zero-order'
+third-order Butterworth; the phase isn't stated) and evaluated leave-one-trial-out."
+
+### 7.6 — Gap searches
+
+#### 7.6a Trial order balanced or tested for decoding: open
+
+No fNIRS decoding or BCI study was found that balances the class of the preceding trial
+(first-order counterbalancing) or tests how much of the accuracy the trial order supplies. Closest:
+
+- Designs that randomise class order without testing it: Bak 2019 ("a specific task type was
+  displayed at random", p. 2), Zhou 2026 and Shin 2018 (7.6c), Buccino 2016 (7.4; but rest always
+  precedes task).
+- Esmaelpoor et al. 2026, IEEE TNSRE 34:3190–3198, https://doi.org/10.1109/TNSRE.2026.3709314
+  (abstract only): "disrupting temporal structure-either by randomizing trial order or by
+  artificially jittering the alignment between stimulus onset and the extracted hemodynamic
+  response resulted in substantial reductions in decoding accuracy". This perturbs the model's
+  input to show it uses waveform timing; it doesn't test the design's order as a confound.
+- The recommendation without a decoding test: Yücel 2021 (7.1).
+- Outside fNIRS: Abdoun 2026 (L28), the MEG case with a structure-matched null.
+
+**Narrowed wording:** "We found no fNIRS decoding study that balances the preceding trial's class
+or measures what a learnable trial order contributes to accuracy; datasets that randomise the order
+[Bak 2019; Zhou 2026] don't test it, and the closest analogue is an MEG re-analysis with a
+structure-matched null [Abdoun 2026]."
+
+#### 7.6b Pre-onset accuracy as a check: still open (one new close case)
+
+Nothing beyond Waldert 2012, Bogler 2014 and Zeng 2025 (G6) uses pre-onset accuracy as a check. New
+close case:
+
+- Ning, Yücel, von Lühmann, Boas & Sen 2022, bioRxiv, https://doi.org/10.1101/2022.09.06.506821
+  (preprint; Europe PMC lists no journal version; abstract checked verbatim, full text read on the
+  bioRxiv page): "Surprisingly, the performance was significantly above chance level 1s after cue
+  onset, which is well before the peak of the fNIRS response." The authors attribute it to the
+  onset of the response; the text doesn't consider anticipation, order or leakage. The design
+  jitters the blank interval between trials (14–16 s), places the cue at random among three
+  locations, and fits GLM and classifier inside each fold.
+
+**Narrowed wording (addition to G6):** "… and one fNIRS study reports above-chance accuracy 1 s
+after the cue, before the response peaks, without testing order or leakage [Ning 2022]."
+
+#### 7.6c Timing of open fNIRS motor datasets
+
+| Dataset | Task / rest | Order | Rest length | Source (quote) |
+|---|---|---|---|---|
+| Khan 2021 (finger-tapping-2025) | 10 s tap / 10 s rest | fixed, thumb → little finger | fixed | Sensors 21:7943, §2.4, p. 5: "The single trial includes 10 s rest followed by 10 s of the task." |
+| Khan 2026 (individual fingers) | 10 s tap / 10 s rest (15 s in S25) | fixed, alternating, thumb → little finger | fixed | §4.1: "each trial containing alternating rest and task blocks. Within a single trial, five blocks of rest and task were presented, with finger-tapping performed sequentially from thumb to little finger." |
+| Akhter 2026 (hand gripping) | 10 s grip / 20 s rest | fixed alternation, one task | fixed | Neurophotonics 13:S32604, §2.2: "10 trials of activity versus rest (10-sec activity and 20-sec rest)." |
+| Khan 2025 (lower-limb MI) | 5 s MI / 10 s rest | fixed: plantarflexion then dorsiflexion, three times | fixed | Front. Robot. AI 12:1695169: "participants performed an MI task involving ankle plantarflexion, guided by on-screen instructions for a duration of 5 s. This was followed by a 10-s rest period … Subsequently, participants engaged in an MI task involving ankle dorsiflexion for 5 s." |
+| Cui 2010 (not open) | 10 s tap / 20 s rest | alternating | fixed (no jitter reported) | 7.2 |
+| Buccino 2016 | 6 s rest then 6 s movement, every trial | movement randomised; rest always first | fixed | 7.4 |
+| Bak 2019 | 2 s cue, 10 s tap / 17–19 s break | random among three tasks | 17–19 s | Electronics 8:1486, p. 2: "a specific task type was displayed at random"; "an inter-trial break (17–19 s)" |
+| Zhou 2026 (ball squeezing) | 1 s cue / 5–15 s ISI | "fully randomized" | randomised, 5–15 s | Neurophotonics 13:S32606: "The stimulus lasted 1 s followed by a randomized interstimulus interval (ISI) of 5 to 15 s." |
+| Shin 2018 (word generation; cognitive, not motor) | 10 s task / 13–15 s rest | at random | 13–15 s | Sci. Data 5:180003: "In total, twenty trials (ten WG and ten BL) were repeated at random in each session." |
+
+Not checked: Shin et al. 2017 (IEEE TNSRE, motor imagery and mental arithmetic; paywalled, and the
+TU Berlin page doesn't give the timing).
+
+**Narrowed wording:** "Several open motor datasets alternate one task with rest at fixed lengths
+[Khan 2021; Khan 2026; Akhter 2026; Khan 2025], while others randomise class order and rest length
+[Bak 2019; Zhou 2026]." Don't state a prevalence; nine datasets aren't a survey.
+
+#### Searches (2026-11-21)
+
+Europe PMC REST:
+
+| # | Gap | Query | Hits | Relevant |
+|---|---|---|---|---|
+| E15 | 6a | `(TITLE_ABS:fNIRS OR TITLE_ABS:"near-infrared spectroscopy") AND (TITLE_ABS:classif* OR TITLE_ABS:decod* OR TITLE_ABS:BCI OR TITLE_ABS:"brain-computer") AND ("trial order" OR "preceding trial" OR "previous trial" OR "trial history" OR "carry-over" OR "carryover" OR "counterbalanc*" OR "sequence effect*" OR "order effect*")` | 24 | 0 |
+| E16 | 6a | `(TITLE_ABS:fNIRS OR TITLE_ABS:"near-infrared spectroscopy") AND (TITLE_ABS:classif* OR TITLE_ABS:decod* OR TITLE_ABS:BCI) AND ("fixed order" OR "alternating order" OR "alternated" OR "predictable order" OR "pseudo-random order" OR "pseudorandom order") AND ("confound*" OR "bias*") AND ("order")` | 7 | 0 |
+| E17 | 6a | `(TITLE_ABS:fNIRS OR TITLE_ABS:"near-infrared spectroscopy" OR TITLE_ABS:NIRS) AND (classification OR decoding OR "brain-computer interface") AND ("previous trial" OR "preceding trial" OR "trial history") AND (accuracy) AND (label OR labels)` | 5 | 0 |
+| E18 | 6a | `(fNIRS OR "near-infrared spectroscopy") AND ("brain-computer interface" OR decoding) AND ("first-order counterbalanc*" OR "carry-over effect*" OR "carryover effect*" OR "transition probabilit*")` | 5 | 0 |
+| E19 | 6a | `(fNIRS OR "near-infrared spectroscopy") AND (classification OR decoding) AND ("randomized order" OR "randomised order" OR "random order") AND ("fixed order" OR "alternating") AND ("accuracy") AND (TITLE_ABS:order OR TITLE_ABS:randomi* OR TITLE_ABS:sequence)` | 7 | 0 |
+| E20 | 7 | `(TITLE_ABS:fNIRS OR TITLE_ABS:"near-infrared spectroscopy") AND (classif* OR decod*) AND ("leave-one-run-out" OR "leave-one-session-out" OR "leave-one-block-out" OR "block-wise" OR "blockwise" OR "chronological split") AND ("random k-fold" OR "random cross-validation" OR "shuffled" OR "k-fold cross-validation") AND (inflat* OR overestimat* OR optimistic)` | 1 | 0 (Wang 2025, domain adaptation) |
+| E21 | 7 | `(TITLE_ABS:fNIRS) AND (TITLE_ABS:"cross-validation" OR TITLE_ABS:"data splitting" OR TITLE_ABS:"evaluation") AND (TITLE_ABS:inflat* OR TITLE_ABS:overestimat* OR TITLE_ABS:optimistic OR TITLE_ABS:bias*) AND (FIRST_PDATE:[2024-01-01 TO 2026-12-31])` | 10 | 0 (Süzen 2026: leakage in short-channel correction benchmarks, not decoding) |
+
+PubMed. `P` stands for `(fNIRS[tiab] OR "functional near-infrared"[tiab] OR "near-infrared
+spectroscopy"[tiab] OR NIRS[tiab])`.
+
+| # | Gap | Query | Hits | Relevant |
+|---|---|---|---|---|
+| P10 | 6a | `P AND (classif*[tiab] OR decod*[tiab] OR BCI[tiab] OR brain-computer[tiab]) AND ("trial order"[tiab] OR "previous trial"[tiab] OR "preceding trial"[tiab] OR "trial history"[tiab] OR "carry-over"[tiab] OR carryover[tiab] OR counterbalanc*[tiab] OR "order effect"[tiab] OR "order effects"[tiab] OR "sequence effects"[tiab])` | 1 | Esmaelpoor 2026 (partial) |
+| P11 | 6b | `P AND (classif*[tiab] OR decod*[tiab] OR BCI[tiab]) AND ("pre-stimulus"[tiab] OR prestimulus[tiab] OR "pre-onset"[tiab] OR "before onset"[tiab] OR "before the onset"[tiab] OR "prior to onset"[tiab] OR anticipat*[tiab])` | 11 | 0 |
+| P12 | 6a/b | `P AND (classif*[tiab] OR decod*[tiab] OR BCI[tiab]) AND (leakage[tiab] OR confound*[tiab] OR "sanity check"[tiab] OR "null model"[tiab] OR "shuffled labels"[tiab] OR "permuted labels"[tiab]) AND (temporal[tiab] OR order[tiab] OR timing[tiab] OR design[tiab])` | 5 | Premchand 2023 (cue timed to respiration: physiology, not order) |
+| P13 | 6c | `P AND ("open-access"[tiab] OR "open access"[tiab] OR "public dataset"[tiab] OR "open dataset"[tiab]) AND (motor[tiab] OR tapping[tiab] OR "motor imagery"[tiab] OR movement[tiab]) AND (dataset[tiab])` | 14 | Khan 2026, Akhter 2026, Zhou 2026, Khan 2025, Shin 2017 |
+
+Web search (mode in brackets):
+
+| # | Gap | Query | Relevant |
+|---|---|---|---|
+| W12 | 6a | [extended] `fNIRS brain-computer interface trial order predictable alternating rest task classifier exploits previous trial confound decoding accuracy randomized order` | 0 |
+| W13 | 6a/b | [extended] `decoding accuracy above chance before stimulus onset "trial order" OR "sequence" confound previous trial leakage counterbalanced EEG fMRI fNIRS classifier history` | Abdoun 2026 (already L28); EEG/MEG only |
+| W14 | 6b | [extended] `fNIRS decoding "before stimulus onset" OR "pre-stimulus" OR "baseline window" classification accuracy above chance control leakage trial order analysis` | Ning 2022; Adeika 2026 (already in G6) |
+| W15 | 6c | [standard] `Shin 2016 open access dataset hybrid brain-computer interfaces EEG NIRS motor imagery task 10 s rest 15-17 s random` | timing not found |
+| W16 | 7 | [extended] `fNIRS classification "leave-one-run-out" OR "block-wise cross-validation" versus random k-fold accuracy drop same pipeline temporal leakage 2024 2025 2026` | fNIRSAtlas |
+| W17 | 7.5 | [standard, extended] two queries on Bak 2019's "zero-order filter" | the paper itself; later reusers call it zero-phase without evidence |
+
+Google Scholar wasn't used (no automated access). The Semantic Scholar API was used only to locate
+the Bak PDF.
+
+### 7.7 — random k-fold against block-wise on the same fNIRS pipeline: one new hit
+
+Mäkelä & Ruotsalo 2026, "fNIRSAtlas: A Large-Scale Benchmark for Functional Near-Infrared
+Spectroscopy Classification", arXiv:2611.10082v1 (6 Nov 2026, unrefereed), Appendix K, pp. 26–27:
+"Within-subject results use stratified 5-fold cross-validation with shuffled trials, which means that
+test trials can be recorded close in time to training trials." "We split each subject's trials into
+5 consecutive blocks. Each block was used once as the test set, with the model trained on the other
+four. All other steps were the same as in the main within-subject evaluation." "Blocked splits
+lowered mean accuracy from 59.9% to 58.6%, and accuracy dropped in 16 of 23 tasks (Wilcoxon
+signed-rank test, W = 70, n = 22, p = 0.068)." "Without them, the mean drop was 0.3 instead of 1.3
+points, so in most tasks the choice of split had little effect on accuracy." Table 12: Bak2019
+78.2 → 77.6 (−0.6), Buccino2016 60.8 → 59.6 (−1.2). The pipeline filters the whole recording
+offline ("A finite impulse response band-pass filter is applied with a low cutoff frequency of 0.01
+Hz and a high cutoff frequency of 0.1 Hz") and classifies baseline-corrected epochs, not sliding
+windows over a continuous stream.
+
+This cuts against a general "random k-fold inflates fNIRS accuracy" claim: on trial-locked epochs
+with baseline correction, blocked splits cost about a point. Our larger gap has to be framed as
+specific to windows over continuous data and to the order effect, not as typical.
+
+**Wording:** "On trial-locked, baseline-corrected epochs, contiguous splits cost about one point
+across 23 fNIRS tasks [Mäkelä 2026]; the gap we find arises with windows over continuous data and a
+learnable order."
+
+### 7.8 New BibTeX entries
+
+Crossref, checked 2026-11-21. Crossref's author lists for the two Neurophotonics entries are
+incomplete; those are taken from Europe PMC. None of these is in references.bib.
+
+```bibtex
+@misc{makela2026fnirsatlas,
+  author        = {M{\"a}kel{\"a}, Kalle and Ruotsalo, Tuukka},
+  title         = {{fNIRSAtlas}: a large-scale benchmark for functional near-infrared spectroscopy classification},
+  year          = {2026},
+  eprint        = {2611.10082},
+  archivePrefix = {arXiv},
+  doi           = {10.48550/arXiv.2611.10082},
+}
+
+@misc{ning2022attended,
+  author       = {Ning, Matthew and Y{\"u}cel, Meryem A. and von L{\"u}hmann, Alexander and Boas, David A. and Sen, Kamal},
+  title        = {Decoding attended spatial location during complex scene analysis with {fNIRS}},
+  year         = {2022},
+  howpublished = {bioRxiv},
+  doi          = {10.1101/2022.09.06.506821},
+}
+
+@article{esmaelpoor2026cnn,
+  author  = {Esmaelpoor, J. and Mao, D. and Wunderlich, J. and Henshall, K. and Balasubramanian, G. and Fakhry, M. and McKay, C. and Gao, D. X.},
+  title   = {{CNN}-based modeling reveals temporal brain dynamics of auditory intensity processing},
+  journal = {IEEE Transactions on Neural Systems and Rehabilitation Engineering},
+  year    = {2026},
+  volume  = {34},
+  pages   = {3190--3198},
+  doi     = {10.1109/TNSRE.2026.3709314},
+}
+
+@article{akhter2026gripping,
+  author  = {Akhter, Jamila and Nazeer, Hammad and Naseer, Noman},
+  title   = {{fNIRS} dataset of motor hand-gripping activity using the {NIRSport2} system},
+  journal = {Neurophotonics},
+  year    = {2026},
+  volume  = {13},
+  number  = {S3},
+  pages   = {S32604},
+  doi     = {10.1117/1.NPh.13.S3.S32604},
+}
+
+% First names of Zhou and Gao weren't in Crossref or Europe PMC; complete them from the article.
+@article{zhou2026multidistance,
+  author  = {Zhou, S. and Rogers, De'Ja and Boas, David A. and Y{\"u}cel, Meryem A. and Gao, Y.},
+  title   = {Open-access multidistance {fNIRS} dataset generated during ball-squeezing and motion-artifact induction tasks},
+  journal = {Neurophotonics},
+  year    = {2026},
+  volume  = {13},
+  number  = {S3},
+  pages   = {S32606},
+  doi     = {10.1117/1.NPh.13.S3.S32606},
+}
+
+@article{khan2025lowerlimb,
+  author  = {Khan, Haroon and Nazeer, Hammad and Minhas, Hamza Shabbir and Naseer, Noman and Mirtaheri, Peyman},
+  title   = {Open-access {fNIRS} dataset for motor imagery of lower-limb knee and ankle joint tasks},
+  journal = {Frontiers in Robotics and AI},
+  year    = {2025},
+  volume  = {12},
+  pages   = {1695169},
+  doi     = {10.3389/frobt.2025.1695169},
+}
+
+@article{shin2018dataset,
+  author  = {Shin, Jaeyoung and von L{\"u}hmann, Alexander and Kim, Do-Won and Mehnert, Jan and Hwang, Han-Jeong and M{\"u}ller, Klaus-Robert},
+  title   = {Simultaneous acquisition of {EEG} and {NIRS} during cognitive tasks for an open access dataset},
+  journal = {Scientific Data},
+  year    = {2018},
+  volume  = {5},
+  pages   = {180003},
+  doi     = {10.1038/sdata.2018.3},
+}
+```
