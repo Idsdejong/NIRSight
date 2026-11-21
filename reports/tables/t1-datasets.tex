@@ -1,7 +1,7 @@
 % T1, typed. Sources: the 67 events.tsv files of finger-tapping-2025 (order, counts, durations),
 % docs/development/datasets/finger-tapping-2025.md; eps-finger-tapping-2026 sub-01's 5 events.tsv
 % and reports/own-recording-protocol.md; reports/own-recording-protocol-fixed.md (sub-02's design,
-% seed 43584, the shares preceded by a rest, 42 / 88 scored); the records' trial counts
+% 12 cued rests, seed 187996, the shares preceded by a cued rest, 118 / 87 scored); the records' trial counts
 % (finger-schemes-fixed-order/subjects.csv, own-recording-predictable/settings.json).
 % Needs booktabs. Rows end in \tabularnewline because the cells are \raggedright.
 \footnotesize
@@ -14,14 +14,15 @@
 \midrule
 \raggedright Subjects & \raggedright 22 analysed, 6 with good signal, of 24 & \sharedcells{1, one of the authors, recorded twice} \tabularnewline
 \raggedright Device, rate, pairs & \raggedright NIRScout, 3.91\,Hz, 48 & \sharedcells{NIRSport2 through Aurora, 5.09\,Hz, 48, the same montage} \tabularnewline
-\raggedright Trials per run & \raggedright 15 taps (3 per finger), 16 rests & \sharedcells{18 taps (6 thumb, 3 per other finger), 9 cued rests} \tabularnewline
+\raggedright Trials per run & \raggedright 15 taps (3 per finger), 16 rests & \raggedright 18 taps (6 thumb, 3 per other finger), 9 cued rests & \raggedright The same taps, 12 cued rests \tabularnewline
 \raggedright Trial, rest & \raggedright 10\,s, 10\,s & \sharedcells{10\,s, 12--20\,s} \tabularnewline
 \raggedright Runs, split & \raggedright Train run~1, test run~2 & \sharedcells{5, leave one run out} \tabularnewline
 \raggedright Trial order & \raggedright One finger order in all 67 runs; rest and tapping alternate & \raggedright Shuffled; no condition twice in a row & \raggedright Shuffled; at most twice in a row; balanced for the preceding trial \tabularnewline
-\raggedright Before each class & \raggedright A tap before every rest, a rest before every tap & \raggedright A tap before every cued rest; a tap or a cued rest before a tap & \raggedright A rest before 33.3\,\% of rests and 33.0\,\% of taps \tabularnewline
-\raggedright Scored rests / taps & \raggedright 15 / 15 per test run & \sharedcells{42 / 88, five runs pooled} \tabularnewline
+\raggedright Before each class & \raggedright A tap before every rest, a rest before every tap & \raggedright A tap before every cued rest; a cued rest before every late rest; a tap or a cued rest before a tap & \raggedright A cued rest before 60.2\,\% of rests and 56.3\,\% of taps \tabularnewline
+\raggedright Scored rests / taps & \raggedright 15 / 15 per test run & \raggedright 87 / 88, five runs pooled & \raggedright 118 / 87, five runs pooled \tabularnewline
 \bottomrule
 \multicolumn{4}{@{}p{\columnwidth}@{}}{\scriptsize\raggedright Rest in the own recordings is the
-cued rest, and each run's first trial is left out. The predictable-order recording's runs~1 and~2
+cued rest plus the late rest, the last 10\,s of each rest after a cued rest. Each run's first trial
+is left out. The predictable-order recording's runs~1 and~2
 share one order. Two open-access subjects have 14 rests in their test run.} \tabularnewline
 \end{tabular}

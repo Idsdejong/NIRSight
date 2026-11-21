@@ -61,29 +61,31 @@ The scalp coupling index is the correlation of the two wavelengths in the cardia
 
 \begin{plan}{P9}{The own recordings}
 \why{The middle and last rungs of the ladder: the same subject in a predictable and a balanced
-order, so the comparison changes only the order.}
+order, so the comparison changes the order and the cued rests it needs.}
 \contains{One subject, one of the authors; NIRSport2 through Aurora with the same montage; 5 runs
-of 27 trials, 10\,s trials, rests of 12--20\,s. Predictable order: no condition twice in a row, so
-every cued rest follows a tap. Balanced order: repeats allowed, and the seed makes a rest precede
-about a third of every class. Only the order differs. Rest is the cued rest, the only rest with a
-live marker. Bad pairs per run against the subgroup's limit of 2 (the own subject has 2--4 in the
-predictable-order recording, so it doesn't meet the rule). Informed consent.}
-\evidence{T1, R17; own-recording-protocol.md, own-recording-protocol-fixed.md; the records'
+of 18 taps, 10\,s trials, rests of 12--20\,s. Predictable order: 9 cued rests a run, no condition
+twice in a row, so every cued rest follows a tap. Balanced order: 12 cued rests a run, repeats
+allowed. Rest is the cued rest plus the late rest; the program schedules every rest, so a live
+session knows when a late rest starts. A late rest always follows a cued rest, hence the extra
+cued rests: a cued rest precedes 60.2\,\% of the rests and 56.3\,\% of the taps. Bad pairs per run
+against the subgroup's limit of 2 (2--4 in the predictable-order recording). Informed consent.}
+\evidence{T1, R17, M9; own-recording-protocol.md, own-recording-protocol-fixed.md; the records'
 settings.json (bad pairs).}
 \flow{Follows P8. Leads to P10: how every curve is scored.}
-\length{6--7 sentences.}
+\length{8 sentences.}
 \end{plan}
 
 Two recordings of one subject, one of the authors, add jittered timing and then a balanced order
 (Table~\ref{tab:datasets}).
 Both used a NIRSport2 through Aurora, with the open-access dataset's 48-pair motor montage, and
-five runs of 18 taps and 9 cued rests (10\,s of keeping the hand still) each.
-Trials lasted 10\,s, and the rests between them 12--20\,s.
-In the predictable-order recording no condition followed itself, so every cued rest followed a tap.
-In the balanced-order recording a condition could follow itself, and the seed was chosen so that a
-rest precedes about a third of every class.
-Only the order differs between the two, and rest is the cued rest, the only rest a live session
-marks.
+five runs of 18 taps, with 10\,s trials and rests of 12--20\,s between them.
+In the predictable-order recording no condition followed itself, so each of a run's 9 cued rests
+(10\,s of keeping the hand still) followed a tap.
+In the balanced-order recording a condition could follow itself, and a run had 12 cued rests.
+Rest was the cued rest plus the late rest, the last 10\,s of each rest after a cued rest.
+The program schedules every rest, so a live session knows when a late rest starts.
+A late rest always follows a cued rest, so the balanced order needed the extra cued rests.
+With them, a cued rest precedes 60.2\,\% of its rests and 56.3\,\% of its taps. % typed: own-recording-protocol-fixed.md (seed 187996)
 The subject had \predBadPairsMin--\predBadPairsMax\ bad pairs per run in the predictable-order
 recording and \pending{\balBadPairsMin--\balBadPairsMax} in the balanced one, against the
 subgroup's limit of 2.
@@ -117,8 +119,8 @@ onset, therefore measure what the trial order and timing give.
 The program predicts only within trials, so these values come from the same models applied to
 every window of the replay.
 A curve shows a response through its rise, the mean over 1--10\,s minus its level before onset.
-On the predictable-order recording, the matched control scored the cued rest against only the taps
-that follow a tap, so both classes share their previous trial.
+On the predictable-order recording, the matched control scored only the cued rests and the taps
+after a tap, so both classes share their previous trial.
 
 \subsection{Offline-only methods}
 
