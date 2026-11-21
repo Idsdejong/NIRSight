@@ -2,7 +2,8 @@
 against 18 taps per run; trials are grouped by the previous cued trial and the matched control
 keeps the stills and taps after a tap; leaving one run out uses only the design's runs; the bad
 pairs reach the record; the macro names carry the design's prefix; the pooled scores, bootstrap,
-permutations and sign flips are what the record's plan says."""
+permutations and sign flips are what the record's plan says. In the fixed order rest is the
+10 s rest (marker 2), 16 against 15 taps per run, with no late rest, groups or matched control."""
 
 from __future__ import annotations
 
@@ -34,6 +35,7 @@ from tools.experiments.own_recording_schemes import (
     balanced,
     bootstrap_curves,
     check_trials,
+    class_trials,
     class_weights,
     null_curves,
     numbers,
@@ -57,6 +59,7 @@ from tools.training.training import (
 )
 
 PREDICTABLE = Design("01", "pred", (1, 2, 3, 4, 5))
+FIXED = Design("03", "fix", (1, 2, 3), fixed_order=True)
 
 
 def test_the_rest_class_is_the_cued_and_the_late_rest_and_the_finger_schemes_have_none() -> None:
@@ -368,15 +371,16 @@ def _run_with(names: list[str]) -> SimpleNamespace:
 def test_the_count_check_needs_a_late_rest_per_still_and_18_taps() -> None:
     taps = ["thumb"] * 18
     good = _run_with(["still", "rest", "late rest"] * 2 + taps)
+    two, three = Design("01", "pred", (1, 2), 2), Design("01", "pred", (1, 2), 3)
 
-    assert check_trials(good, 2) == {"rest": 4, "tapping": 18}  # type: ignore[arg-type]
+    assert check_trials(good, two) == {"rest": 4, "tapping": 18}  # type: ignore[arg-type]
     with pytest.raises(ValueError, match="expected"):
-        check_trials(good, 3)  # type: ignore[arg-type]
+        check_trials(good, three)  # type: ignore[arg-type]
     with pytest.raises(ValueError, match="expected"):
-        check_trials(_run_with(["still", "rest", "late rest"] * 2 + taps[1:]), 2)  # type: ignore[arg-type]
+        check_trials(_run_with(["still", "rest", "late rest"] * 2 + taps[1:]), two)  # type: ignore[arg-type]
     # Four rests, but three stills and one late rest: not a late rest per still.
     with pytest.raises(ValueError, match="1 late rests"):
-        check_trials(_run_with(["still"] * 3 + ["late rest"] + taps), 2)  # type: ignore[arg-type]
+        check_trials(_run_with(["still"] * 3 + ["late rest"] + taps), two)  # type: ignore[arg-type]
 
 
 @pytest.mark.data
@@ -388,7 +392,7 @@ def test_every_run_of_sub_01_has_9_stills_9_late_rests_and_18_taps(run: int) -> 
     setup = setup_for(SCHEMES_BY_NAME["L1"].classes)
     prepared = LateRestCache().prepared(path, setup)
 
-    assert check_trials(prepared, PREDICTABLE.stills) == {"rest": 18, "tapping": 18}
+    assert check_trials(prepared, PREDICTABLE) == {"rest": 18, "tapping": 18}
     names = [marker.value for marker in prepared.translated_markers]
     assert names.count("still") == 9
     assert names.count("late rest") == 9
@@ -397,3 +401,154 @@ def test_every_run_of_sub_01_has_9_stills_9_late_rests_and_18_taps(run: int) -> 
     # The predictable order: every still follows a tap, unless it is the run's first cued trial.
     assert stills.count(STILL_AFTER_TAP) >= 8
     assert set(stills) <= {STILL_AFTER_TAP, ""}
+
+
+# --- The fixed order --------------------------------------------------------------------------
+
+
+def _fixed_run() -> list[str]:
+    """A fixed-order run's marker names: initial rest, a rest, then thumb to little three times,
+    each followed by a rest, and the final rest."""
+    fingers = ["thumb", "index", "middle", "ring", "little"] * 3
+    return [
+        "initial rest",
+        "rest",
+        *(n for finger in fingers for n in (finger, "rest")),
+        "final rest",
+    ]
+
+
+def test_the_fixed_order_rest_is_marker_2_without_late_rests_or_stills() -> None:
+    schemes = {scheme.name: scheme.classes for scheme in FIXED.schemes}
+
+    assert FIXED.fixed_order and not FIXED.matched
+    assert FIXED.rest_labels == ("rest",)
+    assert list(schemes) == ["L1", "L2b", "L3b", "L3"]
+    l1, l3 = schemes["L1"], schemes["L3"]
+    assert l1.classes[l1.names.index("rest")][1] == ("rest",)
+    assert l1.index_of("rest") == l1.names.index("rest")
+    assert l3.index_of("rest") == 0
+    for name in ("still", "late rest", "initial rest", "final rest"):
+        assert l1.index_of(name) == NO_CLASS
+    assert l1.index_of("thumb") == l1.names.index("tapping")
+    assert "rest" not in schemes["L2b"].names
+    assert schemes["L3b"].names == ("thumb", "index_middle", "ring_little")
+    # The class names stay those of the other designs, so the macros and rows do too.
+    assert {s.name: s.classes.names for s in FIXED.schemes} == {
+        name: scheme.classes.names for name, scheme in SCHEMES_BY_NAME.items()
+    }
+    assert PREDICTABLE.schemes == own.SCHEMES
+    assert type(FIXED.cache()) is own.SignalCache
+    assert isinstance(PREDICTABLE.cache(), LateRestCache)
+
+
+def test_the_fixed_order_check_needs_16_rests_and_15_taps() -> None:
+    names = _fixed_run()
+    assert names.count("rest") == 16
+
+    assert check_trials(_run_with(names), FIXED) == {"rest": 16, "tapping": 15}  # type: ignore[arg-type]
+    with pytest.raises(ValueError, match="expected"):  # a rest missing, as in some open runs
+        check_trials(_run_with(names[:-3] + names[-2:]), FIXED)  # type: ignore[arg-type]
+    with pytest.raises(ValueError, match="expected"):  # a tap missing
+        check_trials(_run_with([n for i, n in enumerate(names) if i != 2]), FIXED)  # type: ignore[arg-type]
+    with pytest.raises(ValueError, match="1 late rests"):
+        check_trials(_run_with([*names, "late rest"]), FIXED)  # type: ignore[arg-type]
+    # The predictable design's check refuses a fixed-order run.
+    with pytest.raises(ValueError, match="expected"):
+        check_trials(_run_with(names), PREDICTABLE)  # type: ignore[arg-type]
+
+
+def test_the_trial_rule_leaves_out_the_first_rest_of_a_fixed_order_run() -> None:
+    times = [0.0, 20.0, *(30.0 + 10.0 * i for i in range(30)), 330.0]
+    markers = tuple(Marker(t, n) for t, n in zip(times, _fixed_run(), strict=True))
+    prepared = SimpleNamespace(translated_markers=markers, baseline=SimpleNamespace(end=20.0))
+
+    kept = own.gradable(prepared, 10.0)  # type: ignore[arg-type]
+
+    counts = class_trials(kept, FIXED.schemes[0].classes)
+    assert counts == {"rest": 15, "tapping": 15}
+    assert kept[0] == Marker(30.0, "thumb")
+
+
+def test_the_fixed_order_has_no_matched_curves_or_macros() -> None:
+    names = [number.name for number in numbers(FIXED)]
+
+    assert FIXED.curves == ("L1", "L2b", "L3b", "L3")
+    assert all(name.startswith("fix") for name in names)
+    assert len(names) == len(set(names))
+    assert not any("Matched" in name for name in names)
+    for name in (
+        "fixLOneBeforeOnsetMean",
+        "fixLOneBeforeOnsetHolmP",
+        "fixLOneObjectiveHolmP",
+        "fixLOnePeakTime",
+        "fixLTwoBDetectableAtFive",
+        "fixLThreeRecallRestCiLow",
+        "fixLThreeBConfusionThumbAsRingLittle",
+        "fixBadPairsMin",
+        "fixBadPairsMax",
+    ):
+        assert name in names
+    # The same names as the predictable record's, less the matched ones.
+    predictable = {n.name.removeprefix("pred") for n in numbers(PREDICTABLE)}
+    assert {n.removeprefix("fix") for n in names} == {n for n in predictable if "Matched" not in n}
+
+
+def test_fixed_order_trials_have_no_groups_and_the_report_no_matched_rows() -> None:
+    fake = SimpleNamespace(
+        configuration="chosen", pooled=_pooled([0, 1], [[0], [1]], [1, 2]), chance=0.5
+    )
+    rows = own.trial_rows({"L1": fake}, FIXED)  # type: ignore[dict-item]
+    with_groups = own.trial_rows({"L1": fake}, PREDICTABLE)  # type: ignore[dict-item]
+
+    assert "group" not in rows[0] and "matched" not in rows[0]
+    assert {k: v for k, v in with_groups[0].items() if k not in ("group", "matched")} == rows[0]
+    assert list(with_groups[0]) == [
+        "configuration", "scheme", "run", "onset_seconds", "marker", "class", "group",
+        "matched", "t_seconds", "predicted", "right",
+    ]  # fmt: skip
+    assert FIXED.rest_settings()["design"] == "fixed order"
+    assert "stills_per_run" not in FIXED.rest_settings()
+    assert "design" not in PREDICTABLE.rest_settings()
+
+
+def test_fixed_order_scoring_gives_every_trial_an_empty_group(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    class Cache(_FakeCache):
+        def prepared(self, path: Path, setup: object) -> SimpleNamespace:
+            markers = (Marker(5.0, "rest"), Marker(10.0, "thumb"), Marker(20.0, "rest"))
+            return SimpleNamespace(translated_markers=markers, baseline=SimpleNamespace(end=0.0))
+
+    def fake_score(predictions, classes, markers, times, within_trial):
+        onsets = np.array([marker.time for marker in markers])
+        return SimpleNamespace(
+            predicted=np.zeros((len(onsets), len(times)), dtype=np.int64),
+            expected=np.array([classes.index_of(m.value) for m in markers]),
+            onsets=onsets,
+        )
+
+    monkeypatch.setattr(own, "fit", lambda *args: None)
+    monkeypatch.setattr(own, "held_out_predictions", lambda model, test, every_window: None)
+    monkeypatch.setattr(own, "score_trials", fake_score)
+    configuration = SimpleNamespace(
+        setup=SimpleNamespace(classes=FIXED.schemes[0].classes), name="c", model="logistic"
+    )
+
+    pooled = own.score_runs(Cache(), configuration, 4.0, FIXED)  # type: ignore[arg-type]
+
+    assert pooled.groups == ("",) * 9
+    assert pooled.expected.tolist() == [0, 1, 0] * 3
+
+
+def test_stills_and_the_fixed_order_exclude_each_other_and_set_the_default_runs() -> None:
+    base = ["--subject", "03", "--prefix", "fix", "--out", "x"]
+
+    design, out = own.parse_arguments([*base, "--fixed-order"])
+    assert design == FIXED
+    assert out == Path("x")
+    assert own.parse_arguments([*base, "--fixed-order", "--runs", "1", "2"])[0].runs == (1, 2)
+    assert own.parse_arguments(base)[0] == Design("03", "fix", (1, 2, 3, 4, 5))
+    assert own.parse_arguments([*base, "--stills", "12"])[0].stills == 12
+    with pytest.raises(SystemExit):
+        own.parse_arguments([*base, "--fixed-order", "--stills", "9"])

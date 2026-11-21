@@ -4,38 +4,50 @@
         --subject 01 --prefix pred --out reports/experiments/data/own-recording-predictable
     PYTHONUTF8=1 uv run python -m tools.experiments.own_recording_schemes \\
         --subject 02 --prefix bal --stills N --out reports/experiments/data/own-recording-balanced
+    PYTHONUTF8=1 uv run python -m tools.experiments.own_recording_schemes \\
+        --subject 03 --prefix fix --fixed-order \\
+        --out reports/experiments/data/own-recording-fixed-order
 
 The first gives ``reports/experiments/own-recording-predictable.md`` (sub-01, the predictable
 order: 9 cued rests per run and no condition twice in a row, so every cued rest follows a tap),
 the second ``reports/experiments/own-recording-balanced.md`` (sub-02, the balanced order: a
 condition may come twice in a row, so a cued rest can follow a cued rest), with N its cued rests
 per run as ``reports/own-recording-protocol-fixed.md`` gives. Both read eps-finger-tapping-2026,
-runs 1–5 unless ``--runs`` names others. Each run is held out once and scored by a model trained
+runs 1–5 unless ``--runs`` names others. The third gives
+``reports/experiments/own-recording-fixed-order.md`` (sub-03, the open-access dataset's fixed
+design: 20 s initial rest, a 10 s rest, then thumb to little three times, each 10 s tap followed
+by a 10 s rest, and a 20 s final rest), runs 1–3 unless ``--runs`` names others; ``--stills``
+and ``--fixed-order`` exclude each other. Each run is held out once and scored by a model trained
 on the other runs, so every trial is tested once; the held-out runs' trials are pooled into one
-curve per scheme.
+curve per scheme. ``Design.fixed_order`` is the one switch between the modes.
 
 - **Rest** is the cued rest ``still`` plus the late rest, the last 10 s of each rest after a
   still, added in memory by ``with_late_rests`` (``LateRestCache``), in training and in the
-  held-out run alike: 2 × ``--stills`` rests against 18 taps per run (``check_trials``).
+  held-out run alike: 2 × ``--stills`` rests against 18 taps per run (``check_trials``). With
+  ``--fixed-order`` it is the 10 s rest (marker 2, ``rest``; classes match marker names, so the
+  marker map's role ``ignore`` doesn't keep it out), without late rests: 16 rests against 15 taps
+  per run.
 - **Schemes**: L1, L2b, L3b and L3 of ``tools/datasets/finger_tapping.py``, their rest class
-  accepting ``still`` and ``late rest`` (``own_scheme``).
+  accepting the design's rest (``own_scheme``).
 - **Configuration**: the sweep's choice ``047b7c4010``, the grid point built on this dataset's
   setup with the baseline from the markers, its logistic regression given
   ``class_weight="balanced"`` (``balanced``).
 - **Scoring**: every window (``within_trial=False``), t = −5 to 10 s; the sweep's trial rule (a
-  trial counts from W_max − ½ s after its run's baseline ends).
+  trial counts from W_max − ½ s after its run's baseline ends; in the fixed order this leaves
+  out each run's first rest).
 - **Statistics** over trials: a bootstrap within class for CIs; permutation of the labels within
   each held-out run for the mean over 1–10 s and the level before onset against chance; a
   per-trial sign flip for the rise. Holm over the four schemes.
 - **Matched control**: the cued rests after a tap with the taps after a tap, the same previous
-  cued trial; late rests and trials after a still are left out.
+  cued trial; late rests and trials after a still are left out. None with ``--fixed-order``:
+  every rest follows a tap and every tap a rest.
 - **Bad pairs**: each run's pairs flagged bad, under the good-signal subgroup's rule
   (``tools/experiments/subjects.py``).
 
-Writes ``settings.json``, ``trials.csv``, ``curves-schemes.csv``, ``groups.csv``,
-``comparisons.csv``, ``recall-L3.csv``, ``confusion-L3b.csv``, ``null.csv``, ``quality.csv`` and
-``numbers.tex`` (through ``paper_numbers``, every name starting with ``--prefix``), and prints the
-record's tables.
+Writes ``settings.json``, ``trials.csv``, ``curves-schemes.csv``, ``groups.csv`` (not with
+``--fixed-order``), ``comparisons.csv``, ``recall-L3.csv``, ``confusion-L3b.csv``, ``null.csv``,
+``quality.csv`` and ``numbers.tex`` (through ``paper_numbers``, every name starting with
+``--prefix``), and prints the record's tables.
 """
 
 from __future__ import annotations
@@ -70,6 +82,7 @@ from tools.experiments.sweep_dataset import pair_count, refined
 from tools.training.train_eps_finger_tapping_2026 import (
     LATE_REST,
     LATE_REST_SECONDS,
+    REST,
     STILL,
     with_late_rests,
 )
@@ -86,6 +99,7 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 # EDIT THESE CONSTANTS
 DATASET = REPO_ROOT / "data" / "bids" / "eps-finger-tapping-2026"
 DEFAULT_RUNS = (1, 2, 3, 4, 5)  # the runs used unless --runs names others
+FIXED_ORDER_RUNS = (1, 2, 3)  # the same with --fixed-order
 SEED = 0  # estimators, the bootstrap and the permutations
 DRAWS = 10_000  # bootstrap draws and permutations each
 CHUNK = 1_000  # draws computed at once
@@ -93,6 +107,7 @@ CHOSEN = "chosen"  # the configuration column's value
 MODEL, POINT_ID = "logistic", "047b7c4010"  # the sweep's overall choice: the grid's model and id
 DEFAULT_STILLS = 9  # cued rests per run unless --stills says otherwise (sub-01's protocol)
 TAPS = 18  # taps per run
+FIXED_ORDER_RESTS, FIXED_ORDER_TAPS = 16, 15  # per run in the fixed order, before the trial rule
 REST_NAME, TAP_NAME = "rest", "tapping"  # L1's class names
 FINGERS = ("thumb", "index", "middle", "ring", "little")
 TIMES = np.arange(-5.0, 11.0)  # scored and reported
@@ -122,12 +137,20 @@ QUALITY_FILE = "quality.csv"
 @dataclass(frozen=True, slots=True)
 class Design:
     """The recording analysed: the subject's label, the prefix of its macro names (letters only),
-    the runs, each held out once, and the cued rests (``still``) per run."""
+    the runs, each held out once, and the cued rests (``still``) per run.
+
+    ``fixed_order`` is the one switch between the two kinds of recording. Off (sub-01, sub-02):
+    rest is the cued rest plus the late rest, and the matched control is scored. On (sub-03,
+    the open-access dataset's fixed design): rest is the 10 s rest (marker 2) between taps,
+    ``stills`` isn't read, and there is no matched control, since every rest follows a tap and
+    every tap a rest.
+    """
 
     subject: str
     prefix: str
     runs: tuple[int, ...]
     stills: int = DEFAULT_STILLS
+    fixed_order: bool = False
 
     def __post_init__(self) -> None:
         if not self.prefix.isascii() or not self.prefix.isalpha():
@@ -144,20 +167,77 @@ class Design:
     def recordings(self) -> tuple[Path, ...]:
         return tuple(recording(run, subject=self.subject) for run in self.runs)
 
+    @property
+    def matched(self) -> bool:
+        """Whether the design has a matched control (and trial groups): not in the fixed order."""
+        return not self.fixed_order
+
+    @property
+    def rest_labels(self) -> tuple[str, ...]:
+        """The marker names of the rest class."""
+        return (REST,) if self.fixed_order else (STILL, LATE_REST)
+
+    @property
+    def schemes(self) -> tuple[LabelScheme, ...]:
+        """L1, L2b, L3b and L3, their rest class accepting ``rest_labels``."""
+        return tuple(own_scheme(scheme, self.rest_labels) for scheme in (L1, L2B, L3B, L3))
+
+    @property
+    def curves(self) -> tuple[str, ...]:
+        """The curves reported: each scheme, with the matched control where there is one."""
+        return CURVES if self.matched else tuple(scheme.name for scheme in self.schemes)
+
+    @property
+    def expected_trials(self) -> dict[str, int]:
+        """A run's L1 trials by class before the trial rule, as the protocol gives."""
+        if self.fixed_order:
+            return {REST_NAME: FIXED_ORDER_RESTS, TAP_NAME: FIXED_ORDER_TAPS}
+        return {REST_NAME: 2 * self.stills, TAP_NAME: TAPS}
+
+    @property
+    def late_rests(self) -> int:
+        """A run's late rests: one per still, none in the fixed order."""
+        return 0 if self.fixed_order else self.stills
+
+    def cache(self) -> SignalCache:
+        """Return the cache the runs are read through: with the late rests unless fixed order."""
+        return SignalCache() if self.fixed_order else LateRestCache()
+
+    def rest_settings(self) -> dict[str, object]:
+        """Return the design's entries of ``settings.json``: what the rest class is."""
+        if self.fixed_order:
+            return {
+                "design": "fixed order",
+                "rest": f"{REST} (marker 2): the 10 s rest before each tap and after the last, "
+                "uncued; no late rests, no stills",
+            }
+        return {
+            "stills_per_run": self.stills,
+            "rest": f"{STILL} + {LATE_REST}: the last {LATE_REST_SECONDS:g} s of each rest after "
+            f"a {STILL}",
+        }
+
+    def describe_trials(self) -> str:
+        """Return a run's trials before the trial rule, in words."""
+        if self.fixed_order:
+            return f"{FIXED_ORDER_RESTS} rests and {FIXED_ORDER_TAPS} taps (fixed order)"
+        return f"{self.stills} stills, {self.stills} late rests and {TAPS} taps"
+
 
 # --- Schemes and the configuration ------------------------------------------------------------
 
 
-def own_scheme(scheme: LabelScheme) -> LabelScheme:
-    """Return ``scheme`` with its rest class accepting the cued rest and the late rest."""
+def own_scheme(scheme: LabelScheme, rest: tuple[str, ...] = (STILL, LATE_REST)) -> LabelScheme:
+    """Return ``scheme`` with its rest class accepting the marker names ``rest``: by default the
+    cued rest and the late rest."""
     classes = tuple(
-        (name, (STILL, LATE_REST) if name == REST_NAME else labels)
-        for name, labels in scheme.classes.classes
+        (name, rest if name == REST_NAME else labels) for name, labels in scheme.classes.classes
     )
     return LabelScheme(scheme.name, Classes(classes))
 
 
-SCHEMES = tuple(own_scheme(scheme) for scheme in (L1, L2B, L3B, L3))
+# The schemes with the cued and the late rest; scheme and class names are the same in each design.
+SCHEMES = Design("01", "own", DEFAULT_RUNS).schemes
 SCHEMES_BY_NAME = {scheme.name: scheme for scheme in SCHEMES}
 WITH_REST = tuple(scheme.name for scheme in SCHEMES if REST_NAME in scheme.classes.names)
 # The curves reported: each scheme, and the matched control of those with rest, after it.
@@ -200,7 +280,8 @@ def configurations(design: Design) -> tuple[dict[str, Configuration], float]:
     point differs from L1's in anything but its classes.
     """
     n_pairs = pair_count(recording(design.runs[0], subject=design.subject))
-    l1 = grid_for(SCHEMES_BY_NAME["L1"], n_pairs)
+    schemes = design.schemes
+    l1 = grid_for(schemes[0], n_pairs)
     every = refined(l1)
     matches = [item for item in every if item.model == MODEL and item.id == POINT_ID]
     if len(matches) != 1:
@@ -208,7 +289,7 @@ def configurations(design: Design) -> tuple[dict[str, Configuration], float]:
     (reference,) = matches
     (spec,) = [item for item in l1.models if item.name == MODEL]
     found: dict[str, Configuration] = {}
-    for scheme in SCHEMES:
+    for scheme in schemes:
         built = grid_for(scheme, n_pairs).configuration(spec, reference.values)
         if built.id != POINT_ID or built.parameters != reference.parameters:
             raise ValueError(f"{scheme.name}: the point gives {built.name}, not {POINT_ID}")
@@ -267,17 +348,19 @@ def class_trials(markers: Sequence[Marker], classes: Classes) -> dict[str, int]:
     return counts
 
 
-def check_trials(prepared: PreparedRun, stills: int) -> dict[str, int]:
+def check_trials(prepared: PreparedRun, design: Design) -> dict[str, int]:
     """Return a prepared run's L1 trials by class, before the trial rule; raise ``ValueError``
-    unless rest (still + late rest) has 2 × ``stills``, of which ``stills`` late rests, and tap
-    18, as the protocol gives."""
-    counts = class_trials(prepared.translated_markers, SCHEMES_BY_NAME["L1"].classes)
+    unless they are the design's ``expected_trials`` with its ``late_rests``, as the protocol
+    gives: rest (still + late rest) 2 × the stills, of which one late rest per still, and tap
+    18; or in the fixed order, rest (marker 2) 16 and tap 15, no late rests."""
+    l1 = design.schemes[0]
+    counts = class_trials(prepared.translated_markers, l1.classes)
     late = sum(marker.value == LATE_REST for marker in prepared.translated_markers)
-    expected = {REST_NAME: 2 * stills, TAP_NAME: TAPS}
-    if counts != expected or late != stills:
+    expected = design.expected_trials
+    if counts != expected or late != design.late_rests:
         raise ValueError(
             f"{prepared.ref.describe()}: {counts} with {late} late rests; expected {expected} "
-            f"with {stills} late rests"
+            f"with {design.late_rests} late rests"
         )
     return counts
 
@@ -430,11 +513,11 @@ def _mean_over_classes(recall: np.ndarray) -> np.ndarray:
 
 
 def score_runs(
-    cache: LateRestCache, configuration: Configuration, longest: float, design: Design
+    cache: SignalCache, configuration: Configuration, longest: float, design: Design
 ) -> Pooled:
     """Return the configuration's trials over the design's held-out runs: each run scored by a
     model fitted on every window with a class of the design's other runs, every window
-    predicted."""
+    predicted. Without a matched control every trial's group is ""."""
     setup = configuration.setup
     classes = setup.classes
     parts = []
@@ -461,8 +544,12 @@ def score_runs(
             TIMES,
             within_trial=False,
         )
-        groups = trial_groups(prepared.translated_markers)
         names = {m.time: m.value for m in prepared.translated_markers}
+        groups = (
+            trial_groups(prepared.translated_markers)
+            if design.matched
+            else dict.fromkeys(names, "")
+        )
         parts.append((held_out, scores, names, groups))
     return Pooled(
         classes,
@@ -681,9 +768,9 @@ def _class_name(classes: Classes, index: int) -> str:
     return "" if index == NO_CLASS else classes.names[index]
 
 
-def trial_rows(results: Mapping[str, CurveResult]) -> list[dict[str, object]]:
+def trial_rows(results: Mapping[str, CurveResult], design: Design) -> list[dict[str, object]]:
     """Return a row per scheme, trial and t: its class, group, whether it is in the matched
-    control, the prediction and whether it is right."""
+    control (both only where the design has one), the prediction and whether it is right."""
     rows = []
     for curve, result in results.items():
         if curve not in SCHEMES_BY_NAME:
@@ -692,23 +779,23 @@ def trial_rows(results: Mapping[str, CurveResult]) -> list[dict[str, object]]:
         for i in range(len(pooled.expected)):
             for j, t in enumerate(TIMES):
                 predicted = int(pooled.predicted[i, j])
-                rows.append(
-                    {
-                        "configuration": result.configuration,
-                        "scheme": curve,
-                        "run": int(pooled.runs[i]),
-                        "onset_seconds": round(float(pooled.onsets[i]), 6),
-                        "marker": pooled.names[i],
-                        "class": _class_name(pooled.classes, int(pooled.expected[i])),
-                        "group": pooled.groups[i],
-                        "matched": "yes" if pooled.groups[i] in MATCHED_GROUPS else "no",
-                        "t_seconds": float(t),
-                        "predicted": _class_name(pooled.classes, predicted),
-                        "right": ""
-                        if predicted == NO_CLASS
-                        else int(predicted == pooled.expected[i]),
-                    }
+                row: dict[str, object] = {
+                    "configuration": result.configuration,
+                    "scheme": curve,
+                    "run": int(pooled.runs[i]),
+                    "onset_seconds": round(float(pooled.onsets[i]), 6),
+                    "marker": pooled.names[i],
+                    "class": _class_name(pooled.classes, int(pooled.expected[i])),
+                }
+                if design.matched:
+                    row["group"] = pooled.groups[i]
+                    row["matched"] = "yes" if pooled.groups[i] in MATCHED_GROUPS else "no"
+                row.update(
+                    t_seconds=float(t),
+                    predicted=_class_name(pooled.classes, predicted),
+                    right="" if predicted == NO_CLASS else int(predicted == pooled.expected[i]),
                 )
+                rows.append(row)
     return rows
 
 
@@ -907,7 +994,7 @@ def numbers(design: Design) -> list[NamedNumber]:
     L3's recall, L3b's confusion and the bad pairs."""
     p = design.prefix
     found = []
-    for curve in CURVES:
+    for curve in design.curves:
         for quantity in QUANTITIES:
             stem = f"{p}{CURVE_WORDS[curve]}{QUANTITY_WORDS[quantity]}"
             where = {"configuration": CHOSEN, "curve": curve, "quantity": quantity}
@@ -933,7 +1020,7 @@ def numbers(design: Design) -> list[NamedNumber]:
                             number_format=P_FORMAT,
                         )
                     )
-    for curve in CURVES:
+    for curve in design.curves:
         for quantity, word in (("objective", "Objective"), (f"at_{NULL_AT_SECONDS:g}s", "AtFive")):
             where = {"configuration": CHOSEN, "curve": curve, "quantity": quantity}
             found.append(
@@ -984,6 +1071,7 @@ def _p(value: object) -> str:
 
 
 def report(
+    curve_names: Sequence[str],
     comparisons: Sequence[Mapping[str, object]],
     curves: Sequence[Mapping[str, object]],
     groups: Sequence[Mapping[str, object]],
@@ -992,7 +1080,8 @@ def report(
     confusion: Sequence[Mapping[str, object]],
     quality: Sequence[Mapping[str, object]],
 ) -> str:
-    """Return the record's tables as Markdown."""
+    """Return the record's tables as Markdown for ``curve_names``; the groups' table only when
+    there are ``groups``."""
     by = {(r["curve"], r["quantity"]): r for r in comparisons}
     columns = ("before_onset", "at_0s", "objective", "rise", "at_3s", "at_6s")
     lines = [
@@ -1002,7 +1091,8 @@ def report(
         "t = 3 s | t = 6 s | Peak (time) |",
         "|---|---:|---|---|---|---|---|---|---|",
     ]
-    for curve in CURVES:
+    matched = bool(groups)  # groups exist only with a matched control
+    for curve in curve_names:
         cells = []
         for quantity in columns:
             row = by[curve, quantity]
@@ -1019,13 +1109,13 @@ def report(
         lines.append(f"| {curve} | {chance:.3f} | " + " | ".join(cells) + " |")
     lines += [
         "",
-        "Tests: (a), (b) permutation within run; (c) sign flip; Holm over the four schemes "
-        "(matched curves uncorrected):",
+        "Tests: (a), (b) permutation within run; (c) sign flip; Holm over the four schemes"
+        + (" (matched curves uncorrected):" if matched else ":"),
         "",
         "| Curve | (a) mean over 1–10 s vs chance | (b) before onset vs chance | (c) rise vs 0 |",
         "|---|---|---|---|",
     ]
-    for curve in CURVES:
+    for curve in curve_names:
         cells = []
         for quantity in FAMILY_TESTS:
             row = by[curve, quantity]
@@ -1041,22 +1131,11 @@ def report(
         "| Curve | " + " | ".join(f"{t:g} s" for t in shown) + " |",
         "|---|" + "---:|" * len(shown),
     ]
-    for curve in CURVES:
+    for curve in curve_names:
         cells = [f"{float(values[curve, t]['balanced_accuracy']):.3f}" for t in shown]
         lines.append(f"| {curve} | " + " | ".join(cells) + " |")
-    at = (-3.0, 0.0, 3.0, 6.0, 9.0)
-    shares = {(r["group"], r["t_seconds"]): r for r in groups}
-    lines += [
-        "",
-        "L1 groups: share right (all and matched: balanced accuracy):",
-        "",
-        "| Group | Trials | " + " | ".join(f"{t:g} s" for t in at) + " |",
-        "|---|---:|" + "---:|" * len(at),
-    ]
-    for name in dict.fromkeys(r["group"] for r in groups):
-        trials = max(int(shares[name, t]["trials"]) for t in TIMES)
-        cells = [f"{float(shares[name, t]['right']):.2f}" for t in at]
-        lines.append(f"| {name} | {trials} | " + " | ".join(cells) + " |")
+    if groups:
+        lines += group_table(groups)
     lines += [
         "",
         "Smallest detectable accuracy (95th percentile of the permutation null):",
@@ -1064,7 +1143,7 @@ def report(
         "| Curve | Chance | Mean over 1–10 s | t = 5 s |",
         "|---|---:|---:|---:|",
     ]
-    for curve in CURVES:
+    for curve in curve_names:
         of = {r["quantity"]: r for r in nulls if r["curve"] == curve}
         lines.append(
             f"| {curve} | {float(of['objective']['chance']):.3f} | "
@@ -1096,34 +1175,69 @@ def report(
     return "\n".join(lines)
 
 
+def group_table(groups: Sequence[Mapping[str, object]]) -> list[str]:
+    """Return the lines of L1's groups' table."""
+    at = (-3.0, 0.0, 3.0, 6.0, 9.0)
+    shares = {(r["group"], r["t_seconds"]): r for r in groups}
+    lines = [
+        "",
+        "L1 groups: share right (all and matched: balanced accuracy):",
+        "",
+        "| Group | Trials | " + " | ".join(f"{t:g} s" for t in at) + " |",
+        "|---|---:|" + "---:|" * len(at),
+    ]
+    for name in dict.fromkeys(r["group"] for r in groups):
+        trials = max(int(shares[name, t]["trials"]) for t in TIMES)
+        cells = [f"{float(shares[name, t]['right']):.2f}" for t in at]
+        lines.append(f"| {name} | {trials} | " + " | ".join(cells) + " |")
+    return lines
+
+
 # --- Main -------------------------------------------------------------------------------------
+
+
+def parse_arguments(arguments: Sequence[str] | None = None) -> tuple[Design, Path]:
+    """Return the design and the output folder the command line names. ``--stills`` and
+    ``--fixed-order`` exclude each other; the runs default to 1–5, or 1–3 in the fixed order."""
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--subject", required=True, help="the subject's label, as 01")
+    parser.add_argument("--prefix", required=True, help="the macro names' prefix: pred, bal or fix")
+    parser.add_argument(
+        "--runs", type=int, nargs="+", help="default: 1 2 3 4 5, or 1 2 3 with --fixed-order"
+    )
+    design = parser.add_mutually_exclusive_group()
+    design.add_argument("--stills", type=int, default=DEFAULT_STILLS, help="the cued rests per run")
+    design.add_argument(
+        "--fixed-order",
+        action="store_true",
+        help="the open-access dataset's fixed design: rest is marker 2, no matched control",
+    )
+    parser.add_argument("--out", required=True, type=Path)
+    options = parser.parse_args(arguments)
+    runs = options.runs or (FIXED_ORDER_RUNS if options.fixed_order else DEFAULT_RUNS)
+    found = Design(
+        options.subject, options.prefix, tuple(runs), options.stills, options.fixed_order
+    )
+    return found, options.out
 
 
 def main(arguments: Sequence[str] | None = None) -> int:
     """Score the schemes leaving one run out under the sweep's choice; write and print the
     record."""
-    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--subject", required=True, help="the subject's label, as 01")
-    parser.add_argument("--prefix", required=True, help="the macro names' prefix: pred or bal")
-    parser.add_argument("--runs", type=int, nargs="+", default=list(DEFAULT_RUNS))
-    parser.add_argument("--stills", type=int, default=DEFAULT_STILLS, help="the cued rests per run")
-    parser.add_argument("--out", required=True, type=Path)
-    options = parser.parse_args(arguments)
-    design = Design(options.subject, options.prefix, tuple(options.runs), options.stills)
-    out = options.out
+    design, out = parse_arguments(arguments)
     if out.exists() and any(out.iterdir()):
         raise FileExistsError(f"{out} isn't empty; a record is never overwritten")
     state = tree_state(REPO_ROOT)  # before the run: what it writes must not count
     found, longest = configurations(design)
-    cache = LateRestCache()
+    cache = design.cache()
     l1_setup = found["L1"].setup
     trials_per_run = {
-        str(run): check_trials(cache.prepared(path, l1_setup), design.stills)
+        str(run): check_trials(cache.prepared(path, l1_setup), design)
         for run, path in zip(design.runs, design.recordings(), strict=True)
     }
     print(
-        f"{DATASET.name} sub-{design.subject}: {design.stills} stills, {design.stills} late rests "
-        f"and {TAPS} taps in each of runs {design.runs}"
+        f"{DATASET.name} sub-{design.subject}: {design.describe_trials()} in each of runs "
+        f"{design.runs}"
     )
     inclusion = bad_pairs(design)
     quality = quality_rows(design, inclusion)
@@ -1133,20 +1247,21 @@ def main(arguments: Sequence[str] | None = None) -> int:
         print(f"{scheme}: {item.name}", flush=True)
         pooled = score_runs(cache, item, longest, design)
         results[scheme] = analyse(scheme, CHOSEN, pooled, tested=True)
-        if scheme in WITH_REST:
+        if design.matched and scheme in WITH_REST:
             name = f"{scheme} {MATCHED}"
             results[name] = analyse(name, CHOSEN, pooled.matched(), tested=True)
-    results = {curve: results[curve] for curve in CURVES}
+    results = {curve: results[curve] for curve in design.curves}
     comparisons = comparison_rows(results)
     curves = curve_rows(results)
-    groups = group_rows(results)
+    groups = group_rows(results) if design.matched else []
     nulls = null_rows(results)
     recall = recall_rows(results)
     confusion = confusion_rows(results)
     out.mkdir(parents=True, exist_ok=True)
-    write_csv(out / TRIALS_FILE, trial_rows(results))
+    write_csv(out / TRIALS_FILE, trial_rows(results, design))
     write_csv(out / CURVES_FILE, curves)
-    write_csv(out / GROUPS_FILE, groups)
+    if groups:
+        write_csv(out / GROUPS_FILE, groups)
     write_csv(out / COMPARISONS_FILE, comparisons)
     write_csv(out / RECALL_FILE, recall)
     write_csv(out / CONFUSION_FILE, confusion)
@@ -1160,9 +1275,7 @@ def main(arguments: Sequence[str] | None = None) -> int:
         "runs": list(design.runs),
         "recordings": [path.name for path in design.recordings()],
         "split": "leave one run out: each run scored by a model fitted on the other runs",
-        "stills_per_run": design.stills,
-        "rest": f"{STILL} + {LATE_REST}: the last {LATE_REST_SECONDS:g} s of each rest after a "
-        f"{STILL}",
+        **design.rest_settings(),
         "trials_per_run_before_the_rule": trials_per_run,
         "bad_pairs": quality_settings(design, inclusion),
         "configurations": [
@@ -1194,9 +1307,12 @@ def main(arguments: Sequence[str] | None = None) -> int:
                     strict=True,
                 )
             }
-            for curve in CURVES
+            for curve in design.curves
         },
-        "groups": {group: int(sum(g == group for g in l1.groups)) for group in GROUPS},
+    }
+    if design.matched:
+        settings["groups"] = {group: int(sum(g == group for g in l1.groups)) for group in GROUPS}
+    settings |= {
         "objective_seconds": list(OBJECTIVE_SECONDS),
         "before_onset_seconds": list(BEFORE_SECONDS),
         "peak_seconds": list(PEAK_SECONDS),
@@ -1208,7 +1324,7 @@ def main(arguments: Sequence[str] | None = None) -> int:
     }
     (out / "settings.json").write_text(json.dumps(settings, indent=2) + "\n", encoding="utf-8")
     write_numbers(out / "numbers.tex", out, numbers(design))
-    print(report(comparisons, curves, groups, nulls, recall, confusion, quality))
+    print(report(design.curves, comparisons, curves, groups, nulls, recall, confusion, quality))
     print(f"Written to {out}")
     return 0
 
