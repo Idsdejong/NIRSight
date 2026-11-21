@@ -1,0 +1,113 @@
+configuration,group,t_seconds,right,trials
+chosen,still after tap,-5.0,0.8333333333333334,42
+chosen,still after tap,-4.0,0.7380952380952381,42
+chosen,still after tap,-3.0,0.7619047619047619,42
+chosen,still after tap,-2.0,0.8095238095238095,42
+chosen,still after tap,-1.0,0.8809523809523809,42
+chosen,still after tap,0.0,0.8095238095238095,42
+chosen,still after tap,1.0,0.6904761904761905,42
+chosen,still after tap,2.0,0.6666666666666666,42
+chosen,still after tap,3.0,0.6666666666666666,42
+chosen,still after tap,4.0,0.5952380952380952,42
+chosen,still after tap,5.0,0.6190476190476191,42
+chosen,still after tap,6.0,0.5714285714285714,42
+chosen,still after tap,7.0,0.5714285714285714,42
+chosen,still after tap,8.0,0.6666666666666666,42
+chosen,still after tap,9.0,0.6904761904761905,42
+chosen,still after tap,10.0,0.6428571428571429,42
+chosen,still after still,-5.0,nan,0
+chosen,still after still,-4.0,nan,0
+chosen,still after still,-3.0,nan,0
+chosen,still after still,-2.0,nan,0
+chosen,still after still,-1.0,nan,0
+chosen,still after still,0.0,nan,0
+chosen,still after still,1.0,nan,0
+chosen,still after still,2.0,nan,0
+chosen,still after still,3.0,nan,0
+chosen,still after still,4.0,nan,0
+chosen,still after still,5.0,nan,0
+chosen,still after still,6.0,nan,0
+chosen,still after still,7.0,nan,0
+chosen,still after still,8.0,nan,0
+chosen,still after still,9.0,nan,0
+chosen,still after still,10.0,nan,0
+chosen,late rest,-5.0,0.6666666666666666,45
+chosen,late rest,-4.0,0.6666666666666666,45
+chosen,late rest,-3.0,0.6222222222222222,45
+chosen,late rest,-2.0,0.5777777777777777,45
+chosen,late rest,-1.0,0.6,45
+chosen,late rest,0.0,0.6666666666666666,45
+chosen,late rest,1.0,0.7111111111111111,45
+chosen,late rest,2.0,0.7111111111111111,45
+chosen,late rest,3.0,0.7111111111111111,45
+chosen,late rest,4.0,0.6444444444444445,45
+chosen,late rest,5.0,0.7111111111111111,45
+chosen,late rest,6.0,0.7111111111111111,45
+chosen,late rest,7.0,0.7333333333333333,45
+chosen,late rest,8.0,0.7111111111111111,45
+chosen,late rest,9.0,0.6222222222222222,45
+chosen,late rest,10.0,0.5777777777777777,45
+chosen,tap after tap,-5.0,0.29545454545454547,44
+chosen,tap after tap,-4.0,0.3409090909090909,44
+chosen,tap after tap,-3.0,0.4772727272727273,44
+chosen,tap after tap,-2.0,0.4090909090909091,44
+chosen,tap after tap,-1.0,0.3409090909090909,44
+chosen,tap after tap,0.0,0.4090909090909091,44
+chosen,tap after tap,1.0,0.4090909090909091,44
+chosen,tap after tap,2.0,0.3181818181818182,44
+chosen,tap after tap,3.0,0.36363636363636365,44
+chosen,tap after tap,4.0,0.4772727272727273,44
+chosen,tap after tap,5.0,0.5909090909090909,44
+chosen,tap after tap,6.0,0.6818181818181818,44
+chosen,tap after tap,7.0,0.6363636363636364,44
+chosen,tap after tap,8.0,0.6590909090909091,44
+chosen,tap after tap,9.0,0.6363636363636364,44
+chosen,tap after tap,10.0,0.6136363636363636,44
+chosen,tap after still,-5.0,0.29545454545454547,44
+chosen,tap after still,-4.0,0.29545454545454547,44
+chosen,tap after still,-3.0,0.25,44
+chosen,tap after still,-2.0,0.2727272727272727,44
+chosen,tap after still,-1.0,0.36363636363636365,44
+chosen,tap after still,0.0,0.4090909090909091,44
+chosen,tap after still,1.0,0.45454545454545453,44
+chosen,tap after still,2.0,0.4318181818181818,44
+chosen,tap after still,3.0,0.4318181818181818,44
+chosen,tap after still,4.0,0.5681818181818182,44
+chosen,tap after still,5.0,0.6136363636363636,44
+chosen,tap after still,6.0,0.7045454545454546,44
+chosen,tap after still,7.0,0.8181818181818182,44
+chosen,tap after still,8.0,0.8409090909090909,44
+chosen,tap after still,9.0,0.8863636363636364,44
+chosen,tap after still,10.0,0.8409090909090909,44
+chosen,all,-5.0,0.5212904911180773,175
+chosen,all,-4.0,0.5096656217345873,175
+chosen,all,-3.0,0.5266457680250785,175
+chosen,all,-2.0,0.515282131661442,175
+chosen,all,-1.0,0.5439524555903866,175
+chosen,all,0.0,0.5723615464994776,175
+chosen,all,1.0,0.5664838035527691,175
+chosen,all,2.0,0.5323275862068966,175
+chosen,all,3.0,0.5436912225705329,175
+chosen,all,4.0,0.5717084639498433,175
+chosen,all,5.0,0.634469696969697,175
+chosen,all,6.0,0.6684299895506792,175
+chosen,all,7.0,0.6912225705329154,175
+chosen,all,8.0,0.7198275862068966,175
+chosen,all,9.0,0.70826802507837,175
+chosen,all,10.0,0.668234064785789,175
+chosen,matched,-5.0,0.5643939393939394,86
+chosen,matched,-4.0,0.5395021645021645,86
+chosen,matched,-3.0,0.6195887445887446,86
+chosen,matched,-2.0,0.6093073593073594,86
+chosen,matched,-1.0,0.6109307359307359,86
+chosen,matched,0.0,0.6093073593073594,86
+chosen,matched,1.0,0.5497835497835498,86
+chosen,matched,2.0,0.49242424242424243,86
+chosen,matched,3.0,0.5151515151515151,86
+chosen,matched,4.0,0.5362554112554112,86
+chosen,matched,5.0,0.604978354978355,86
+chosen,matched,6.0,0.6266233766233766,86
+chosen,matched,7.0,0.6038961038961039,86
+chosen,matched,8.0,0.6628787878787878,86
+chosen,matched,9.0,0.6634199134199135,86
+chosen,matched,10.0,0.6282467532467533,86
