@@ -134,7 +134,7 @@ this order:
 | 3 | Prose: Sections II → III → IV → V → I → abstract, against the macros; A/B through `\AorB` | Done |
 | 4 | Both versions at 5 pages plus references; verification; evidence map, records index, memory | Done: the body ends on page 5 in both builds (A has 5 pages, B 6) |
 | 4b | The fixed-order recording added (2026-11-21): designs in `stimulus.json`, the protocol, both record plans, the tool's `--fixed-order`, the `\fix…` stand-ins, Table I's fourth column, Fig. 3b's fourth line, Table II's row, P9, P15 and P21 | Done: the body ends on page 5 in the A, B and N builds (each 6 pages with the references) |
-| 5 | After the recording: the checklist below | Open |
+| 5 | After the recording: the checklist below | Done through step 10 on 2026-11-24 (outcome B, fixed order R; predictable order in a text-only Appendix); steps 11–12 open |
 
 ## Finishing after the recording
 
@@ -159,7 +159,8 @@ Run from the repository root unless a step says otherwise.
      and `PYTHONUTF8=1 uv run python -m tools.experiments.own_recording_schemes --subject 03 --prefix fix --fixed-order --runs 1 2 3 4 --out reports/experiments/data/own-recording-fixed-order`
      (the tool's default in the fixed order is runs 1–3; four were recorded on purpose).
    - Check each `settings.json`: `"dirty": false`, the subject, prefix and runs, the bad-pair
-     counts. Copy the data folders into the main tree and commit them; remove the junction
+     counts. Run them one at a time, moving the first output folder out of the worktree before
+     the second, or the second writes `"dirty": true`. Copy the data folders into the main tree and commit them; remove the junction
      (`rmdir data`) and then the worktree.
 5. **Write both records' Results** from their tables: the balanced outcome (A or B), whether
    the fixed order's pattern reproduces, and the bad-pair counts.

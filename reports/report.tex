@@ -50,7 +50,7 @@
 \newcommand{\todo}[1]{\hl{[TO DO: #1]}}
 
 % The experiments' numbers, generated from their records' data (never typed by hand)
-\newif\ifsessionpending \sessionpendingtrue  % false only for the submission build
+\newif\ifsessionpending \sessionpendingfalse  % false only for the submission build
 \input{experiments/data/rq4-sweep-finger-tapping/numbers.tex}
 \input{experiments/data/offline-regimes-rest-vs-tap/numbers.tex}
 \input{experiments/data/finger-schemes-fixed-order/numbers.tex}
@@ -172,6 +172,8 @@ fNIRS, brain--computer interface, real-time, causal processing, cross-validation
 \input{sections/results}
 
 \input{sections/discussion}
+
+\input{sections/appendix}
 
 \label{body-end}
 \bibliographystyle{IEEEtran}

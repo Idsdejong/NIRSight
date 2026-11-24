@@ -55,13 +55,10 @@ A fixed alternation (Fig.~\ref{fig:designs}a) cannot separate the current respon
 previous one, because the two arrive together at every onset.
 fNIRS is more exposed to this than EEG, since its response peaks seconds after onset and fades into
 the next trial.
-On the open-access dataset much of rest vs tap's climb happens before onset, and on the
-predictable-order recording its rise vanishes under the matched control, although the timing there
-was jittered.
-\AorB{With the order balanced, rest vs tap rose above its level before onset, so in this subject the
-response to the current trial is decodable once the order no longer helps.}{With the order balanced,
-rest vs tap did not rise, so in this subject no response to the current trial was decodable once the
-order no longer helped.}
+On the open-access dataset much of rest vs tap's climb happens before onset, and the own subject
+shows the same pattern in the fixed design.
+In the same subject and session, a balanced order removes it, and what remains after onset is
+smaller and later, with a rise that does not pass correction.
 This likely holds for any design in which the class of the preceding trial predicts the next one,
 whatever its timing.
 
@@ -101,12 +98,10 @@ separate absent information from too few trials.}
 \length{5--6 sentences.}
 \end{plan}
 
-The own recordings come from one subject, whose device differs from the open-access dataset's,
-and the fixed-order runs came last in their session.
-The predictable-order record was pre-specified but run on data already seen, and its runs 1 and 2
-share one order.
-In an exploratory GLM of that recording, the cued rest evokes about half a tap's HbR response, so % typed: R18 (exploratory GLM)
-it is not a null condition.
+The fixed and balanced designs were compared in one subject, whose device differs from the
+open-access dataset's, and the fixed-order runs came last in their session.
+In an exploratory GLM of the predictable-order recording, the cued rest evokes about half a tap's % typed: R18 (exploratory GLM)
+HbR response, so it is not a null condition.
 No short channels (pairs that sample only the scalp) were used, so task-locked systemic physiology
 can mimic or mask the response~\cite{tachtsidis2016false}.
 The own recordings' split is not in time order, test sets are small, and the configuration was
@@ -128,11 +123,9 @@ subjects in a balanced order.}
 Under causal replay that equals live processing, rest vs tap on the open-access dataset reaches
 \pct{\regimesCausalAllObjectiveMean} over 1--10\,s, against \pct{\regimesBothAllObjectiveMean}
 with both offline-only methods.
-Much of that causal score is already there before onset, and on the predictable-order recording
-the trial order explains its rise.
-\AorB{With a balanced order, rest vs tap rises in this subject, so a response to the current trial
-survives online processing and a balanced order there.}{With a balanced order, rest vs tap does not
-rise in this subject, so no response to the current trial survives both online processing and a
-balanced order there.}
+Much of that causal score is already there before onset, in the open-access dataset and in the
+own subject's fixed design alike.
+With a balanced order, the own subject's rest vs tap is above chance after onset and peaks late,
+but its rise above the level before onset does not pass correction.
 The sweep found nothing beyond the default configuration.
 More subjects in a balanced order, with randomised timing, would show how far this holds.

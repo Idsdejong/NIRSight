@@ -6,10 +6,11 @@
 \why{The only part most readers see. It must carry both points and their headline numbers.}
 \contains{The problem: BCIs must decide causally, but published accuracies come from offline
 analyses. The two points. The method: a pipeline whose replay equals live processing, on the
-open-access dataset and two recordings of one subject with jittered timing, one in a predictable
-and one in a balanced order. Random k-fold 67.3 $\to$ 89.5\,\%, a step before any response;
+open-access dataset and one further subject in the fixed design and a balanced order (the
+predictable order is in the Appendix). Random k-fold 67.3 $\to$ 89.5\,\%, a step before any response;
 zero-phase moves the peak from 5 to 4\,s. The fixed design: 31.1\,\% before onset, 49.2\,\% at
-onset. The predictable order: the rise vanishes under the matched control (from its record). The balanced order: the A or B sentence. The sweep
+onset, and the further subject's level before onset. The balanced order: outcome B (at chance
+before onset, above chance after, rise not past Holm). The sweep
 in one clause. The take-away.}
 \evidence{C1--C4, R7, R13, R14, R15, R16; every number a macro.}
 \flow{Written last, from the finished Results.}
@@ -22,18 +23,17 @@ This study measures how much of such an accuracy comes from offline-only methods
 data, and from a trial order and timing that a model can learn.
 A pipeline whose replay equals live processing was run on an open-access dataset (22 subjects,
 fixed order and timing).
-It also ran on two recordings of one subject with jittered timing, one in a predictable and one in
-a balanced order.
+It also ran on an own subject, recorded in one session in the fixed design and in a balanced
+order with jittered timing.
 On the open-access dataset, random $k$-fold raised rest vs tap from
 \pct{\regimesCausalAllObjectiveMean} to \pct{\regimesKFoldAllObjectiveMean} over 1--10\,s, as a
 step before any response, and zero-phase filtering moved the peak from \curveCausalAllPeakTime\ to
 \curveZeroPhaseAllPeakTime\,s.
 Under causal replay, the fixed design gave \pct{\curveCausalAllBeforeOnset} before onset and
-\pct{\curveCausalAllAtZero} at onset.
-On the predictable-order recording, rest vs tap rose from \pct{\predLOneBeforeOnsetMean} to
-\pct{\predLOneObjectiveMean}, but not when both classes followed a tap.
-\AorB{In the balanced order, it rose by \pending{\pctn{\balLOneRiseMean}} percentage points above its
-level before onset.}{In the balanced order, it did not rise above its level before onset.}
+\pct{\curveCausalAllAtZero} at onset, and \pct{\fixLOneBeforeOnsetMean} before onset in the own
+subject.
+In the balanced order, rest vs tap was at \pct{\balLOneBeforeOnsetMean} before onset and
+\pct{\balLOneObjectiveMean} over 1--10\,s, but its rise did not pass Holm correction.
 A configuration chosen from 1256 scored no higher than the default.
 Online fNIRS accuracy is best reported from causal, held-out evaluation, with the level before
 onset, the value at onset and the time to peak.

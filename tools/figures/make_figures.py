@@ -714,8 +714,6 @@ T2_REGIMES = (
 )
 T2_OWN = (
     ("Fixed order", "fixLOne", True),
-    ("Predictable order", "predLOne", False),
-    ("Matched control", "predLOneMatched", False),
     ("Balanced order", "balLOne", True),
 )
 
@@ -1142,17 +1140,7 @@ def draw_f2(
         ),
         Line(groups[("Causal", "All")], "open-access", FT_COLOUR, 1.5, band=True, zorder=7),
         Line(groups[("Causal", "Good")], "good-signal", FT_COLOUR, 0.6, zorder=3),
-        Line(predictable["L1"], "predictable", OWN_COLOUR, 1.1, marker="o", band=True, zorder=6),
-        Line(
-            predictable["L1 matched"],
-            "matched",
-            OWN_COLOUR,
-            1.0,
-            DASHED,
-            marker="s",
-            open_marker=True,
-            zorder=4,
-        ),
+        # The predictable-order recording is reported in the appendix, in text only (24 Nov)
     ]
     draw_lines(left, methods)
     draw_lines(right, orders)

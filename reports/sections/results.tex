@@ -87,10 +87,7 @@ In the own subject, the fixed-order recording scores \pending{\pct{\fixLOneBefor
 before onset (Holm-corrected \pending{\pval{\fixLOneBeforeOnsetHolmP}} against chance) and
 \pending{\pct{\fixLOneAtZeroMean}} at onset, and peaks at \pending{\pct{\fixLOnePeakMean}} at
 \pending{\fixLOnePeakTime}\,s.
-\RorN{The pattern before onset therefore does not depend on the open-access dataset or its
-device.}{This subject therefore
-does not show the pattern before onset\ifdim\fixLOneObjectiveHolmP pt<0.05pt\else, and its
-fixed-order runs carry too little signal to be read\fi.}
+The pattern before onset therefore does not depend on the open-access dataset or its device.
 Thumb vs other is already at \pct{\curveThumbAllAtZero} at onset, and neither finger scheme rises
 above its level before onset (Holm-corrected \pval{\fingersLTwoBAllRiseHolmP} and
 \pval{\fingersLThreeBAllRiseHolmP}).
@@ -112,34 +109,18 @@ and bad-pair counts; no causal wording (device, split, training size and n diffe
 \length{6--7 sentences; A and B within a line of each other.}
 \end{plan}
 
-\todo{Move this predictable-order result to the appendix, in text only (its line leaves Fig. 3b), and keep one
-sentence here: with jittered pauses, rest vs tap rises but its matched control does not, so the
-order, not the fixed timing, gives the class away. The balanced-order and fixed-order results are
-then from the second subject.}
-On the predictable-order recording, rest vs tap rises in this subject from
-\pct{\predLOneBeforeOnsetMean} before onset to \pct{\predLOneObjectiveMean} over 1--10\,s
-(\pp{\predLOneRiseMean}; 95\,\% CI \pp{\predLOneRiseCiLow} to \pp{\predLOneRiseCiHigh};
-Holm-corrected \pval{\predLOneRiseHolmP}; Fig.~\ref{fig:time}b).
-The matched control, whose classes share their previous trial (Fig.~\ref{fig:designs}b), starts at
-\pct{\predLOneMatchedBeforeOnsetMean} and does not rise (\pp{\predLOneMatchedRiseMean}; 95\,\% CI
-\pp{\predLOneMatchedRiseCiLow} to \pp{\predLOneMatchedRiseCiHigh}), so in this design the trial
-order explains the rise.
-\AorB{On the balanced-order recording, rest vs tap rises from \pending{\pct{\balLOneBeforeOnsetMean}}
-before onset (Holm-corrected \pending{\pval{\balLOneBeforeOnsetHolmP}} against chance) by
-\pending{\pp{\balLOneRiseMean}} (95\,\% CI \pending{\pp{\balLOneRiseCiLow}} to
-\pending{\pp{\balLOneRiseCiHigh}}; Holm-corrected \pending{\pval{\balLOneRiseHolmP}}), and peaks at
-\pending{\balLOnePeakTime}\,s, against \curveCausalAllPeakTime\,s on the fixed
-cycle.}{On the balanced-order recording, rest vs tap starts from
-\pending{\pct{\balLOneBeforeOnsetMean}} before onset (Holm-corrected
-\pending{\pval{\balLOneBeforeOnsetHolmP}} against chance) and does not rise above it in this subject
-(\pending{\pp{\balLOneRiseMean}}; 95\,\% CI \pending{\pp{\balLOneRiseCiLow}} to
-\pending{\pp{\balLOneRiseCiHigh}}; Holm-corrected \pending{\pval{\balLOneRiseHolmP}}), and its
-cued rest evokes about half a tap's response (Section~\ref{sec:discussion}).}
-Beside the good-signal subgroup, which allows 2 bad pairs per run against the own subject's
-\predBadPairsMin--\predBadPairsMax, the own subject peaks lower, at \pct{\predLOnePeakMean} in the
-predictable and \pending{\pct{\balLOnePeakMean}} in the balanced order, against
-\pct{\curveCausalGoodPeak}.
-Device, split, training size and $n$ differ, so this side-by-side is descriptive.
+On the balanced-order recording, the own subject's rest vs tap is at
+\pct{\balLOneBeforeOnsetMean} before onset (Holm-corrected \pval{\balLOneBeforeOnsetHolmP} against
+chance), against \pct{\fixLOneBeforeOnsetMean} in the fixed order (Fig.~\ref{fig:time}b).
+Over 1--10\,s it scores \pct{\balLOneObjectiveMean} (95\,\% CI \pct{\balLOneObjectiveCiLow} to
+\pct{\balLOneObjectiveCiHigh}; Holm-corrected \pval{\balLOneObjectiveHolmP} against chance), and it
+peaks late, at \pct{\balLOnePeakMean} at \balLOnePeakTime\,s, against \curveCausalAllPeakTime\,s on
+the fixed cycle.
+Its rise does not pass Holm correction in this subject (\pp{\balLOneRiseMean}; 95\,\% CI
+\pp{\balLOneRiseCiLow} to \pp{\balLOneRiseCiHigh}; Holm-corrected \pval{\balLOneRiseHolmP}), and its
+rest class includes the cued rest, which is not a null condition (Section~\ref{sec:discussion}).
+In another subject, a predictable order with jittered pauses still gives the class away, since rest
+vs tap rises while its matched control does not (Appendix).
 
 \begin{plan}{P17}{The sweep}
 \why{Shows C4 (RQ3), in short.}
