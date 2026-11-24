@@ -66,7 +66,7 @@ Made with the user on 2026-11-20 and 2026-11-21; settled.
 | Question | Decision | Why |
 |---|---|---|
 | Title and order | "How Much of fNIRS Decoding Accuracy Survives Online Processing and a Balanced Trial Order?" Offline-only methods first, then trial order. | The two points are the paper's contribution to the field. |
-| Trial order evidence | Three designs, from fixed to balanced. The predictable-order recording stays as the middle rung. The fixed-order recording (sub-03: the open-access design, 2–3 runs after sub-02's five, cap left on; decided 2026-11-21) sets the fixed design beside the balanced one in the same subject and session. The finger schemes get one sentence, as evidence of the order effect. | Sub-01 → sub-02 changes the order and the number of cued rests it needs; the timing, taps, person, cap, montage and device stay. Sub-03 → sub-02 removes the objection that the open-access pattern belongs to that dataset; the A/B test keeps its five runs. |
+| Trial order evidence | Three designs, from fixed to balanced. The predictable-order recording stays as the middle rung. The fixed-order recording (sub-03: the open-access design, 4 runs after sub-02's five, cap left on; decided 2026-11-21, four runs 2026-11-24) sets the fixed design beside the balanced one in the same subject and session. The finger schemes get one sentence, as evidence of the order effect. | Sub-01 → sub-02 changes the order and the number of cued rests it needs; the timing, taps, person, cap, montage and device stay. Sub-03 → sub-02 removes the objection that the open-access pattern belongs to that dataset; the A/B test keeps its five runs. |
 | Naming | The paper names the own recordings by design: "the predictable-order recording", "the balanced-order recording" and "the fixed-order recording". | The reader needs the design, not the session. |
 | Datasets | The open-access finger-tapping dataset (finger-tapping-2025) and eps-finger-tapping-2026 sub-01 (18 Nov), sub-02 and sub-03 (24 Nov), one person. No transfer between datasets or subjects. Sport2 is out (its markers are protocol seconds, not triggers; [sanity run](../docs/development/experiments/sanity-run.md#sport2-on-hold)). | |
 | Configuration | One for all subjects, chosen by the sweep on rest vs tap, then used unchanged for every regime and dataset, with balanced class weights on the own recordings. The rule is in the [sweep plan](sweep-plan.md#data-policy-choices-never-see-the-reported-test). | One subject is too little to tune on. |
@@ -87,12 +87,12 @@ Made with the user on 2026-11-20 and 2026-11-21; settled.
 | | Open-access dataset | Predictable-order recording | Balanced-order recording | Fixed-order recording |
 |---|---|---|---|---|
 | Repository name | finger-tapping-2025 | eps-finger-tapping-2026 sub-01 | eps-finger-tapping-2026 sub-02 | eps-finger-tapping-2026 sub-03 |
-| Subjects | 24 (S25 excluded); 22 with two runs (the test), 16 with three (development), 6 pass the good-signal rule | 1, one of the authors | The same person, cap and montage | The same person, in sub-02's session, cap left on |
+| Subjects | 24 (S25 excluded); 22 with two runs (the test), 16 with three (development), 6 pass the good-signal rule | 1, one of the authors (appendix, in text only, since 2026-11-24) | A second subject, another team member | The same person as sub-02, in its session, cap left on |
 | Device | NIRScout, 3.91 Hz, 48 pairs | NIRSport2 through Aurora (16 × 16), 5.09 Hz, 48 pairs, the same motor montage | The same | The same |
 | Order | One finger order in all 67 runs; rest and tapping alternate in 10 s blocks | Shuffled; no condition twice in a row, so every cued rest follows a tap; all runs seed 1, runs 1 and 2 share one order | Shuffled, a condition at most twice in a row; seed 187996 chosen so that a cued rest precedes 60.2 % of the rest class and 56.3 % of the taps | The open-access design: one finger order, rest and tapping alternate in 10 s blocks |
 | Per run | 15 taps, 16 rests | 18 taps (6 thumb, 3 of each other finger), 9 cued rests; 10 s trials, rests of 12–20 s | 18 taps, 12 cued rests; 10 s trials, rests of 12–20 s | 15 taps, 16 rests |
 | Rest | The 10 s rest | Cued rest + late rest | Cued rest + late rest | The 10 s rest |
-| Scored | Run 1 → run 2 | 5 runs, leave one run out; 87 rests (42 cued, 45 late), 88 taps | 5 runs, leave one run out; 118 rests (58 cued, 60 late), 87 taps | 3 runs (or 2), leave one run out; 45 rests, 45 taps |
+| Scored | Run 1 → run 2 | 5 runs, leave one run out; 87 rests (42 cued, 45 late), 88 taps | 5 runs, leave one run out; 118 rests (58 cued, 60 late), 87 taps | 4 runs, leave one run out; 60 rests, 60 taps |
 | Record | [offline regimes](experiments/offline-regimes-rest-vs-tap.md), [finger schemes](experiments/finger-schemes-fixed-order.md), [sweep](experiments/rq4-sweep-finger-tapping.md) | [own-recording-predictable](experiments/own-recording-predictable.md) | [own-recording-balanced](experiments/own-recording-balanced.md) | [own-recording-fixed-order](experiments/own-recording-fixed-order.md) |
 | Details | [Dataset notes](../docs/development/datasets/finger-tapping-2025.md) | [Protocol](own-recording-protocol.md) | [Protocol](own-recording-protocol-fixed.md) | [Protocol](own-recording-protocol-fixed.md) |
 
@@ -141,10 +141,11 @@ this order:
 Run from the repository root unless a step says otherwise.
 
 1. **After the recording** (`data/` is outside git): once the app has written the rows for
-   sub-02 and sub-03, add a note to `participants.tsv`: they are the same person as sub-01. (The
+   sub-02 and sub-03, add a note to `participants.tsv`: they are one person, a second team
+   member, not sub-01; sub-04 holds demo runs and stays out of the records. (The
    four 18-November sub-02 test logs were deleted on 2026-11-21, with the user's OK.)
 2. **Record** as [the protocol](own-recording-protocol-fixed.md) says: five runs of design
-   `balanced`, seed 187996, subject 02; then two or three runs of design `fixed order`, subject
+   `balanced`, seed 187996, subject 02; then four runs of design `fixed order`, subject
    03. A failed run is recorded again with the same run number.
 3. **Checks after the recording**, as the protocol lists them: one stimulus log per run, each
    sub-02 `events.tsv` holding its column's 30 cues in order, each sub-03 one its 15 taps and 16
@@ -155,8 +156,8 @@ Run from the repository root unless a step says otherwise.
    - `git worktree add ..\fnirs-record HEAD`, then in it `mklink /J data <repo>\data` (cmd).
    - In the worktree, `git status --porcelain` must print nothing.
    - `PYTHONUTF8=1 uv run python -m tools.experiments.own_recording_schemes --subject 02 --prefix bal --stills 12 --out reports/experiments/data/own-recording-balanced`
-     and `PYTHONUTF8=1 uv run python -m tools.experiments.own_recording_schemes --subject 03 --prefix fix --fixed-order --out reports/experiments/data/own-recording-fixed-order`,
-     with `--runs` only if a run couldn't be recorded again (the record then says which).
+     and `PYTHONUTF8=1 uv run python -m tools.experiments.own_recording_schemes --subject 03 --prefix fix --fixed-order --runs 1 2 3 4 --out reports/experiments/data/own-recording-fixed-order`
+     (the tool's default in the fixed order is runs 1–3; four were recorded on purpose).
    - Check each `settings.json`: `"dirty": false`, the subject, prefix and runs, the bad-pair
      counts. Copy the data folders into the main tree and commit them; remove the junction
      (`rmdir data`) and then the worktree.
@@ -165,8 +166,8 @@ Run from the repository root unless a step says otherwise.
 6. **Regenerate** with `PYTHONUTF8=1 uv run python -m tools.figures.make_figures --verbose`. Every
    check passes; `figures/numbers.tex` now holds `\balIsStandIn` = 0, `\balOutcome`,
    `\fixIsStandIn` = 0 and `\fixOutcome`, and no aliases; Fig. 3's legend has no "stand-in".
-7. **Switch the paper to the records**: in `report.tex`, set `\sessionpendingfalse`. If sub-03 has
-   two runs, change "three runs" in P9 and the fixed-order cells of Table I (runs, scored trials).
+7. **Switch the paper to the records**: in `report.tex`, set `\sessionpendingfalse`. P9 and Table I
+   already say four runs and 60 / 60.
 8. **Build** from `reports/`: `latexmk -pdf report`. The log prints `*** Outcome A` or `B`, `fixed
    order R` or `N`. Check `body-end` on page 5, no red text, no `??`
    (`pdftotext report.pdf - | grep "??"`).

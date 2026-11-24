@@ -29,7 +29,7 @@ subject follows in the same session as sub-03. Protocol and run orders:
 
 | | |
 |---|---|
-| Data | `data/bids/eps-finger-tapping-2026`, sub-02 (the same person as sub-01), runs 1–5, design `balanced` with 12 cued rests, seed 187996. |
+| Data | `data/bids/eps-finger-tapping-2026`, sub-02 (a second team member, not sub-01; the same person as sub-03), runs 1–5, design `balanced` with 12 cued rests, seed 187996. |
 | Order | Over the five runs' scored events, a cued rest precedes 60.2 % of the rest class and 56.3 % of the taps (3.9 pp apart); a thumb precedes 10.3 % of the thumbs and 10.3 % of the other taps. The seed came closest of 200 000 per number of cued rests from 10 to 18. A late rest always follows a cued rest, so the balance holds over the rest class as a whole, not within its two parts; the matched control is the test within them. |
 | Rest | The cued rest (`still`) plus the late rest, the last 10 s of each rest that directly follows a cued rest, as in the predictable record. The program schedules every rest, so a live session knows when a late rest starts. A check stops the run unless each run has 12 cued rests, 12 late rests and 18 taps. |
 | Labels | Rest vs tap (L1, chance 0.50) decides the outcome and is the scheme the paper reports. L2b, L3b and L3 run as well and stay in this record only. Balanced accuracy throughout. |

@@ -1,14 +1,17 @@
 # Rest vs tap on the fixed-order recording
 
 _Results pending: the recording is made on Tuesday 24 November 2026, after the balanced-order runs.
-This plan is committed before any of its files exist or are opened._
+This plan is committed before any of its files exist or are opened. Changed on 24 November, after
+the recording and before the record ran: four runs were recorded on purpose, so the record uses
+runs 1–4 (four folds, 60 rests and 60 taps); sub-03 is the second subject, the same person as
+sub-02 and not sub-01._
 
 - **Status:** planned
 - **RQ:** RQ2 (trial order and timing)
 - **Paper elements:** Fig. 3b, Table I, Table II, R19, M11; P9 and P15
 - **Plan committed:** `d00819a`; the tool in `a6686cb`
 - **Run:** pending, after the recording
-- **Command:** `PYTHONUTF8=1 uv run python -m tools.experiments.own_recording_schemes --subject 03 --prefix fix --fixed-order --out reports/experiments/data/own-recording-fixed-order`
+- **Command:** `PYTHONUTF8=1 uv run python -m tools.experiments.own_recording_schemes --subject 03 --prefix fix --fixed-order --runs 1 2 3 4 --out reports/experiments/data/own-recording-fixed-order`
 - **Data:** `reports/experiments/data/own-recording-fixed-order/`
 
 The open-access dataset's design, recorded in the own subject. On the open-access dataset (22
@@ -24,12 +27,12 @@ configuration. Protocol: [own-recording-protocol-fixed.md](../own-recording-prot
 
 | | |
 |---|---|
-| Data | `data/bids/eps-finger-tapping-2026`, sub-03 (the same person as sub-01 and sub-02), runs 1–3, design `fixed order`, recorded right after sub-02's five runs with the cap left on. Run 3 only if the subject is still fresh; never fewer than 2. |
+| Data | `data/bids/eps-finger-tapping-2026`, sub-03 (the same person as sub-02, a second team member; not sub-01), runs 1–4, design `fixed order`, recorded right after sub-02's five runs with the cap left on. Four runs were recorded on purpose; the tool's default is runs 1–3, so the command names `--runs 1 2 3 4`. |
 | Order and timing | Every run is the same: 20 s initial rest, a 10 s rest, then thumb, index, middle, ring and little three times, each 10 s tap followed by a 10 s rest, and a 20 s final rest. Every rest follows a tap, and every tap a rest. |
 | Rest | The 10 s rest (marker 2), as in the open-access dataset. No late rest: the design has no cued rest. A check stops the run unless each run has 16 rests and 15 taps. |
 | Tool | `own_recording_schemes --fixed-order` (`a6686cb`): rest is marker 2, there are no late rests and no matched control (no `groups.csv`, no `group` or `matched` column in `trials.csv`), and the trial check expects 16 rests and 15 taps per run. The predictable record reproduces byte for byte under the changed tool. |
 | Labels | Rest vs tap (L1, chance 0.50) is the scheme the paper reports. L2b, L3b and L3 run as well and stay in this record only. Balanced accuracy throughout. |
-| Analysis | Exactly the predictable record's otherwise: the same configuration (`047b7c4010`, logistic regression with balanced class weights), split (leave one run out, not in time order: three folds, or two with two runs), trial rule, scoring (every window, t = −5 to 10 s), quantities, bootstrap, permutations, sign flips and Holm families. See [its plan](own-recording-predictable.md#plan). The baseline is the 20 s initial rest. The trial rule leaves out each run's first trial, the rest before the first thumb. Expected with three runs: **45 rests and 45 taps** (9 thumb, 18 index–middle, 18 ring–little). |
+| Analysis | Exactly the predictable record's otherwise: the same configuration (`047b7c4010`, logistic regression with balanced class weights), split (leave one run out, not in time order: four folds), trial rule, scoring (every window, t = −5 to 10 s), quantities, bootstrap, permutations, sign flips and Holm families. See [its plan](own-recording-predictable.md#plan). The baseline is the 20 s initial rest. The trial rule leaves out each run's first trial, the rest before the first thumb. Expected with four runs: **60 rests and 60 taps** (12 thumb, 24 index–middle, 24 ring–little). |
 | Matched control | None. In a strict alternation every rest follows a tap and every tap a rest, so no two classes share their previous trial. |
 | Bad pairs | Each run's count under the good-signal subgroup's rule, as `\fixBadPairsMin` and `\fixBadPairsMax`; descriptive, no exclusion. |
 | Failed runs | As in the balanced record: a failed run is recorded again with the same run number; a run that can't be is left out with `--runs`, and the record and the paper say so. |
@@ -64,5 +67,5 @@ Pending.
 - One subject; claims are scoped to this subject.
 - The fixed-order runs always come last, after about 80 min of the balanced order, so the two
   designs aren't counterbalanced for time in the session.
-- Three runs (or two), each with the same sequence; the finger schemes have 9 thumbs.
+- Four runs, each with the same sequence; the finger schemes have 12 thumbs.
 - Leave one run out isn't in time order.
