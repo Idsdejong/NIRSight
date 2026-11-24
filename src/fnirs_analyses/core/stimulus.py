@@ -152,6 +152,8 @@ class RunDesign:
       ``max_in_a_row`` times in a row; ``LISTED`` ignores it.
     - ``gap``: between consecutive trials; with ``gap_around`` also before the first and after
       the last, with ``gap_after_last`` after the last only. None puts trials back to back.
+    - ``cue_texts``: ``(marker value, text)`` for conditions whose cue shows that text instead of
+      the marker's name, such as ``(9, "+")`` for a cued rest that looks like the pause.
     """
 
     name: str
@@ -164,9 +166,11 @@ class RunDesign:
     gap_around: bool = False
     end: Phase | None = None
     gap_after_last: bool = False
+    cue_texts: tuple[tuple[int, str], ...] = ()
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "conditions", tuple(tuple(pair) for pair in self.conditions))
+        object.__setattr__(self, "cue_texts", tuple(tuple(pair) for pair in self.cue_texts))
         if not self.name.strip():
             raise ValueError("A run design needs a name")
         what = f"Design {self.name}"
@@ -184,6 +188,19 @@ class RunDesign:
             raise ValueError(f"{what}: max_in_a_row must be 1 or more; got {self.max_in_a_row}")
         if self.start is None and self.end is None and not self.conditions:
             raise ValueError(f"{what} has no start, no conditions and no end; give it one")
+        for value, text in self.cue_texts:
+            if value not in values:
+                raise ValueError(f"{what}: cue text for {value}, which is not a condition")
+            if not (isinstance(text, str) and text.strip()):
+                raise ValueError(f"{what}: condition {value}'s text is empty; leave it out")
+        texted = [value for value, _ in self.cue_texts]
+        if len(set(texted)) != len(texted):
+            raise ValueError(f"{what}: a condition has two cue texts; give it one")
+
+    def cue_text(self, value: int) -> str | None:
+        """Return the text condition ``value``'s cue shows instead of its name (None: the
+        name)."""
+        return dict(self.cue_texts).get(value)
 
     @property
     def values(self) -> tuple[int, ...]:
@@ -202,6 +219,7 @@ class RunDesign:
             "start": None if self.start is None else self.start.to_dict(),
             "conditions": [
                 {"value": value, "repetitions": repetitions}
+                | ({} if self.cue_text(value) is None else {"text": self.cue_text(value)})
                 for value, repetitions in self.conditions
             ],
             "trial_seconds": self.trial_seconds,
@@ -225,15 +243,16 @@ class RunDesign:
             ("start", "gap", "max_in_a_row", "gap_around", "gap_after_last", "end"),
         )
         conditions = []
+        cue_texts = []
         for item in require_list(data["conditions"], f"{what}'s conditions"):
             item = require_object(item, f"{what}: a condition")
-            check_keys(item, ("value", "repetitions"), f"{what}: a condition")
+            check_keys(item, ("value", "repetitions"), f"{what}: a condition", ("text",))
+            value = _integer(item["value"], f"{what}: a condition's value")
             conditions.append(
-                (
-                    _integer(item["value"], f"{what}: a condition's value"),
-                    _integer(item["repetitions"], f"{what}: a condition's repetitions"),
-                )
+                (value, _integer(item["repetitions"], f"{what}: a condition's repetitions"))
             )
+            if item.get("text") is not None:
+                cue_texts.append((value, require_text(item["text"], f"{what}: a condition's text")))
         return cls(
             name=name,
             start=_optional_phase(data.get("start"), f"{what}'s start"),
@@ -249,6 +268,7 @@ class RunDesign:
             gap_around=_flag(data.get("gap_around", False), f"{what}'s gap_around"),
             end=_optional_phase(data.get("end"), f"{what}'s end"),
             gap_after_last=_flag(data.get("gap_after_last", False), f"{what}'s gap_after_last"),
+            cue_texts=tuple(cue_texts),
         )
 
 
@@ -298,8 +318,8 @@ class StimulusConfig:
 @dataclass(frozen=True, slots=True)
 class Step:
     """One screen of a run: the marker ``value`` sent when it shows, how many ``seconds`` it
-    lasts, whether it is a trial's ``cue`` (else a phase or a gap) and a phase's ``text`` (None:
-    the cue's word, or the cross)."""
+    lasts, whether it is a trial's ``cue`` (else a phase or a gap) and the ``text`` of a phase or
+    of a cue its design gives one (None: the cue's word, or the cross)."""
 
     value: int
     seconds: float
@@ -325,7 +345,7 @@ def draw_run(design: RunDesign, seed: int, run: int) -> tuple[Step, ...]:
     for index, value in enumerate(order):
         if index > 0 and design.gap is not None:
             steps.append(Step(gap_value, next(lengths), False))
-        steps.append(Step(value, design.trial_seconds, True))
+        steps.append(Step(value, design.trial_seconds, True, design.cue_text(value)))
     if (design.gap_around or design.gap_after_last) and gaps:
         steps.append(Step(gap_value, next(lengths), False))
     if design.end is not None:

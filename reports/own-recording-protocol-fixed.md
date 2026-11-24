@@ -1,8 +1,10 @@
 # Own recordings, Tuesday 24 November 2026: balanced order (sub-02) and fixed order (sub-03)
 
-One session with the subject of the 18 November recording (sub-01), in two parts with the cap left
-on: five runs in a balanced order as **subject 02**, then up to three runs in the open-access
-dataset's fixed order as **subject 03**. Why each part is recorded, how it is analysed and what the
+One session with a second subject, another team member (not the person of the 18 November
+recording, sub-01), in two parts with the cap left on: five runs in a balanced order as **subject
+02**, then up to three runs in the open-access dataset's fixed order as **subject 03**. Both are
+the same person; the two subject numbers only keep the designs apart in the dataset. This subject
+has not done the task before. Why each part is recorded, how it is analysed and what the
 paper takes from it: [the balanced record](experiments/own-recording-balanced.md) and [the
 fixed-order record](experiments/own-recording-fixed-order.md). The setup, markers, instruction and
 cue screen are those of [the first protocol](own-recording-protocol.md) and the 18 November
@@ -13,15 +15,18 @@ recording.
 - **Dataset** `eps-finger-tapping-2026`, its marker map (`nirsight.json`), its quality rule and its
   baseline (the first 20 s of each run). Both designs start with at least 20 s of initial rest.
 - **Device.** NIRSport2 through Aurora in the 16 × 16 configuration, 48 pairs, 5.09 Hz, right hand,
-  the same cap and montage as on 18 November. Positions: `data/montages/finger-tapping-2025_optodes.tsv`,
+  the same montage as on 18 November, in the cap size that fits this subject's head. Positions: `data/montages/finger-tapping-2025_optodes.tsv`,
   the file sub-01's positions came from.
-- **Markers.** 1 initial rest, 2 rest (cross), 3–7 thumb to little, 8 final rest, 9 cued rest
-  (STILL).
+- **Markers.** 1 initial rest, 2 rest (cross), 3–7 thumb to little, 8 final rest, 9 cued rest.
+- **The cued rest shows a cross (+), not STILL** (decided 24 November). Marker 9 is still sent and
+  still named "still" in the data; only the screen changed, through `"text": "+"` on condition 9 in
+  `stimulus.json`. To the subject a cued rest is part of the pause, so it asks for no response.
+  On 18 November (sub-01) the screen showed STILL.
 - **One capture per run**, named by subject and run (`sub-02_task-motor_run-01`, …), as for sub-01.
 - **Instruction**, read out before the first run of each part: "Tap the finger named on the
   screen on the table, at your own pace, about two taps a second, for as long as its name is
-  shown. Keep the other fingers still. When the screen shows STILL or a cross, keep the hand still
-  and look at the screen."
+  shown. Keep the other fingers still. When the screen shows a cross, keep the hand still and look
+  at the screen."
 
 ## Part 1: sub-02, balanced order
 
@@ -50,7 +55,7 @@ The design's JSON as it stands in `stimulus.json` (git ignores `data/`, so it is
     {"value": 5, "repetitions": 3},
     {"value": 6, "repetitions": 3},
     {"value": 7, "repetitions": 3},
-    {"value": 9, "repetitions": 12}
+    {"value": 9, "repetitions": 12, "text": "+"}
   ],
   "trial_seconds": 10.0,
   "gap": {"value": 2, "min_seconds": 12.0, "max_seconds": 20.0, "step_seconds": 1.0},
@@ -159,12 +164,12 @@ LITTLE, cross, three times over (10 s each), then FINAL REST 20.
 | # | Block | Length |
 |---|---|---|
 | 0 | Before the subject arrives: app, Aurora, trigger test | 10 min |
-| 1 | Cap, optodes, signal check | 15–20 min |
+| 1 | Consent, cap, optodes, signal check, practice | 25–30 min |
 | 2 | sub-02, runs 1–5, a 2 min pause between runs | 5 × 14 min + 4 × 2 min ≈ 78 min |
 | 3 | Break, cap on, optodes untouched | 5 min |
 | 4 | sub-03, runs 1–3, a 2 min pause between runs | 3 × 5.8 min + 2 × 2 min ≈ 22 min |
 
-About 1 h 45 min from the first run to the last; allow 2 h 15 min with the cap.
+About 1 h 45 min from the first run to the last; allow 2 h 30 min with consent and the cap.
 
 ## How to run it
 
@@ -172,63 +177,78 @@ About 1 h 45 min from the first run to the last; allow 2 h 15 min with the cap.
 
 1. Windows display sleep and notifications off. Start Aurora and the app.
 2. Check that `data/bids/eps-finger-tapping-2026/sourcedata/nirsight/` holds no file whose name
-   starts with `sub-02` or `sub-03`, and that the dataset has no `sub-02` or `sub-03` folder.
+   starts with `sub-02` or `sub-03`, that the dataset has no `sub-02` or `sub-03` folder, and that
+   `participants.tsv` has no sub-02 or sub-03 row. A test capture left there (a restart without
+   Stop leaves it in `sourcedata/nirsight/`) goes to `sourcedata/failed-runs/`, with its log; a
+   finalised one goes there with its files from `sub-0S/nirs/`, and its `participants.tsv` row is
+   deleted. Otherwise the app offers the wrong run number and the run's name is taken.
 3. App, **Session** tab: dataset **`eps-finger-tapping-2026`**. The trigger stream `Trigger` opens.
    Aurora: Trigger In set to `Trigger`, **Test connection**. Then in the app's **Experiment** tab,
    send the test value and check that Aurora shows it.
 4. **Experiment** tab: design **`balanced`**, seed **187996** (type it; don't press Next balanced
    seed), runs in session **5**, run **1**. The setup screen must say "Balanced: all 36 pairs of
-   conditions occur in runs 1–5 of seed 187996", and run 1's first cue must be STILL. If either
-   differs, stop and check `stimulus.json` against the JSON above.
+   conditions occur in runs 1–5 of seed 187996", and the setup screen's order for run 1 must start with
+   the cued rest (marker 9), then little. If either differs, stop and check `stimulus.json` against the JSON above.
 
-### Cap and signal check
+### Consent, cap and signal check
 
-5. Cap on, with the same montage as on 18 November. Start Aurora's preview.
-6. App, **Session** tab: dataset **`failed-attempt-own`** (the scratch dataset, so this capture
+5. The subject reads and signs the consent form. Write down their age (for step 11) and their
+   writing hand; the task uses the right hand either way, and a left-handed subject goes in the
+   session notes.
+6. Measure the head circumference and pick the cap size that fits. Put the cap on with Cz halfway
+   between nasion and inion and halfway between the ears, with the same montage as on 18 November.
+   Start Aurora's preview.
+7. App, **Session** tab: dataset **`failed-attempt-own`** (the scratch dataset, so this capture
    never enters the real one), LSL stream **`Aurora`**, subject **99**, **Connect**. Fix optodes
    until at most 2 pairs are flagged bad (scalp coupling index below 0.6 or coefficient of
-   variation above 15 %). Then **Stop**. Write down the pairs still flagged.
-7. Session tab: dataset back to **`eps-finger-tapping-2026`**. Read the instruction to the subject.
+   variation above 15 %). Write down the pairs still flagged.
+8. Practice, still connected to the scratch dataset. Read the instruction to the subject. Then, in
+   the **Experiment** tab (balanced, seed 187996, run 1), **Start** and let the subject do the
+   first three cues (a cued rest, which shows as a cross, then LITTLE and THUMB, with the crosses
+   between them; about 2 min with the initial rest), then
+   **Esc**. Answer any questions. Then **Stop** in the Session tab. Check that the Experiment tab
+   still shows design `balanced`, seed 187996 and run **1**.
+9. Session tab: dataset back to **`eps-finger-tapping-2026`**.
 
 ### Part 1: sub-02, runs 1 to 5
 
 For each run, starting at run 1:
 
-8. Aurora: start recording.
-9. App, **Session** tab: LSL stream **`Aurora`**, with the Experiment tab's triggers as markers;
+10. Aurora: start recording.
+11. App, **Session** tab: LSL stream **`Aurora`**, with the Experiment tab's triggers as markers;
    subject **02**; run = this run's number; age (first run only; it goes to `participants.tsv`).
    The Recording field must read `sub-02_task-motor_run-0N`. **Connect**: the capture starts.
-10. First run only: the Positions field reads "None: set them in Session once open". Once
+12. First run only: the Positions field reads "None: set them in Session once open". Once
     connected, in the Session tab's Positions card, **From file…** and choose
     `data/montages/finger-tapping-2025_optodes.tsv`. Later runs read "From sub-02's optodes.tsv".
-11. **Experiment** tab: check that the Run box shows this run's number, then **Start**. After the
-    countdown, check that the first cue matches the table (run 1 STILL, run 2 RING, run 3 STILL,
-    run 4 LITTLE, run 5 THUMB). About 14 min; Esc stops the run if needed.
-12. At the end, the tab reports how many triggers were sent and how many the capture got. Both
+13. **Experiment** tab: check that the Run box shows this run's number, then **Start**. After the
+    countdown, check that the first finger shown matches the table (run 1 LITTLE, run 2 RING, run 3
+    THUMB, run 4 LITTLE, run 5 THUMB; a cued rest before it shows as a cross). About 14 min; Esc stops the run if needed.
+14. At the end, the tab reports how many triggers were sent and how many the capture got. Both
     must be 62 (initial rest, 30 cues, 30 rests, final rest). Write both down.
-13. App: **Stop** (it finalises the capture). Aurora: stop recording.
-14. Pause, about 2 min: the subject keeps the cap on and may relax. Set the Experiment tab's Run
+15. App: **Stop** (it finalises the capture). Aurora: stop recording.
+16. Pause, about 2 min: the subject keeps the cap on and may relax. Set the Experiment tab's Run
     box to the next number. A longer pause after run 3 is fine; pauses don't change the order.
 
 ### Break
 
-15. About 5 min, cap on. Don't touch the optodes: both parts must share the cap's coupling. If a
+17. About 5 min, cap on. Don't touch the optodes: both parts must share the cap's coupling. If a
     pair has clearly gone bad, write it down rather than fixing it.
 
 ### Part 2: sub-03, runs 1 to 3
 
-16. **Experiment** tab: design **`fixed order`**, runs in session **3**, run **1** (the seed
+18. **Experiment** tab: design **`fixed order`**, runs in session **3**, run **1** (the seed
     doesn't matter). The setup screen says "Not balanced"; that is expected for a fixed order.
     Read the instruction to the subject again.
-17. Each run as in steps 8–14, with subject **03**, design `fixed order`, positions from the same
+19. Each run as in steps 10–16, with subject **03**, design `fixed order`, positions from the same
     file on the first run, and the first cue a cross (rest), then THUMB. A run takes about 6 min,
     and the trigger count is 33 (initial rest, 15 taps, 16 rests, final rest).
-18. After run 2, ask the subject whether they can do one more run of 6 min. If not, stop here:
+20. After run 2, ask the subject whether they can do one more run of 6 min. If not, stop here:
     two runs are enough.
 
 ### After the last run
 
-19. Check that `sourcedata/nirsight/` holds one stimulus log per run (five for sub-02, two or three
+21. Check that `sourcedata/nirsight/` holds one stimulus log per run (five for sub-02, two or three
     for sub-03), each with its design, seed and run number, and that `participants.tsv` has rows
     for sub-02 and sub-03.
 

@@ -64,6 +64,10 @@ def test_a_cue_shows_its_name_in_capitals_and_a_gap_the_cross() -> None:
     assert cue_text(Step(2, 12.0, False), MARKERS) == "+"
 
 
+def test_a_cue_with_its_own_text_shows_that_text() -> None:
+    assert cue_text(Step(9, 10.0, True, "+"), MARKERS) == "+"
+
+
 def test_a_phase_shows_its_own_text_and_a_countdown_its_seconds() -> None:
     assert cue_text(Step(1, 30.0, False, "INITIAL REST"), MARKERS) == "INITIAL REST"
     assert countdown_text(5) == "5"

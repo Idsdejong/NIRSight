@@ -109,10 +109,10 @@ class SetupView:
 
 
 def cue_text(step: Step, markers: MarkerMap) -> str:
-    """Return what the screen shows for ``step``: a cue's marker name in capitals (its value
-    when unmapped), a phase's own text, else the fixation cross."""
+    """Return what the screen shows for ``step``: a cue's text from its design, else its marker
+    name in capitals (its value when unmapped); a phase's own text, else the fixation cross."""
     if step.cue:
-        return markers.name(str(step.value)).upper()
+        return markers.name(str(step.value)).upper() if step.text is None else step.text
     return FIXATION if step.text is None else step.text
 
 

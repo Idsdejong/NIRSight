@@ -272,6 +272,33 @@ def test_an_empty_or_odd_phase_text_is_refused() -> None:
         Phase.from_dict({"value": 1, "seconds": 20, "text": 3}, "The start")
 
 
+def test_a_cue_text_shows_on_its_cues_only_and_round_trips() -> None:
+    design = replace(RANDOM, cue_texts=((9, "+"),))
+
+    steps = draw_run(design, 7, 1)
+
+    cues = [step for step in steps if step.cue]
+    assert all(step.text == "+" for step in cues if step.value == 9)
+    assert all(step.text is None for step in cues if step.value != 9)
+    assert [step.value for step in steps] == [step.value for step in draw_run(RANDOM, 7, 1)]
+    assert RunDesign.from_dict(design.to_dict()) == design
+    assert design.to_dict()["conditions"][-1] == {"value": 9, "repetitions": 4, "text": "+"}  # type: ignore[index]
+    assert "text" not in RANDOM.to_dict()["conditions"][-1]  # type: ignore[index]
+
+
+@pytest.mark.parametrize(
+    ("cue_texts", "match"),
+    [
+        (((8, "+"),), "not a condition"),
+        (((9, " "),), "text is empty"),
+        (((9, "+"), (9, "-")), "two"),
+    ],
+)
+def test_a_bad_cue_text_is_refused(cue_texts: tuple[tuple[int, str], ...], match: str) -> None:
+    with pytest.raises(ValueError, match=match):
+        replace(RANDOM, cue_texts=cue_texts)
+
+
 def test_repetitions_without_a_common_divisor_make_one_round() -> None:
     design = replace(FIXED, conditions=((3, 2), (4, 3)), gap=None, gap_around=False, end=None)
 

@@ -110,7 +110,9 @@ without it has no designs.
   `Trigger`) is the LSL name of the outlet, which must equal the recorder's Trigger In name.
 - A design: `start` and `end` (a marker value and seconds, or null; an optional `text` is what
   the screen shows during the phase, e.g. `"INITIAL REST"`, else the cross), the `conditions` (a marker
-  value and its repetitions, each value once), `trial_seconds`, the `gap` between trials (null:
+  value and its repetitions, each value once; an optional `text` is what its cue shows instead
+  of the marker's name in capitals, e.g. `"+"` for a cued rest that looks like the pause; the
+  marker and its name stay the same), `trial_seconds`, the `gap` between trials (null:
   trials back to back), `order` (required: `"listed"`, `"rounds"` or `"shuffled"`; another value is
   an error naming the three), `max_in_a_row` (default 2), `gap_around` (default false: a gap
   before the first and after the last trial too) and `gap_after_last` (default false: a gap after

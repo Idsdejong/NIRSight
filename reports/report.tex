@@ -42,6 +42,13 @@
 % A number that is a stand-in until the balanced-order record exists
 \definecolor{tbd}{HTML}{B03A2E}
 
+% \todo{...}: a decision still to be written into the paper, highlighted yellow (plain text only,
+% no \ref or ~ inside). Before submission, a search for "\todo{" must find nothing.
+\usepackage{soul}
+\definecolor{todo}{HTML}{FFF176}
+\sethlcolor{todo}
+\newcommand{\todo}[1]{\hl{[TO DO: #1]}}
+
 % The experiments' numbers, generated from their records' data (never typed by hand)
 \newif\ifsessionpending \sessionpendingtrue  % false only for the submission build
 \input{experiments/data/rq4-sweep-finger-tapping/numbers.tex}

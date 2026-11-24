@@ -46,6 +46,7 @@ report.*
 !report.pdf
 # The B and plan builds (report.tex's header)
 /reports/report-*.*
+final-report/
 
 # Packaging output
 build/
