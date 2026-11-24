@@ -10,6 +10,7 @@ together (spatial PCA, MiniRocket, the tangent space) use. The rows are filled i
 estimator starts with ``SimpleImputer``.
 
 - ``SpatialPCA`` (here): the first principal components across channels, removed per feature.
+- ``BalancedClasses`` (here): a classifier fitted so that every class weighs the same.
 - ``MiniRocket`` (``minirocket.py``): random convolution features of each window's segments.
 - ``TangentSpaceFeatures`` (``riemann.py``): the window's channel covariance in the tangent space.
 """
@@ -17,7 +18,8 @@ estimator starts with ``SimpleImputer``.
 from __future__ import annotations
 
 import numpy as np
-from sklearn.base import BaseEstimator, TransformerMixin
+from sklearn.base import BaseEstimator, ClassifierMixin, TransformerMixin, clone
+from sklearn.utils.class_weight import compute_sample_weight
 
 
 def channel_series(features: np.ndarray, features_per_channel: int | None) -> np.ndarray:
@@ -94,3 +96,39 @@ class SpatialPCA(TransformerMixin, BaseEstimator):
                 values = window[:, feature]
                 out[row, :, feature] = values - ((values - mean) @ vectors.T) @ vectors
         return out.reshape(len(series), -1)
+
+
+class BalancedClasses(ClassifierMixin, BaseEstimator):
+    """``estimator`` fitted so that every class weighs the same in total, for a model without a
+    ``class_weight`` of its own.
+
+    An estimator with ``priors`` (LDA) gets equal priors; any other is fitted with balanced
+    sample weights (``n / (k · n_class)``, as ``class_weight="balanced"``), such as XGBoost.
+    """
+
+    def __init__(self, estimator: object = None) -> None:
+        self.estimator = estimator
+
+    def fit(self, features: np.ndarray, classes: np.ndarray) -> BalancedClasses:
+        """Fit a clone of the estimator on ``features (n, f)`` of ``classes (n,)``; return
+        itself."""
+        if self.estimator is None:
+            raise ValueError("BalancedClasses needs an estimator")
+        fitted = clone(self.estimator)
+        present = np.unique(classes)
+        if "priors" in fitted.get_params(deep=False):
+            fitted.set_params(priors=np.full(len(present), 1.0 / len(present)))
+            fitted.fit(features, classes)
+        else:
+            fitted.fit(features, classes, sample_weight=compute_sample_weight("balanced", classes))
+        self.estimator_ = fitted
+        self.classes_ = fitted.classes_
+        return self
+
+    def predict_proba(self, features: np.ndarray) -> np.ndarray:
+        """Return the fitted estimator's probabilities, columns in ``classes_`` order."""
+        return self.estimator_.predict_proba(features)
+
+    def predict(self, features: np.ndarray) -> np.ndarray:
+        """Return the fitted estimator's classes."""
+        return self.estimator_.predict(features)

@@ -20,6 +20,11 @@ point always gets the same id.
   none of the base point's starts from the first one it accepts. A model that reads the input's
   layout (each channel's features as a series: the tangent space, MiniRocket) is given it, and
   keeps every feature.
+- **Optional axes**: a grid may add ``resolution`` (each feature over the whole window, or per
+  1 s part of it: ``segment_names``) and ``training_windows`` (``sweep.TRAINING_WINDOWS``) to
+  ``AXES`` (``Grid.axis_names``). A grid without them makes the points and ids it always made.
+- **Two blocks** (``Grid.blocks``): a factorial of some axes around the base point, then one factor
+  at a time and a seeded random sample, every model filled up to the same count.
 - **Wrapped estimators**: ``kept`` wraps the model's factory in ``select_best`` and
   ``spatial_pca`` wraps the result in ``spatial_pca`` (fitted on the ``rest`` class); each wrapper
   puts ``pipeline__`` before the model's parameter names.
@@ -31,6 +36,7 @@ models with their settings.
 from __future__ import annotations
 
 import hashlib
+import itertools
 import json
 import math
 import zlib
@@ -40,7 +46,7 @@ from dataclasses import dataclass, field
 import numpy as np
 
 from fnirs_analyses.analysis.quality import QualityThresholds
-from fnirs_analyses.classify.features import segment_names
+from fnirs_analyses.classify.features import SEGMENTED, segment_names
 from fnirs_analyses.classify.windows import WindowSpec
 from fnirs_analyses.processing.base import PipelineContext
 from fnirs_analyses.processing.exponential_moving_average import ExponentialMovingAverageParams
@@ -49,7 +55,7 @@ from fnirs_analyses.processing.frequency_response import preset_delays
 from fnirs_analyses.processing.moving_average import MovingAverageParams
 from fnirs_analyses.processing.presets import Preset, StageSettings
 from tools.experiments.results import factory_name
-from tools.experiments.sweep import Configuration
+from tools.experiments.sweep import ALL_WINDOWS, TRAINING_WINDOWS, Configuration
 from tools.training.training import (
     EstimatorFactory,
     TrainingSetup,
@@ -89,6 +95,10 @@ AXES = (
     "kept",
     "spatial_pca",
 )
+RESOLUTION = "resolution"  # an optional axis: each feature over the whole window or per second
+WHOLE_WINDOW, PER_SECOND = "window", "second"
+TRAINING = "training_windows"  # an optional axis: which windows a model trains on
+OPTIONAL_AXES = (RESOLUTION, TRAINING)
 SETTING = "setting"  # the point's key for the model's setting
 # What a model that reads the layout is given: each channel's features, and the measures.
 FEATURES_PER_CHANNEL = "features_per_channel"
@@ -153,6 +163,7 @@ class Grid:
     - ``models``: the models, in order.
     - ``n_pairs``: the dataset's source–detector pairs, which set an input's number of features.
     - ``rest``: the class whose windows spatial PCA is fitted on, by name; None: every window.
+    - ``axis_names``: ``AXES``, and any of ``OPTIONAL_AXES``.
     """
 
     scheme: str
@@ -162,14 +173,32 @@ class Grid:
     models: tuple[ModelSpec, ...]
     n_pairs: int
     rest: str | None = None
+    axis_names: tuple[str, ...] = AXES
 
     def __post_init__(self) -> None:
+        extra = set(self.axis_names) - set(AXES)
+        if not set(AXES) <= set(self.axis_names) or not extra <= set(OPTIONAL_AXES):
+            raise ValueError(
+                f"A grid's axes are {', '.join(AXES)} and any of {', '.join(OPTIONAL_AXES)}; got "
+                f"{list(self.axis_names)}"
+            )
         for what, found in (("axes", self.axes), ("base", self.base)):
-            if set(found) != set(AXES):
+            if set(found) != set(self.axis_names):
                 raise ValueError(
-                    f"A grid's {what} need exactly {', '.join(AXES)}; got {sorted(found)}"
+                    f"A grid's {what} need exactly {', '.join(self.axis_names)}; got "
+                    f"{sorted(found)}"
                 )
-        for axis in AXES:
+        for value in self.axes.get(RESOLUTION, ()):
+            if value not in (WHOLE_WINDOW, PER_SECOND):
+                raise ValueError(
+                    f"Unknown resolution {value!r}; use {WHOLE_WINDOW} or {PER_SECOND}"
+                )
+        for value in self.axes.get(TRAINING, ()):
+            if value not in TRAINING_WINDOWS:
+                raise ValueError(
+                    f"Unknown training windows {value!r}; use one of {', '.join(TRAINING_WINDOWS)}"
+                )
+        for axis in self.axis_names:
             if self.base[axis] not in self.axes[axis]:
                 raise ValueError(f"The base's {axis} {self.base[axis]!r} isn't one of its values")
         for label in self.axes["quality"]:
@@ -190,7 +219,7 @@ class Grid:
 
     def n_features(self, point: Mapping[str, Value]) -> int:
         """Return the number of features the point's input has."""
-        return self.n_pairs * len(_parts(point["measures"])) * len(feature_names(point["features"]))
+        return self.n_pairs * len(_parts(point["measures"])) * len(input_features(point))
 
     def base_of(self, model: ModelSpec) -> dict[str, Value]:
         """Return the model's base point: the grid's, with its default setting and, when it
@@ -206,6 +235,8 @@ class Grid:
         """Return the point with every value that has no effect set to None or ``"all"``, or None
         when the model can't be built from it."""
         found = dict(point)
+        if found.get(RESOLUTION) == PER_SECOND and len(_seconds(found)) == 1:
+            found[RESOLUTION] = WHOLE_WINDOW  # a window of 1 s is its own only part
         if found["filter"] == DETREND:
             found.update(low_pass_hz=None, high_pass=None, order=None)
         elif found["filter"] == BUTTERWORTH and not _is_number(found["high_pass"]):
@@ -223,7 +254,7 @@ class Grid:
         other setting; a point that repeats one before it, or can't be built, is left out."""
         base = self.base_of(model)
         candidates = [base]
-        for axis in AXES:
+        for axis in self.axis_names:
             candidates += [
                 {**base, axis: value} for value in self.axes[axis] if value != base[axis]
             ]
@@ -252,7 +283,10 @@ class Grid:
         for _ in range(MAX_DRAWS):
             if len(found) >= count:
                 return found
-            point = {axis: self.axes[axis][rng.integers(len(self.axes[axis]))] for axis in AXES}
+            point = {
+                axis: self.axes[axis][rng.integers(len(self.axes[axis]))]
+                for axis in self.axis_names
+            }
             point[SETTING] = settings[rng.integers(len(settings))]
             normalised = self.normalise(model, point)
             if normalised is not None and _key(normalised) not in seen:
@@ -283,6 +317,41 @@ class Grid:
             found += [(model, point) for point in (*own, *drawn)]
         return found
 
+    def factorial(
+        self, model: ModelSpec, axes: Mapping[str, Sequence[Value]]
+    ) -> list[dict[str, Value]]:
+        """Return the model's base point under every combination of ``axes`` (each a grid axis
+        and its values), in product order; a point that repeats one before it, or can't be built,
+        is left out."""
+        base = self.base_of(model)
+        names = list(axes)
+        for name in names:
+            if name not in self.axis_names:
+                raise ValueError(f"The factorial's axis {name!r} isn't one of this grid's")
+        return _distinct(
+            self.normalise(model, {**base, **dict(zip(names, values, strict=True))})
+            for values in itertools.product(*(axes[name] for name in names))
+        )
+
+    def blocks(
+        self, factorial: Mapping[str, Sequence[Value]], random_per_model: int, seed: int = 0
+    ) -> list[tuple[ModelSpec, dict[str, Value]]]:
+        """Return each model's points, model by model, in two blocks: the ``factorial`` around its
+        base point, then the screen, its one-factor-at-a-time points not in the factorial and a
+        seeded random sample, so every model has the same count: the most any model has before
+        sampling plus ``random_per_model``."""
+        fixed = {
+            model.name: _distinct([*self.factorial(model, factorial), *self.one_at_a_time(model)])
+            for model in self.models
+        }
+        total = max(len(points) for points in fixed.values()) + random_per_model
+        found = []
+        for model in self.models:
+            own = fixed[model.name]
+            drawn = self.sample(model, total - len(own), seed, own)
+            found += [(model, point) for point in (*own, *drawn)]
+        return found
+
     def configurations(
         self, *, one_at_a_time: bool = True, random_per_model: int = 0, seed: int = 0
     ) -> list[Configuration]:
@@ -296,7 +365,7 @@ class Grid:
 
     def configuration(self, model: ModelSpec, point: Mapping[str, Value]) -> Configuration:
         """Return the configuration of ``model`` at the normalised ``point``."""
-        measures, features = _parts(point["measures"]), feature_names(point["features"])
+        measures, features = _parts(point["measures"]), input_features(point)
         factory, wrappers = model.factory, 0
         if point["kept"] != ALL_FEATURES:
             factory, wrappers = select_best(factory, int(point["kept"])), wrappers + 1
@@ -330,6 +399,7 @@ class Grid:
             factory,
             {f"{prefix}{name}": value for name, value in parameters.items()},
             values=dict(point),
+            training_windows=str(point.get(TRAINING, ALL_WINDOWS)),
         )
 
     def thresholds(self, point: Mapping[str, Value]) -> QualityThresholds | None:
@@ -364,8 +434,8 @@ class Grid:
         rest class."""
         return {
             "scheme": self.scheme,
-            "axes": {axis: list(self.axes[axis]) for axis in AXES},
-            "base": {axis: self.base[axis] for axis in AXES},
+            "axes": {axis: list(self.axes[axis]) for axis in self.axis_names},
+            "base": {axis: self.base[axis] for axis in self.axis_names},
             "models": {
                 model.name: {
                     "factory": factory_name(model.factory),
@@ -388,6 +458,29 @@ def feature_names(value: Value) -> tuple[str, ...]:
     if text.startswith(SEGMENTS):
         return segment_names(int(text.removeprefix(SEGMENTS)))
     return _parts(text)
+
+
+def input_features(point: Mapping[str, Value]) -> tuple[str, ...]:
+    """Return the features each channel of the point's input has: its feature set's, or at the
+    per-second resolution each of ``SEGMENTED`` once per 1 s part of the window, in time order
+    (``segment_names``), the others once over the whole window."""
+    features = feature_names(point["features"])
+    if point.get(RESOLUTION, WHOLE_WINDOW) == WHOLE_WINDOW:
+        return features
+    parts = len(_seconds(point))
+    return tuple(
+        name
+        for feature in features
+        for name in (segment_names(parts, feature) if feature in SEGMENTED else (feature,))
+    )
+
+
+def _seconds(point: Mapping[str, Value]) -> range:
+    """Return the 1 s parts of the point's window: a whole number of seconds."""
+    window = float(point["window_seconds"])
+    if window != round(window) or window < 1:
+        raise ValueError(f"Per second needs a window of whole seconds; got {window:g} s")
+    return range(int(window))
 
 
 def point_id(point: Mapping[str, Value]) -> str:

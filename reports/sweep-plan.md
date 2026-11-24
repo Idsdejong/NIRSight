@@ -82,7 +82,10 @@ pool the graded runs → the curve, its CIs and tests, as in the records
   by plain leave-one-run-out over all runs would grade on the choosing data, and the best of
   thousands is inflated by chance alone.
 - **Folds.** Balanced: 5 outer folds, each with 4 inner folds training on 3 runs. Fixed order: 4
-  outer folds, each with 3 inner folds training on 2 runs.
+  outer folds, each with 3 inner folds training on 2 runs. The inner fold of outer run k that
+  leaves out run j trains on the same runs as the inner fold of outer run j that leaves out run k,
+  so one fit predicts both: 15 fits per configuration for the balanced order (5 + 10), 10 for the
+  fixed order (4 + 6).
 - **Each outer fold may choose a different configuration.** The record lists each fold's choice.
   The paper says the configuration was chosen within each training set by leave one run out.
 - **The records' statistics stay**: the bootstrap over trials, the within-run label permutation and
@@ -113,7 +116,9 @@ Two blocks per model, the same size for every model, both scored on every split 
 
 **The base point.** Butterworth 0.02–0.2 Hz, order 2, standard Beer–Lambert, CBSI off, the
 dataset's bad-pair thresholds, HbO+HbR, label delay 0, all training windows, no spatial PCA, and
-the model's base setting ([models](#models)). The first sweep's development showed a high-pass of
+the model's base setting ([models](#models)). On the factorial's axes, which the screen varies
+around, it is the first sweep's overall choice: a 4 s window, {mean, slope} over the whole window,
+every feature kept, no common average. The first sweep's development showed a high-pass of
 0.02 Hz raising every model (+2.3 to +4.0 pp against 0.01 Hz) and the common average raising every
 model (+0.4 to +4.5 pp), so the factorial runs on that signal and the common average is one of its
 axes. This uses the first sweep to design the grid; nothing is chosen from it.
@@ -212,18 +217,29 @@ its first setting (only the RBF SVM: C 10, γ 0.001 scored +3.6 pp); otherwise i
 
 ## Compute
 
-About 95 fits per configuration: 32 development and 22 test splits on the open-access dataset, 25
-for the balanced order nested and 16 for the fixed order. About 390,000 fits of 2–5 s each,
-single-threaded: 350–550 vCPU-hours, run on a rented many-core VM.
+About 79 fits per configuration: 32 development and 22 test splits on the open-access dataset, 15
+for the balanced order nested and 10 for the fixed order. 4,070 configurations (814 per model),
+about 320,000 fits, single-threaded, run on a rented many-core VM.
+
+**Calibrated** (18 jobs across the units, 10 processes on a laptop): about 395 vCPU-hours in all.
+Open-access development 86, test 59, balanced order 201 (15 fits of 3–4 runs each, each predicting
+one or two runs), fixed order 50. A fit with its predictions takes 1.6–3.6 s on the open-access
+dataset and 8–17 s on the balanced order, by model. The costliest single job (the balanced order,
+per-second 10 s windows) took about 50 min, which bounds the wall time from below.
+
+- **Jobs:** one subject (or own recording) under all the configurations that share one input
+  (752 inputs), run by `tools/experiments/rq4_sweep.py` (`run`, `collect`, `calibrate`).
 
 - **Features once per input:** a window's features depend on the signal, the window, the feature
   set and the resolution, not on the label delay, the training windows, the features kept or the
   model. They are computed once per input and reused.
 
 - **Calibrate first:** a dry run on a sample of configurations, per-second features with 10 s
-  windows among them, gives the real time per fit before the VM is sized.
+  windows among them, gives the real time per fit before the VM is sized
+  (`rq4_sweep calibrate`).
 - **One thread per process** (BLAS, OpenMP and XGBoost), one process per vCPU.
-- **Checkpoints:** each configuration's scores are written as they finish, so a run can resume.
+- **Checkpoints:** each job's scores are written when it finishes (`data/sweeps/rq4/<unit>/`),
+  so a run resumes where it stopped.
 
 ## Records
 

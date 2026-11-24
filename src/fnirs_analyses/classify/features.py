@@ -70,10 +70,10 @@ def window_kurtosis(times: np.ndarray, values: np.ndarray) -> np.ndarray:
     return np.mean(centred**4, axis=0) / variance**2 - 3.0
 
 
-def segment_mean(segment: int, count: int) -> FeatureFunction:
-    """Return the feature that is the mean per channel over segment ``segment`` (0 to
-    ``count − 1``) of ``count`` equal parts of the window's samples, ``(c,)``: together the
-    segments give a model the response's shape in time."""
+def segment_feature(function: FeatureFunction, segment: int, count: int) -> FeatureFunction:
+    """Return ``function`` over segment ``segment`` (0 to ``count − 1``) of ``count`` equal parts
+    of the window's samples, ``(c,)``: together the segments give a model the feature's course in
+    time."""
     if not 0 <= segment < count:
         raise ValueError(f"A window has segments 0 to {count - 1}; got {segment}")
 
@@ -82,21 +82,31 @@ def segment_mean(segment: int, count: int) -> FeatureFunction:
         # don't divide by the count, neighbouring segments share the samples at their boundary.
         start = segment * len(values) // count
         stop = ((segment + 1) * len(values) + count - 1) // count
-        return np.mean(values[start:stop], axis=0)
+        return function(times[start:stop], values[start:stop])
 
     return feature
 
 
+def segment_mean(segment: int, count: int) -> FeatureFunction:
+    """Return the mean per channel over segment ``segment`` of ``count`` equal parts of the
+    window's samples (``segment_feature``)."""
+    return segment_feature(window_mean, segment, count)
+
+
 SEGMENT_COUNTS = (2, 3, 5, 10)  # the k of the k-segment means
+# The features that also exist per segment, for 2 to 10 segments: a window of W s cut into W parts
+# of 1 s (the per-second resolution). Skewness and kurtosis don't: a part of 1 s holds 4–5 samples.
+SEGMENTED = ("mean", "slope", "peak", "minimum", "variance")
+PART_COUNTS = tuple(range(2, 11))
 
 
-def segment_names(count: int) -> tuple[str, ...]:
-    """Return the names of the means over ``count`` segments, in time order:
+def segment_names(count: int, feature: str = "mean") -> tuple[str, ...]:
+    """Return the names of ``feature`` over ``count`` segments, in time order:
     ``"mean_segment_1_of_5"`` to ``"mean_segment_5_of_5"``."""
-    return tuple(f"mean_segment_{index}_of_{count}" for index in range(1, count + 1))
+    return tuple(f"{feature}_segment_{index}_of_{count}" for index in range(1, count + 1))
 
 
-FEATURES: dict[str, FeatureFunction] = {
+_WHOLE_WINDOW: dict[str, FeatureFunction] = {
     "mean": window_mean,
     "slope": window_slope,
     "peak": window_peak,
@@ -104,14 +114,18 @@ FEATURES: dict[str, FeatureFunction] = {
     "variance": window_variance,
     "skewness": window_skewness,
     "kurtosis": window_kurtosis,
+}
+FEATURES: dict[str, FeatureFunction] = {
+    **_WHOLE_WINDOW,
     # The thirds are the 3-segment means under their first names, which models already read.
     "mean_first_third": segment_mean(0, 3),
     "mean_middle_third": segment_mean(1, 3),
     "mean_last_third": segment_mean(2, 3),
     **{
-        name: segment_mean(segment, count)
-        for count in SEGMENT_COUNTS
-        for segment, name in enumerate(segment_names(count))
+        name: segment_feature(_WHOLE_WINDOW[feature], segment, count)
+        for feature in SEGMENTED
+        for count in PART_COUNTS
+        for segment, name in enumerate(segment_names(count, feature))
     },
 }
 

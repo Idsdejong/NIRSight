@@ -55,7 +55,7 @@ from fnirs_analyses.classify.model import (
     save_model,
 )
 from fnirs_analyses.classify.riemann import TangentSpaceFeatures
-from fnirs_analyses.classify.steps import SpatialPCA
+from fnirs_analyses.classify.steps import BalancedClasses, SpatialPCA
 from fnirs_analyses.classify.windows import WindowSpec, expected_classes, in_trial
 from fnirs_analyses.core.baseline import BaselineMarkers, BaselineRule
 from fnirs_analyses.processing.pipeline import Tap
@@ -153,6 +153,10 @@ class RecordingWindows:
         keep = self.classes != NO_CLASS
         if until_seconds is not None:
             keep &= self.ends <= until_seconds
+        return self.subset(keep)
+
+    def subset(self, keep: np.ndarray) -> RecordingWindows:
+        """Return the windows where ``keep (m,)`` is true."""
         return RecordingWindows(
             self.recording,
             self.ends[keep],
@@ -297,6 +301,43 @@ def rbf_svm(seed: int) -> Estimator:
     """Return an unfitted SVM with an RBF kernel (γ ``"scale"``) and Platt-scaled
     probabilities, as ``svm``."""
     model = SVC(kernel="rbf", C=1.0, gamma="scale", random_state=seed)
+    return _with_imputer(CalibratedClassifierCV(model, method="sigmoid", cv=5, ensemble=False))
+
+
+def balanced_shrinkage_lda(seed: int) -> Estimator:
+    """Return ``shrinkage_lda`` with equal class priors (``BalancedClasses``); it uses no seed."""
+    return _with_imputer(
+        BalancedClasses(LinearDiscriminantAnalysis(solver="lsqr", shrinkage="auto"))
+    )
+
+
+def balanced_svm(seed: int) -> Estimator:
+    """Return ``svm`` with ``class_weight="balanced"``."""
+    model = SVC(kernel="linear", C=1.0, class_weight="balanced", random_state=seed)
+    return _with_imputer(CalibratedClassifierCV(model, method="sigmoid", cv=5, ensemble=False))
+
+
+def balanced_xgboost(seed: int) -> Estimator:
+    """Return ``xgboost`` fitted with balanced sample weights (``BalancedClasses``)."""
+    from xgboost import XGBClassifier
+
+    return _with_imputer(
+        BalancedClasses(
+            XGBClassifier(
+                n_estimators=200,
+                max_depth=3,
+                learning_rate=0.1,
+                tree_method="hist",
+                n_jobs=1,
+                random_state=seed,
+            )
+        )
+    )
+
+
+def balanced_rbf_svm(seed: int) -> Estimator:
+    """Return ``rbf_svm`` with ``class_weight="balanced"``."""
+    model = SVC(kernel="rbf", C=1.0, gamma="scale", class_weight="balanced", random_state=seed)
     return _with_imputer(CalibratedClassifierCV(model, method="sigmoid", cv=5, ensemble=False))
 
 

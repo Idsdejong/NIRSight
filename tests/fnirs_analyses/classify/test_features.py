@@ -8,11 +8,15 @@ from scipy import stats
 
 from fnirs_analyses.classify.features import (
     FEATURES,
+    PART_COUNTS,
     SEGMENT_COUNTS,
+    SEGMENTED,
     FeatureInput,
     extract,
+    segment_feature,
     segment_mean,
     segment_names,
+    window_slope,
 )
 from fnirs_analyses.core.channels import describe_channels
 from fnirs_analyses.processing.base import TapInfo
@@ -21,7 +25,7 @@ TIMES = np.arange(0.0, 5.0, 0.25)
 RAMP = np.column_stack([2 * TIMES + 1, -TIMES])
 THIRDS = ("mean_first_third", "mean_middle_third", "mean_last_third")
 SEGMENTS = THIRDS + tuple(name for count in SEGMENT_COUNTS for name in segment_names(count))
-WHOLE_WINDOW = tuple(name for name in FEATURES if name not in SEGMENTS)
+WHOLE_WINDOW = tuple(name for name in FEATURES if name not in THIRDS and "_segment_" not in name)
 
 
 def test_features_of_a_ramp() -> None:
@@ -220,3 +224,25 @@ def test_dict_round_trips() -> None:
     assert FeatureInput.from_dict(feature_input.to_dict()) == feature_input
     with pytest.raises(ValueError, match="missing features"):
         FeatureInput.from_dict({"tap": "filtered", "channels": ["S1_D1 hbo"]})
+
+
+def test_every_segmented_feature_exists_per_part_and_reads_only_its_part() -> None:
+    assert all(
+        name in FEATURES
+        for feature in SEGMENTED
+        for count in PART_COUNTS
+        for name in segment_names(count, feature)
+    )
+    assert segment_names(2, "slope") == ("slope_segment_1_of_2", "slope_segment_2_of_2")
+    # 20 samples in 4 parts of 5: part 3 is samples 10–14.
+    assert FEATURES["slope_segment_3_of_4"](TIMES, RAMP) == pytest.approx([2.0, -1.0])
+    assert FEATURES["peak_segment_3_of_4"](TIMES, RAMP) == pytest.approx(
+        [2 * TIMES[14] + 1, -TIMES[10]]
+    )
+    assert FEATURES["variance_segment_1_of_4"](TIMES, RAMP) == pytest.approx(
+        np.var(RAMP[:5], axis=0)
+    )
+    assert FEATURES["mean_segment_2_of_5"](TIMES, RAMP) == pytest.approx(
+        segment_mean(1, 5)(TIMES, RAMP)
+    )
+    assert segment_feature(window_slope, 0, 1)(TIMES, RAMP) == pytest.approx([2.0, -1.0])

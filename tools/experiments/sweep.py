@@ -9,6 +9,9 @@ chooses from the stored curves with no retraining; the launcher applies it.
   sweep fails: otherwise the model with the biggest grid wins by searching more.
 - **The label delay D** is part of a configuration, in its ``WindowSpec``. Training labels a window
   by the class at ``e − D``.
+- **Training windows**: every window with a class (``ALL_WINDOWS``), or only those within one
+  trial (``WITHIN_ONE_TRIAL``: no marker inside the window's span shifted by D). Training only:
+  every window is still predicted and scored.
 - **Tuning inside calibration:** ``inner_grid`` is searched by the model's own fitting, leaving out
   one group of trials at a time from the calibration data.
 - **Several splits per subject:** a subject can have more than one split (development uses run
@@ -42,6 +45,7 @@ from sklearn.model_selection import GridSearchCV
 from fnirs_analyses.classify.model import Model
 from fnirs_analyses.classify.predictions import Predictions
 from fnirs_analyses.classify.scoring import TRIAL_TIMES_SECONDS
+from fnirs_analyses.core.events import Marker
 from tools.experiments.batch_scoring import (
     check_against_session,
     held_out_predictions,
@@ -59,6 +63,9 @@ from tools.training.training import (
 )
 
 DEFAULT_REPLAYS = 5
+ALL_WINDOWS = "all"  # train on every window with a class
+WITHIN_ONE_TRIAL = "within-trial"  # train only on windows with no marker inside, shifted by D
+TRAINING_WINDOWS = (ALL_WINDOWS, WITHIN_ONE_TRIAL)
 PROGRESS_REPORTS = 20  # lines per subject's job with ``progress``
 GRID_TOLERANCE_SECONDS = 1e-9
 _ID = re.compile(r"[A-Za-z0-9_.-]+")
@@ -77,6 +84,7 @@ class Configuration:
       part of its fitting, so they don't count towards its budget.
     - ``values``: the grid's axis values it was made from (``grid.py``), by axis name, for the
       record and the figures. They describe it but aren't part of its identity.
+    - ``training_windows``: which windows it trains on, one of ``TRAINING_WINDOWS``.
     """
 
     id: str
@@ -87,8 +95,14 @@ class Configuration:
     parameters: Mapping[str, object] = field(default_factory=dict)
     inner_grid: Mapping[str, Sequence[object]] = field(default_factory=dict)
     values: Mapping[str, object] = field(default_factory=dict)
+    training_windows: str = ALL_WINDOWS
 
     def __post_init__(self) -> None:
+        if self.training_windows not in TRAINING_WINDOWS:
+            raise ValueError(
+                f"Training windows {self.training_windows!r}; use one of "
+                f"{', '.join(TRAINING_WINDOWS)}"
+            )
         for what, value in (("id", self.id), ("scheme", self.scheme), ("model", self.model)):
             if not _ID.fullmatch(value):
                 raise ValueError(
@@ -113,6 +127,7 @@ class Configuration:
             self.factory,
             repr(sorted(self.parameters.items())),
             repr(sorted(self.inner_grid.items())),
+            self.training_windows,
         )
 
 
@@ -143,7 +158,11 @@ def predict_causal(
     """Return what the program computes: a model fitted on the split's calibration windows, and
     its predictions over the test recording, after the trained span when it trained on it."""
     setup = configuration.setup
-    train = signals.windows(split.train.path, setup).used(split.train.until_seconds)
+    train = windows_to_train_on(
+        configuration,
+        signals.windows(split.train.path, setup).used(split.train.until_seconds),
+        signals.prepared(split.train.path, setup).translated_markers,
+    )
     model = fit(
         [train],
         setup,
@@ -157,6 +176,24 @@ def predict_causal(
 
 
 CAUSAL = Regime("causal", predict_causal, replayable=True)
+
+
+def windows_to_train_on(
+    configuration: Configuration, windows: RecordingWindows, markers: Sequence[Marker]
+) -> RecordingWindows:
+    """Return the windows of ``windows`` (one recording's, with a class) the configuration trains
+    on: all of them, or with ``WITHIN_ONE_TRIAL`` those whose span shifted by the label delay,
+    ``[e − D − W, e − D)``, holds no marker of the translated ``markers`` (in time order), so no
+    class change or pause falls inside them."""
+    if configuration.training_windows == ALL_WINDOWS:
+        return windows
+    window = configuration.setup.window
+    times = np.array([marker.time for marker in markers], dtype=np.float64)
+    labels = windows.ends - window.delay_seconds
+    inside = np.searchsorted(times, labels, side="left") - np.searchsorted(
+        times, labels - window.window_seconds, side="left"
+    )
+    return windows.subset(inside == 0)
 
 
 @dataclass(frozen=True, slots=True, eq=False)
