@@ -1,8 +1,18 @@
 """RQ4's sweep: every dataset chooses its own configuration (``reports/sweep-plan.md``).
 
-    PYTHONUTF8=1 uv run python -m tools.experiments.rq4_sweep run --unit open-develop --n-jobs 176
-    PYTHONUTF8=1 uv run python -m tools.experiments.rq4_sweep collect --unit open-develop
-    PYTHONUTF8=1 uv run python -m tools.experiments.rq4_sweep calibrate --n-jobs 8
+On every machine, from a clean checkout of one commit (``--with`` adds the bucket's client):
+
+    uv run --with google-cloud-storage python -m tools.experiments.rq4_sweep data --bucket B
+    uv run --with google-cloud-storage python -m tools.experiments.rq4_sweep run --bucket B \
+        --unit open-develop --unit own-balanced --unit own-fixed --n-jobs 16 --name pc
+
+Then, on one machine:
+
+    uv run --with google-cloud-storage python -m tools.experiments.rq4_sweep fetch --bucket B
+    uv run python -m tools.experiments.rq4_sweep collect --unit open-develop  (and each unit)
+
+Without ``--bucket``, ``run`` keeps its queue in ``--out`` on this machine alone.
+``calibrate --n-jobs 8`` times a sample of jobs and estimates the sweep.
 
 **Units.** One unit is one dataset's part that is run and collected on its own:
 
@@ -19,13 +29,13 @@
   configuration with the best objective over the other runs' inner held-out runs pooled, then
   grades run k with its plain fit: run k never helps choose the configuration that grades it.
 
-**Jobs and checkpoints.** A job is one subject (or own recording) under every configuration that
-shares one input: the same processed signal, quality thresholds, measures, features and windows
-(``signal_cache.cut_key``). Its signal is processed and cut once, and every label delay, training
-window choice, feature count kept and model reuses it. Each job writes its own file under
-``data/sweeps/rq4/<unit>/`` when it finishes, so ``run`` resumes where it stopped: a job whose file
-exists is skipped. Each file holds the commit it ran at; ``collect`` refuses files of different
-commits.
+**Jobs and the queue.** A job is one subject (or own recording) under at most
+``JOB_CONFIGURATIONS`` configurations that share one input: the same processed signal, quality
+thresholds, measures, features and windows (``signal_cache.cut_key``). Its signal is processed and
+cut once, and every label delay, training window choice, feature count kept and model reuses it.
+Machines share the jobs through a queue (``rq4_queue.py``): each takes the costliest job nobody
+holds, uploads its result when it finishes, and takes over the jobs of a machine that stopped.
+Each result holds the commit it ran at, and the queue refuses a machine at another commit.
 
 **Failures.** A configuration that can't be fitted on a split or fold (no training window within
 one trial for a 10 s window in a 10 s trial) is scored NaN there, with the error kept. It can't be
@@ -49,7 +59,6 @@ import os
 import subprocess
 import tempfile
 import time
-import traceback
 import warnings
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
@@ -80,6 +89,7 @@ from fnirs_analyses.processing.base import PipelineContext  # noqa: E402
 from fnirs_analyses.session.dataset import prepare_recording  # noqa: E402
 from tools.datasets.finger_tapping import L1  # noqa: E402
 from tools.experiments import rq4_grid  # noqa: E402
+from tools.experiments import rq4_queue as queue  # noqa: E402
 from tools.experiments.batch_scoring import held_out_predictions  # noqa: E402
 from tools.experiments.grid import Grid, group_delay_seconds  # noqa: E402
 from tools.experiments.own_recording_schemes import (  # noqa: E402
@@ -127,11 +137,14 @@ REPLAYS = 5
 TIMES = np.arange(-5.0, 11.0)  # scored and stored; the objective is the mean over 1–10 s
 LONGEST_WINDOW = 10.0  # W_max: the trial rule grades every window length on the same trials
 JOB_ID_LENGTH = 12
+JOB_CONFIGURATIONS = 12  # at most per job: the costliest job then takes well under an hour
 # The calibration's seconds per fit at no features, by unit, and the features per window that
 # double it: what splitting jobs over machines weighs them by.
 COST_PER_FIT = {"open-develop": 2.3, "open-test": 2.3, "own-balanced": 11.6, "own-fixed": 4.4}
 COST_FEATURES = 800
 CALIBRATION_JOBS = 6  # per unit
+BUCKET_PREFIX = "rq4"
+DATA_FOLDERS = ("finger-tapping-2025", "eps-finger-tapping-2026")
 VCPU_SIZES = (44, 88, 176, 360)  # wall time estimates for these many processes
 
 
@@ -208,11 +221,16 @@ def unit_subjects(unit: Unit) -> list[str]:
 
 def groups(configurations: Sequence[Configuration]) -> list[list[int]]:
     """Return the configurations' indices grouped by input (``cut_key``), groups in order of
-    their first configuration."""
+    their first configuration, each cut into parts of at most ``JOB_CONFIGURATIONS`` so that no
+    job holds up the end of a run."""
     found: dict[tuple[object, ...], list[int]] = {}
     for index, configuration in enumerate(configurations):
         found.setdefault(cut_key(configuration.setup), []).append(index)
-    return list(found.values())
+    return [
+        group[start : start + JOB_CONFIGURATIONS]
+        for group in found.values()
+        for start in range(0, len(group), JOB_CONFIGURATIONS)
+    ]
 
 
 @dataclass(frozen=True, slots=True)
@@ -228,8 +246,13 @@ class Job:
         names = "|".join(unit_configurations(self.unit)[index].name for index in self.indices)
         return hashlib.sha256(names.encode()).hexdigest()[:JOB_ID_LENGTH]
 
+    @property
+    def key(self) -> str:
+        """Return its name in a queue's store: ``<unit>/sub-<subject>/<id>.npz``."""
+        return f"{self.unit}/sub-{self.subject}/{self.id}.npz"
+
     def path(self, out: Path) -> Path:
-        return out / self.unit / f"sub-{self.subject}" / f"{self.id}.npz"
+        return out / self.key
 
     def cost(self) -> float:
         """Return its estimated CPU seconds, from the calibration: per fit, a unit's base time
@@ -247,23 +270,6 @@ def fits_per_configuration(name: str) -> int:
     if unit.design is not None:
         return len(own_fits(unit.design.runs))
     return len(open_splits(unit.stage)) // len(unit_subjects(unit))
-
-
-def share_of(every: Sequence[Job], weights: Sequence[float], index: int) -> list[Job]:
-    """Return the jobs of machine ``index`` (from 0) when ``every`` is split over machines of
-    ``weights`` (their processes): the costliest first, each to the machine that would finish it
-    soonest. The split depends only on ``every``, so each machine computes the same one."""
-    loads = [0.0] * len(weights)
-    found: list[Job] = []
-    for job in sorted(
-        every, key=lambda item: (-item.cost(), item.unit, item.subject, item.indices)
-    ):
-        cost = job.cost()
-        target = min(range(len(weights)), key=lambda k: ((loads[k] + cost) / weights[k], k))
-        loads[target] += cost
-        if target == index:
-            found.append(job)
-    return found
 
 
 def jobs(unit: Unit) -> list[Job]:
@@ -1163,11 +1169,16 @@ def main(arguments: Sequence[str] | None = None) -> int:
     run.add_argument("--unit", required=True, choices=sorted(UNITS), action="append")
     run.add_argument("--out", type=Path, default=CHECKPOINTS)
     run.add_argument("--n-jobs", type=int, default=os.cpu_count())
-    run.add_argument(
-        "--shares",
-        help="split the jobs over machines: their processes, comma-separated (16,20,8)",
-    )
-    run.add_argument("--share", type=int, help="this machine's place in --shares, from 1")
+    run.add_argument("--bucket", help="share the jobs through this Cloud Storage bucket")
+    run.add_argument("--prefix", default=BUCKET_PREFIX, help="the sweep's folder in the bucket")
+    run.add_argument("--name", default=None, help="this machine's name in the queue")
+    run.add_argument("--retry-failed", action="store_true", help="run this machine's failed jobs")
+    fetch = commands.add_parser("fetch", help="copy every finished job from the bucket")
+    fetch.add_argument("--bucket", required=True)
+    fetch.add_argument("--prefix", default=BUCKET_PREFIX)
+    fetch.add_argument("--out", type=Path, default=CHECKPOINTS)
+    data = commands.add_parser("data", help="copy the two datasets from the bucket")
+    data.add_argument("--bucket", required=True)
     collect = commands.add_parser("collect", help="write a unit's record from its jobs")
     collect.add_argument("--unit", required=True, choices=sorted(UNITS))
     collect.add_argument("--out", type=Path, default=CHECKPOINTS)
@@ -1183,40 +1194,88 @@ def main(arguments: Sequence[str] | None = None) -> int:
         unit = UNITS[parsed.unit]
         (collect_own if unit.own else collect_open)(unit, parsed.out, parsed.record / unit.name)
         return 0
-    if (parsed.shares is None) != (parsed.share is None):
-        parser.error("--shares and --share go together")
-    weights = [float(item) for item in parsed.shares.split(",")] if parsed.shares else [1.0]
-    index = (parsed.share or 1) - 1
-    if not 0 <= index < len(weights):
-        parser.error(f"--share is 1 to {len(weights)}")
-    every_unit = [job for name in parsed.unit for job in jobs(UNITS[name])]
-    mine = set(share_of(every_unit, weights, index))
-    pending = []
+    if parsed.command == "data":
+        copied = download_data(parsed.bucket)
+        print(f"{copied} files copied into {REPO_ROOT / 'data' / 'bids'}")
+        return 0
+    if parsed.command == "fetch":
+        copied = queue.GcsStore(parsed.bucket, parsed.prefix).download_results(parsed.out)
+        print(f"{copied} job files copied into {parsed.out}")
+        return 0
+    state = tree_state(REPO_ROOT)
     for name in parsed.unit:
-        unit = UNITS[name]
         if name == OPEN_TEST:
             _check_committed(RECORD / OPEN_DEVELOP / "chosen.csv")
-            if tree_state(REPO_ROOT).dirty:
+            if state.dirty:
                 raise SystemExit("The test runs once, from a clean tree; commit or stash first")
-        every = [job for job in jobs(unit) if job in mine]
-        left = [job for job in every if not job.path(parsed.out).exists()]
-        print(
-            f"{name}: {len(every)} jobs, {len(every) - len(left)} done, {len(left)} to run",
-            flush=True,
-        )
-        pending += left
-    hours = sum(job.cost() for job in pending) / 3600
+    if parsed.bucket:
+        if state.dirty:
+            raise SystemExit("Machines share results of one commit; commit or stash first")
+        store: queue.Store = queue.GcsStore(parsed.bucket, parsed.prefix)
+    else:
+        store = queue.FolderStore(parsed.out)
+    found = store.commit(state.commit)
+    if found != state.commit:
+        raise SystemExit(f"The queue runs at commit {found[:10]}; check out that commit here")
+    owner = parsed.name or queue.default_name()
+    tasks = []
+    for name in parsed.unit:
+        unit = UNITS[name]
+        configurations = unit_configurations(name)
+        replays = replay_pairs(unit)
+        for job in jobs(unit):
+            splits = (
+                ()
+                if unit.own
+                else tuple(
+                    split for split in open_splits(unit.stage) if split.subject == job.subject
+                )
+            )
+            tasks.append(
+                queue.Task(
+                    job.key,
+                    job.cost(),
+                    run_job,
+                    (
+                        job.path(parsed.out),
+                        [configurations[index] for index in job.indices],
+                        splits,
+                        unit.design,
+                        replays,
+                        state.commit,
+                        state.dirty,
+                    ),
+                    job.path(parsed.out),
+                )
+            )
+    hours = sum(task.cost for task in tasks) / 3600
     print(
-        f"This machine: {len(pending)} jobs, about {hours:.0f} CPU-hours, about "
-        f"{hours / parsed.n_jobs:.1f} h on {parsed.n_jobs} processes",
+        f"[{owner}] {len(tasks)} jobs of {', '.join(parsed.unit)}, about {hours:.0f} CPU-hours in "
+        f"all; {parsed.n_jobs} processes here",
         flush=True,
     )
-    try:
-        run_jobs(pending, parsed.out, parsed.n_jobs)
-    except Exception:
-        traceback.print_exc()
-        return 1
-    return 0
+    finished, failed = queue.run_queue(
+        tasks, store, owner, parsed.n_jobs, retry_failed=parsed.retry_failed
+    )
+    print(f"[{owner}] finished: {finished} jobs here, {failed} failed here", flush=True)
+    return 1 if failed else 0
+
+
+def download_data(bucket: str) -> int:
+    """Copy ``data/bids/<dataset>/`` of both datasets from the bucket; return the files copied."""
+    from google.cloud import storage
+
+    client = storage.Client().bucket(bucket)
+    count = 0
+    for name in DATA_FOLDERS:
+        for blob in client.list_blobs(prefix=f"data/bids/{name}/"):
+            target = REPO_ROOT / blob.name
+            if target.exists() and target.stat().st_size == blob.size:
+                continue
+            target.parent.mkdir(parents=True, exist_ok=True)
+            blob.download_to_filename(str(target))
+            count += 1
+    return count
 
 
 if __name__ == "__main__":
