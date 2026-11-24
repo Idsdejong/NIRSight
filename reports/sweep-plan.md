@@ -29,7 +29,7 @@ regimes, the finger schemes, the three own records, Figs. 3 and 4 and Table II.
 | What is reported | Open-access: all 22 on run 1 → 2, the six with good signal next to them. Own recordings: the held-out runs of the nested procedure, pooled, with the records' statistics. |
 | Labels | Rest vs tap (L1) chooses. The finger schemes reuse the configuration their dataset chose for L1. |
 | Objective | The mean balanced accuracy over t = 1–10 s. **Tie-breaker on delay:** among the configurations within 1 pp of the best objective, the one with the smallest total delay (the filter's group delay at 0.1 Hz plus W/2). A configuration whose delay isn't known (a linear detrend) can't win on delay. A tie goes to the grid's first configuration. |
-| Class weights | Balanced in every model that has them, on every dataset: LDA with equal priors, logistic regression and both SVMs with `class_weight="balanced"`, XGBoost with balanced sample weights. kNN has none and is scored on balanced accuracy like the rest. |
+| Class weights | Balanced in every model, on every dataset: LDA with equal priors, logistic regression and both SVMs with `class_weight="balanced"`, XGBoost with balanced sample weights. |
 | Decision rules | The balanced record's A/B rule and the fixed-order record's reading rule apply unchanged to the new results. |
 
 ## Data policy: choices never see the reported test
@@ -90,6 +90,9 @@ pool the graded runs → the curve, its CIs and tests, as in the records
   sees the graded run's labels.
 - **Every configuration's plain leave-one-run-out score** is also kept, for the figure's spread
   only. Nothing is chosen from it.
+- **A smaller grid helps here.** Choosing from thousands of configurations on three runs of one
+  subject inflates the inner winner by chance, which shows as a lower, noisier nested result. The
+  grid is kept to axes with a reason to matter for that.
 - **Late rests and trials.** The rest class and the trial rule are the records': the cued rest plus
   the late rest in the balanced and predictable orders, the 10 s rest in the fixed order, each
   run's first trial left out.
@@ -98,16 +101,29 @@ pool the graded runs → the curve, its CIs and tests, as in the records
 
 Two blocks per model, the same size for every model, both scored on every split of every dataset.
 
-1. **The input factorial** (the core question), at each model's base point (its first setting,
-   the base signal, HbO+HbR, no spatial PCA): window 1–10 s × label delay {0, 3, 6} s × feature
-   set × resolution × features kept. With a 1 s window the two resolutions are the same, so it has
-   one. (6 sets × 2 resolutions × 9 windows (2–10 s) + 6 sets × 1 s) × 3 delays × 5 counts kept:
-   **1,710 points per model**.
+1. **The input factorial** (the core question): window 1–10 s × feature set × resolution ×
+   features kept {all, 20, 80} × common-average reference {off, on}, at each model's base point.
+   With a 1 s window the two resolutions are the same, so it has one.
+   (6 sets × 2 resolutions × 9 windows (2–10 s) + 6 sets × 1 s) × 3 counts kept × 2:
+   **684 points per model**.
 2. **The screen of the other axes**: one factor at a time around the base point (the signal axes,
-   measures, spatial PCA and the model's settings), then a seeded random sample of 100 points of
-   the model's full joint space (seed 0). About **130 points per model**.
+   label delay, training windows, measures, spatial PCA and the model's settings), then a seeded
+   random sample of 100 points of the model's full joint space (seed 0). About **130 points per
+   model**.
 
-About 1,840 configurations per model and 11,000 in all. Then:
+**The base point.** Butterworth 0.02–0.2 Hz, order 2, standard Beer–Lambert, CBSI off, the
+dataset's bad-pair thresholds, HbO+HbR, label delay 0, all training windows, no spatial PCA, and
+the model's base setting ([models](#models)). The first sweep's development showed a high-pass of
+0.02 Hz raising every model (+2.3 to +4.0 pp against 0.01 Hz) and the common average raising every
+model (+0.4 to +4.5 pp), so the factorial runs on that signal and the common average is one of its
+axes. This uses the first sweep to design the grid; nothing is chosen from it.
+
+**Why label delay is in the screen.** The objective scores 1–10 s after onset, and a model trained
+with delay D switches about D s after onset, so D costs accuracy by design: in the first sweep's
+development, D = 3 s lost 5–8 pp and D = 4 s 7–13 pp for every model. It stays as screen points
+around every base, where it can still win on a dataset whose response comes late.
+
+About 815 configurations per model and 4,100 in all. Then:
 
 3. **Freeze.** Commit the open-access development record with the chosen configurations, per model
    and overall. The own recordings' nested choices are made inside their run and need no freeze.
@@ -122,16 +138,17 @@ delay. L-numbers are rows of the [evidence map](evidence-map.md).
 
 ### Signal
 
-One preset per combination, processed once per run. Unchanged from the first sweep.
+One preset per combination, processed once per run. As in the first sweep, with a high-pass of
+0.03 Hz added.
 
 | Axis | Values | Notes | Delay | Source |
 |---|---|---|---|---|
 | Filter family | Butterworth (`sosfilt`), moving average, EMA, detrend only | – | Group delay, recorded | Filter choice changes accuracy (Khan et al. 2020); Butterworth is the most common (Hocke et al. 2018); EMA in Cui et al. 2010 |
 | Low-pass | 0.1, 0.15, 0.2, 0.3, 0.5 Hz | – | Lower cutoff, more delay | 0.2 Hz now; 0.15 Hz in Khan et al. 2021 |
-| High-pass | off, 0.005, 0.01, 0.02 Hz; causal linear detrend | Off and detrend only with the moving average and EMA, since the standard Butterworth is a band-pass | Small; a detrend's isn't known | Must stay well below the 0.05 Hz task cycle (10 s on, 10 s off) |
+| High-pass | off, 0.005, 0.01, 0.02, **0.03** Hz; causal linear detrend | Off and detrend only with the moving average and EMA, since the standard Butterworth is a band-pass. 0.03 Hz is added because 0.02 Hz, the edge of the first grid, was best there | Small; a detrend's isn't known | Below the 0.05 Hz task cycle of the fixed design (10 s on, 10 s off); the balanced design's cycle is about 0.03–0.045 Hz, so 0.03 Hz is a screen point, not the base |
 | Order | 1–4 | – | Higher order, more delay | 4th order in Khan et al. 2020, 2021 |
 | OD / Beer–Lambert | Standard, TS implementation | – | None | M10.4 |
-| Common-average reference | off / on | The median over each measure's channels at each sample, after the filter | None | Shared systemic physiology (L18); PCA form in Zhang et al. 2005 |
+| Common-average reference | off / on, **a factorial axis** | The median over each measure's channels at each sample, after the filter | None | Shared systemic physiology (L18); PCA form in Zhang et al. 2005 |
 | CBSI | off / on | After the filter and the common average; α from each pair's samples since the baseline's end | None | Cui, Bray & Reiss 2010. It only matched HbO there (L2). |
 | Bad-pair thresholds | The dataset's (SCI 0.6 / CV 15 %); flag nothing; 0.75 / 10 %; 0.8 / 7.5 % | Set at the baseline's end; they change which pairs a model reads as missing | None | Pollonini et al. 2014, 2016; QT-NIRS (0.75); FRESH (L16) |
 
@@ -140,7 +157,8 @@ One preset per combination, processed once per run. Unchanged from the first swe
 | Axis | Values | Source |
 |---|---|---|
 | Window W | **1–10 s, every second.** Not 12 s: every run's second trial starts 10 s after the baseline ends | L6, L12; Benerradi et al. 2023; Hong, Naseer & Kim 2015 |
-| Label delay D | **0, 3 and 6 s.** Training names the class D s before a window's end, so a model switches about D s after each onset. 0: no delay, the default. 6 s: the haemodynamic response's peak, about 6 s after stimulus onset. 3 s: halfway to the peak | Cui et al. 2010 (`cui2010speeded`; checked, [literature check](literature-check.md) 7.2) |
+| Label delay D | **0, 3 and 6 s**, screen points ([why](#search-procedure)). Training names the class D s before a window's end, so a model switches about D s after each onset. 0: no delay, the base. 6 s: the haemodynamic response's peak, about 6 s after stimulus onset. 3 s: halfway to the peak | Cui et al. 2010 (`cui2010speeded`; checked, [literature check](literature-check.md) 7.2) |
+| **Training windows** (new) | **all**, the base: every window with a class at its label time e − D; **within one trial**: only the windows whose span, shifted by D, holds no marker, so no class change or pause falls inside them. Training only: every window is still predicted and scored | A long window that ends shortly after onset is labelled with the new class while it mostly holds the old one; per-second features make that mix visible to the model | Introduced here |
 | Step | 1 s, fixed | The tools refuse > 1 s |
 
 ### Input
@@ -148,30 +166,31 @@ One preset per combination, processed once per run. Unchanged from the first swe
 | Axis | Values | Notes | Source |
 |---|---|---|---|
 | Measures | HbO, HbR, HbO+HbR, HbT | – | Cui et al. 2010: HbO+HbR best, HbT worst (L2) |
-| Feature set | {mean}, {mean, slope}, {mean, peak}, {mean, slope, peak, minimum}, + variance, + skewness and kurtosis | The k-segment means are gone: per-second resolution covers them | Naseer & Hong 2015; Naseer et al. 2016 (L13); Buccino et al. 2016 (L14); Cui et al. 2010 (L1) |
-| **Resolution** (new) | **whole window**: each feature once per channel; **per second**: each feature once per channel and per 1 s part of the window, in time order (W parts) | Skewness and kurtosis stay whole-window at both resolutions: a 1 s part holds 4–5 samples. Parts as the k-segment means divide samples (neighbours share a boundary sample when the samples don't divide evenly) | Introduced here |
-| Features kept (`select_best`) | all, 10, 20, 40, 80 | Fitted on the training windows only | Cui et al. 2010 (L3); Robinson et al. 2016 (L10); Nazeer et al. 2020 |
+| Feature set | {mean}, {mean, slope}, and {mean, slope} plus one of: peak, minimum, variance, skewness and kurtosis | Each set beyond {mean, slope} adds one feature, so each feature's effect reads directly. The k-segment means are gone: per-second resolution covers them | Naseer & Hong 2015; Naseer et al. 2016 (L13); Buccino et al. 2016 (L14); Cui et al. 2010 (L1) |
+| **Resolution** (new) | **whole window**: each feature once per channel; **per second**: each feature once per channel and per 1 s part of the window, in time order (W parts) | Skewness and kurtosis stay whole-window at both resolutions: a 1 s part holds 4–5 samples. Per second, peak and minimum over 4–5 samples come close to the mean. Parts as the k-segment means divide samples (neighbours share a boundary sample when the samples don't divide evenly) | Introduced here |
+| Features kept (`select_best`) | all, 20, 80 | Fitted on the training windows only. In the first sweep 10–80 lowered the linear models by 1.4–4.1 pp and raised the RBF SVM by at most 0.7 pp; per-second features make many more, so selection stays an axis at three levels | Cui et al. 2010 (L3); Robinson et al. 2016 (L10); Nazeer et al. 2020 |
 | Spatial PCA | off; remove the first 1 or 2 components | A model step, per feature, fitted on the training rest windows | Zhang et al. 2005; Yücel et al. 2021 (L4) |
 
 ### Models
 
-Every model gets the same number of configurations (BenchNIRS, L5). A model's first setting is its
-base point.
+Every model gets the same number of configurations (BenchNIRS, L5). The base setting, the first
+listed, is the model's best in the first sweep's development where that was more than 1 pp above
+its first setting (only the RBF SVM: C 10, γ 0.001 scored +3.6 pp); otherwise its first setting.
 
-| Model | Settings | Source |
+| Model | Settings (base first) | Source |
 |---|---|---|
 | Shrinkage LDA | shrinkage auto, 0.1, 0.4, 0.8 | Blankertz et al. 2011; L5 |
 | Logistic regression | C 1, 0.01, 0.1, 10 | – |
 | Linear SVM | C 1, 0.01, 0.1, 10 | Cui et al. 2010; Robinson et al. 2016 |
 | XGBoost | depth 3 × 200 trees, and depth {2, 4} × trees {100, 300} | Chen & Guestrin 2016 |
-| RBF SVM | C {1, 10} × γ {scale, 0.001} | Khan et al. 2020; BenchNIRS |
-| kNN | k 5, 11, 21, 41 | BenchNIRS |
+| RBF SVM | C 10 × γ 0.001, then C {1, 10} × γ scale and C 1 × γ 0.001 | Khan et al. 2020; BenchNIRS |
 
 ### Left out
 
 | Option | Why |
 |---|---|
 | Riemannian tangent space, MiniRocket | Dropped from this sweep (decided 2026-11-24) |
+| kNN | Dropped: the lowest model in the first sweep's development (0.585 against LDA's 0.676) |
 | Kalman filter, HRF matched filter, FIR band-pass | They add delay: an HRF filter several seconds; an FIR filter (N − 1)/2 samples |
 | TDDR, spline and wavelet motion correction | Not causal: they work on the whole recording (Fishburn et al. 2019) |
 | CNN, LSTM, GRU | No gain over classical models on small data (BenchNIRS) |
@@ -194,8 +213,12 @@ base point.
 ## Compute
 
 About 95 fits per configuration: 32 development and 22 test splits on the open-access dataset, 25
-for the balanced order nested and 16 for the fixed order. About 1,050,000 fits of 2–5 s each,
-single-threaded: 900–1,500 vCPU-hours, run on a rented many-core VM.
+for the balanced order nested and 16 for the fixed order. About 390,000 fits of 2–5 s each,
+single-threaded: 350–550 vCPU-hours, run on a rented many-core VM.
+
+- **Features once per input:** a window's features depend on the signal, the window, the feature
+  set and the resolution, not on the label delay, the training windows, the features kept or the
+  model. They are computed once per input and reused.
 
 - **Calibrate first:** a dry run on a sample of configurations, per-second features with 10 s
   windows among them, gives the real time per fit before the VM is sized.
