@@ -114,6 +114,7 @@ from tools.experiments.sweep import (  # noqa: E402
     Configuration,
     longest_window_seconds,
     predict_causal,
+    predict_causal_batched,
     quiet_constant_features,
     replay_pair,
     windows_to_train_on,
@@ -143,7 +144,7 @@ JOB_CONFIGURATIONS = 12  # at most per job: the costliest job then takes well un
 COST_PER_FIT = {"open-develop": 2.3, "open-test": 2.3, "own-balanced": 11.6, "own-fixed": 4.4}
 COST_FEATURES = 800
 CALIBRATION_JOBS = 6  # per unit
-BUCKET_PREFIX = "rq4"
+BUCKET_PREFIX = "rq4-v2"  # rq4: the first start, one window at a time, stopped
 DATA_FOLDERS = ("finger-tapping-2025", "eps-finger-tapping-2026")
 VCPU_SIZES = (44, 88, 176, 360)  # wall time estimates for these many processes
 
@@ -367,7 +368,11 @@ def _open_job(
             for column, configuration in enumerate(configurations):
                 began = time.perf_counter()
                 try:
-                    output = predict_causal(split, configuration, signals, SEED)
+                    # A replayed pair predicts as a session does, one window at a time, so its
+                    # probabilities can be compared exactly; the others all at once.
+                    exact = (split.subject, split.name, configuration.name) in replays
+                    predict = predict_causal if exact else predict_causal_batched
+                    output = predict(split, configuration, signals, SEED)
                 except ValueError as error:
                     errors[row, column] = f"{type(error).__name__}: {error}"
                     seconds[row, column] = time.perf_counter() - began
@@ -479,7 +484,7 @@ def _own_job(
             for run in predicted:
                 markers = gradable(cache.prepared(paths[run], setup), LONGEST_WINDOW)
                 scores = score_trials(
-                    held_out_predictions(model, windows[run], every_window=True),
+                    held_out_predictions(model, windows[run], every_window=True, batched=True),
                     setup.classes,
                     markers,
                     TIMES,

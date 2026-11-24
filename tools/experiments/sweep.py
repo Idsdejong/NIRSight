@@ -153,7 +153,11 @@ class Regime:
 
 
 def predict_causal(
-    split: Split, configuration: Configuration, signals: SignalCache, seed: int
+    split: Split,
+    configuration: Configuration,
+    signals: SignalCache,
+    seed: int,
+    batched: bool = False,
 ) -> RegimeOutput:
     """Return what the program computes: a model fitted on the split's calibration windows, and
     its predictions over the test recording, after the trained span when it trained on it."""
@@ -172,7 +176,18 @@ def predict_causal(
         seed,
     )
     test = signals.windows(split.test, setup)
-    return RegimeOutput(held_out_predictions(model, test, every_window=True), model)
+    return RegimeOutput(
+        held_out_predictions(model, test, every_window=True, batched=batched), model
+    )
+
+
+def predict_causal_batched(
+    split: Split, configuration: Configuration, signals: SignalCache, seed: int
+) -> RegimeOutput:
+    """Return ``predict_causal``'s output with every window predicted at once: each window's
+    predicted class, all that is scored, is the session's
+    (``batch_scoring.batched_probabilities``)."""
+    return predict_causal(split, configuration, signals, seed, batched=True)
 
 
 CAUSAL = Regime("causal", predict_causal, replayable=True)

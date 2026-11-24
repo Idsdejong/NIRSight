@@ -37,13 +37,15 @@ class SessionMismatch(RuntimeError):
 
 
 def held_out_predictions(
-    model: Model, windows: RecordingWindows, *, every_window: bool = False
+    model: Model, windows: RecordingWindows, *, every_window: bool = False, batched: bool = False
 ) -> Predictions:
     """Return what a session's model issues over ``windows``, every window of a recording: those in
     a trial, or on a recording the model was trained on, those after the trained span.
 
     ``every_window`` keeps the windows outside trials too, for the pre-onset control; a session
-    issues those only without markers.
+    issues those only without markers. ``batched`` predicts all windows at once
+    (``batched_probabilities``): the predicted class of every window is still the session's, but
+    the probabilities may differ from it in the last bits.
     """
     start = model.info.held_out_from(windows.recording)
     keep = np.ones(len(windows.ends), dtype=bool) if every_window else windows.in_trial.copy()
@@ -51,7 +53,31 @@ def held_out_predictions(
         keep &= windows.ends >= start
     ends = windows.ends[keep]
     unknown = np.full(len(ends), np.nan)  # no session clock outside a session
-    return Predictions(ends, model.predict_proba(windows.features[keep]), unknown, unknown)
+    features = windows.features[keep]
+    found = batched_probabilities(model, features) if batched else model.predict_proba(features)
+    return Predictions(ends, found, unknown, unknown)
+
+
+# A batch of rows is rounded differently from single rows by about 1e-15; a window whose two most
+# likely classes are closer than this is predicted alone, as a session does, so its class is too.
+TIE_MARGIN = 1e-9
+
+
+def batched_probabilities(model: Model, features: np.ndarray) -> np.ndarray:
+    """Return the probabilities of ``features (k, n_features)``, all rows at once: about a hundred
+    times faster than a session's one window at a time (``Model.predict_proba``). Each row's most
+    likely class is the session's: rows whose two highest probabilities lie within
+    ``TIE_MARGIN`` are computed one at a time, as a session computes them."""
+    features = np.asarray(features, dtype=np.float64)
+    if len(features) == 0:
+        return model.predict_proba(features)
+    found = np.array(model.estimator.predict_proba(features), dtype=np.float64)
+    if found.shape[1] > 1:
+        top = np.sort(found, axis=1)[:, -2:]
+        close = np.flatnonzero(top[:, 1] - top[:, 0] < TIE_MARGIN)
+        if len(close):
+            found[close] = model.predict_proba(features[close])
+    return found
 
 
 def score_groups(

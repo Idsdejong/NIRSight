@@ -119,3 +119,24 @@ def test_ids_are_the_same_on_every_dataset() -> None:
     assert [item.id for item in rq4_grid.configurations(other)][:50] == [
         item.id for item in rq4_grid.configurations(GRID)
     ][:50]
+
+
+def test_batched_predictions_give_every_window_the_sessions_class() -> None:
+    from fnirs_analyses.classify.model import Model
+    from tools.experiments.batch_scoring import TIE_MARGIN, batched_probabilities
+
+    class Estimator:
+        """Rounds a batch differently from single rows, as BLAS does."""
+
+        def predict_proba(self, rows: np.ndarray) -> np.ndarray:
+            p = rows[:, :1] + (1e-15 if len(rows) > 1 else 0.0)
+            return np.hstack([p, 1 - p])
+
+    info = SimpleNamespace(feature_input=SimpleNamespace(names=lambda: ("a",)), classes=(0, 1))
+    model = Model(info, Estimator())
+    rows = np.array([[0.2], [0.5], [0.5 + TIE_MARGIN / 10], [0.9]])
+
+    found = batched_probabilities(model, rows)
+
+    assert np.array_equal(found[1:3], model.predict_proba(rows[1:3]))  # near a tie: one by one
+    assert np.array_equal(found.argmax(1), model.predict_proba(rows).argmax(1))
