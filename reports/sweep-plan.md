@@ -1,44 +1,45 @@
-# Sweep plan: RQ4, on finger-tapping-2025
+# Sweep plan: RQ4, every dataset choosing its own configuration
 
-What the sweep searches, on which data it chooses, and the sources behind each choice. Steps 1
-and 2 of the paper plan's [order of work](paper-structure.md#order-of-work). This file is the one
-place the selection rule is written down. It is kept to the current state as decisions change; git
-keeps the history.
+What the sweep searches, on which data each dataset chooses, and the sources behind each axis.
+This file is the one place the selection rule is written down. It is kept to the current state;
+git keeps the history (the first sweep's plan is at `83057c2`).
 
 The sweep answers RQ4, the model comparison included, and it is the tuning step for the rest of
-the paper. It runs on finger-tapping-2025 and selects on rest vs tap (L1) only. The chosen
-configuration is then used unchanged for the finger schemes, the RQ3 regimes and the own
-recording ([decision](paper-structure.md#decisions)). Sport2 is
-[on hold](paper-structure.md#on-hold-sport2).
+the paper. It is run again from scratch (decided 2026-11-24) for two reasons:
 
-A fit plus prediction takes well under a second, so the grid can be large. The limit is how many
-configurations the choosing data can tell apart, not compute: the more configurations are
-compared on the same data, the more the winner's score is inflated by chance (Cawley & Talbot
-2010; Varoquaux et al. 2017).
+1. **The first sweep's features were always computed over the entire window.** Slope, peak,
+   minimum, variance, skewness and kurtosis existed only as one value per window (only the mean had
+   segment sets, and those stood alone), so recent change could only reach a model through a short
+   window. Each feature is now built at two resolutions, over the whole window or per second, for
+   every feature set and every window length.
+2. **It chose only on the open-access dataset's fixed design.** Nothing was optimised for the
+   balanced or fixed-order recordings, which then ran the open-access choice. Now every dataset
+   chooses its own configuration, and a configuration is never graded on a dataset other than the
+   one it was chosen on.
+
+Its results replace every number that depends on the chosen configuration: the offline-only
+regimes, the finger schemes, the three own records, Figs. 3 and 4 and Table II.
 
 ## Decisions
 
 | Question | Decision |
 |---|---|
-| Selection rule | **Develop on run 3, test on run 1 → 2.** Every choice is made on development splits that never touch run 2. The test split is scored once, after the choice is committed. It replaces nested leave-one-subject-out. |
-| Configurations | **One for all subjects**, per model, plus one overall: the pipeline RQ1–RQ3 use, on every label scheme. |
-| Who informs the choice | **Every subject with three runs**, whatever their signal quality. |
-| What is reported | All 22 on run 1 → 2 as the primary result; the six with good signal next to them, as a subgroup whose rule was fixed in advance. |
-| Models | Compared here and nowhere else: each model's chosen configuration on the test split, paired per subject. |
-| Additions | Every filter, feature and model that adds **no delay** is built and swept. That excludes the Kalman and HRF filters. |
-| Objective | The mean balanced accuracy over t = 1–10 s, as before. **Tie-breaker on delay:** among the configurations within 1 pp of the best objective, the one with the smallest total delay (the filter's group delay at 0.1 Hz plus W/2) is chosen. A configuration whose delay isn't known (a linear detrend) can't win on delay. A tie goes to the grid's first configuration. |
+| Who chooses | **Each dataset for itself.** The open-access dataset on its development splits; each own recording by nested leave-one-run-out ([data policy](#data-policy-choices-never-see-the-reported-test)). |
+| Configurations | One per dataset (for the open-access dataset, one for all its subjects), plus one per model on the open-access dataset for the model comparison. |
+| What is reported | Open-access: all 22 on run 1 → 2, the six with good signal next to them. Own recordings: the held-out runs of the nested procedure, pooled, with the records' statistics. |
+| Labels | Rest vs tap (L1) chooses. The finger schemes reuse the configuration their dataset chose for L1. |
+| Objective | The mean balanced accuracy over t = 1–10 s. **Tie-breaker on delay:** among the configurations within 1 pp of the best objective, the one with the smallest total delay (the filter's group delay at 0.1 Hz plus W/2). A configuration whose delay isn't known (a linear detrend) can't win on delay. A tie goes to the grid's first configuration. |
+| Class weights | Balanced in every model that has them, on every dataset: LDA with equal priors, logistic regression and both SVMs with `class_weight="balanced"`, XGBoost with balanced sample weights. kNN has none and is scored on balanced accuracy like the rest. |
+| Decision rules | The balanced record's A/B rule and the fixed-order record's reading rule apply unchanged to the new results. |
 
 ## Data policy: choices never see the reported test
 
-**The rule, for every dataset.** Every choice is made on development data that shares nothing
-with the reported test part. The test part is scored once, after the chosen configuration is
-committed. Development scores can be looked at, and the grid changed and rerun, as often as
-needed.
+**The rule, for every dataset.** Every choice is made on data that shares nothing with the part
+it is graded on, within the same dataset.
 
 ### finger-tapping-2025
 
-*Every choice was made on run 3; the reported numbers train on run 1 and test on run 2, which no
-choice saw.* That sentence is what the paper says.
+Unchanged from the first sweep: develop on run 3, test on run 1 → 2.
 
 ```
 R1 ──── R2 ──── R3
@@ -49,124 +50,79 @@ test:     train R1 → score R2                            (all 22, scored once)
 | | Subjects | Splits |
 |---|---|---|
 | Develop (choose) | The 16 with ≥ 3 runs: S02, S04, S05, S06, S08, S09, S10, S11, S13, S14, S16, S17, S20, S21, S22, S24 | R1 → R3 and R3 → R1: 32 splits |
-| Test (once) | All 22 with ≥ 2 runs | R1 → R2: exactly the [run-to-run](../docs/development/experiments/run-to-run.md) record's split |
+| Test (once) | All 22 with ≥ 2 runs | R1 → R2 |
 | Reported | All 22 as the primary result; the 6 with good signal (S01, S05, S06, S09, S11, S20) as a subgroup | – |
 
-- **No leak.** Run 1 trains in both development and test, which is allowed: training data isn't
-  test data. Run 2 never enters a development split, and the launcher refuses one that does.
-- **Development after the test.** Run 3 was recorded after run 2, but no information from run 2
-  reaches it, since no model in development sees run 2. The sweep is a one-off design choice, like
-  picking defaults from a pilot, not the per-session calibration. The paper says so in one
-  sentence.
-- **R3 → R1** doubles the development data and touches no test run. It only informs the choice and
-  is never reported. It can be dropped for a one-direction version.
-- **Which runs.** Only runs 1–3 are used. S02 and S04 have more. S15 and S23 have one run and are
-  left out. The 6 subjects with two runs, S01 among them, are test-only.
-- **Same shape.** Development and test both train on one run and score another, as the app
-  calibrates on one run. Run 1 → 3 spans a longer gap than run 1 → 2.
-- **The good-signal subgroup** is found on the reported runs (1 and 2) with the fixed rule: at
-  most 2 bad pairs at SCI < 0.6 or CV > 15 % in each. This is the run-to-run record's rule and
-  gives its six. The tools call it inclusion.
-- **Paired comparison.** The test split is the run-to-run record's, so every subject has the
-  default pipeline against the chosen one on the identical split.
-- **Bad-pair thresholds** as a sweep axis change only which pairs a model reads, never which
-  subjects count.
+- **No leak.** Run 2 never enters a development split, and the launcher refuses one that does.
 - **The choice.** Per model, the configuration with the best mean development objective: each
-  subject is first averaged over its two splits, then the 16 are averaged. Overall, the best
-  across models. Within 1 pp of a pool's best, the smallest total delay wins (the
-  [tie-breaker](#decisions)). The screen showed why: once high-pass is 0.02 Hz, windows of 5–10 s
-  score within about 1 pp of each other, a difference well inside the noise of choosing the best
-  of many, while a shorter window answers sooner, which matters for a real-time pipeline. The
-  margin was fixed before the refine round's record was scored.
-- **Across subjects, not within one.** Within a single subject, a few trials per fold would
-  mostly fit noise, so the choice rests on all 16 subjects' splits.
-- **What a model tunes itself** (shrinkage, regularisation) is tuned inside the training run,
-  leaving out one group of trials at a time. That is part of its fitting, not of the sweep.
-- **Fixed timing.** Rest and tapping alternate on a fixed 20 s cycle in this dataset, and LDA is
-  already at 0.61 one second after onset
-  ([run to run](../docs/development/experiments/run-to-run.md)). So a configuration can score by
-  tracking the cycle, and the sweep may favour that. The check is step 5 of the order of work: the
-  chosen configuration against the default on the own recording, whose rests are jittered. The
-  paper names it as a limitation.
-- **Already seen.** Run 2 was scored in [run to run](../docs/development/experiments/run-to-run.md),
-  and run 3, the last run of 14 of the 16, in the
-  [classifier comparison](../docs/development/experiments/classifier-comparison.md) (M9), both
-  with default settings. Nothing was chosen on them. The record says so.
+  subject averaged over its two splits, then the 16 averaged. Overall, the best across models, with
+  the tie-breaker.
+- **Most subjects have two runs**, so a nested leave-one-run-out isn't possible here; the
+  development split is the dataset's own held-out data.
+- **The trial rule.** A trial that starts less than W_max − ½ s (9.5 s) after the scored run's
+  baseline ends isn't scored, so every window length grades the same trials. W_max stays 10 s, so
+  the test grades the same trials as the first sweep.
 
-### The own recording
+### The own recordings: nested leave-one-run-out
 
-Nothing is chosen on the own recordings. The configuration chosen above runs unchanged on both,
-with balanced class weights, each run held out once
-([predictable order](experiments/own-recording-predictable.md),
-[balanced order](experiments/own-recording-balanced.md)).
+Each own recording is one subject: the balanced order (sub-02, 5 runs) and the fixed order (sub-03,
+4 runs). The predictable order (sub-01, the appendix) isn't swept: it shows the order effect with
+the open-access choice, as its record does, and needs no tuned configuration for that.
 
-Sport2's splits, if it comes back, are in its
-[on-hold note](../docs/development/experiments/sanity-run.md#sport2-on-hold).
+```
+for each run k (the graded run):
+    inner: leave one run out over the other runs only
+           → every configuration's objective over the inner held-out runs, pooled
+           → the choice, with the tie-breaker
+    train the chosen configuration on all other runs → score run k
+pool the graded runs → the curve, its CIs and tests, as in the records
+```
 
-### Designs considered
-
-All four give one configuration for every subject.
-
-| Design | For | Against |
-|---|---|---|
-| **Develop on run 3** (chosen) | All 22 and the six reported on run 1 → 2, the run-to-run split, so every number is paired with the defaults. Free iteration. One sentence explains it. | Development runs after the test run in time, and two-run subjects inform nothing. |
-| Develop on runs 1 ↔ 2, test on 2 → 3 | Development matches the test's run gap best. | The six's numbers mix splits (five on 2 → 3, S01 on 1 → 2) and isn't comparable with run to run. |
-| Develop inside run 1 (rounds 1–2 → 3) | Every choice made within the calibration run, on all 24 subjects. | Ignores the shift between runs, and has about 10 trials per subject. |
-| Subject split (choose on the 16 excluded, test the six) | Simple. | Tuned on the noisier subjects, and only the six are reported. |
-
-Two things are not allowed. Picking the best configuration by its test score and reporting that
-score: with about ±6 pp of uncertainty per comparison, the best of many is inflated by chance
-alone. And selecting a separate configuration for every t, which multiplies the comparisons.
-
-Nested leave-one-subject-out, the paper plan's earlier rule, is fair only when the sweep is run
-once without looking; it also gives each subject its own configuration. `nested_selection` stays
-in the tools, unused here.
+- **Run k never helps choose the configuration that grades it.** Choosing the best configuration
+  by plain leave-one-run-out over all runs would grade on the choosing data, and the best of
+  thousands is inflated by chance alone.
+- **Folds.** Balanced: 5 outer folds, each with 4 inner folds training on 3 runs. Fixed order: 4
+  outer folds, each with 3 inner folds training on 2 runs.
+- **Each outer fold may choose a different configuration.** The record lists each fold's choice.
+  The paper says the configuration was chosen within each training set by leave one run out.
+- **The records' statistics stay**: the bootstrap over trials, the within-run label permutation and
+  the per-trial sign flip, Holm over the four schemes. They stay valid because the choice never
+  sees the graded run's labels.
+- **Every configuration's plain leave-one-run-out score** is also kept, for the figure's spread
+  only. Nothing is chosen from it.
+- **Late rests and trials.** The rest class and the trial rule are the records': the cued rest plus
+  the late rest in the balanced and predictable orders, the 10 s rest in the fixed order, each
+  run's first trial left out.
 
 ## Search procedure
 
-1. **Time it.** A dry run on S05 for the default and for the slowest new model (MiniRocket). The
-   rough estimate is about 1 s per split and configuration, so the 32 development splits on 4
-   processes take about 8 s per configuration.
-2. **Screen (development).**
-   - **One factor at a time** around the default, every axis, to see which axes matter.
-   - A **seeded random sample** of the joint space, the same count per model, drawn from each
-     model's valid sub-space. Random search finds good settings in fewer trials than a grid when
-     few axes matter (Bergstra & Bengio 2012).
-3. **Refine (development).** A factorial over the axes that mattered. More rounds are allowed,
-   each its own development record.
-   - **On finger-tapping-2025** (grid `refine`): the screen showed two axes that each raised the
-     linear models' objective on their own, high-pass 0.02 Hz (+3 to +4 pp) and windows of 5–6 s
-     (+2 to +3 pp), but never tried them together at the base point. The refine grid is the screen
-     grid, unchanged, plus the factorial high-pass {0.01, 0.02} Hz × every window length around
-     each model's base point: the 6 points per model it doesn't already hold, 48 in all, so every
-     model keeps the same budget (157). Selection and the test run on the whole refine grid, so
-     the screen's points still compete.
-4. **Freeze.** Commit the record with the chosen configurations, per model and overall. That
-   commit is the pre-registration.
-5. **Test once.** Score every configuration of the final grid on the test splits. The chosen ones
-   are the result. The spread over all configurations is RQ4's post-hoc specification curve
-   (Steegen et al. 2016; Simonsohn, Simmons & Nelson 2020), which shows how much the pipeline
-   matters, as the many-teams studies did (Botvinik-Nezer et al. 2020; FRESH, L16).
+Two blocks per model, the same size for every model, both scored on every split of every dataset.
 
-**What the paper takes from it** (F3 in the [evidence map](evidence-map.md#figures-and-tables)):
+1. **The input factorial** (the core question), at each model's base point (its first setting,
+   the base signal, HbO+HbR, no spatial PCA): window 1–10 s × label delay {0, 3, 6} s × feature
+   set × resolution × features kept. With a 1 s window the two resolutions are the same, so it has
+   one. (6 sets × 2 resolutions × 9 windows (2–10 s) + 6 sets × 1 s) × 3 delays × 5 counts kept:
+   **1,710 points per model**.
+2. **The screen of the other axes**: one factor at a time around the base point (the signal axes,
+   measures, spatial PCA and the model's settings), then a seeded random sample of 100 points of
+   the model's full joint space (seed 0). About **130 points per model**.
 
-- **Panel a**: every configuration's test objective against its total delay, labelled post hoc.
-  The total delay is the filter's group delay at 0.1 Hz plus half the window (W/2). A linear
-  detrend has no known filter delay, so those points are placed at W/2 and marked.
-- **Panel b**: each model's chosen configuration, as its paired difference from the overall
-  choice over the 22 subjects.
-- **The numbers of F2's rest-vs-tap panel**: the overall choice's test curve.
+About 1,840 configurations per model and 11,000 in all. Then:
+
+3. **Freeze.** Commit the open-access development record with the chosen configurations, per model
+   and overall. The own recordings' nested choices are made inside their run and need no freeze.
+4. **Test once.** Score every configuration on the open-access test split. The chosen ones are the
+   result. Selection optimism (development minus test for the choice) is reported as before.
 
 ## What is tuned
 
-Every axis below is built and in the grid ([grid.py](../tools/experiments/grid.py)); the notes say
-how. Everything is causal. Latency comes only from the filter's group delay and the window length
-(a window mean lags by about W/2). Both are axes, and the sweep records each configuration's group
+Everything is causal. Latency comes only from the filter's group delay and the window length (a
+window mean lags by about W/2). Both are axes, and the sweep records each configuration's group
 delay. L-numbers are rows of the [evidence map](evidence-map.md).
 
 ### Signal
 
-One preset per combination, processed once per run.
+One preset per combination, processed once per run. Unchanged from the first sweep.
 
 | Axis | Values | Notes | Delay | Source |
 |---|---|---|---|---|
@@ -176,15 +132,15 @@ One preset per combination, processed once per run.
 | Order | 1–4 | – | Higher order, more delay | 4th order in Khan et al. 2020, 2021 |
 | OD / Beer–Lambert | Standard, TS implementation | – | None | M10.4 |
 | Common-average reference | off / on | The median over each measure's channels at each sample, after the filter | None | Shared systemic physiology (L18); PCA form in Zhang et al. 2005 |
-| CBSI | off / on | After the filter and the common average. α, the SD ratio of HbO to HbR, from each pair's samples since the baseline's end up to the current one: Hb exists only from the baseline's end, so α can't be frozen there | None | Cui, Bray & Reiss 2010. It only matched HbO there (L2). |
-| Bad-pair thresholds | The dataset's (SCI 0.6 / CV 15 %); flag nothing; 0.75 / 10 %; 0.8 / 7.5 % | Set at the baseline's end; they change which pairs a model reads as missing, not the signal. A model doesn't hold them, so a chosen pair of thresholds goes into the dataset's settings to run in the app | None | Pollonini et al. 2014, 2016; QT-NIRS (0.75); FRESH (L16) |
+| CBSI | off / on | After the filter and the common average; α from each pair's samples since the baseline's end | None | Cui, Bray & Reiss 2010. It only matched HbO there (L2). |
+| Bad-pair thresholds | The dataset's (SCI 0.6 / CV 15 %); flag nothing; 0.75 / 10 %; 0.8 / 7.5 % | Set at the baseline's end; they change which pairs a model reads as missing | None | Pollonini et al. 2014, 2016; QT-NIRS (0.75); FRESH (L16) |
 
 ### Window and labels
 
 | Axis | Values | Source |
 |---|---|---|
-| Window W | 2, 3, 4, 5, 6, 8, 10 s. Not 12 s: every run's second trial starts 10 s after the baseline ends, and a 12 s window would grade it later than the others do. A trial that starts less than W_max − ½ s after the test run's baseline ends isn't scored, so every window length grades the same trials (the first trial, at the baseline's end, is left out; the default never graded it within 1–10 s) | L6, L12; Benerradi et al. 2023; Hong, Naseer & Kim 2015 |
-| Label delay D | 0–4 s, whole seconds | Training names the class D s before a window's end, so a model switches about D s after each onset. D = 0 is the default ([tools](../docs/development/tools.md#experiments)). |
+| Window W | **1–10 s, every second.** Not 12 s: every run's second trial starts 10 s after the baseline ends | L6, L12; Benerradi et al. 2023; Hong, Naseer & Kim 2015 |
+| Label delay D | **0, 3 and 6 s.** Training names the class D s before a window's end, so a model switches about D s after each onset. 0: no delay, the default. 6 s: the haemodynamic response's peak, about 6 s after stimulus onset. 3 s: halfway to the peak | Cui et al. 2010 (`cui2010speeded`; checked, [literature check](literature-check.md) 7.2) |
 | Step | 1 s, fixed | The tools refuse > 1 s |
 
 ### Input
@@ -192,45 +148,68 @@ One preset per combination, processed once per run.
 | Axis | Values | Notes | Source |
 |---|---|---|---|
 | Measures | HbO, HbR, HbO+HbR, HbT | – | Cui et al. 2010: HbO+HbR best, HbT worst (L2) |
-| Feature set | {mean}, {mean, slope} (now), {mean, peak}, {mean, slope, peak, minimum}, + variance, + skewness and kurtosis, k-segment means (k = 2, 3, 5, 10) | The 3-segment means are the thirds | Naseer & Hong 2015; Naseer et al. 2016 (L13: mean + peak best, skewness and kurtosis lowest); Buccino et al. 2016 (L14); Cui et al. 2010 (L1) |
-| Features kept (`select_best`) | all, 10, 20, 40, 80 | All for the Riemannian model and MiniRocket, which read every channel's series | Cui et al. 2010 (L3); Robinson et al. 2016 (L10); Nazeer et al. 2020 |
-| Spatial PCA | off; remove the first 1 or 2 components | A model step, per feature, fitted on the training rest windows | Zhang et al. 2005. Fitted inside training (Yücel et al. 2021, L4). |
+| Feature set | {mean}, {mean, slope}, {mean, peak}, {mean, slope, peak, minimum}, + variance, + skewness and kurtosis | The k-segment means are gone: per-second resolution covers them | Naseer & Hong 2015; Naseer et al. 2016 (L13); Buccino et al. 2016 (L14); Cui et al. 2010 (L1) |
+| **Resolution** (new) | **whole window**: each feature once per channel; **per second**: each feature once per channel and per 1 s part of the window, in time order (W parts) | Skewness and kurtosis stay whole-window at both resolutions: a 1 s part holds 4–5 samples. Parts as the k-segment means divide samples (neighbours share a boundary sample when the samples don't divide evenly) | Introduced here |
+| Features kept (`select_best`) | all, 10, 20, 40, 80 | Fitted on the training windows only | Cui et al. 2010 (L3); Robinson et al. 2016 (L10); Nazeer et al. 2020 |
+| Spatial PCA | off; remove the first 1 or 2 components | A model step, per feature, fitted on the training rest windows | Zhang et al. 2005; Yücel et al. 2021 (L4) |
 
 ### Models
 
-Every model gets the same number of configurations (BenchNIRS, L5): its one-factor-at-a-time points,
-then a random sample up to the same count. A model's first setting is the program's default.
+Every model gets the same number of configurations (BenchNIRS, L5). A model's first setting is its
+base point.
 
-| Model | Settings | Notes | Source |
-|---|---|---|---|
-| Shrinkage LDA | shrinkage auto, 0.1, 0.4, 0.8 | – | Blankertz et al. 2011; L5 |
-| Logistic regression | C 1, 0.01, 0.1, 10 | – | – |
-| Linear SVM | C 1, 0.01, 0.1, 10 | – | Cui et al. 2010; Robinson et al. 2016 |
-| XGBoost | depth 3 × 200 trees (the default), and depth {2, 4} × trees {100, 300} | – | Chen & Guestrin 2016 |
-| RBF SVM | C {1, 10} × γ {scale, 0.001} | Scale is 1 / the number of standardised features | Khan et al. 2020; BenchNIRS |
-| kNN | k 5, 11, 21, 41 | – | BenchNIRS |
-| Riemannian tangent space + LR | shrinkage {Ledoit–Wolf, 0.5} × C {1, 0.1} | Block-diagonal covariance (one block per measure) of the k-segment means, k ≥ 3: from 2 segments Ledoit–Wolf's shrinkage is 0 and the covariance can't be inverted; the optional extra `riemann` (`pyriemann`) | Barachant et al. 2012; Näher et al. 2025 (L19) |
-| MiniRocket + ridge | ridge α 1, 0.1, 10, 100 | On the 10 segment means (its kernels need 9 values or more); our own numpy version of the multivariate MiniRocket | Dempster, Schmidt & Webb 2021 |
+| Model | Settings | Source |
+|---|---|---|
+| Shrinkage LDA | shrinkage auto, 0.1, 0.4, 0.8 | Blankertz et al. 2011; L5 |
+| Logistic regression | C 1, 0.01, 0.1, 10 | – |
+| Linear SVM | C 1, 0.01, 0.1, 10 | Cui et al. 2010; Robinson et al. 2016 |
+| XGBoost | depth 3 × 200 trees, and depth {2, 4} × trees {100, 300} | Chen & Guestrin 2016 |
+| RBF SVM | C {1, 10} × γ {scale, 0.001} | Khan et al. 2020; BenchNIRS |
+| kNN | k 5, 11, 21, 41 | BenchNIRS |
 
 ### Left out
 
 | Option | Why |
 |---|---|
-| Kalman filter, HRF matched filter, FIR band-pass | They add delay: an HRF filter several seconds; an FIR filter (N − 1)/2 samples, which is about 128 s for Pinti et al. 2019's 1000th order |
-| TDDR, spline and wavelet motion correction | Not causal: they work on the whole recording (Fishburn et al. 2019). An RQ3 regime at most. |
+| Riemannian tangent space, MiniRocket | Dropped from this sweep (decided 2026-11-24) |
+| Kalman filter, HRF matched filter, FIR band-pass | They add delay: an HRF filter several seconds; an FIR filter (N − 1)/2 samples |
+| TDDR, spline and wavelet motion correction | Not causal: they work on the whole recording (Fishburn et al. 2019) |
 | CNN, LSTM, GRU | No gain over classical models on small data (BenchNIRS) |
+
+## What the paper takes from it
+
+- **Fig. 4a:** every configuration's mean balanced accuracy over 1–10 s against its total delay,
+  coloured by dataset as Fig. 3b: the open-access test blue, the own fixed order pink, the own
+  balanced order green. Filled markers per second, open markers whole window. The open-access spread
+  is its test score; each own recording's is its plain leave-one-run-out score (descriptive). The
+  marked point per colour is that dataset's fair result: the open-access choice on its test, and
+  each own recording's nested result (its folds' mean delay).
+- **Fig. 4b:** per second minus whole window against window length (1–10 s), one line per dataset,
+  from the input factorial at each model's base point.
+- **The model comparison:** each model's open-access choice on the test, as its paired difference
+  from the overall choice over the 22.
+- **Downstream:** the regimes and finger schemes use the open-access choice; the own records use
+  their nested procedure.
+
+## Compute
+
+About 95 fits per configuration: 32 development and 22 test splits on the open-access dataset, 25
+for the balanced order nested and 16 for the fixed order. About 1,050,000 fits of 2–5 s each,
+single-threaded: 900–1,500 vCPU-hours, run on a rented many-core VM.
+
+- **Calibrate first:** a dry run on a sample of configurations, per-second features with 10 s
+  windows among them, gives the real time per fit before the VM is sized.
+- **One thread per process** (BLAS, OpenMP and XGBoost), one process per vCPU.
+- **Checkpoints:** each configuration's scores are written as they finish, so a run can resume.
 
 ## Records
 
-- `reports/experiments/rq4-sweep-finger-tapping.md`, with its data in
-  `reports/experiments/data/<name>/`. The development rounds are exploratory; the test is
-  confirmatory against the committed choice.
-- The launcher runs a stage:
-  `uv run python -m tools.experiments.sweep_dataset --dataset finger-tapping-2025 --stage develop --grid refine --out <record>`.
-  The test stage (`--stage test --development <record>`) refuses to run until the development
-  record is committed and the tree is clean.
-- The tools are described in [tools.md](../docs/development/tools.md#experiments): the grid, the
-  launcher and development selection.
+- `reports/experiments/rq4-sweep.md` replaces `rq4-sweep-finger-tapping.md`, with its data in
+  `reports/experiments/data/rq4-sweep/`: the open-access development and test, and the own
+  recordings' nested and plain scores.
+- The balanced and fixed-order records and the regimes and finger-scheme records are run again
+  with the new choices; each says so in its Deviations. The predictable record reruns with the
+  open-access choice.
 
 ## Sources
 
@@ -239,31 +218,10 @@ Already in [references.bib](references.bib): Khan et al. 2021 (`khan2021fingers`
 (`naseer2016features`), Buccino et al. 2016 (`buccino2016hybrid`), Robinson et al. 2016
 (`robinson2016realtime`), Hong, Naseer & Kim 2015 (`hong2015threeclass`), Yücel et al. 2021
 (`yucel2021best`), Yücel et al. 2025, FRESH (`yucel2025fresh`), Benerradi et al. 2023, BenchNIRS
-(`benerradi2023benchnirs`), Näher et al. 2025 (`naher2025riemannian`), Pinti et al. 2019
-(`pinti2019filtering`), Tachtsidis & Scholkmann 2016 (`tachtsidis2016false`).
+(`benerradi2023benchnirs`), Pinti et al. 2019 (`pinti2019filtering`), Tachtsidis & Scholkmann 2016
+(`tachtsidis2016false`).
 
-New, each checked before it goes into the bib:
-
-- Cawley & Talbot 2010, JMLR 11:2079–2107. <https://www.jmlr.org/papers/v11/cawley10a.html>
-- Varoquaux et al. 2017, NeuroImage 145:166–179. <https://arxiv.org/abs/1606.05201>
-- Bergstra & Bengio 2012, JMLR 13:281–305. <https://jmlr.org/papers/v13/bergstra12a.html>
-- Steegen et al. 2016, Perspect. Psychol. Sci. 11(5):702–712.
-- Simonsohn, Simmons & Nelson 2020, Nat. Hum. Behav.
-- Botvinik-Nezer et al. 2020, Nature (NARPS).
-  <https://link.springer.com/article/10.1038/s41586-020-2314-9>
-- Khan R.A. et al. 2020, J. Healthc. Eng., doi 10.1155/2020/9152369.
-  <https://search.emarefa.net/en/detail/BIM-1186696-cortical-tasks-based-optimal-filter-selection-an-fnirs-study>
-- Hocke et al. 2018, Algorithms 11(5):67. <https://www.ncbi.nlm.nih.gov/pmc/articles/PMC6428450/>
-- Hong, Khan & Hong 2018, Front. Hum. Neurosci. 12:246.
-  <https://www.frontiersin.org/articles/10.3389/fnhum.2018.00246>
-- Blankertz et al. 2011, NeuroImage 56(2):814–825.
-- Fishburn et al. 2019, NeuroImage 184:171–179. <https://pmc.ncbi.nlm.nih.gov/articles/PMC6230489>
-- Cui, Bray & Reiss 2010 (CBSI), NeuroImage 49:3039–3046.
-- Nazeer et al. 2020, Sensors 20(23):6995. <https://www.ncbi.nlm.nih.gov/pmc/articles/PMC7730208/>
-- Barachant et al. 2012, IEEE TBME 59(4):920–928.
-- Dempster, Schmidt & Webb 2021, KDD '21. <https://arxiv.org/abs/2012.08791>
-- Chen & Guestrin 2016, KDD '16.
-- Pollonini et al. 2014, Hear. Res. 309:84–93; Pollonini et al. 2016, Biomed. Opt. Express
-  7(12):5104. The QT-NIRS thresholds as MNE uses them:
-  <https://mne.tools/mne-nirs/dev/auto_examples/general/plot_22_quality.html>
-- Zhang et al. 2005, J. Biomed. Opt. 10(1):011014. *Not opened yet; to verify.*
+Not in the bib, checked when cited: Cawley & Talbot 2010; Varoquaux et al. 2017; Bergstra & Bengio
+2012; Steegen et al. 2016; Khan R.A. et al. 2020; Hocke et al. 2018; Blankertz et al. 2011;
+Fishburn et al. 2019; Cui, Bray & Reiss 2010 (CBSI); Nazeer et al. 2020; Chen & Guestrin 2016;
+Pollonini et al. 2014, 2016; Zhang et al. 2005 (not opened yet).
