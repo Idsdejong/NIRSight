@@ -2,6 +2,7 @@
 
 Every job has a **claim**: a small record of who runs it and in which state (``running``,
 ``done`` or ``failed``), kept in a store all machines see: a Cloud Storage bucket (``GcsStore``),
+an Azure Blob Storage container (``AzureStore``),
 or a folder for one machine (``FolderStore``).
 
 - **Claiming** creates the claim only if it doesn't exist yet (a generation precondition, or
@@ -228,7 +229,111 @@ class FolderStore:
             return path.read_text(encoding="utf-8")
 
 
-Store = GcsStore | FolderStore
+class AzureStore:
+    """Claims and results in an Azure Blob Storage container, with ETag preconditions. The
+    container's URL holds no secret; its SAS token comes from the ``RQ4_SAS`` environment
+    variable, so it stays out of command lines and logs."""
+
+    def __init__(self, url: str, prefix: str) -> None:
+        from azure.storage.blob import ContainerClient  # uv run --with azure-storage-blob
+
+        self._container = ContainerClient.from_container_url(
+            f"{url.rstrip('/')}?{os.environ['RQ4_SAS'].lstrip('?')}"
+        )
+        self._prefix = prefix.strip("/")
+
+    def _name(self, *parts: str) -> str:
+        return "/".join((self._prefix, *parts))
+
+    def claims(self) -> dict[str, Claim]:
+        prefix = self._name(CLAIMS) + "/"
+        return {
+            blob.name.removeprefix(prefix): _from_metadata(blob.metadata, _etag(blob.etag))
+            for blob in self._container.list_blobs(name_starts_with=prefix, include=["metadata"])
+        }
+
+    def claim_of(self, key: str) -> Claim | None:
+        from azure.core.exceptions import ResourceNotFoundError
+
+        try:
+            found = self._container.get_blob_client(self._name(CLAIMS, key)).get_blob_properties()
+        except ResourceNotFoundError:
+            return None
+        return _from_metadata(found.metadata, _etag(found.etag))
+
+    def put(self, key: str, owner: str, state: str, version: object, detail: str = "") -> object:
+        from azure.core import MatchConditions
+        from azure.core.exceptions import ResourceExistsError, ResourceModifiedError
+
+        blob = self._container.get_blob_client(self._name(CLAIMS, key))
+        metadata = {"owner": owner, "state": state, "time": str(now())}
+        data = detail[-20_000:].encode()
+        try:
+            if version is None:
+                written = blob.upload_blob(data, overwrite=False, metadata=metadata)
+            else:
+                written = blob.upload_blob(
+                    data,
+                    overwrite=True,
+                    metadata=metadata,
+                    etag=f'"{version}"',
+                    match_condition=MatchConditions.IfNotModified,
+                )
+        except ResourceExistsError, ResourceModifiedError:
+            return None
+        return _etag(written["etag"])
+
+    def upload_result(self, key: str, path: Path) -> None:
+        with open(path, "rb") as file:
+            self._container.upload_blob(self._name(RESULTS, key), file, overwrite=True)
+
+    def download_results(self, out: Path) -> int:
+        prefix = self._name(RESULTS) + "/"
+        count = 0
+        for blob in self._container.list_blobs(name_starts_with=prefix):
+            target = out / blob.name.removeprefix(prefix)
+            if target.exists() and target.stat().st_size == blob.size:
+                continue
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(self._container.download_blob(blob.name).readall())
+            count += 1
+        return count
+
+    def commit(self, commit: str) -> str:
+        from azure.core.exceptions import ResourceExistsError
+
+        name = self._name(META, "commit")
+        try:
+            self._container.upload_blob(name, commit.encode(), overwrite=False)
+            return commit
+        except ResourceExistsError:
+            return self._container.download_blob(name).readall().decode()
+
+
+def _etag(value: str) -> str:
+    """Return an ETag without its quotes: a listing and an upload quote it differently."""
+    return value.strip('"')
+
+
+def _from_metadata(metadata: dict | None, version: object) -> Claim:
+    metadata = metadata or {}
+    return Claim(
+        metadata.get("owner", ""),
+        metadata.get("state", RUNNING),
+        float(metadata.get("time", 0.0)),
+        version,
+    )
+
+
+def open_store(bucket: str, prefix: str) -> GcsStore | AzureStore:
+    """Return the store a ``--bucket`` names: an Azure container's ``https://`` URL, else a Cloud
+    Storage bucket."""
+    if bucket.startswith("https://"):
+        return AzureStore(bucket, prefix)
+    return GcsStore(bucket, prefix)
+
+
+Store = GcsStore | AzureStore | FolderStore
 
 
 @dataclass(frozen=True, slots=True)

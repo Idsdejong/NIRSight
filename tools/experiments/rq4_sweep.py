@@ -144,7 +144,7 @@ JOB_CONFIGURATIONS = 12  # at most per job: the costliest job then takes well un
 COST_PER_FIT = {"open-develop": 2.3, "open-test": 2.3, "own-balanced": 11.6, "own-fixed": 4.4}
 COST_FEATURES = 800
 CALIBRATION_JOBS = 6  # per unit
-BUCKET_PREFIX = "rq4-v2"  # rq4: the first start, one window at a time, stopped
+BUCKET_PREFIX = "rq4-v3"  # rq4 and rq4-v2 (Cloud Storage) were stopped starts
 DATA_FOLDERS = ("finger-tapping-2025", "eps-finger-tapping-2026")
 VCPU_SIZES = (44, 88, 176, 360)  # wall time estimates for these many processes
 
@@ -1174,7 +1174,11 @@ def main(arguments: Sequence[str] | None = None) -> int:
     run.add_argument("--unit", required=True, choices=sorted(UNITS), action="append")
     run.add_argument("--out", type=Path, default=CHECKPOINTS)
     run.add_argument("--n-jobs", type=int, default=os.cpu_count())
-    run.add_argument("--bucket", help="share the jobs through this Cloud Storage bucket")
+    run.add_argument(
+        "--bucket",
+        help="share the jobs through this Cloud Storage bucket, or an Azure container's "
+        "https:// URL (its SAS token in RQ4_SAS)",
+    )
     run.add_argument("--prefix", default=BUCKET_PREFIX, help="the sweep's folder in the bucket")
     run.add_argument("--name", default=None, help="this machine's name in the queue")
     run.add_argument("--retry-failed", action="store_true", help="run this machine's failed jobs")
@@ -1204,7 +1208,7 @@ def main(arguments: Sequence[str] | None = None) -> int:
         print(f"{copied} files copied into {REPO_ROOT / 'data' / 'bids'}")
         return 0
     if parsed.command == "fetch":
-        copied = queue.GcsStore(parsed.bucket, parsed.prefix).download_results(parsed.out)
+        copied = queue.open_store(parsed.bucket, parsed.prefix).download_results(parsed.out)
         print(f"{copied} job files copied into {parsed.out}")
         return 0
     state = tree_state(REPO_ROOT)
@@ -1216,7 +1220,7 @@ def main(arguments: Sequence[str] | None = None) -> int:
     if parsed.bucket:
         if state.dirty:
             raise SystemExit("Machines share results of one commit; commit or stash first")
-        store: queue.Store = queue.GcsStore(parsed.bucket, parsed.prefix)
+        store: queue.Store = queue.open_store(parsed.bucket, parsed.prefix)
     else:
         store = queue.FolderStore(parsed.out)
     found = store.commit(state.commit)
