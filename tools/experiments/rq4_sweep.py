@@ -127,6 +127,10 @@ REPLAYS = 5
 TIMES = np.arange(-5.0, 11.0)  # scored and stored; the objective is the mean over 1–10 s
 LONGEST_WINDOW = 10.0  # W_max: the trial rule grades every window length on the same trials
 JOB_ID_LENGTH = 12
+# The calibration's seconds per fit at no features, by unit, and the features per window that
+# double it: what splitting jobs over machines weighs them by.
+COST_PER_FIT = {"open-develop": 2.3, "open-test": 2.3, "own-balanced": 11.6, "own-fixed": 4.4}
+COST_FEATURES = 800
 CALIBRATION_JOBS = 6  # per unit
 VCPU_SIZES = (44, 88, 176, 360)  # wall time estimates for these many processes
 
@@ -228,10 +232,38 @@ class Job:
         return out / self.unit / f"sub-{self.subject}" / f"{self.id}.npz"
 
     def cost(self) -> float:
-        """Return a rough relative cost: features × configurations."""
+        """Return its estimated CPU seconds, from the calibration: per fit, a unit's base time
+        growing with the features per window, times its fits."""
         configurations = unit_configurations(self.unit)
-        n_features = len(configurations[self.indices[0]].setup.features)
-        return n_features * len(self.indices)
+        setup = configurations[self.indices[0]].setup
+        features = len(setup.features) * len(setup.measures)
+        base, fits = COST_PER_FIT[self.unit], fits_per_configuration(self.unit)
+        return base * (1 + features / COST_FEATURES) * fits * len(self.indices)
+
+
+def fits_per_configuration(name: str) -> int:
+    """Return a unit's fits per configuration and subject."""
+    unit = UNITS[name]
+    if unit.design is not None:
+        return len(own_fits(unit.design.runs))
+    return len(open_splits(unit.stage)) // len(unit_subjects(unit))
+
+
+def share_of(every: Sequence[Job], weights: Sequence[float], index: int) -> list[Job]:
+    """Return the jobs of machine ``index`` (from 0) when ``every`` is split over machines of
+    ``weights`` (their processes): the costliest first, each to the machine that would finish it
+    soonest. The split depends only on ``every``, so each machine computes the same one."""
+    loads = [0.0] * len(weights)
+    found: list[Job] = []
+    for job in sorted(
+        every, key=lambda item: (-item.cost(), item.unit, item.subject, item.indices)
+    ):
+        cost = job.cost()
+        target = min(range(len(weights)), key=lambda k: ((loads[k] + cost) / weights[k], k))
+        loads[target] += cost
+        if target == index:
+            found.append(job)
+    return found
 
 
 def jobs(unit: Unit) -> list[Job]:
@@ -1131,6 +1163,11 @@ def main(arguments: Sequence[str] | None = None) -> int:
     run.add_argument("--unit", required=True, choices=sorted(UNITS), action="append")
     run.add_argument("--out", type=Path, default=CHECKPOINTS)
     run.add_argument("--n-jobs", type=int, default=os.cpu_count())
+    run.add_argument(
+        "--shares",
+        help="split the jobs over machines: their processes, comma-separated (16,20,8)",
+    )
+    run.add_argument("--share", type=int, help="this machine's place in --shares, from 1")
     collect = commands.add_parser("collect", help="write a unit's record from its jobs")
     collect.add_argument("--unit", required=True, choices=sorted(UNITS))
     collect.add_argument("--out", type=Path, default=CHECKPOINTS)
@@ -1146,6 +1183,14 @@ def main(arguments: Sequence[str] | None = None) -> int:
         unit = UNITS[parsed.unit]
         (collect_own if unit.own else collect_open)(unit, parsed.out, parsed.record / unit.name)
         return 0
+    if (parsed.shares is None) != (parsed.share is None):
+        parser.error("--shares and --share go together")
+    weights = [float(item) for item in parsed.shares.split(",")] if parsed.shares else [1.0]
+    index = (parsed.share or 1) - 1
+    if not 0 <= index < len(weights):
+        parser.error(f"--share is 1 to {len(weights)}")
+    every_unit = [job for name in parsed.unit for job in jobs(UNITS[name])]
+    mine = set(share_of(every_unit, weights, index))
     pending = []
     for name in parsed.unit:
         unit = UNITS[name]
@@ -1153,13 +1198,19 @@ def main(arguments: Sequence[str] | None = None) -> int:
             _check_committed(RECORD / OPEN_DEVELOP / "chosen.csv")
             if tree_state(REPO_ROOT).dirty:
                 raise SystemExit("The test runs once, from a clean tree; commit or stash first")
-        every = jobs(unit)
+        every = [job for job in jobs(unit) if job in mine]
         left = [job for job in every if not job.path(parsed.out).exists()]
         print(
             f"{name}: {len(every)} jobs, {len(every) - len(left)} done, {len(left)} to run",
             flush=True,
         )
         pending += left
+    hours = sum(job.cost() for job in pending) / 3600
+    print(
+        f"This machine: {len(pending)} jobs, about {hours:.0f} CPU-hours, about "
+        f"{hours / parsed.n_jobs:.1f} h on {parsed.n_jobs} processes",
+        flush=True,
+    )
     try:
         run_jobs(pending, parsed.out, parsed.n_jobs)
     except Exception:
