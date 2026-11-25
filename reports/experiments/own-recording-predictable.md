@@ -21,7 +21,7 @@ rises. The subject has 2–4 bad pairs per run, more than the good-signal subgro
 The middle rung of the paper's ladder of designs. The open-access dataset alternates rest and
 tapping in a fixed order and timing. This recording jitters the timing (rests of 12–20 s), but its
 rule that no condition follows itself makes every cued rest follow a tap, while a tap follows a
-tap or a cued rest. The balanced-order recording of the same subject
+tap or a cued rest. The balanced-order recording, of a second subject
 ([its record](own-recording-balanced.md)) changes the order and adds cued rests.
 
 The data were analysed before with the same rest class (in a record that this one replaces), so

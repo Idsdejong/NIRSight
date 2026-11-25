@@ -140,7 +140,7 @@ L3 0.278, L3 matched 0.305. L3's recall over 1–10 s: rest 0.748, thumb 0.276, 
 
 - **Outcome A.** L1's rise is +0.198 (CI +0.159 to +0.236), Holm p = 0.0004, so by the rule rest
   vs tap rises above its level before onset in this subject. It peaks at 0.887 at 8 s; the fixed
-  cycle of the open-access dataset peaks at 5 s.
+  cycle of the open-access dataset peaks at 4 s.
 - **Before onset L1 is at 0.502** (Holm p = 1), where the fixed order of the same subject is at
   0.050 ([fixed-order record](own-recording-fixed-order.md)).
 - **The rise is late.** L1 stays near chance up to 3 s (0.467) and reaches 0.693 at 5 s, 0.857 at

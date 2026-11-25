@@ -23,7 +23,7 @@ sub-02 and not sub-01._
 
 The open-access dataset's design, recorded in the own subject. On the open-access dataset (22
 subjects, a NIRScout), rest and tapping alternate in 10 s blocks in a fixed finger order, and
-rest vs tap is at 0.311 before onset and 0.492 at onset, peaking at 0.760 at 5 s ([offline
+rest vs tap is at 0.286 before onset and 0.512 at onset, peaking at 0.812 at 4 s ([offline
 regimes](offline-regimes-rest-vs-tap.md)). Before onset the window can only hold the previous
 block, so that pattern comes from the design. This recording checks it in one person: the subject
 of the [balanced-order](own-recording-balanced.md) recording, in its session, with the same cap, NIRSport2, pipeline and
@@ -112,9 +112,9 @@ run: 0, 0, 0, 0.
 **Reading.**
 
 - **The pattern reproduces, more strongly than in the open-access dataset.** L1 is 0.050 before
-  onset (open access 0.311) and 0.317 at onset (0.492), so the model calls almost every window
+  onset (open access 0.286) and 0.317 at onset (0.512), so the model calls almost every window
   before onset by the previous block's class. It crosses chance between 0 and 1 s and peaks at
-  0.975 at 8 s (open access 0.760 at 5 s).
+  0.975 at 8 s (open access 0.812 at 4 s).
 - **Beside the balanced order** of the same subject and session: 0.050 against 0.502 before onset,
   0.898 against 0.700 over 1–10 s. The accuracies over 1–10 s aren't compared (the rest classes
   differ; see the reading rule).
