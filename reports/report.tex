@@ -16,16 +16,12 @@
 % the paper without the boxes; \label{body-end} before the bibliography is the check.
 %
 % Builds, from reports/:
-%   Version A:   latexmk -pdf report
-%   Version B:   latexmk -pdf -jobname=report-B -usepretex='\def\outcomeB{}' report
+%   The paper:   latexmk -pdf report
 %   Plan boxes:  latexmk -pdf -jobname=report-plan -usepretex='\def\planmode{}' report
-%   Fixed order not reproduced (N), with A:
-%                latexmk -pdf -jobname=report-N -usepretex='\def\fixedN{}' report
-% While \sessionpendingtrue, the numbers of the 24 November session's two records (balanced and
-% fixed order) are stand-ins (printed red), and the outcomes come from the command line: A unless
-% \outcomeB is defined, R (the fixed order's pattern reproduces) unless \fixedN is defined. For
-% the submission, \sessionpendingfalse: the outcomes then come from the records, through
-% make_figures.
+% The balanced order's outcome (A) and the fixed order's reading (R) are written into the prose;
+% the log prints the records' outcomes (\balOutcome, \fixOutcome, from make_figures). While
+% \sessionpendingtrue, the numbers of the 24 November session's two records (balanced and fixed
+% order) are stand-ins (printed red); for the submission, \sessionpendingfalse.
 
 \documentclass[conference]{IEEEtran}
 
@@ -64,20 +60,9 @@
 \ifsessionpending\else\ifnum\numexpr\balIsStandIn+\fixIsStandIn\relax>0
   \errmessage{Stand-in still in use: run the session's records and make_figures}%
   \csname @@end\endcsname\fi\fi
-\newif\ifoutcomeA \outcomeAtrue
-\newif\iffixedR \fixedRtrue
-\ifsessionpending                                             % drafts: the command line
-  \ifdefined\outcomeB\outcomeAfalse\fi \ifdefined\fixedN\fixedRfalse\fi
-\else                                                         % final: the rules decide
-  \if B\balOutcome\outcomeAfalse\fi \if N\fixOutcome\fixedRfalse\fi
+\ifsessionpending\else
+  \typeout{*** Outcome \balOutcome, fixed order \fixOutcome}
 \fi
-\typeout{*** Outcome \ifoutcomeA A\else B\fi, fixed order \iffixedR R\else N\fi
-  \ifsessionpending\space(stand-in)\fi}
-% \AorB{text for A}{text for B}: the sentence the balanced record's outcome selects
-\newcommand{\AorB}[2]{\ifoutcomeA#1\else#2\fi}
-% \RorN{text if the fixed order's pattern reproduces}{text if it doesn't}: the fixed-order
-% record's reading
-\newcommand{\RorN}[2]{\iffixedR#1\else#2\fi}
 % \pending{...}: a number of the session's records, red while it is a stand-in
 \newcommand{\pending}[1]{\ifsessionpending\textcolor{tbd}{#1}\else#1\fi}
 
