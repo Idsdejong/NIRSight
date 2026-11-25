@@ -10,6 +10,7 @@ Then, on one machine:
 
     uv run --with google-cloud-storage python -m tools.experiments.rq4_sweep fetch --bucket B
     uv run python -m tools.experiments.rq4_sweep collect --unit open-develop  (and each unit)
+    uv run python -m tools.experiments.rq4_sweep numbers  (the record's tables and numbers.tex)
 
 Without ``--bucket``, ``run`` keeps its queue in ``--out`` on this machine alone.
 ``calibrate --n-jobs 8`` times a sample of jobs and estimates the sweep.
@@ -1199,12 +1200,21 @@ def main(arguments: Sequence[str] | None = None) -> int:
     collect.add_argument("--unit", required=True, choices=sorted(UNITS))
     collect.add_argument("--out", type=Path, default=CHECKPOINTS)
     collect.add_argument("--record", type=Path, default=RECORD)
+    numbers = commands.add_parser(
+        "numbers", help="write the record's tables and numbers.tex from the collected units"
+    )
+    numbers.add_argument("--record", type=Path, default=RECORD)
     calibration = commands.add_parser("calibrate", help="time a sample and estimate the sweep")
     calibration.add_argument("--n-jobs", type=int, default=os.cpu_count())
     calibration.add_argument("--jobs", type=int, default=CALIBRATION_JOBS)
     parsed = parser.parse_args(arguments)
     if parsed.command == "calibrate":
         calibrate(parsed.n_jobs, parsed.jobs)
+        return 0
+    if parsed.command == "numbers":
+        from tools.experiments import rq4_report
+
+        print(rq4_report.markdown(rq4_report.write_record(parsed.record)))
         return 0
     if parsed.command == "collect":
         unit = UNITS[parsed.unit]

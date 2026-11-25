@@ -1,0 +1,5 @@
+unit,configurations,models,per_model,factorial,failed,scored
+open-develop,4070,5,814,3420,22,4048
+open-test,4070,5,814,3420,22,4048
+own-balanced,4070,5,814,3420,22,4048
+own-fixed,4070,5,814,3420,22,4048
