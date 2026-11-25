@@ -881,10 +881,16 @@ def collect_own(unit: Unit, out: Path, record: Path) -> None:
     nested_curve = pooled_scores(
         nested_predicted, nested_expected, nested_onsets, classes
     ).balanced_accuracy
+    # A linear detrend's filter delay isn't known: its fold counts its W/2 only, so the mean is a
+    # lower bound when ``folds_with_window_delay_only`` > 0.
+    by_name = {item.name: item for item in unit_configurations(unit.name)}
+    window_only = [run for run in design.runs if delays[chosen_names[run]] is None]
     mean_delay = float(
         np.mean(
             [
-                math.nan if delays[chosen_names[run]] is None else delays[chosen_names[run]]
+                by_name[chosen_names[run]].setup.window.window_seconds / 2
+                if run in window_only
+                else delays[chosen_names[run]]
                 for run in design.runs
             ]
         )
@@ -905,6 +911,7 @@ def collect_own(unit: Unit, out: Path, record: Path) -> None:
     settings["nested"] = {
         "objective": objective_of(nested_curve),
         "mean_total_delay_seconds": mean_delay,
+        "folds_with_window_delay_only": len(window_only),
         "fits_per_configuration": labels,
     }
     write_json_file(record / "settings.json", settings)
