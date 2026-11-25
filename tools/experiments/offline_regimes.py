@@ -1,23 +1,25 @@
 """What zero-phase filtering and random k-fold add to rest vs tap, against causal replay (step 4).
 
     uv run python -m tools.experiments.offline_regimes \\
-        --out reports/experiments/data/offline-regimes-rest-vs-tap --n-jobs 8
+        --out reports/experiments/data/offline-regimes-rest-vs-tap --n-jobs 4
 
-The sweep's chosen configuration (``CONFIGURATION``) on finger-tapping-2025's test subjects, under
-four regimes, with nothing retuned (``reports/experiments/offline-regimes-rest-vs-tap.md``):
+The RQ4 sweep's open-access choice (``CONFIGURATION``) on finger-tapping-2025's test subjects,
+under four regimes, with nothing retuned (``reports/experiments/offline-regimes-rest-vs-tap.md``):
 
 1. ``causal``: the sweep's test, train run 1 → score run 2, through ``predict_causal``. It must
-   reproduce the sweep's ``selected.csv`` exactly, or nothing is written.
+   reproduce the sweep's ``selected.csv`` exactly at the sweep's times (``SWEEP_TIMES``), or
+   nothing is written.
 2. ``zero_phase``: the same split, with the band-pass run forwards and backwards over each whole
-   run (``sosfiltfilt``) in place of the causal filter (``ZeroPhaseCache``).
+   run (``sosfiltfilt``) in place of the causal filter, followed by the same common-average
+   reference (``ZeroPhaseCache``).
 3. ``kfold``: causal filtering; the labelled windows of runs 1 and 2 pooled into a stratified,
    seeded 10-fold split; every window predicted by the model of its own fold
    (``kfold_predictions``); both runs' trials scored and pooled (``pooled_trial_scores``).
 4. ``both``: zero-phase filtering and random k-fold together.
 
 The program's causal pipeline isn't changed: the zero-phase signal is built from the program's
-own ``hb`` tap, and a guard checks that the causal filter rerun on that tap gives the program's
-``filtered`` tap exactly, so only that filter is replaced.
+own ``hb`` tap, and a guard checks that the causal filter and the common-average reference rerun
+on that tap give the program's ``filtered`` tap exactly, so only that filter is replaced.
 
 Writes ``settings.json``, ``subjects.csv``, ``curves-regimes.csv``, ``over-time.csv``,
 ``comparisons.csv`` and ``numbers.tex`` (through ``paper_numbers``), and prints the record's
@@ -47,6 +49,7 @@ from fnirs_analyses.classify.scoring import (
     selection_objective,
 )
 from fnirs_analyses.core.history import History
+from fnirs_analyses.processing.common_average import CommonAverage
 from fnirs_analyses.processing.filters import BandPassParams, SosFilter, bandpass_sos
 from fnirs_analyses.processing.pipeline import Tap
 from fnirs_analyses.processing.presets import Preset
@@ -64,23 +67,24 @@ from tools.experiments.subject_statistics import (
     summarize,
     wilcoxon_test,
 )
-from tools.experiments.sweep import Configuration, longest_window_seconds, predict_causal
-from tools.experiments.sweep_dataset import DATASETS, GRIDS, TEST, grids, stage_splits
+from tools.experiments.sweep import Configuration, predict_causal
+from tools.experiments.sweep_dataset import DATASETS, TEST, stage_splits
 from tools.training.training import EstimatorFactory, RecordingWindows, TrainingSetup, fit
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-SWEEP_TEST = REPO_ROOT / "reports" / "experiments" / "data" / "rq4-sweep-finger-tapping" / "test"
-
 # EDIT THESE CONSTANTS
 DATASET = DATASETS["finger-tapping-2025"]
-GRID = "refine"
-CONFIGURATION = "L1-logistic-047b7c4010"  # the sweep's overall choice
+UNIT = "open-test"  # the RQ4 sweep's unit whose grid holds the choice
+CONFIGURATION = "L1-logistic-d3db289f1a"  # the sweep's open-access overall choice
 SWEEP_POOL = "overall"  # its rows in the sweep's selected.csv
 SEED = 0  # the sweep's: estimators, folds and the bootstrap
 FOLDS = 10
 CAUSAL, ZERO_PHASE, KFOLD, BOTH = "causal", "zero_phase", "kfold", "both"
 REGIMES = (CAUSAL, ZERO_PHASE, KFOLD, BOTH)
 CURVE_TIMES = np.arange(-5.0, 11.0)  # what is reported
+SWEEP_TIMES = np.arange(-5.0, 11.0)  # what the sweep's selected.csv holds, and is compared
+LONGEST_WINDOW = 10.0  # the sweep's grid's W_max, which sets the trials
+SWEEP_TEST = REPO_ROOT / "reports" / "experiments" / "data" / "rq4-sweep" / UNIT
 METRICS = {"objective": None, "at_3s": 3.0, "at_6s": 6.0}  # None: the mean over t = 1–10 s
 ALL, GOOD = "all", "good"
 EARLY_SECONDS, LATE_SECONDS = (1.0, 4.0), (5.0, 10.0)  # R7's comparison, fixed in the plan
@@ -105,19 +109,23 @@ def zero_phase(sos: np.ndarray, values: np.ndarray) -> np.ndarray:
     return out
 
 
+AFTER_BEER_LAMBERT = (("butterworth", "standard"), ("common_average", "standard"))
+
+
 def band_pass_of(preset: Preset) -> BandPassParams:
-    """Return the band-pass of a preset whose only stage after Beer–Lambert is the standard
-    Butterworth band-pass; raise ``ValueError`` for any other preset, since the zero-phase regime
-    would then change more than that filter."""
+    """Return the band-pass of a preset whose stages after Beer–Lambert are exactly the standard
+    Butterworth band-pass and then the standard common-average reference
+    (``AFTER_BEER_LAMBERT``); raise ``ValueError`` for any other preset, since the zero-phase
+    regime would then change more than that filter."""
     stages = [item for item in preset.stages if item.enabled]
     kinds = [item.kind for item in stages]
     if "beer_lambert" not in kinds:
         raise ValueError(f"Preset '{preset.name}' has no Beer–Lambert stage")
     after = stages[kinds.index("beer_lambert") + 1 :]
-    if [(item.kind, item.method) for item in after] != [("butterworth", "standard")]:
+    if tuple((item.kind, item.method) for item in after) != AFTER_BEER_LAMBERT:
         raise ValueError(
             f"Preset '{preset.name}' has {[item.label for item in after]} after Beer–Lambert; "
-            "the zero-phase regime needs the standard band-pass alone"
+            "the zero-phase regime needs the standard band-pass, then the common average"
         )
     params = after[0].params
     if not isinstance(params, BandPassParams):
@@ -127,11 +135,12 @@ def band_pass_of(preset: Preset) -> BandPassParams:
 
 class ZeroPhaseSignal:
     """A processed run whose ``filtered`` tap is the zero-phase band-pass of the program's ``hb``
-    tap; the other taps are the program's. It stands in for a ``ViewPipeline`` in
-    ``cut_windows``, which reads ``pipeline`` and ``history``.
+    tap, followed by the same common-average reference; the other taps are the program's. It
+    stands in for a ``ViewPipeline`` in ``cut_windows``, which reads ``pipeline`` and
+    ``history``. The reference uses each sample alone, so it has no state to replay.
 
-    Building it raises ``ValueError`` unless the causal filter, rerun on the ``hb`` tap, gives the
-    program's ``filtered`` tap exactly: only that filter is replaced.
+    Building it raises ``ValueError`` unless the causal filter and the reference, rerun on the
+    ``hb`` tap, give the program's ``filtered`` tap exactly: only that filter is replaced.
     """
 
     def __init__(self, causal: ViewPipeline) -> None:
@@ -140,12 +149,17 @@ class ZeroPhaseSignal:
         sos = bandpass_sos(band_pass_of(self.pipeline.preset), self.pipeline.context.sfreq)
         hb = causal.history("hb")
         info = self.pipeline.tap("hb")
-        again = SosFilter(sos, info.channels, info.unit).process(hb.times, hb.values)
+        reference = CommonAverage(info)
+        one_way = SosFilter(sos, info.channels, info.unit).process(hb.times, hb.values)
+        again = reference.process(hb.times, one_way)
         if not np.array_equal(again, causal.history("filtered").values, equal_nan=True):
-            raise ValueError("The causal band-pass rerun on the hb tap isn't the filtered tap")
+            raise ValueError(
+                "The causal band-pass and common average rerun on the hb tap aren't the "
+                "filtered tap"
+            )
         self.sos = sos
         self._filtered = History(hb.n_channels, max(1, len(hb)))
-        self._filtered.append(hb.times, zero_phase(sos, hb.values))
+        self._filtered.append(hb.times, reference.process(hb.times, zero_phase(sos, hb.values)))
 
     def history(self, tap: Tap) -> History:
         """Return a tap's history: the zero-phase one for ``filtered``, else the program's."""
@@ -361,18 +375,19 @@ def score_subject(split: Split, configuration: Configuration, longest: float) ->
 
 
 def sweep_curves(path: Path, configuration: Configuration) -> dict[tuple[str, float], float]:
-    """Return the sweep's test curve of ``configuration`` from its ``selected.csv``, by
-    ``(subject, t)``."""
+    """Return the sweep's test curve of ``configuration`` from its ``selected.csv`` (a row per
+    pool and subject, a column ``t-5`` … ``t+10`` per time), by ``(subject, t)`` at
+    ``SWEEP_TIMES``."""
     found = {}
     with open(path, newline="", encoding="utf-8") as file:
         for row in csv.DictReader(file):
-            if (row["pool"], row["model"], row["configuration"], row["round"]) == (
+            if (row["pool"], row["model"], row["configuration"]) == (
                 SWEEP_POOL,
                 configuration.model,
                 configuration.id,
-                ALL_TRIALS,
             ):
-                found[(row["subject"], float(row["t_seconds"]))] = float(row["balanced_accuracy"])
+                for t in SWEEP_TIMES:
+                    found[(row["subject"], float(t))] = float(row[f"t{int(t):+d}"])
     return found
 
 
@@ -380,7 +395,9 @@ def check_reproduces(
     results: Sequence[SubjectResult], wanted: Mapping[tuple[str, float], float]
 ) -> int:
     """Raise ``ValueError`` unless the causal regime's curves equal ``wanted`` exactly, at every
-    subject and time, with none missing; return how many values were compared."""
+    subject and every time of ``SWEEP_TIMES`` (the sweep's), with none missing; return how many
+    values were compared."""
+    times = {float(t) for t in SWEEP_TIMES}
     found = {
         (result.subject, float(t)): float(value)
         for result in results
@@ -389,6 +406,7 @@ def check_reproduces(
             result.curves[CAUSAL].balanced_accuracy,
             strict=True,
         )
+        if float(t) in times
     }
     if set(found) != set(wanted):
         raise ValueError(f"The causal regime has {len(found)} values, the sweep {len(wanted)}")
@@ -690,12 +708,21 @@ def write_csv(path: Path, rows: Sequence[Mapping[str, object]]) -> None:
 
 
 def configuration_and_splits() -> tuple[Configuration, list[Split], float]:
-    """Return the chosen configuration from the sweep's grid, the sweep's test splits cut for that
-    grid's longest window, and that window."""
-    every = [item for grid in grids(DATASET) for item in GRIDS[GRID](grid)]
-    (configuration,) = [item for item in every if item.name == CONFIGURATION]
-    longest = longest_window_seconds(every)
-    return configuration, stage_splits(DATASET, TEST, longest), longest
+    """Return the chosen configuration from the sweep's grid of ``UNIT``, the sweep's test splits
+    cut for that grid's longest window, and that window. Raise ``ValueError`` unless the
+    sweep's dataset, times and W_max are this tool's."""
+    # Imported here: rq4_sweep imports the scheme records, which import this module.
+    from tools.experiments import rq4_sweep
+
+    if (
+        rq4_sweep.OPEN_DATASET != DATASET
+        or not np.array_equal(rq4_sweep.TIMES, SWEEP_TIMES)
+        or rq4_sweep.LONGEST_WINDOW != LONGEST_WINDOW
+    ):
+        raise ValueError("The RQ4 sweep's dataset, times or W_max aren't this tool's")
+    configurations = rq4_sweep.unit_configurations(UNIT)
+    (configuration,) = [item for item in configurations if item.name == CONFIGURATION]
+    return configuration, stage_splits(DATASET, TEST, LONGEST_WINDOW), LONGEST_WINDOW
 
 
 def main(arguments: Sequence[str] | None = None) -> int:
@@ -728,14 +755,15 @@ def main(arguments: Sequence[str] | None = None) -> int:
     settings = {
         "dataset": DATASET.name,
         "configuration": {"name": configuration.name, "values": dict(configuration.values)},
-        "grid": GRID,
+        "sweep_unit": UNIT,
         "regimes": list(REGIMES),
         "split": "train run 1, score run 2 (the sweep's test); k-fold: runs 1 and 2 pooled",
         "folds": FOLDS,
         "fold_rule": "StratifiedKFold(shuffle=True, random_state=seed) over the labelled windows "
         "of runs 1 and 2, in time order, run 1 first; a window without a class gets fold 1",
         "zero_phase": "scipy.signal.sosfiltfilt of the hb tap, the causal band-pass's sections, "
-        "default padding, per channel over its finite samples",
+        "default padding, per channel over its finite samples; then the preset's common-average "
+        "reference, as in the causal pipeline",
         "first_trial_offset_seconds": longest - 0.5,
         "seed": SEED,
         "times_seconds": CURVE_TIMES.tolist(),
@@ -744,6 +772,7 @@ def main(arguments: Sequence[str] | None = None) -> int:
         "trials": {r.subject: dict(r.trials) for r in results},
         "kfold_cells_on_windows_without_a_class": {r.subject: dict(r.unlabelled) for r in results},
         "causal_equals_sweep_values": compared,
+        "causal_equals_sweep_times_seconds": SWEEP_TIMES.tolist(),
         "sweep_record": SWEEP_TEST.relative_to(REPO_ROOT).as_posix(),
         "commit": state.commit,
         "dirty": state.dirty,

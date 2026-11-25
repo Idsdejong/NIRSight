@@ -12,10 +12,17 @@ from scipy.signal import hilbert, sosfilt, sosfiltfilt
 
 from fnirs_analyses.classify.model import NO_CLASS, Classes
 from fnirs_analyses.classify.predictions import Predictions
-from fnirs_analyses.classify.scoring import TRIAL_TIMES_SECONDS, score_trials
+from fnirs_analyses.classify.scoring import score_trials
 from fnirs_analyses.core.events import Marker
+from fnirs_analyses.processing.common_average import CommonAverage
 from fnirs_analyses.processing.filters import BandPassParams, bandpass_sos
-from fnirs_analyses.processing.presets import REFERENCE, SWEEP, TS_INSPIRED
+from fnirs_analyses.processing.presets import (
+    REFERENCE,
+    SWEEP,
+    TS_INSPIRED,
+    Preset,
+    StageSettings,
+)
 from fnirs_analyses.session.preparation import process_run
 from tests.fnirs_analyses.helpers import REPO_ROOT
 from tests.tools.experiments import rounds
@@ -27,6 +34,7 @@ from tools.experiments.offline_regimes import (
     KFOLD,
     REGIMES,
     SWEEP_TEST,
+    SWEEP_TIMES,
     ZERO_PHASE,
     ZeroPhaseCache,
     ZeroPhaseSignal,
@@ -47,6 +55,8 @@ from tools.experiments.sweep_dataset import DATASETS, GRIDS, TEST, grids, stage_
 
 FINGER_TAPPING = REPO_ROOT / "data" / "bids" / "finger-tapping-2025"
 RATE_HZ = 3.91  # finger-tapping-2025's
+# The chosen configuration's signal: the Sweep preset's band-pass, then the common average.
+WITH_CAR = Preset("Sweep + CAR", (*SWEEP.stages, StageSettings("common_average")))
 
 
 def envelope_delay(filtered: np.ndarray, times: np.ndarray, centre: float) -> float:
@@ -95,11 +105,14 @@ def test_zero_phase_filters_each_columns_finite_samples_and_keeps_the_rest_nan()
     assert np.isnan(out[:, 2]).all()
 
 
-def test_only_a_preset_ending_in_the_standard_band_pass_has_a_zero_phase_version() -> None:
-    assert band_pass_of(SWEEP) == BandPassParams(0.02, 0.2, 2)
-    assert band_pass_of(REFERENCE) == BandPassParams(0.01, 0.2, 2)
-    with pytest.raises(ValueError, match="standard band-pass alone"):
-        band_pass_of(TS_INSPIRED)
+def test_only_the_band_pass_then_the_common_average_has_a_zero_phase_version() -> None:
+    assert band_pass_of(WITH_CAR) == BandPassParams(0.02, 0.2, 2)
+    car_first = Preset(
+        "CAR first", (*SWEEP.stages[:2], StageSettings("common_average"), SWEEP.stages[2])
+    )
+    for other in (SWEEP, REFERENCE, TS_INSPIRED, car_first):
+        with pytest.raises(ValueError, match="standard band-pass, then the common average"):
+            band_pass_of(other)
 
 
 def test_folds_are_stratified_seeded_and_cover_every_labelled_window_once() -> None:
@@ -129,12 +142,13 @@ def study(tmp_path: Path, rng: np.random.Generator):  # noqa: ANN201 - a SweepDa
 
 def logistic(study) -> Configuration:  # noqa: ANN001 - a SweepDataset
     """Return the sweep's logistic regression at its base point on the synthetic dataset, with
-    the chosen configuration's signal and window."""
+    a signal like the chosen configuration's (band-pass, then common average) and a 4 s
+    window."""
     (grid,) = grids(study)
     default = next(item for item in GRIDS["default"](grid) if item.model == "logistic")
     setup = replace(
         default.setup,
-        preset=SWEEP,
+        preset=WITH_CAR,
         window=replace(default.setup.window, window_seconds=4.0),
     )
     return replace(default, setup=setup)
@@ -160,7 +174,7 @@ def test_the_causal_regime_is_the_sweeps_causal_scoring(study) -> None:  # noqa:
         )
         assert np.array_equal(result.curves[CAUSAL].predicted, expected.predicted)
     assert set(found[0].curves) == set(REGIMES)
-    wanted = {
+    every = {
         (score.subject, float(t)): float(value)
         for score in swept.scores
         for t, value in zip(
@@ -169,10 +183,39 @@ def test_the_causal_regime_is_the_sweeps_causal_scoring(study) -> None:  # noqa:
             strict=True,
         )
     }
-    assert check_reproduces(found, wanted) == len(wanted)
+    # The sweep stores t = -5 … 10 s; the curves here run longer, and only its times count.
+    wanted = {key: value for key, value in every.items() if key[1] in set(SWEEP_TIMES)}
+    assert check_reproduces(found, wanted) == len(splits) * len(SWEEP_TIMES) == len(wanted)
+    with pytest.raises(ValueError, match="has 32 values, the sweep 33"):
+        check_reproduces(found, {**wanted, ("01", 11.0): 0.5})
     wanted[next(iter(wanted))] += 1e-12
     with pytest.raises(ValueError, match="differ from the sweep's"):
         check_reproduces(found, wanted)
+
+
+def test_the_sweeps_curve_is_read_from_its_wide_selected_csv(tmp_path: Path, study) -> None:  # noqa: ANN001
+    configuration = logistic(study)
+    columns = [f"t{int(t):+d}" for t in SWEEP_TIMES]
+    header = "pool,model,configuration,subject,objective_on_dev,objective," + ",".join(columns)
+
+    def row(pool: str, model: str, subject: str, offset: float) -> str:
+        values = ",".join(str(offset + index / 100) for index in range(len(columns)))
+        return f"{pool},{model},{configuration.id},{subject},0.7,0.7,{values}"
+
+    path = tmp_path / "selected.csv"
+    lines = [
+        header,
+        row("lda", "lda", "01", 0.1),
+        row("overall", configuration.model, "01", 0.2),
+        row("overall", configuration.model, "02", 0.3),
+    ]
+    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+    found = sweep_curves(path, configuration)
+
+    assert len(found) == 2 * len(SWEEP_TIMES)
+    assert found[("01", -5.0)] == 0.2
+    assert found[("02", 10.0)] == pytest.approx(0.3 + 0.15)
 
 
 def test_the_zero_phase_signal_replaces_the_band_pass_and_nothing_else(study) -> None:  # noqa: ANN001
@@ -186,7 +229,11 @@ def test_the_zero_phase_signal_replaces_the_band_pass_and_nothing_else(study) ->
     signal = ZeroPhaseSignal(program)
 
     hb = program.history("hb")
-    assert np.array_equal(
+    reference = CommonAverage(program.pipeline.tap("hb"))
+    expected = reference.process(hb.times, zero_phase(signal.sos, hb.values))
+    assert np.array_equal(signal.history("filtered").values, expected, equal_nan=True)
+    # The common average is applied: without it the zero-phase signal differs.
+    assert not np.allclose(
         signal.history("filtered").values, zero_phase(signal.sos, hb.values), equal_nan=True
     )
     assert not np.allclose(
@@ -199,10 +246,12 @@ def test_the_zero_phase_signal_replaces_the_band_pass_and_nothing_else(study) ->
     zero, one_way = cache.windows(split.test, setup), causal.windows(split.test, setup)
     assert np.array_equal(zero.ends, one_way.ends)
     assert np.array_equal(zero.classes, one_way.classes)
-    # The guard: a signal whose filtered tap isn't the causal band-pass of its hb tap is refused.
-    other = process_run(prepared, REFERENCE, setup.processing_sample_rate_hz)
-    with pytest.raises(ValueError, match="isn't the filtered tap"):
-        ZeroPhaseSignal(_with_preset(other, SWEEP))
+    # The guard: a signal whose filtered tap isn't the causal band-pass and common average of its
+    # hb tap is refused: here another band-pass, or the same one without the common average.
+    for made_with in (Preset("Reference + CAR", (*REFERENCE.stages, WITH_CAR.stages[-1])), SWEEP):
+        other = process_run(prepared, made_with, setup.processing_sample_rate_hz)
+        with pytest.raises(ValueError, match="aren't the filtered tap"):
+            ZeroPhaseSignal(_with_preset(other, WITH_CAR))
 
 
 def _with_preset(signal, preset):  # noqa: ANN001, ANN202
@@ -311,7 +360,7 @@ def test_on_finger_tapping_the_causal_regime_reproduces_the_sweeps_selected_csv(
         for key, value in sweep_curves(SWEEP_TEST / "selected.csv", configuration).items()
         if key[0] == "01"
     }
-    assert check_reproduces([result], wanted) == len(TRIAL_TIMES_SECONDS)
+    assert check_reproduces([result], wanted) == len(SWEEP_TIMES)
     assert configuration.name == offline_regimes.CONFIGURATION
     assert result.trials[CAUSAL] == result.trials[ZERO_PHASE]
     assert result.trials[KFOLD] > result.trials[CAUSAL]  # both runs' trials
