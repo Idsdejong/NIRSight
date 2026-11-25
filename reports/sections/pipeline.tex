@@ -43,7 +43,7 @@ and the experiment screen sends each cue to both Aurora and the session. A live 
 SNIRF (the standard fNIRS file format) in a Brain Imaging Data Structure (BIDS) dataset, and a
 recording replays into the same session. Each stage processes one sample at a time. Delays are
 those of the chosen configuration: the filter's group delay at 0.1\,Hz and half the window,
-\delayChosenTotal\,s in all. Compute is the median time from a sample's arrival to its
+\protect\todo{the chosen configuration's total delay, filter plus half window} in all. Compute is the median time from a sample's arrival to its
 prediction.}
 \label{fig:program}
 \end{figure}
@@ -76,8 +76,8 @@ The chosen configuration (Section~\ref{sec:sweep}) filters at 0.02--0.2\,Hz with
 It classifies 4\,s windows every 1\,s from the mean and slope of each pair's HbO and HbR, by
 logistic regression with $C = 1$.
 Its total delay, the filter's group delay at 0.1\,Hz plus half the window, is
-\delayChosenTotal\,s, against \delayDefaultTotal\,s for the default configuration (shrinkage LDA
-on 10\,s windows of a 0.01--0.2\,Hz band-pass).
+\todo{the chosen configuration's total delay, against the default configuration's (shrinkage LDA
+on 10 s windows of a 0.01-0.2 Hz band-pass); the default and the half window are dropped}.
 
 \begin{plan}{P7}{A replay equals the live session}
 \why{Completes C1 and lets every later number be read as what the live program would have
@@ -98,4 +98,4 @@ To check this, a run of the predictable-order recording was streamed over LSL at
 into the program's live path, from a stand-in for Aurora on the same machine.
 A replay of the live capture reproduced all 266 live predictions exactly. % typed: live-path-check.md
 Each prediction was issued a median 26\,ms and at most 53\,ms after its last sample arrived, % typed: live-path-check.md
-which is negligible against the filter's delay of \delayChosenFilter\,s.
+which is negligible against the filter's delay of \sweepChosenFilterDelay\,s.

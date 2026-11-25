@@ -72,11 +72,11 @@ chance either, its runs carry too little signal to be read (M11). Thumb vs other
 \end{plan}
 
 On the open-access dataset, much of rest vs tap's climb happens before onset (Fig.~\ref{fig:time}b).
-Under causal replay it scores \pct{\fingersLOneUnweightedAllBeforeOnsetMean} before onset (95\,\% CI
-\pct{\fingersLOneUnweightedAllBeforeOnsetCiLow} to \pct{\fingersLOneUnweightedAllBeforeOnsetCiHigh}),
+Under causal replay it scores \pct{\fingersLOneAllBeforeOnsetMean} before onset (95\,\% CI
+\pct{\fingersLOneAllBeforeOnsetCiLow} to \pct{\fingersLOneAllBeforeOnsetCiHigh}),
 \pct{\curveCausalAllAtZero} at onset and \pct{\regimesCausalAllObjectiveMean} over 1--10\,s.
-It still rises well above its level before onset (\pp{\fingersLOneUnweightedAllRiseMean}; 95\,\% CI
-\pp{\fingersLOneUnweightedAllRiseCiLow} to \pp{\fingersLOneUnweightedAllRiseCiHigh}) and peaks at
+It still rises well above its level before onset (\pp{\fingersLOneAllRiseMean}; 95\,\% CI
+\pp{\fingersLOneAllRiseCiLow} to \pp{\fingersLOneAllRiseCiHigh}) and peaks at
 \pct{\curveCausalAllPeak} at \curveCausalAllPeakTime\,s.
 The good-signal subgroup goes from \pct{\curveCausalGoodBeforeOnset} before onset to
 \pct{\curveCausalGoodAtZero} at onset and \pct{\regimesCausalGoodObjectiveMean} over 1--10\,s, and
@@ -131,9 +131,8 @@ models are enough; selection optimism is small, pre-specified but on data alread
 \length{About 120 words.}
 \end{plan}
 
-The chosen configuration scores \pp{\sweepChosenMinusDefaultAllMean} against the default
-configuration on the test (95\,\% CI \pp{\sweepChosenMinusDefaultAllCiLow} to
-\pp{\sweepChosenMinusDefaultAllCiHigh}; \pval{\sweepChosenMinusDefaultAllP}), and both sit near the
+The chosen configuration scores \todo{chosen minus default configuration on the test, with its 95
+percent CI and p; the default comparison is dropped}, and both sit near the
 top of the 1256 configurations (Fig.~\ref{fig:sweep}).
 Its shorter total delay does not make its curve rise sooner.
 The linear models and XGBoost tie, and only the Riemannian model and MiniRocket score lower after
@@ -146,7 +145,7 @@ zero.
 
 \begin{figure}[!t]
 \centering
-\includegraphics[width=\columnwidth]{figures/f3-sweep.pdf}
+\includegraphics[width=\columnwidth]{figures/f4-sweep.pdf}
 \caption{The sweep on the open-access dataset's test (all 22 subjects, rest vs tap): each
 configuration's mean balanced accuracy over 1--10\,s against its total delay. Circle: the chosen
 configuration. Square: the default. Triangles: linear detrending, placed at half the window.
