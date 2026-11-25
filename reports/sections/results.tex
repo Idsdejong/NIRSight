@@ -16,7 +16,7 @@ two numbers that carry each claim, with CIs and tests, and doesn't repeat the ta
 \why{Shows C2 (RQ1).}
 \contains{Random k-fold +18.9\,pp [CI, Holm p], every subject gains. Under random k-fold: 3.7\,\%
 before onset and 95.1\,\% at 2\,s (the six: 100\,\% at 5\,s), so it reads the block each window
-belongs to. Zero-phase, as fact and marked yellow: +1.2\,pp, not significant (Holm p 0.077); both
+belongs to. Zero-phase, as fact: +1.2\,pp, not significant (Holm p 0.077); both
 curves peak at 4\,s and are equal at onset. Both: 99.0\,\% at 6\,s, set next to Buccino's 92.4\,\% for rest vs task
 under random 10-fold over trials (rule 21; the literature check found the evaluation stated). No
 inference sentence (rule 28).}
@@ -34,12 +34,12 @@ Its curve is a step, from \pct{\curveKFoldAllBeforeOnset} before onset to
 In the good-signal subgroup it reaches \pct{\curveKFoldGoodPeak} at \curveKFoldGoodPeakTime\,s.
 The model therefore reads the block each window belongs to, through its neighbours in the training
 folds.
-\hl{Zero-phase filtering adds \mbox{\pp{\regimesZeroPhaseGainAllObjectiveMean}}, a gain that is not
-significant (95\,\% CI \mbox{\pp{\regimesZeroPhaseGainAllObjectiveCiLow}} to
-\mbox{\pp{\regimesZeroPhaseGainAllObjectiveCiHigh}}; Holm-corrected
-\mbox{\pval{\regimesZeroPhaseGainAllObjectiveHolmP}}).}
-\hl{It does not move the peak, since both curves peak at \mbox{\curveCausalAllPeakTime}\,s, and
-both are at \mbox{\pct{\curveCausalAllAtZero}} at onset.}
+Zero-phase filtering adds \pp{\regimesZeroPhaseGainAllObjectiveMean}, a gain that is not
+significant (95\,\% CI \pp{\regimesZeroPhaseGainAllObjectiveCiLow} to
+\pp{\regimesZeroPhaseGainAllObjectiveCiHigh}; Holm-corrected
+\pval{\regimesZeroPhaseGainAllObjectiveHolmP}).
+It does not move the peak, since both curves peak at \curveCausalAllPeakTime\,s, and both are at
+\pct{\curveCausalAllAtZero} at onset.
 With both methods, rest vs tap reaches \pct{\regimesBothAllAtSixMean} at 6\,s, against
 \pct{\regimesCausalAllAtSixMean} under causal replay.
 Buccino et al.~\cite{buccino2016hybrid} reported 92.4\,\% for rest vs task under random 10-fold % typed: L14
