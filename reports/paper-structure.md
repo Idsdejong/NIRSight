@@ -116,8 +116,8 @@ A typed number (a design fact or a value from a document without macros) carries
 ## Page budget
 
 The body ends on page 5 and the references follow; `\label{body-end}`
-sits before the bibliography, and its page in the `.aux` is the check. If the pages run out, cut in
-this order:
+sits before the bibliography, and its page in the `.aux` is the check. The Appendix comes after
+the references and isn't counted (decided 2026-11-25). If the pages run out, cut in this order:
 
 1. P17, the sweep, to three sentences.
 2. The side-by-side with the good-signal subgroup (P16) to one clause.

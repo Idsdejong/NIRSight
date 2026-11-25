@@ -13,9 +13,9 @@ order (P19), what to do about both (P20), what limits the claims (P21), and the 
 \begin{plan}{P18}{Offline-only methods against the literature}
 \why{Closes the loop opened in P2: the published numbers and this pipeline's, side by side.}
 \contains{Schroeder's +19\,pp in EEG and its expectation that slower signals are biased more,
-against +22\,pp here; fNIRSAtlas's 1.3 points on trial-locked epochs, which scopes the gain to
-windows over continuous runs (added after the literature check); Waldert's zero-phase shift, noted
-in passing, against the peak moving from 5 to 4\,s here; Khan's 77\,\% on this dataset against
+against +18.9\,pp here; fNIRSAtlas's 1.3 points on trial-locked epochs, which scopes the gain to
+windows over continuous runs (added after the literature check); Waldert's 3--5\,s zero-phase
+shift, as fact, beside this pipeline's (no significant gain, the peak unmoved); Khan's 77\,\% on this dataset against
 what causal replay with a held-out run finds, at 6\,s (rule 21). BenchNIRS stays in P2 only, since
 its drop mixes features and evaluation. Facts side by side, no blame words (rule 28).}
 \evidence{C2, R5, R7, R13; L7, L9, L26, L36 \cite{schroeder2025evaluation, makela2026fnirsatlas,
@@ -32,8 +32,7 @@ On trial-locked epochs, contiguous splits cost only 1.3 points across 23 fNIRS %
 tasks~\cite{makela2026fnirsatlas}, so the gain here comes with windows over continuous runs, whose
 neighbours share samples and blocks.
 Waldert et al.~\cite{waldert2012fnirs} noted that zero-phase filtering moved a decoding curve % typed: L26
-3--5\,s earlier, and here it moves the peak from \curveCausalAllPeakTime\ to
-\curveZeroPhaseAllPeakTime\,s with little change in the mean.
+3--5\,s earlier, and here it adds no significant gain and does not move the peak.
 On the dataset behind the 77\,\% six-class result~\cite{khan2021fingers}, causal replay with a % typed: L9
 held-out run finds no finger scheme above its level before onset, and rest vs tap reaches
 \pct{\regimesCausalAllAtSixMean} at 6\,s.
@@ -43,12 +42,13 @@ held-out run finds no finger scheme above its level before onset, and rest vs ta
 one, and what the own recordings add. The one hedge for the step beyond these data.}
 \contains{A fixed alternation can't separate the current response from the previous one. fNIRS is
 more exposed than EEG because its response is slow. Much of the open-access climb happens before
-onset, and the predictable-order rise vanishes under the matched control, despite jittered timing
-(R15). The balanced
-order, A or B. One hedge for the generalisation.}
-\evidence{C3, R14, R15, R16; L1 \cite{cui2010speeded}; L27--L29.}
+onset, and the own subject shows the same in the fixed design. The balanced order, outcome A: at
+chance before onset, so the previous trial no longer gives the class away; it still rises after
+onset, later than in the fixed design. One hedge for the generalisation, naming the learnable
+order.}
+\evidence{C3, R14, R16, R19; L1 \cite{cui2010speeded}; L27--L29.}
 \flow{Leads to P20: what a study can do about both points.}
-\length{5--6 sentences; A and B within a line of each other.}
+\length{5 sentences.}
 \end{plan}
 
 A fixed alternation (Fig.~\ref{fig:designs}a) cannot separate the current response from the
@@ -57,10 +57,11 @@ fNIRS is more exposed to this than EEG, since its response peaks seconds after o
 the next trial.
 On the open-access dataset much of rest vs tap's climb happens before onset, and the own subject
 shows the same pattern in the fixed design.
-In the same subject and session, a balanced order removes it, and what remains after onset is
-smaller and later, with a rise that does not pass correction.
-This likely holds for any design in which the class of the preceding trial predicts the next one,
-whatever its timing.
+In the same subject and session, a balanced order puts rest vs tap at chance before onset, so the
+previous trial no longer gives the class away.
+It still rises above that level after onset, later than in the fixed design.
+A learnable order likely gives the class away in any design in which the class of the preceding
+trial predicts the next one, whatever its timing.
 
 \begin{plan}{P20}{Three recommendations}
 \why{The practitioner's take-away from C1--C3, as a numbered list (rule 9 amended).}
@@ -91,9 +92,11 @@ for every recording.
 data; the fixed-order runs came last in their session;
 the predictable record ran on data already seen; its runs 1 and 2 share one order (a fact, no
 claim); the cued rest evokes about half a tap's HbR response (exploratory, typed); no short
-channels; the own split isn't in time order; small test sets; nothing retuned; finger nulls can't
-separate absent information from too few trials.}
-\evidence{R15, R16, R17, R18, R19; L18 \cite{tachtsidis2016false}.}
+channels; the own split isn't in time order; the own recordings' held-out runs used different
+configurations (added 2026-11-25); small test sets; nothing
+retuned; finger nulls can't separate absent information from too few trials.}
+\evidence{R15, R16, R17, R18, R19; L18 \cite{tachtsidis2016false}; rq4-sweep.md (the nested
+choices).}
 \flow{Leads to P22.}
 \length{5--6 sentences.}
 \end{plan}
@@ -104,18 +107,18 @@ In an exploratory GLM of the predictable-order recording, the cued rest evokes a
 HbR response, so it is not a null condition.
 No short channels (pairs that sample only the scalp) were used, so task-locked systemic physiology
 can mimic or mask the response~\cite{tachtsidis2016false}.
-The own recordings' split is not in time order, test sets are small, and the configuration was
-not re-chosen for the offline-only methods.
+The own recordings' split is not in time order, their held-out runs used different
+configurations, test sets are small, and the configuration was not re-chosen for the offline-only methods.
 The finger nulls cannot tell absent information from too few trials.
 
 \begin{plan}{P22}{Conclusion and future work}
 \why{Ends on the answer to the title question.}
 \contains{What survives online processing (causal replay against both offline-only methods); how
-much of the causal score is there before onset (open-access), and the order explains the rise
-(predictable order);
-what survives a balanced order (the A or B sentence); the sweep in one clause; future work: more
-subjects in a balanced order.}
-\evidence{C1--C4, R16.}
+much of the causal score is there before onset (open-access and the own fixed design);
+what survives a balanced order (outcome A: at chance before onset, then a rise); the sweep in one
+sentence, per-second features (decided 2026-11-25); future work: more subjects in a balanced
+order.}
+\evidence{C1--C4, R10, R16.}
 \flow{Ends the paper.}
 \length{3--4 sentences.}
 \end{plan}
@@ -125,7 +128,7 @@ Under causal replay that equals live processing, rest vs tap on the open-access 
 with both offline-only methods.
 Much of that causal score is already there before onset, in the open-access dataset and in the
 own subject's fixed design alike.
-With a balanced order, the own subject's rest vs tap is above chance after onset and peaks late,
-but its rise above the level before onset does not pass correction.
-The sweep found nothing beyond the default configuration.
+With a balanced order, the own subject's rest vs tap is at chance before onset and still rises
+above that level after onset, later than in the fixed design.
+In the sweep, features per second score higher than over the whole window on every dataset.
 More subjects in a balanced order, with randomised timing, would show how far this holds.

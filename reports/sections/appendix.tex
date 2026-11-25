@@ -1,6 +1,7 @@
 % sections/appendix.tex -- The predictable-order recording, in text only (decided 24 November:
 % its subject differs from the balanced-order and fixed-order recordings').
-% \input from report.tex, before \label{body-end}, so it counts toward the page budget.
+% \input from report.tex after the bibliography, so it doesn't count toward the page budget
+% (decided 2026-11-25).
 
 \appendix
 \section*{Appendix: The Predictable-Order Recording}
@@ -10,9 +11,11 @@
 \why{Shows that jittered timing alone does not stop the order from giving the class away; kept
 out of the body because its subject differs from the balanced and fixed recordings'.}
 \contains{Another author, five runs of the predictable design (Table~\ref{tab:datasets},
-Fig.~\ref{fig:designs}b). The matched control's definition. Rest vs tap rises (R15), the matched
-control doesn't, so the order explains the rise. Bad pairs 2--4. Pre-specified on data already
-seen; runs 1 and 2 share one order.}
+Fig.~\ref{fig:designs}b). The matched control's definition. Rerun with the open-access choice: its
+accuracies are not optimal and only show that the order is still predictable (decided
+2026-11-25). The numbers as they are (R15): above chance over 1--10\,s, the level before onset, a
+rise that is not significant; the matched control flat. No ``the order explains the rise''.
+Bad pairs 2--4. Pre-specified on data already seen; runs 1 and 2 share one order.}
 \evidence{R15, R17; own-recording-predictable.md.}
 \flow{After the Discussion; referred to from P9 and P16.}
 \length{6--7 sentences, no figure.}
@@ -23,13 +26,13 @@ predictable design (Table~\ref{tab:datasets}, Fig.~\ref{fig:designs}b).
 Its matched control scored only the cued rests and the taps after a tap, so both classes share
 their previous trial.
 In Fig.~\ref{fig:designs}b these are the cued rests at 74 and 128\,s and the taps at 26 and 49\,s.
-Rest vs tap rises from \pct{\predLOneBeforeOnsetMean} before onset to \pct{\predLOneObjectiveMean}
-over 1--10\,s (\pp{\predLOneRiseMean}; 95\,\% CI \pp{\predLOneRiseCiLow} to
-\pp{\predLOneRiseCiHigh}; Holm-corrected \pval{\predLOneRiseHolmP}).
-The matched control starts at \pct{\predLOneMatchedBeforeOnsetMean} and does not rise
-(\pp{\predLOneMatchedRiseMean}; 95\,\% CI \pp{\predLOneMatchedRiseCiLow} to
-\pp{\predLOneMatchedRiseCiHigh}), so in this design the trial order, and not the timing, explains
-the rise.
+It was scored with the open-access dataset's configuration, so its accuracies are not optimal and
+only show that the order is still predictable.
+Rest vs tap scores \pct{\predLOneObjectiveMean} over 1--10\,s (Holm-corrected
+\pval{\predLOneObjectiveHolmP} against chance) and \pct{\predLOneBeforeOnsetMean} before onset.
+Its rise of \pp{\predLOneRiseMean} is not significant (Holm-corrected \pval{\predLOneRiseHolmP}).
+The matched control is at \pct{\predLOneMatchedBeforeOnsetMean} before onset and does not rise
+(\pp{\predLOneMatchedRiseMean}).
 The subject had \predBadPairsMin--\predBadPairsMax\ bad pairs per run, against the good-signal
 subgroup's limit of 2.
 The record was pre-specified but run on data already seen, and its runs~1 and~2 share one order.

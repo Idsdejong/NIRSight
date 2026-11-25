@@ -41,8 +41,8 @@ from the code that runs live.
 \caption{The system. Aurora streams the NIRSport2's raw light over the Lab Streaming Layer (LSL),
 and the experiment screen sends each cue to both Aurora and the session. A live session is captured as
 SNIRF (the standard fNIRS file format) in a Brain Imaging Data Structure (BIDS) dataset, and a
-recording replays into the same session. Each stage processes one sample at a time; the filter
-stage holds the band-pass and the common average. The delay is the chosen configuration's filter
+recording replays into the same session. Each stage, the filter with its common average,
+processes one sample at a time. The delay is the chosen configuration's filter
 group delay at 0.1\,Hz, and a model's delay can be larger, depending on the features it uses.
 Compute is the median time from a sample's arrival to its prediction.}
 \label{fig:program}

@@ -13,7 +13,8 @@
 % Paragraph IDs: Introduction P1-P4, Real-Time Pipeline P5-P7, Data and Evaluation P8-P13,
 % Results P14-P17, Discussion and Conclusion P18-P22. C, F, T, R, M, L and G IDs refer to
 % evidence-map.md. The page budget (the body ends on page 5, the references follow) applies to
-% the paper without the boxes; \label{body-end} before the bibliography is the check.
+% the paper without the boxes; \label{body-end} before the bibliography is the check. The
+% Appendix comes after the references and isn't counted.
 %
 % Builds, from reports/:
 %   The paper:   latexmk -pdf report
@@ -158,10 +159,12 @@ fNIRS, brain--computer interface, real-time, causal processing, cross-validation
 
 \input{sections/discussion}
 
-\input{sections/appendix}
-
 \label{body-end}
 \bibliographystyle{IEEEtran}
 \bibliography{references}
+
+% The Appendix follows the references and doesn't count toward the page budget (decided
+% 2026-11-25)
+\input{sections/appendix}
 
 \end{document}
