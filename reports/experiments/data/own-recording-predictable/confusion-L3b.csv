@@ -1,0 +1,10 @@
+configuration,true,predicted,proportion
+chosen,thumb,thumb,0.2733333333333333
+chosen,thumb,index_middle,0.42333333333333334
+chosen,thumb,ring_little,0.30333333333333334
+chosen,index_middle,thumb,0.2966666666666667
+chosen,index_middle,index_middle,0.4266666666666667
+chosen,index_middle,ring_little,0.27666666666666667
+chosen,ring_little,thumb,0.3107142857142857
+chosen,ring_little,index_middle,0.3607142857142857
+chosen,ring_little,ring_little,0.32857142857142857

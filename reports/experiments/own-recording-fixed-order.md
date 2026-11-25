@@ -1,10 +1,10 @@
 # Rest vs tap on the fixed-order recording
 
-_The pattern reproduces. In the balanced-order recording's subject and session, the fixed order
-puts rest vs tap at 0.077 before onset (95 % CI 0.043–0.115, chance 0.50, Holm p = 0.0004) and
-0.300 at onset, then 0.878 over 1–10 s, peaking at 0.950 at 8 s: a rise of +0.801 (+0.753 to
-+0.844). The model reads the previous block, whose label is always the other class. 0 bad pairs
-in every run._
+_The pattern reproduces. In the balanced-order recording's subject and session, with each held-out
+run scored by the sweep's nested choice for it, the fixed order puts rest vs tap at 0.050 before
+onset (95 % CI 0.025–0.079, chance 0.50, Holm p = 0.0004) and 0.317 at onset, then 0.898 over
+1–10 s, peaking at 0.975 at 8 s: a rise of +0.848 (+0.808 to +0.884). The model reads the
+previous block, whose label is always the other class. 0 bad pairs in every run._
 
 _Plan note: the recording was made on Tuesday 24 November 2026, after the balanced-order runs.
 This plan is committed before any of its files exist or are opened. Changed on 24 November, after
@@ -12,12 +12,13 @@ the recording and before the record ran: four runs were recorded on purpose, so 
 runs 1–4 (four folds, 60 rests and 60 taps); sub-03 is the second subject, the same person as
 sub-02 and not sub-01._
 
-- **Status:** done (run 24 November 2026)
+- **Status:** done (rerun 25 November 2026 with the new sweep's nested choices; first run
+  24 November 2026 at `a6e0cd2` with `047b7c4010`)
 - **RQ:** RQ2 (trial order and timing)
 - **Paper elements:** Fig. 3b, Table I, Table II, R19, M11; P9 and P15
-- **Plan committed:** `d00819a`; the tool in `a6686cb`
-- **Run:** 24 November 2026 at `a6e0cd2`, from a clean worktree (`"dirty": false`; see Deviations)
-- **Command:** `PYTHONUTF8=1 uv run python -m tools.experiments.own_recording_schemes --subject 03 --prefix fix --fixed-order --runs 1 2 3 4 --out reports/experiments/data/own-recording-fixed-order`
+- **Plan committed:** `d00819a`; the tool in `a6686cb`, its nested choices in `4a9ea6b`
+- **Run:** 25 November 2026 at `22dc947`, from a clean worktree (`"dirty": false`); about 100 s
+- **Command:** `PYTHONUTF8=1 uv run python -m tools.experiments.own_recording_schemes --subject 03 --prefix fix --fixed-order --runs 1 2 3 4 --nested own-fixed --out reports/experiments/data/own-recording-fixed-order`
 - **Data:** `reports/experiments/data/own-recording-fixed-order/`
 
 The open-access dataset's design, recorded in the own subject. On the open-access dataset (22
@@ -65,58 +66,78 @@ Each run had 16 rests and 15 taps before the trial rule. After it the pooled cur
 and 60 taps (12 thumb, 24 index–middle, 24 ring–little), as expected. CIs, p values and draws as
 in the balanced record.
 
+Each held-out run is scored by the configuration the RQ4 sweep chose for it, nested (pool
+`overall` of `rq4-sweep/own-fixed/nested-choices.csv`); L2b, L3b and L3 use the same
+configuration rebuilt on their classes. L1's predictions equal the sweep's `nested-trials.csv`
+trial for trial (a check in the tool).
+
+| Held-out run | Model | Configuration |
+|---:|---|---|
+| 1 | lda | `0072e3b0ca` |
+| 2 | xgboost | `4e8d2dd2b9` |
+| 3 | lda | `c360891eab` |
+| 4 | xgboost | `7b1f4a62dd` |
+
 Value (95 % CI):
 
 | Curve | Chance | Before onset (−5 to −1 s) | t = 0 s | Mean over 1–10 s | Rise | t = 3 s | t = 6 s | Peak (time) |
 |---|---:|---|---|---|---|---|---|---|
-| L1 | 0.500 | 0.077 (0.043 to 0.115) | 0.300 (0.217 to 0.383) | 0.878 (0.851 to 0.903) | +0.801 (+0.753 to +0.844) | 0.925 (0.875 to 0.967) | 0.925 (0.875 to 0.967) | 0.950 (0.908 to 0.983) (8 s) |
-| L2b | 0.500 | 0.444 (0.373 to 0.519) | 0.406 (0.344 to 0.458) | 0.542 (0.452 to 0.643) | +0.098 (−0.016 to +0.223) | 0.479 (0.375 to 0.604) | 0.625 (0.479 to 0.771) | 0.625 (0.479 to 0.771) (6 s) |
-| L3b | 0.333 | 0.258 (0.189 to 0.331) | 0.347 (0.250 to 0.444) | 0.400 (0.321 to 0.487) | +0.142 (+0.036 to +0.251) | 0.389 (0.278 to 0.500) | 0.403 (0.278 to 0.528) | 0.431 (0.306 to 0.569) (7 s) |
-| L3 | 0.250 | 0.035 (0.015 to 0.062) | 0.190 (0.121 to 0.267) | 0.483 (0.422 to 0.547) | +0.447 (+0.386 to +0.510) | 0.502 (0.415 to 0.596) | 0.552 (0.450 to 0.654) | 0.556 (0.458 to 0.660) (8 s) |
+| L1 | 0.500 | 0.050 (0.025 to 0.079) | 0.317 (0.233 to 0.400) | 0.898 (0.873 to 0.922) | +0.848 (+0.808 to +0.884) | 0.942 (0.900 to 0.983) | 0.958 (0.917 to 0.992) | 0.975 (0.942 to 1.000) (8 s) |
+| L2b | 0.500 | 0.510 (0.436 to 0.588) | 0.594 (0.479 to 0.729) | 0.559 (0.483 to 0.639) | +0.049 (−0.062 to +0.162) | 0.417 (0.365 to 0.469) | 0.594 (0.458 to 0.740) | 0.656 (0.510 to 0.802) (8 s) |
+| L3b | 0.333 | 0.385 (0.302 to 0.472) | 0.403 (0.292 to 0.514) | 0.407 (0.319 to 0.500) | +0.022 (−0.082 to +0.128) | 0.444 (0.333 to 0.556) | 0.444 (0.319 to 0.569) | 0.444 (0.319 to 0.569) (6 s) |
+| L3 | 0.250 | 0.031 (0.015 to 0.050) | 0.181 (0.110 to 0.260) | 0.515 (0.451 to 0.583) | +0.483 (+0.422 to +0.547) | 0.540 (0.454 to 0.629) | 0.535 (0.444 to 0.633) | 0.585 (0.490 to 0.683) (5 s) |
 
 Tests, Holm over the four schemes:
 
 | Curve | (a) mean over 1–10 s vs chance | (b) before onset vs chance | (c) rise vs 0 |
 |---|---|---|---|
 | L1 | p = 0.0001, Holm 0.0004 | p = 0.0001, Holm 0.0004 | p = 0.0001, Holm 0.0004 |
-| L2b | p = 0.37, Holm 0.37 | p = 0.31, Holm 0.31 | p = 0.14, Holm 0.14 |
-| L3b | p = 0.10, Holm 0.21 | p = 0.069, Holm 0.14 | p = 0.019, Holm 0.038 |
+| L2b | p = 0.099, Holm 0.12 | p = 0.82, Holm 0.82 | p = 0.42, Holm 0.84 |
+| L3b | p = 0.058, Holm 0.12 | p = 0.21, Holm 0.43 | p = 0.79, Holm 0.84 |
 | L3 | p = 0.0001, Holm 0.0004 | p = 0.0001, Holm 0.0004 | p = 0.0001, Holm 0.0004 |
 
 The curve, balanced accuracy:
 
 | Curve | −5 s | −3 s | −1 s | 0 s | 1 s | 3 s | 5 s | 7 s | 10 s |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| L1 | 0.092 | 0.075 | 0.083 | 0.300 | 0.675 | 0.925 | 0.917 | 0.933 | 0.708 |
-| L2b | 0.500 | 0.458 | 0.396 | 0.406 | 0.448 | 0.479 | 0.552 | 0.615 | 0.542 |
-| L3b | 0.306 | 0.278 | 0.264 | 0.347 | 0.417 | 0.389 | 0.417 | 0.431 | 0.347 |
-| L3 | 0.048 | 0.019 | 0.048 | 0.190 | 0.340 | 0.502 | 0.515 | 0.525 | 0.377 |
+| L1 | 0.034 | 0.042 | 0.092 | 0.317 | 0.717 | 0.942 | 0.967 | 0.958 | 0.700 |
+| L2b | 0.465 | 0.476 | 0.604 | 0.594 | 0.562 | 0.417 | 0.562 | 0.604 | 0.625 |
+| L3b | 0.367 | 0.396 | 0.472 | 0.403 | 0.375 | 0.444 | 0.403 | 0.431 | 0.347 |
+| L3 | 0.021 | 0.029 | 0.071 | 0.181 | 0.390 | 0.540 | 0.585 | 0.552 | 0.398 |
 
-Permutation threshold for the mean over 1–10 s: L1 0.561, L2b 0.573, L3b 0.401, L3 0.297. L3's
-recall over 1–10 s: rest 0.793, thumb 0.242, index–middle 0.454, ring–little 0.442. Bad pairs per
+Permutation threshold for the mean over 1–10 s: L1 0.565, L2b 0.559, L3b 0.397, L3 0.297. L3's
+recall over 1–10 s: rest 0.908, thumb 0.233, index–middle 0.433, ring–little 0.483. Bad pairs per
 run: 0, 0, 0, 0.
 
 **Reading.**
 
-- **The pattern reproduces, more strongly than in the open-access dataset.** L1 is 0.077 before
-  onset (open access 0.311) and 0.300 at onset (0.492), so the model calls almost every window
+- **The pattern reproduces, more strongly than in the open-access dataset.** L1 is 0.050 before
+  onset (open access 0.311) and 0.317 at onset (0.492), so the model calls almost every window
   before onset by the previous block's class. It crosses chance between 0 and 1 s and peaks at
-  0.950 at 8 s (open access 0.760 at 5 s).
-- **Beside the balanced order** of the same subject and session: 0.077 against 0.498 before onset,
-  0.878 against 0.575 over 1–10 s. The accuracies over 1–10 s aren't compared (the rest classes
+  0.975 at 8 s (open access 0.760 at 5 s).
+- **Beside the balanced order** of the same subject and session: 0.050 against 0.502 before onset,
+  0.898 against 0.700 over 1–10 s. The accuracies over 1–10 s aren't compared (the rest classes
   differ; see the reading rule).
-- **L3 follows L1** (0.035 before onset), carried by rest. L3b's rise passes Holm (p = 0.038) but
-  its mean over 1–10 s doesn't differ from chance (Holm p = 0.21).
+- **L3 follows L1** (0.031 before onset), carried by rest (recall 0.908). No finger scheme passes
+  Holm (L2b and L3b: Holm p ≥ 0.12 for each test).
 
 ## Deviations
 
+- **Rerun with the new RQ4 sweep's choices** (25 November 2026). The plan named the first sweep's
+  `047b7c4010` (logistic regression with balanced class weights) for every run, as the first run
+  on 24 November (`a6e0cd2`) used. After the sweep was redone ([sweep plan](../sweep-plan.md)),
+  each held-out run is scored by the configuration the sweep chose for it by nested leave one run
+  out on this recording (`rq4-sweep/own-fixed`): LDA for runs 1 and 3, XGBoost for runs 2 and 4,
+  each a different configuration and every one class-balanced in the new grid. L2b, L3b and L3
+  use each fold's L1 configuration rebuilt on their classes. Training follows the configuration's
+  training windows, as in the sweep. The rest class, trial rule, scoring, statistics and reading
+  rule are unchanged.
 - Four runs were recorded on purpose, not two or three; the plan was changed to runs 1–4 in
   `a6e0cd2`, after the recording and before the run.
 - The subject is a second team member, not sub-01, as decided on 24 November before the recording.
-- The first run of the tool, right after the balanced record in the same worktree, wrote
-  `"dirty": true`, because the balanced output folder was there untracked. It was run again with
-  that folder moved out; every output file was identical apart from that flag. The data here are
-  from the second run.
+- The first run on 24 November wrote `"dirty": true` once, because the balanced output folder was
+  there untracked, and was run again with that folder moved out. The rerun of 25 November ran the
+  three records together from a clean tree; each wrote `"dirty": false`.
 
 ## Limits
 
@@ -125,3 +146,5 @@ run: 0, 0, 0, 0.
   designs aren't counterbalanced for time in the session.
 - Four runs, each with the same sequence; the finger schemes have 12 thumbs.
 - Leave one run out isn't in time order.
+- The configuration differs between folds, so the pooled curve mixes two models; each run's
+  configuration was chosen without that run.

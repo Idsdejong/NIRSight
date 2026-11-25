@@ -1,0 +1,1000 @@
+{
+  "dataset": "eps-finger-tapping-2026",
+  "subject": "03",
+  "prefix": "fix",
+  "runs": [
+    1,
+    2,
+    3,
+    4
+  ],
+  "recordings": [
+    "sub-03_task-motor_run-01_nirs.snirf",
+    "sub-03_task-motor_run-02_nirs.snirf",
+    "sub-03_task-motor_run-03_nirs.snirf",
+    "sub-03_task-motor_run-04_nirs.snirf"
+  ],
+  "split": "leave one run out: each run scored by a model fitted on the other runs",
+  "design": "fixed order",
+  "rest": "rest (marker 2): the 10 s rest before each tap and after the last, uncued; no late rests, no stills",
+  "trials_per_run_before_the_rule": {
+    "1": {
+      "rest": 16,
+      "tapping": 15
+    },
+    "2": {
+      "rest": 16,
+      "tapping": 15
+    },
+    "3": {
+      "rest": 16,
+      "tapping": 15
+    },
+    "4": {
+      "rest": 16,
+      "tapping": 15
+    }
+  },
+  "bad_pairs": {
+    "per_run": {
+      "1": 0,
+      "2": 0,
+      "3": 0,
+      "4": 0
+    },
+    "max_bad_pairs": 2,
+    "included": true
+  },
+  "choice": "nested: each held-out run by the configuration chosen for it in reports/experiments/data/rq4-sweep/own-fixed/nested-choices.csv (pool overall); L1 equals nested-trials.csv",
+  "nested_unit": "own-fixed",
+  "configurations": [
+    {
+      "name": "chosen",
+      "scheme": "L1",
+      "held_out_run": 1,
+      "configuration": "L1-lda-0072e3b0ca",
+      "model": "lda",
+      "id": "0072e3b0ca",
+      "values": {
+        "filter": "butterworth",
+        "low_pass_hz": 0.2,
+        "high_pass": 0.02,
+        "order": 2,
+        "method": "standard",
+        "common_average": "off",
+        "cbsi": "off",
+        "quality": "dataset",
+        "window_seconds": 7.0,
+        "delay_seconds": 0.0,
+        "measures": "hbo+hbr",
+        "features": "mean+slope",
+        "kept": 80,
+        "spatial_pca": 0,
+        "resolution": "second",
+        "training_windows": "all",
+        "setting": "shrinkage-auto"
+      },
+      "training_windows": "all",
+      "estimator": "SelectBest(factory=<function balanced_shrinkage_lda at 0x0000018AF7CDAB90>, count=80)",
+      "parameters": {
+        "pipeline__balancedclasses__estimator__shrinkage": "'auto'"
+      },
+      "classes": [
+        {
+          "name": "rest",
+          "labels": [
+            "rest"
+          ]
+        },
+        {
+          "name": "tapping",
+          "labels": [
+            "thumb",
+            "index",
+            "middle",
+            "ring",
+            "little"
+          ]
+        }
+      ],
+      "preset": "Sweep: filter butterworth, low_pass_hz 0.2, high_pass 0.02, order 2, method standard, common_average off, cbsi off",
+      "baseline_rule": "BaselineMarkers()",
+      "thresholds": "QualityThresholds(sci_good=0.8, sci_bad=0.6, cv_check_percent=7.5, cv_bad_percent=15.0)"
+    },
+    {
+      "name": "chosen",
+      "scheme": "L1",
+      "held_out_run": 2,
+      "configuration": "L1-xgboost-4e8d2dd2b9",
+      "model": "xgboost",
+      "id": "4e8d2dd2b9",
+      "values": {
+        "filter": "butterworth",
+        "low_pass_hz": 0.2,
+        "high_pass": 0.02,
+        "order": 2,
+        "method": "standard",
+        "common_average": "off",
+        "cbsi": "off",
+        "quality": "dataset",
+        "window_seconds": 4.0,
+        "delay_seconds": 0.0,
+        "measures": "hbo+hbr",
+        "features": "mean+slope+variance",
+        "kept": "all",
+        "spatial_pca": 0,
+        "resolution": "second",
+        "training_windows": "all",
+        "setting": "depth-3-trees-200"
+      },
+      "training_windows": "all",
+      "estimator": "balanced_xgboost",
+      "parameters": {
+        "balancedclasses__estimator__max_depth": "3",
+        "balancedclasses__estimator__n_estimators": "200"
+      },
+      "classes": [
+        {
+          "name": "rest",
+          "labels": [
+            "rest"
+          ]
+        },
+        {
+          "name": "tapping",
+          "labels": [
+            "thumb",
+            "index",
+            "middle",
+            "ring",
+            "little"
+          ]
+        }
+      ],
+      "preset": "Sweep: filter butterworth, low_pass_hz 0.2, high_pass 0.02, order 2, method standard, common_average off, cbsi off",
+      "baseline_rule": "BaselineMarkers()",
+      "thresholds": "QualityThresholds(sci_good=0.8, sci_bad=0.6, cv_check_percent=7.5, cv_bad_percent=15.0)"
+    },
+    {
+      "name": "chosen",
+      "scheme": "L1",
+      "held_out_run": 3,
+      "configuration": "L1-lda-c360891eab",
+      "model": "lda",
+      "id": "c360891eab",
+      "values": {
+        "filter": "butterworth",
+        "low_pass_hz": 0.2,
+        "high_pass": 0.02,
+        "order": 2,
+        "method": "standard",
+        "common_average": "off",
+        "cbsi": "off",
+        "quality": "dataset",
+        "window_seconds": 4.0,
+        "delay_seconds": 0.0,
+        "measures": "hbo+hbr",
+        "features": "mean+slope",
+        "kept": "all",
+        "spatial_pca": 2,
+        "resolution": "window",
+        "training_windows": "all",
+        "setting": "shrinkage-auto"
+      },
+      "training_windows": "all",
+      "estimator": "WithSpatialPCA(factory=<function balanced_shrinkage_lda at 0x0000018AF7CDAB90>, components=2, features_per_channel=2, fit_class=0)",
+      "parameters": {
+        "pipeline__balancedclasses__estimator__shrinkage": "'auto'"
+      },
+      "classes": [
+        {
+          "name": "rest",
+          "labels": [
+            "rest"
+          ]
+        },
+        {
+          "name": "tapping",
+          "labels": [
+            "thumb",
+            "index",
+            "middle",
+            "ring",
+            "little"
+          ]
+        }
+      ],
+      "preset": "Sweep: filter butterworth, low_pass_hz 0.2, high_pass 0.02, order 2, method standard, common_average off, cbsi off",
+      "baseline_rule": "BaselineMarkers()",
+      "thresholds": "QualityThresholds(sci_good=0.8, sci_bad=0.6, cv_check_percent=7.5, cv_bad_percent=15.0)"
+    },
+    {
+      "name": "chosen",
+      "scheme": "L1",
+      "held_out_run": 4,
+      "configuration": "L1-xgboost-7b1f4a62dd",
+      "model": "xgboost",
+      "id": "7b1f4a62dd",
+      "values": {
+        "filter": "butterworth",
+        "low_pass_hz": 0.2,
+        "high_pass": 0.02,
+        "order": 2,
+        "method": "standard",
+        "common_average": "off",
+        "cbsi": "off",
+        "quality": "dataset",
+        "window_seconds": 6.0,
+        "delay_seconds": 0.0,
+        "measures": "hbo+hbr",
+        "features": "mean+slope+skewness+kurtosis",
+        "kept": "all",
+        "spatial_pca": 0,
+        "resolution": "second",
+        "training_windows": "all",
+        "setting": "depth-3-trees-200"
+      },
+      "training_windows": "all",
+      "estimator": "balanced_xgboost",
+      "parameters": {
+        "balancedclasses__estimator__max_depth": "3",
+        "balancedclasses__estimator__n_estimators": "200"
+      },
+      "classes": [
+        {
+          "name": "rest",
+          "labels": [
+            "rest"
+          ]
+        },
+        {
+          "name": "tapping",
+          "labels": [
+            "thumb",
+            "index",
+            "middle",
+            "ring",
+            "little"
+          ]
+        }
+      ],
+      "preset": "Sweep: filter butterworth, low_pass_hz 0.2, high_pass 0.02, order 2, method standard, common_average off, cbsi off",
+      "baseline_rule": "BaselineMarkers()",
+      "thresholds": "QualityThresholds(sci_good=0.8, sci_bad=0.6, cv_check_percent=7.5, cv_bad_percent=15.0)"
+    },
+    {
+      "name": "chosen",
+      "scheme": "L2b",
+      "held_out_run": 1,
+      "configuration": "L2b-lda-0072e3b0ca",
+      "model": "lda",
+      "id": "0072e3b0ca",
+      "values": {
+        "filter": "butterworth",
+        "low_pass_hz": 0.2,
+        "high_pass": 0.02,
+        "order": 2,
+        "method": "standard",
+        "common_average": "off",
+        "cbsi": "off",
+        "quality": "dataset",
+        "window_seconds": 7.0,
+        "delay_seconds": 0.0,
+        "measures": "hbo+hbr",
+        "features": "mean+slope",
+        "kept": 80,
+        "spatial_pca": 0,
+        "resolution": "second",
+        "training_windows": "all",
+        "setting": "shrinkage-auto"
+      },
+      "training_windows": "all",
+      "estimator": "SelectBest(factory=<function balanced_shrinkage_lda at 0x0000018AF7CDAB90>, count=80)",
+      "parameters": {
+        "pipeline__balancedclasses__estimator__shrinkage": "'auto'"
+      },
+      "classes": [
+        {
+          "name": "thumb",
+          "labels": [
+            "thumb"
+          ]
+        },
+        {
+          "name": "other",
+          "labels": [
+            "index",
+            "middle",
+            "ring",
+            "little"
+          ]
+        }
+      ],
+      "preset": "Sweep: filter butterworth, low_pass_hz 0.2, high_pass 0.02, order 2, method standard, common_average off, cbsi off",
+      "baseline_rule": "BaselineMarkers()",
+      "thresholds": "QualityThresholds(sci_good=0.8, sci_bad=0.6, cv_check_percent=7.5, cv_bad_percent=15.0)"
+    },
+    {
+      "name": "chosen",
+      "scheme": "L2b",
+      "held_out_run": 2,
+      "configuration": "L2b-xgboost-4e8d2dd2b9",
+      "model": "xgboost",
+      "id": "4e8d2dd2b9",
+      "values": {
+        "filter": "butterworth",
+        "low_pass_hz": 0.2,
+        "high_pass": 0.02,
+        "order": 2,
+        "method": "standard",
+        "common_average": "off",
+        "cbsi": "off",
+        "quality": "dataset",
+        "window_seconds": 4.0,
+        "delay_seconds": 0.0,
+        "measures": "hbo+hbr",
+        "features": "mean+slope+variance",
+        "kept": "all",
+        "spatial_pca": 0,
+        "resolution": "second",
+        "training_windows": "all",
+        "setting": "depth-3-trees-200"
+      },
+      "training_windows": "all",
+      "estimator": "balanced_xgboost",
+      "parameters": {
+        "balancedclasses__estimator__max_depth": "3",
+        "balancedclasses__estimator__n_estimators": "200"
+      },
+      "classes": [
+        {
+          "name": "thumb",
+          "labels": [
+            "thumb"
+          ]
+        },
+        {
+          "name": "other",
+          "labels": [
+            "index",
+            "middle",
+            "ring",
+            "little"
+          ]
+        }
+      ],
+      "preset": "Sweep: filter butterworth, low_pass_hz 0.2, high_pass 0.02, order 2, method standard, common_average off, cbsi off",
+      "baseline_rule": "BaselineMarkers()",
+      "thresholds": "QualityThresholds(sci_good=0.8, sci_bad=0.6, cv_check_percent=7.5, cv_bad_percent=15.0)"
+    },
+    {
+      "name": "chosen",
+      "scheme": "L2b",
+      "held_out_run": 3,
+      "configuration": "L2b-lda-c360891eab",
+      "model": "lda",
+      "id": "c360891eab",
+      "values": {
+        "filter": "butterworth",
+        "low_pass_hz": 0.2,
+        "high_pass": 0.02,
+        "order": 2,
+        "method": "standard",
+        "common_average": "off",
+        "cbsi": "off",
+        "quality": "dataset",
+        "window_seconds": 4.0,
+        "delay_seconds": 0.0,
+        "measures": "hbo+hbr",
+        "features": "mean+slope",
+        "kept": "all",
+        "spatial_pca": 2,
+        "resolution": "window",
+        "training_windows": "all",
+        "setting": "shrinkage-auto"
+      },
+      "training_windows": "all",
+      "estimator": "WithSpatialPCA(factory=<function balanced_shrinkage_lda at 0x0000018AF7CDAB90>, components=2, features_per_channel=2, fit_class=None)",
+      "parameters": {
+        "pipeline__balancedclasses__estimator__shrinkage": "'auto'"
+      },
+      "classes": [
+        {
+          "name": "thumb",
+          "labels": [
+            "thumb"
+          ]
+        },
+        {
+          "name": "other",
+          "labels": [
+            "index",
+            "middle",
+            "ring",
+            "little"
+          ]
+        }
+      ],
+      "preset": "Sweep: filter butterworth, low_pass_hz 0.2, high_pass 0.02, order 2, method standard, common_average off, cbsi off",
+      "baseline_rule": "BaselineMarkers()",
+      "thresholds": "QualityThresholds(sci_good=0.8, sci_bad=0.6, cv_check_percent=7.5, cv_bad_percent=15.0)"
+    },
+    {
+      "name": "chosen",
+      "scheme": "L2b",
+      "held_out_run": 4,
+      "configuration": "L2b-xgboost-7b1f4a62dd",
+      "model": "xgboost",
+      "id": "7b1f4a62dd",
+      "values": {
+        "filter": "butterworth",
+        "low_pass_hz": 0.2,
+        "high_pass": 0.02,
+        "order": 2,
+        "method": "standard",
+        "common_average": "off",
+        "cbsi": "off",
+        "quality": "dataset",
+        "window_seconds": 6.0,
+        "delay_seconds": 0.0,
+        "measures": "hbo+hbr",
+        "features": "mean+slope+skewness+kurtosis",
+        "kept": "all",
+        "spatial_pca": 0,
+        "resolution": "second",
+        "training_windows": "all",
+        "setting": "depth-3-trees-200"
+      },
+      "training_windows": "all",
+      "estimator": "balanced_xgboost",
+      "parameters": {
+        "balancedclasses__estimator__max_depth": "3",
+        "balancedclasses__estimator__n_estimators": "200"
+      },
+      "classes": [
+        {
+          "name": "thumb",
+          "labels": [
+            "thumb"
+          ]
+        },
+        {
+          "name": "other",
+          "labels": [
+            "index",
+            "middle",
+            "ring",
+            "little"
+          ]
+        }
+      ],
+      "preset": "Sweep: filter butterworth, low_pass_hz 0.2, high_pass 0.02, order 2, method standard, common_average off, cbsi off",
+      "baseline_rule": "BaselineMarkers()",
+      "thresholds": "QualityThresholds(sci_good=0.8, sci_bad=0.6, cv_check_percent=7.5, cv_bad_percent=15.0)"
+    },
+    {
+      "name": "chosen",
+      "scheme": "L3b",
+      "held_out_run": 1,
+      "configuration": "L3b-lda-0072e3b0ca",
+      "model": "lda",
+      "id": "0072e3b0ca",
+      "values": {
+        "filter": "butterworth",
+        "low_pass_hz": 0.2,
+        "high_pass": 0.02,
+        "order": 2,
+        "method": "standard",
+        "common_average": "off",
+        "cbsi": "off",
+        "quality": "dataset",
+        "window_seconds": 7.0,
+        "delay_seconds": 0.0,
+        "measures": "hbo+hbr",
+        "features": "mean+slope",
+        "kept": 80,
+        "spatial_pca": 0,
+        "resolution": "second",
+        "training_windows": "all",
+        "setting": "shrinkage-auto"
+      },
+      "training_windows": "all",
+      "estimator": "SelectBest(factory=<function balanced_shrinkage_lda at 0x0000018AF7CDAB90>, count=80)",
+      "parameters": {
+        "pipeline__balancedclasses__estimator__shrinkage": "'auto'"
+      },
+      "classes": [
+        {
+          "name": "thumb",
+          "labels": [
+            "thumb"
+          ]
+        },
+        {
+          "name": "index_middle",
+          "labels": [
+            "index",
+            "middle"
+          ]
+        },
+        {
+          "name": "ring_little",
+          "labels": [
+            "ring",
+            "little"
+          ]
+        }
+      ],
+      "preset": "Sweep: filter butterworth, low_pass_hz 0.2, high_pass 0.02, order 2, method standard, common_average off, cbsi off",
+      "baseline_rule": "BaselineMarkers()",
+      "thresholds": "QualityThresholds(sci_good=0.8, sci_bad=0.6, cv_check_percent=7.5, cv_bad_percent=15.0)"
+    },
+    {
+      "name": "chosen",
+      "scheme": "L3b",
+      "held_out_run": 2,
+      "configuration": "L3b-xgboost-4e8d2dd2b9",
+      "model": "xgboost",
+      "id": "4e8d2dd2b9",
+      "values": {
+        "filter": "butterworth",
+        "low_pass_hz": 0.2,
+        "high_pass": 0.02,
+        "order": 2,
+        "method": "standard",
+        "common_average": "off",
+        "cbsi": "off",
+        "quality": "dataset",
+        "window_seconds": 4.0,
+        "delay_seconds": 0.0,
+        "measures": "hbo+hbr",
+        "features": "mean+slope+variance",
+        "kept": "all",
+        "spatial_pca": 0,
+        "resolution": "second",
+        "training_windows": "all",
+        "setting": "depth-3-trees-200"
+      },
+      "training_windows": "all",
+      "estimator": "balanced_xgboost",
+      "parameters": {
+        "balancedclasses__estimator__max_depth": "3",
+        "balancedclasses__estimator__n_estimators": "200"
+      },
+      "classes": [
+        {
+          "name": "thumb",
+          "labels": [
+            "thumb"
+          ]
+        },
+        {
+          "name": "index_middle",
+          "labels": [
+            "index",
+            "middle"
+          ]
+        },
+        {
+          "name": "ring_little",
+          "labels": [
+            "ring",
+            "little"
+          ]
+        }
+      ],
+      "preset": "Sweep: filter butterworth, low_pass_hz 0.2, high_pass 0.02, order 2, method standard, common_average off, cbsi off",
+      "baseline_rule": "BaselineMarkers()",
+      "thresholds": "QualityThresholds(sci_good=0.8, sci_bad=0.6, cv_check_percent=7.5, cv_bad_percent=15.0)"
+    },
+    {
+      "name": "chosen",
+      "scheme": "L3b",
+      "held_out_run": 3,
+      "configuration": "L3b-lda-c360891eab",
+      "model": "lda",
+      "id": "c360891eab",
+      "values": {
+        "filter": "butterworth",
+        "low_pass_hz": 0.2,
+        "high_pass": 0.02,
+        "order": 2,
+        "method": "standard",
+        "common_average": "off",
+        "cbsi": "off",
+        "quality": "dataset",
+        "window_seconds": 4.0,
+        "delay_seconds": 0.0,
+        "measures": "hbo+hbr",
+        "features": "mean+slope",
+        "kept": "all",
+        "spatial_pca": 2,
+        "resolution": "window",
+        "training_windows": "all",
+        "setting": "shrinkage-auto"
+      },
+      "training_windows": "all",
+      "estimator": "WithSpatialPCA(factory=<function balanced_shrinkage_lda at 0x0000018AF7CDAB90>, components=2, features_per_channel=2, fit_class=None)",
+      "parameters": {
+        "pipeline__balancedclasses__estimator__shrinkage": "'auto'"
+      },
+      "classes": [
+        {
+          "name": "thumb",
+          "labels": [
+            "thumb"
+          ]
+        },
+        {
+          "name": "index_middle",
+          "labels": [
+            "index",
+            "middle"
+          ]
+        },
+        {
+          "name": "ring_little",
+          "labels": [
+            "ring",
+            "little"
+          ]
+        }
+      ],
+      "preset": "Sweep: filter butterworth, low_pass_hz 0.2, high_pass 0.02, order 2, method standard, common_average off, cbsi off",
+      "baseline_rule": "BaselineMarkers()",
+      "thresholds": "QualityThresholds(sci_good=0.8, sci_bad=0.6, cv_check_percent=7.5, cv_bad_percent=15.0)"
+    },
+    {
+      "name": "chosen",
+      "scheme": "L3b",
+      "held_out_run": 4,
+      "configuration": "L3b-xgboost-7b1f4a62dd",
+      "model": "xgboost",
+      "id": "7b1f4a62dd",
+      "values": {
+        "filter": "butterworth",
+        "low_pass_hz": 0.2,
+        "high_pass": 0.02,
+        "order": 2,
+        "method": "standard",
+        "common_average": "off",
+        "cbsi": "off",
+        "quality": "dataset",
+        "window_seconds": 6.0,
+        "delay_seconds": 0.0,
+        "measures": "hbo+hbr",
+        "features": "mean+slope+skewness+kurtosis",
+        "kept": "all",
+        "spatial_pca": 0,
+        "resolution": "second",
+        "training_windows": "all",
+        "setting": "depth-3-trees-200"
+      },
+      "training_windows": "all",
+      "estimator": "balanced_xgboost",
+      "parameters": {
+        "balancedclasses__estimator__max_depth": "3",
+        "balancedclasses__estimator__n_estimators": "200"
+      },
+      "classes": [
+        {
+          "name": "thumb",
+          "labels": [
+            "thumb"
+          ]
+        },
+        {
+          "name": "index_middle",
+          "labels": [
+            "index",
+            "middle"
+          ]
+        },
+        {
+          "name": "ring_little",
+          "labels": [
+            "ring",
+            "little"
+          ]
+        }
+      ],
+      "preset": "Sweep: filter butterworth, low_pass_hz 0.2, high_pass 0.02, order 2, method standard, common_average off, cbsi off",
+      "baseline_rule": "BaselineMarkers()",
+      "thresholds": "QualityThresholds(sci_good=0.8, sci_bad=0.6, cv_check_percent=7.5, cv_bad_percent=15.0)"
+    },
+    {
+      "name": "chosen",
+      "scheme": "L3",
+      "held_out_run": 1,
+      "configuration": "L3-lda-0072e3b0ca",
+      "model": "lda",
+      "id": "0072e3b0ca",
+      "values": {
+        "filter": "butterworth",
+        "low_pass_hz": 0.2,
+        "high_pass": 0.02,
+        "order": 2,
+        "method": "standard",
+        "common_average": "off",
+        "cbsi": "off",
+        "quality": "dataset",
+        "window_seconds": 7.0,
+        "delay_seconds": 0.0,
+        "measures": "hbo+hbr",
+        "features": "mean+slope",
+        "kept": 80,
+        "spatial_pca": 0,
+        "resolution": "second",
+        "training_windows": "all",
+        "setting": "shrinkage-auto"
+      },
+      "training_windows": "all",
+      "estimator": "SelectBest(factory=<function balanced_shrinkage_lda at 0x0000018AF7CDAB90>, count=80)",
+      "parameters": {
+        "pipeline__balancedclasses__estimator__shrinkage": "'auto'"
+      },
+      "classes": [
+        {
+          "name": "rest",
+          "labels": [
+            "rest"
+          ]
+        },
+        {
+          "name": "thumb",
+          "labels": [
+            "thumb"
+          ]
+        },
+        {
+          "name": "index_middle",
+          "labels": [
+            "index",
+            "middle"
+          ]
+        },
+        {
+          "name": "ring_little",
+          "labels": [
+            "ring",
+            "little"
+          ]
+        }
+      ],
+      "preset": "Sweep: filter butterworth, low_pass_hz 0.2, high_pass 0.02, order 2, method standard, common_average off, cbsi off",
+      "baseline_rule": "BaselineMarkers()",
+      "thresholds": "QualityThresholds(sci_good=0.8, sci_bad=0.6, cv_check_percent=7.5, cv_bad_percent=15.0)"
+    },
+    {
+      "name": "chosen",
+      "scheme": "L3",
+      "held_out_run": 2,
+      "configuration": "L3-xgboost-4e8d2dd2b9",
+      "model": "xgboost",
+      "id": "4e8d2dd2b9",
+      "values": {
+        "filter": "butterworth",
+        "low_pass_hz": 0.2,
+        "high_pass": 0.02,
+        "order": 2,
+        "method": "standard",
+        "common_average": "off",
+        "cbsi": "off",
+        "quality": "dataset",
+        "window_seconds": 4.0,
+        "delay_seconds": 0.0,
+        "measures": "hbo+hbr",
+        "features": "mean+slope+variance",
+        "kept": "all",
+        "spatial_pca": 0,
+        "resolution": "second",
+        "training_windows": "all",
+        "setting": "depth-3-trees-200"
+      },
+      "training_windows": "all",
+      "estimator": "balanced_xgboost",
+      "parameters": {
+        "balancedclasses__estimator__max_depth": "3",
+        "balancedclasses__estimator__n_estimators": "200"
+      },
+      "classes": [
+        {
+          "name": "rest",
+          "labels": [
+            "rest"
+          ]
+        },
+        {
+          "name": "thumb",
+          "labels": [
+            "thumb"
+          ]
+        },
+        {
+          "name": "index_middle",
+          "labels": [
+            "index",
+            "middle"
+          ]
+        },
+        {
+          "name": "ring_little",
+          "labels": [
+            "ring",
+            "little"
+          ]
+        }
+      ],
+      "preset": "Sweep: filter butterworth, low_pass_hz 0.2, high_pass 0.02, order 2, method standard, common_average off, cbsi off",
+      "baseline_rule": "BaselineMarkers()",
+      "thresholds": "QualityThresholds(sci_good=0.8, sci_bad=0.6, cv_check_percent=7.5, cv_bad_percent=15.0)"
+    },
+    {
+      "name": "chosen",
+      "scheme": "L3",
+      "held_out_run": 3,
+      "configuration": "L3-lda-c360891eab",
+      "model": "lda",
+      "id": "c360891eab",
+      "values": {
+        "filter": "butterworth",
+        "low_pass_hz": 0.2,
+        "high_pass": 0.02,
+        "order": 2,
+        "method": "standard",
+        "common_average": "off",
+        "cbsi": "off",
+        "quality": "dataset",
+        "window_seconds": 4.0,
+        "delay_seconds": 0.0,
+        "measures": "hbo+hbr",
+        "features": "mean+slope",
+        "kept": "all",
+        "spatial_pca": 2,
+        "resolution": "window",
+        "training_windows": "all",
+        "setting": "shrinkage-auto"
+      },
+      "training_windows": "all",
+      "estimator": "WithSpatialPCA(factory=<function balanced_shrinkage_lda at 0x0000018AF7CDAB90>, components=2, features_per_channel=2, fit_class=0)",
+      "parameters": {
+        "pipeline__balancedclasses__estimator__shrinkage": "'auto'"
+      },
+      "classes": [
+        {
+          "name": "rest",
+          "labels": [
+            "rest"
+          ]
+        },
+        {
+          "name": "thumb",
+          "labels": [
+            "thumb"
+          ]
+        },
+        {
+          "name": "index_middle",
+          "labels": [
+            "index",
+            "middle"
+          ]
+        },
+        {
+          "name": "ring_little",
+          "labels": [
+            "ring",
+            "little"
+          ]
+        }
+      ],
+      "preset": "Sweep: filter butterworth, low_pass_hz 0.2, high_pass 0.02, order 2, method standard, common_average off, cbsi off",
+      "baseline_rule": "BaselineMarkers()",
+      "thresholds": "QualityThresholds(sci_good=0.8, sci_bad=0.6, cv_check_percent=7.5, cv_bad_percent=15.0)"
+    },
+    {
+      "name": "chosen",
+      "scheme": "L3",
+      "held_out_run": 4,
+      "configuration": "L3-xgboost-7b1f4a62dd",
+      "model": "xgboost",
+      "id": "7b1f4a62dd",
+      "values": {
+        "filter": "butterworth",
+        "low_pass_hz": 0.2,
+        "high_pass": 0.02,
+        "order": 2,
+        "method": "standard",
+        "common_average": "off",
+        "cbsi": "off",
+        "quality": "dataset",
+        "window_seconds": 6.0,
+        "delay_seconds": 0.0,
+        "measures": "hbo+hbr",
+        "features": "mean+slope+skewness+kurtosis",
+        "kept": "all",
+        "spatial_pca": 0,
+        "resolution": "second",
+        "training_windows": "all",
+        "setting": "depth-3-trees-200"
+      },
+      "training_windows": "all",
+      "estimator": "balanced_xgboost",
+      "parameters": {
+        "balancedclasses__estimator__max_depth": "3",
+        "balancedclasses__estimator__n_estimators": "200"
+      },
+      "classes": [
+        {
+          "name": "rest",
+          "labels": [
+            "rest"
+          ]
+        },
+        {
+          "name": "thumb",
+          "labels": [
+            "thumb"
+          ]
+        },
+        {
+          "name": "index_middle",
+          "labels": [
+            "index",
+            "middle"
+          ]
+        },
+        {
+          "name": "ring_little",
+          "labels": [
+            "ring",
+            "little"
+          ]
+        }
+      ],
+      "preset": "Sweep: filter butterworth, low_pass_hz 0.2, high_pass 0.02, order 2, method standard, common_average off, cbsi off",
+      "baseline_rule": "BaselineMarkers()",
+      "thresholds": "QualityThresholds(sci_good=0.8, sci_bad=0.6, cv_check_percent=7.5, cv_bad_percent=15.0)"
+    }
+  ],
+  "scoring": "every window (within_trial=False), t = -5 to 10 s, 1 s steps, runs pooled",
+  "first_trial_offset_seconds": 9.5,
+  "trials": {
+    "L1": {
+      "rest": 60,
+      "tapping": 60
+    },
+    "L2b": {
+      "thumb": 12,
+      "other": 48
+    },
+    "L3b": {
+      "thumb": 12,
+      "index_middle": 24,
+      "ring_little": 24
+    },
+    "L3": {
+      "rest": 60,
+      "thumb": 12,
+      "index_middle": 24,
+      "ring_little": 24
+    }
+  },
+  "objective_seconds": [
+    1.0,
+    10.0
+  ],
+  "before_onset_seconds": [
+    -5.0,
+    -1.0
+  ],
+  "peak_seconds": [
+    0.0,
+    10.0
+  ],
+  "null_at_seconds": 5.0,
+  "draws": 10000,
+  "seed": 0,
+  "commit": "22dc947e4ebbcf1ec3efef3cdc875420154b9061",
+  "dirty": false
+}
