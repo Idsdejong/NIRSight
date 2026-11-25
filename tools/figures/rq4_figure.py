@@ -77,7 +77,7 @@ ROUNDS = 20  # the slices each dataset's small markers are drawn in, interleaved
 DATASETS = (
     ("open-test", "open-access (test)", FT_COLOUR),
     ("own-fixed", "own, fixed order", FIXED_COLOUR),
-    ("own-balanced", "own, balanced order", BALANCED_COLOUR),
+    ("own-balanced", "own, balanced random order", BALANCED_COLOUR),
 )
 PAIRED = ("model", "window_seconds", "features", "kept", "common_average")
 
@@ -253,7 +253,7 @@ def draw(record: Path = RECORD) -> plt.Figure:
     top.text(
         1.0,
         1.02,
-        "● per second   ○ whole window\nlarge: the dataset's fair result",
+        "● per second   ○ whole window\nlarge: the dataset's result",
         transform=top.transAxes,
         ha="right",
         va="bottom",

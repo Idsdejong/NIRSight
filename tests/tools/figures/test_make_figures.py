@@ -201,7 +201,7 @@ def test_t2_puts_the_fixed_order_first_among_the_own_rows_and_pending() -> None:
     assert not any("fixLOneMatched" in line for line in checks.failed)
     rows = [line for line in table.splitlines() if line.endswith("\\\\")]
     own = [row.split(" & ")[0] for row in rows[-2:]]
-    assert own == ["Fixed order", "Balanced order"]
+    assert own == ["Fixed order", "Balanced random order"]
     fixed = rows[-2]
     assert "\\pending{\\pctn{\\fixLOneBeforeOnsetMean}}" in fixed
     assert fixed.count("\\pending") == 4

@@ -583,7 +583,7 @@ T2_REGIMES = (
 )
 T2_OWN = (
     ("Fixed order", "fixLOne", True),
-    ("Balanced order", "balLOne", True),
+    ("Balanced random order", "balLOne", True),
 )
 
 
@@ -989,7 +989,7 @@ def draw_f2(
     orders = [
         Line(
             balanced,
-            "balanced\n(stand-in)" if stand_in else "balanced",
+            "balanced random\n(stand-in)" if stand_in else "balanced\nrandom",
             BALANCED_COLOUR,
             1.1,
             marker="^",
