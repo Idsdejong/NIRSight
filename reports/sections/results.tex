@@ -14,10 +14,10 @@ two numbers that carry each claim, with CIs and tests, and doesn't repeat the ta
 
 \begin{plan}{P14}{What offline-only methods add}
 \why{Shows C2 (RQ1).}
-\contains{Random k-fold +22.2\,pp [CI, Holm p], every subject gains. Under random k-fold: 2.9\,\%
-before onset and 93.9\,\% at 2\,s (the six: 100\,\% at 3\,s), so it reads the block each window
-belongs to. Zero-phase: +0.7\,pp, while its peak moves from 5 to 4\,s; one clause of reasoning on
-its higher value at onset. Both: 98.9\,\% at 6\,s, set next to Buccino's 92.4\,\% for rest vs task
+\contains{Random k-fold +18.9\,pp [CI, Holm p], every subject gains. Under random k-fold: 3.7\,\%
+before onset and 95.1\,\% at 2\,s (the six: 100\,\% at 5\,s), so it reads the block each window
+belongs to. Zero-phase, as fact and marked yellow: +1.2\,pp, not significant (Holm p 0.077); both
+curves peak at 4\,s and are equal at onset. Both: 99.0\,\% at 6\,s, set next to Buccino's 92.4\,\% for rest vs task
 under random 10-fold over trials (rule 21; the literature check found the evaluation stated). No
 inference sentence (rule 28).}
 \evidence{C2, T2, F2, R7, R13, R14; L14 \cite{buccino2016hybrid}.}
@@ -34,13 +34,12 @@ Its curve is a step, from \pct{\curveKFoldAllBeforeOnset} before onset to
 In the good-signal subgroup it reaches \pct{\curveKFoldGoodPeak} at \curveKFoldGoodPeakTime\,s.
 The model therefore reads the block each window belongs to, through its neighbours in the training
 folds.
-Zero-phase filtering adds \pp{\regimesZeroPhaseGainAllObjectiveMean} (95\,\% CI
-\pp{\regimesZeroPhaseGainAllObjectiveCiLow} to \pp{\regimesZeroPhaseGainAllObjectiveCiHigh};
-Holm-corrected \pval{\regimesZeroPhaseGainAllObjectiveHolmP}), but it moves the peak from
-\curveCausalAllPeakTime\ to \curveZeroPhaseAllPeakTime\,s.
-Its higher value at onset (\pct{\curveZeroPhaseAllAtZero} against \pct{\curveCausalAllAtZero}) is
-what the backward pass predicts, since it carries samples from after onset into windows that end
-at onset.
+\hl{Zero-phase filtering adds \mbox{\pp{\regimesZeroPhaseGainAllObjectiveMean}}, a gain that is not
+significant (95\,\% CI \mbox{\pp{\regimesZeroPhaseGainAllObjectiveCiLow}} to
+\mbox{\pp{\regimesZeroPhaseGainAllObjectiveCiHigh}}; Holm-corrected
+\mbox{\pval{\regimesZeroPhaseGainAllObjectiveHolmP}}).}
+\hl{It does not move the peak, since both curves peak at \mbox{\curveCausalAllPeakTime}\,s, and
+both are at \mbox{\pct{\curveCausalAllAtZero}} at onset.}
 With both methods, rest vs tap reaches \pct{\regimesBothAllAtSixMean} at 6\,s, against
 \pct{\regimesCausalAllAtSixMean} under causal replay.
 Buccino et al.~\cite{buccino2016hybrid} reported 92.4\,\% for rest vs task under random 10-fold % typed: L14
@@ -58,14 +57,14 @@ Bottom: the own subject under causal replay.}
 \begin{plan}{P15}{The fixed design}
 \why{The first rung of C3 (RQ2): what the open-access dataset's order gives, and what is left; and
 whether the same design gives the same pattern in the own subject.}
-\contains{The three values: 31.1\,\% before onset, 49.2\,\% at 0\,s, 67.3\,\% over 1--10\,s, with
-record CIs where they exist; the rise and the peak at 5\,s. Good-signal subgroup: 17.2 $\to$ 44.2
-$\to$ 77.7\,\%, peak 90.5\,\% at 7\,s. R12, labelled exploratory, in one clause. The own subject's
-fixed-order recording (R19): its level before onset with the Holm p of test (b), its value at
-onset and its peak; R (below chance, Holm $p < 0.05$): the pattern doesn't depend on the dataset
-or device; N: this subject doesn't show it, and if its mean over 1--10\,s doesn't differ from
-chance either, its runs carry too little signal to be read (M11). Thumb vs other already at
-59.5\,\% at 0\,s; no finger scheme rises; the finger null qualified once. No ``half the climb''.}
+\contains{The three values: 28.6\,\% before onset, 51.2\,\% at 0\,s, 70.3\,\% over 1--10\,s, with
+record CIs where they exist; the rise and the peak at 4\,s. Good-signal subgroup: 15.2 $\to$ 47.5
+$\to$ 79.7\,\%, peak 92.8\,\% at 5\,s. R12, labelled exploratory: the climb is the previous block's
+response at its phase; P(tap) and the tap trials' HbO and HbR keep their pre-onset course, the rest
+trials' HbO falls more slowly after onset (all three stated, decided 2026-11-25). The own subject's
+fixed-order recording (R19, outcome R): 5.0\,\% before onset with the Holm p of test (b), its value
+at onset and its peak; the pattern doesn't depend on the dataset or device. Thumb vs other already
+at 55.9\,\% at 0\,s; no finger scheme rises; the finger null qualified once. No ``half the climb''.}
 \evidence{C3, F2, T2, R5, R12, R14, R19, M11.}
 \flow{Leads to P16: the own subject, where first the timing and then the order are loosened.}
 \length{6 sentences.}
@@ -82,7 +81,9 @@ The good-signal subgroup goes from \pct{\curveCausalGoodBeforeOnset} before onse
 \pct{\curveCausalGoodAtZero} at onset and \pct{\regimesCausalGoodObjectiveMean} over 1--10\,s, and
 peaks at \pct{\curveCausalGoodPeak} at \curveCausalGoodPeakTime\,s.
 In an exploratory analysis, this climb is the previous block's response at its phase in the fixed
-20\,s cycle (Fig.~\ref{fig:designs}a), and neither the model's output nor the signal changes at onset.
+20\,s cycle (Fig.~\ref{fig:designs}a).
+The model's output and the tap trials' HbO and HbR keep their course from before onset, while the
+rest trials' HbO falls more slowly after onset as the previous tap's response fades.
 In the own subject, the fixed-order recording scores \pending{\pct{\fixLOneBeforeOnsetMean}}
 before onset (Holm-corrected \pending{\pval{\fixLOneBeforeOnsetHolmP}} against chance) and
 \pending{\pct{\fixLOneAtZeroMean}} at onset, and peaks at \pending{\pct{\fixLOnePeakMean}} at
@@ -97,58 +98,68 @@ trials.
 \begin{plan}{P16}{The own subject: predictable and balanced order}
 \why{The second and third rungs of C3 (RQ2): with the timing jittered, then with the order
 balanced. The A/B paragraph.}
-\contains{Predictable order, from its record (R15; rest = cued rest plus late rest): rest vs tap
-rises (52.3 $\to$ 63.0\,\%, Holm-corrected), but the matched control, whose classes share their
-previous trial, doesn't; so the trial order explains the rise. Balanced order: A (rise Holm $p < 0.05$ and CI above 0): the rise, its CI and
-Holm p, the peak time against the fixed cycle's 5\,s; B: rest vs tap doesn't rise above its level
-before onset in this subject; the cued rest evokes about half a tap's response (Section~V). Both report the level before onset with its p and
-don't assert ``at chance''. Then a descriptive side-by-side with the good-signal subgroup: values
-and bad-pair counts; no causal wording (device, split, training size and n differ).}
-\evidence{C3, F2, T2, R15, R16, R17, M10.}
+\contains{Balanced order, outcome A (the nested result): the level before onset with its Holm p,
+against the fixed order's; the rise with its CI and Holm p; 70.0\,\% over 1--10\,s. The timing
+(decided 2026-11-25): at 3\,s the balanced order is at 46.7\,\%, the same subject's fixed order at
+94.2\,\% and the open-access dataset at 78.9\,\%; the response peaks about 6\,s after onset (L34),
+so the fixed orders reach their level before it can have risen and take it from the trial order;
+the balanced order reaches 80.4\,\% at 6\,s and peaks at 88.7\,\% at 8\,s. No label-delay clause.
+One line: the timing was tested in another subject (Appendix).}
+\evidence{C3, F2, T2, R15, R16, R19, M10; L34 \cite{cui2010speeded}.}
 \flow{Leads to P17: the configuration all of this used.}
-\length{6--7 sentences; A and B within a line of each other.}
+\length{6 sentences.}
 \end{plan}
 
 On the balanced-order recording, the own subject's rest vs tap is at
 \pct{\balLOneBeforeOnsetMean} before onset (Holm-corrected \pval{\balLOneBeforeOnsetHolmP} against
 chance), against \pct{\fixLOneBeforeOnsetMean} in the fixed order (Fig.~\ref{fig:time}b).
-Over 1--10\,s it scores \pct{\balLOneObjectiveMean} (95\,\% CI \pct{\balLOneObjectiveCiLow} to
-\pct{\balLOneObjectiveCiHigh}; Holm-corrected \pval{\balLOneObjectiveHolmP} against chance), and it
-peaks late, at \pct{\balLOnePeakMean} at \balLOnePeakTime\,s, against \curveCausalAllPeakTime\,s on
-the fixed cycle.
-Its rise does not pass Holm correction in this subject (\pp{\balLOneRiseMean}; 95\,\% CI
-\pp{\balLOneRiseCiLow} to \pp{\balLOneRiseCiHigh}; Holm-corrected \pval{\balLOneRiseHolmP}), and its
-rest class includes the cued rest, which is not a null condition (Section~\ref{sec:discussion}).
-In another subject, a predictable order with jittered pauses still gives the class away, since rest
-vs tap rises while its matched control does not (Appendix).
+It rises above that level by \pp{\balLOneRiseMean} (95\,\% CI \pp{\balLOneRiseCiLow} to
+\pp{\balLOneRiseCiHigh}; Holm-corrected \pval{\balLOneRiseHolmP}) and scores
+\pct{\balLOneObjectiveMean} over 1--10\,s (95\,\% CI \pct{\balLOneObjectiveCiLow} to
+\pct{\balLOneObjectiveCiHigh}).
+At 3\,s it is still at \pct{\balLOneAtThreeMean}, while the same subject's fixed order is already
+at \pct{\fixLOneAtThreeMean} and the open-access dataset at \pct{\regimesCausalAllAtThreeMean}.
+The haemodynamic response peaks about 6\,s after onset~\cite{cui2010speeded}, so both fixed orders % typed: L34
+reach this level before the response can have risen, and they take it from the trial order.
+The balanced order reaches \pct{\balLOneAtSixMean} at 6\,s and peaks at \pct{\balLOnePeakMean} at
+\balLOnePeakTime\,s.
+The timing was tested as well, with a predictable order and jittered pauses in another subject
+(Appendix).
 
 \begin{plan}{P17}{The sweep}
 \why{Shows C4 (RQ3), in short.}
-\contains{Fig.~\ref{fig:sweep}. The default is near the best; a shorter delay is not sooner; linear
-models are enough; selection optimism is small, pre-specified but on data already seen.}
+\contains{Fig.~\ref{fig:sweep}. The open-access choice on the test against development; no model's
+own choice differs from it after Holm; per second beats whole window on every dataset, more for
+longer windows (Fig.~\ref{fig:sweep}b); selection optimism (development minus test) with its CI
+and p, no status clause (decided 2026-11-25). No default configuration.}
 \evidence{C4, F3, R1, R10, R11.}
 \flow{Ends Results.}
 \length{About 120 words.}
 \end{plan}
 
-The chosen configuration scores \todo{chosen minus default configuration on the test, with its 95
-percent CI and p; the default comparison is dropped}, and both sit near the
-top of the 1256 configurations (Fig.~\ref{fig:sweep}).
-Its shorter total delay does not make its curve rise sooner.
-The linear models and XGBoost tie, and only the Riemannian model and MiniRocket score lower after
-Holm correction.
+On the open-access test, the chosen configuration scores \pct{\sweepChosenAllObjectiveMean} (95\,\%
+CI \pct{\sweepChosenAllObjectiveCiLow} to \pct{\sweepChosenAllObjectiveCiHigh}), against
+\pct{\sweepChosenDevObjectiveMean} on development (Fig.~\ref{fig:sweep}a).
+No model's own choice differs from it after Holm correction.
+Features per second score higher than features over the whole window on every dataset, by
+\pp{\sweepResolutionOpenMean} on the open-access dataset, \pp{\sweepResolutionBalancedMean} on the
+balanced order and \pp{\sweepResolutionFixedMean} on the fixed order, and more for longer windows
+(Fig.~\ref{fig:sweep}b).
 Selection optimism is \pp{\sweepSelectionOptimismObjectiveMean} (95\,\% CI
 \pp{\sweepSelectionOptimismObjectiveCiLow} to \pp{\sweepSelectionOptimismObjectiveCiHigh};
 Wilcoxon \pval{\sweepSelectionOptimismObjectiveP}).
-It was pre-specified but measured on data already seen, and 16 subjects cannot tell it apart from
-zero.
 
 \begin{figure}[!t]
 \centering
 \includegraphics[width=\columnwidth]{figures/f4-sweep.pdf}
-\caption{The sweep on the open-access dataset's test (all 22 subjects, rest vs tap): each
-configuration's mean balanced accuracy over 1--10\,s against its total delay. Circle: the chosen
-configuration. Square: the default. Triangles: linear detrending, placed at half the window.
-Dashed: chance.}
+\caption{The sweep, rest vs tap. (a) Each configuration's mean balanced accuracy over 1--10\,s
+against its filter's group delay at 0.1\,Hz: the open-access test (all 22 subjects) and the own
+fixed-order and balanced-order recordings (plain leave-one-run-out, descriptive). Filled: features
+per second; open: over the whole window. Small markers are jittered by up to 0.2\,s; the 180 % typed: rq4_figure (Fig. 4a)
+configurations per dataset with a linear detrend, whose delay is unknown, are left out. Large
+markers: the reported results, the open-access choice on its test and each own recording's nested
+result at its folds' mean filter delay (for the balanced order a lower bound, since one fold's
+delay is unknown). A model's delay can be larger, depending on the features it uses. (b) Features
+per second minus features over the whole window, by window length. Dashed: chance.}
 \label{fig:sweep}
 \end{figure}
