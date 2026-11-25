@@ -1,5 +1,7 @@
 # RQ4 sweep on finger-tapping-2025: which choices matter for rest vs tap
 
+**Superseded** by [the redone sweep](rq4-sweep.md) (2026-11-25); kept for its history.
+
 _On the test, the configuration chosen on development scores the same as the program's default:
 0.673 against 0.672 for the 22 (paired difference +0.001, 95 % CI −0.022 to +0.024). The gain
 seen on development didn't carry over._
