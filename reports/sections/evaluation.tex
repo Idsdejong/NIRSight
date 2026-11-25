@@ -135,7 +135,8 @@ Both subjects gave informed consent.
 \why{Defines held-out data, decision time and the reading rule, the basis of both points. Answers
 ``why are the values before onset computed offline''.}
 \contains{Pseudo-online through the session code. Splits: run 1 to run 2 for the open-access
-dataset; leave one run out for the own recordings, not in time order. $t$ from $-5$ to 10\,s. The
+dataset; leave one run out for the own recordings, each run's configuration also chosen on the
+other runs, not in time order. $t$ from $-5$ to 10\,s. The
 level before onset and the value at onset measure what the order gives. The program predicts only
 within trials (docs/program/decisions.md), so the values before onset come from the same models
 applied to every window. The rise; the matched control.}
@@ -148,7 +149,8 @@ Every causal result is pseudo-online~\cite{schroeder2025evaluation}, with each h
 replayed through the session code.
 On the open-access dataset, each subject's model was trained on run 1 and tested on run 2.
 On the own recordings, each run was held out once and tested by a model trained on the other
-runs, a split that is not in time order.
+runs, whose configuration was also chosen on the other runs (Section~\ref{sec:sweep}); this split
+is not in time order.
 At $t$ seconds after onset, a trial took the latest prediction whose window had ended, for $t$ from
 $-5$ to 10\,s.
 Before onset no response to the current trial exists.
@@ -162,7 +164,7 @@ A curve shows a response through its rise, the mean over 1--10\,s minus its leve
 
 \begin{plan}{P11}{Zero-phase filtering and random k-fold}
 \why{Builds C2: their effect is measured against identical settings.}
-\contains{Zero-phase over whole runs; random k-fold (10 stratified folds over both runs' windows);
+\contains{Zero-phase over whole runs, then the same common average; random k-fold (10 stratified folds over both runs' windows);
 both. The chosen configuration, not re-chosen for them; a study working offline throughout would
 pick what scores best offline, so the gains likely understate what it would report.}
 \evidence{C2, M7; L7, L8 \cite{schroeder2025evaluation, carrara2024pseudoonline}.}
@@ -173,7 +175,8 @@ pick what scores best offline, so the gains likely understate what it would repo
 As in EEG comparisons of offline and pseudo-online
 evaluation~\cite{schroeder2025evaluation, carrara2024pseudoonline}, two offline-only methods were
 applied to the chosen configuration on the open-access dataset.
-Zero-phase filtering ran the same band-pass forwards and backwards over each whole run.
+Zero-phase filtering ran the same band-pass forwards and backwards over each whole run, followed
+by the same common average.
 Random $k$-fold pooled the windows of both runs into 10 stratified folds, alone and with
 zero-phase filtering.
 The configuration was not re-chosen for them.
@@ -186,33 +189,42 @@ the gains measured here likely understate what such a study would report.
 \begin{plan}{P12}{The sweep that fixed the configuration}
 \why{Builds C4 and shows the chosen configuration wasn't picked on the test. Half its earlier
 length.}
-\contains{Preprocessing changes results (the cited preprocessing studies); 1256 configurations;
-development on 16 subjects (run 1 and run 3, both ways); run 2 tested once. The default
-configuration; selection optimism defined.}
+\contains{Preprocessing changes results (the cited preprocessing studies); 4070 configurations
+over the axes (filter, common average, window, label delay, features per second or over the whole
+window) and five models, the same number per model; the selection rule, loosely (within 1\,pp of
+the best development score, the shortest filter delay and window; no formula, no W/2). How each
+dataset was swept: open-access on the 16 development subjects (run 1 $\to$ 3 and 3 $\to$ 1), run 2
+tested once; the own recordings nested leave-one-run-out, so runs can differ in configuration.
+Selection optimism defined as development minus test for the choice. No default configuration.}
 \evidence{C4, M4, R11; L16, L31 \cite{yucel2025fresh, khan2020filters, fischer2026density,
-vonluhmann2020glm}, L19 \cite{naher2025riemannian}; sweep-plan.md.}
+vonluhmann2020glm}; sweep-plan.md; rq4-sweep.md.}
 \flow{Follows P11. Leads to P13: schemes and statistics.}
-\length{4--5 sentences.}
+\length{7 sentences.}
 \end{plan}
 
 Preprocessing choices change fNIRS results~\cite{yucel2025fresh} and decoding
-accuracy~\cite{khan2020filters, fischer2026density, vonluhmann2020glm}, so the configuration was
-chosen by a sweep.
-It scored 1256 configurations of filter, window, label delay, features and eight models, from
-shrinkage LDA to a Riemannian tangent-space model~\cite{naher2025riemannian}, with the same search
-budget per model.
-Every choice was made on the 16 subjects with three runs, by the mean balanced accuracy over
-1--10\,s with run 1 for training and run 3 for validation, and the reverse.
-Run 2 was tested once, after the choice was committed.
+accuracy~\cite{khan2020filters, fischer2026density, vonluhmann2020glm}, so each dataset's
+configuration was chosen by a sweep.
+It scored \sweepConfigurations\ configurations of filter, common average, window, label delay and
+features, computed per second of the window or over the whole window, with the same number for
+each of five models (shrinkage LDA, logistic regression, linear SVM, RBF SVM and XGBoost).
+Each configuration was scored by its mean balanced accuracy over 1--10\,s, and among those within
+1\,pp of the best, the one with the shortest filter delay and window was chosen. % typed: sweep-plan.md (the tie-breaker)
+On the open-access dataset the choice was made on the 16 subjects with three runs, with run 1 for
+training and run 3 for validation, and the reverse.
+Run 2 was then tested once, after the choice was committed.
+Each own recording is one subject, so its choice was nested.
+Each held-out run was scored by a configuration chosen by leaving one run out over the other runs
+only, so different runs can use different configurations.
 Selection optimism, the gain from scoring the chosen configuration on the data that chose it, is
-its development gain over the default configuration minus its test gain.
+its development score minus its test score for the 16 development subjects.
 
 \subsection{Label schemes and statistics}
 
 \begin{plan}{P13}{Rest vs tap, and how results are tested}
 \why{Makes every number in Results interpretable.}
 \contains{Rest vs tap is the scheme; the two finger schemes appear only as order evidence.
-Balanced accuracy and class weights. Subjects or trials as the unit; Holm. (The own records'
+Balanced accuracy; balanced class weights in every model. Subjects or trials as the unit; Holm. (The own records'
 permutation thresholds stay in the records: no sentence of the paper uses them.)}
 \evidence{M8; R5.}
 \flow{Ends the method. Results follow the two points in order.}
@@ -222,8 +234,8 @@ permutation thresholds stay in the records: no sentence of the paper uses them.)
 Rest vs tap is the scheme reported, with chance at 50\,\%. % typed: chance level
 Thumb vs other and thumb vs index--middle vs ring--little, on the tap trials of the open-access
 dataset, serve only as evidence of the order.
-Every score is a balanced accuracy, the mean of the class recalls, and the own recordings' models
-used balanced class weights.
+Every score is a balanced accuracy, the mean of the class recalls, and every model used balanced
+class weights.
 On the open-access dataset subjects were the unit, means carry t-based 95\,\% CIs, and two-sided
 Wilcoxon signed-rank tests compared paired results.
 On the own recordings trials were the unit, with intervals from a bootstrap over trials.

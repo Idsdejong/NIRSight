@@ -41,10 +41,10 @@ from the code that runs live.
 \caption{The system. Aurora streams the NIRSport2's raw light over the Lab Streaming Layer (LSL),
 and the experiment screen sends each cue to both Aurora and the session. A live session is captured as
 SNIRF (the standard fNIRS file format) in a Brain Imaging Data Structure (BIDS) dataset, and a
-recording replays into the same session. Each stage processes one sample at a time. Delays are
-those of the chosen configuration: the filter's group delay at 0.1\,Hz and half the window,
-\protect\todo{the chosen configuration's total delay, filter plus half window} in all. Compute is the median time from a sample's arrival to its
-prediction.}
+recording replays into the same session. Each stage processes one sample at a time; the filter
+stage holds the band-pass and the common average. The delay is the chosen configuration's filter
+group delay at 0.1\,Hz, and a model's delay can be larger, depending on the features it uses.
+Compute is the median time from a sample's arrival to its prediction.}
 \label{fig:program}
 \end{figure}
 
@@ -53,13 +53,16 @@ prediction.}
 the offline-only methods of Section~\ref{sec:evaluation} break.}
 \contains{The chain with its parameters: raw $\to$ optical density (baseline mean) $\to$ modified
 Beer--Lambert (HbO, HbR) $\to$ causal Butterworth band-pass in second-order sections, one sample at
-a time; quality flags frozen at the baseline's end, bad pairs filled with their training mean;
-every stage tested on chunks and prefixes; everything learned fitted on training data only. Ends
-with the chosen configuration and its total delay, 3.9\,s against the default's 6.6\,s, chosen by
-the sweep of Section~\ref{sec:sweep}.}
+a time $\to$ common average reference (each sample minus the median over its measure's channels,
+stateless); quality flags frozen at the baseline's end, bad pairs filled with their training mean;
+every stage tested on chunks and prefixes; everything learned fitted on training data
+only. Ends with the open-access choice of the sweep (Section~\ref{sec:sweep}) and its features;
+the own recordings use each run's nested choice. The delay one could expect from the features:
+the filter's group delay (1.9\,s) plus up to 1\,s, the newest 1\,s part of the window; it could be
+larger, depending on the features each model picked. No W/2, no default.}
 \evidence{C1, M2, M3, M5; L4 \cite{yucel2021best}; methods.md; sweep-plan.md.}
 \flow{Follows P5. Leads to P7: does the replay really equal the live session?}
-\length{6 sentences.}
+\length{11 sentences.}
 \end{plan}
 
 Every stage is causal, so no output depends on a later sample.
@@ -68,16 +71,22 @@ over its mean in the initial rest, the baseline).
 The modified Beer--Lambert law then gave changes in oxygenated and deoxygenated haemoglobin (HbO
 and HbR), with Prahl's extinction coefficients and a differential pathlength factor of 6.
 A Butterworth band-pass in second-order sections filtered each channel one sample at a time.
+A common average reference then subtracted from each sample the median over its measure's channels
+at that sample, a step that keeps no state.
 Quality flags came from the baseline alone and were frozen at its end, and a pair flagged bad was
 filled with its training mean.
 Each stage is tested to give identical output for one chunk, many chunks or a prefix of a
 recording, and every learned step was fitted on training data only~\cite{yucel2021best}.
-The chosen configuration (Section~\ref{sec:sweep}) filters at 0.02--0.2\,Hz with order 2.
-It classifies 4\,s windows every 1\,s from the mean and slope of each pair's HbO and HbR, by
-logistic regression with $C = 1$.
-Its total delay, the filter's group delay at 0.1\,Hz plus half the window, is
-\todo{the chosen configuration's total delay, against the default configuration's (shrinkage LDA
-on 10 s windows of a 0.01-0.2 Hz band-pass); the default and the half window are dropped}.
+The configuration chosen on the open-access dataset (Section~\ref{sec:sweep}) filters at
+\sweepChosenHighPass--\sweepChosenLowPass\,Hz with order \sweepChosenOrder, then applies the common
+average.
+It classifies \sweepChosenWindow\,s windows every 1\,s from the mean and slope of each pair's HbO
+and HbR in every 1\,s part of the window, with all features kept.
+Its model is logistic regression with $C = 1$ and balanced class weights. % typed: rq4-sweep.md (the choice's setting)
+The own recordings use the configuration chosen for each held-out run (Section~\ref{sec:sweep}).
+The model predicts from its features, so its added delay can be expected to be the filter's group
+delay at 0.1\,Hz, \sweepChosenFilterDelay\,s, plus up to 1\,s for the newest part of the window.
+It could be larger, depending on the combination of features each model picked.
 
 \begin{plan}{P7}{A replay equals the live session}
 \why{Completes C1 and lets every later number be read as what the live program would have
