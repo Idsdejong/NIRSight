@@ -1,21 +1,20 @@
 # The finger schemes on finger-tapping-2025, read against their level before onset
 
-_Read against their level before onset, none of the finger schemes shows finger information.
-L2b (thumb vs other) scores 0.583 over 1–10 s (95 % CI 0.528–0.637, chance 0.50, Holm p = 0.012).
-But it is already at 0.595 at t = 0 s, on windows that end before onset, and its rise over the
-level before onset, +0.058, isn't significant (Holm p = 0.14). L3b (thumb vs index–middle vs
-ring–little) stays at chance: 0.387 (0.338–0.436, chance 0.33, Holm p = 0.12), rise +0.053 (Holm
-p = 0.14). L3 rises clearly, +0.224 (Holm p < 0.001), from a level before onset below chance (0.155,
-chance 0.25, Holm p = 0.007), the same rest–tap cycle as L1. Its margin is rest's: rest's recall is
-0.579, while thumb's is 0.217, below chance. Balanced class weights don't move L1 (−0.000 pp,
-CI −0.2 to +0.1 pp)._
+_Rerun on 2026-11-25 with the new RQ4 sweep's open-access choice `d3db289f1a`. Read against
+their level before onset, neither L2b nor L3b rises significantly. L2b (thumb vs other)
+scores 0.575 over 1–10 s (95 % CI 0.521–0.630, chance 0.50, Holm p = 0.011). It is at 0.553 before
+onset and 0.559 at t = 0 s, on windows that end before onset, and its rise, +0.022, isn't
+significant (Holm p = 0.71). L3b (thumb vs index–middle vs ring–little) scores 0.401 (0.354–0.448,
+chance 0.33, Holm p = 0.009), from 0.364 before onset; rise +0.037 (Holm p = 0.51). L3 rises +0.224
+(Holm p < 0.001) from a level before onset below chance (0.166, chance 0.25, Holm p = 0.018), the
+same rest–tap cycle as L1. Rest's recall is 0.638; thumb's is 0.202, below chance._
 
 - **Status:** confirmatory
 - **RQ:** RQ1, RQ3
 - **Paper elements:** F2 (finger panels, "fixed order"), R5
 - **Plan committed:** `3f209b6`; the tool and L3b in `49d275f`
-- **Run:** 2026-11-19, at `49d275f`, clean tree (a detached worktree of that commit, since the main checkout held another session's uncommitted report edits)
-- **Command:** `uv run python -m tools.experiments.finger_schemes --out reports/experiments/data/finger-schemes-fixed-order --n-jobs 8`
+- **Run:** 2026-11-25, at `361c0bb` (the tool at `47d96f4`), clean tree (a worktree on branch `rerun-fingers`). First run 2026-11-19 at `49d275f` with the old sweep's choice `047b7c4010`; its data are in git history.
+- **Command:** `PYTHONUTF8=1 uv run python -m tools.experiments.finger_schemes --out reports/experiments/data/finger-schemes-fixed-order --n-jobs 4`
 - **Data:** `reports/experiments/data/finger-schemes-fixed-order/`
 
 Step 3 of the [order of work](../paper-structure.md#order-of-work), under the "Fixed finger
@@ -48,90 +47,80 @@ not a flat line ([early rise](early-rise-rest-vs-tap.md)).
 
 ## Results
 
-Run on 2026-11-19 at `49d275f` from a clean tree. L1 unweighted reproduces the sweep's
-`selected.csv` exactly (462 values: 22 subjects × 21 times). Per subject, run 2 scores 15 tap
-trials (3 thumb, 6 index–middle, 6 ring–little) and 15 rests. S19 and S20 have 14 rests, so 29
-trials for L1 and L3; these are the runs with the dataset's baseline exceptions. The tables come
-from the tool's output; the paper's numbers are in `numbers.tex`.
+Run on 2026-11-25 at `361c0bb` from a clean tree. L1 reproduces the new sweep's
+`rq4-sweep/open-test/selected.csv` (the `overall` rows) exactly: 352 values, 22 subjects × 16
+times from −5 to 10 s. Per subject, run 2 scores 15 tap trials (3 thumb, 6 index–middle, 6
+ring–little) and 15 rests. S19 and S20 have 14 rests, so 29 trials for L1 and L3; these are the
+runs with the dataset's baseline exceptions. The tables come from the tool's output; the paper's
+numbers are in `numbers.tex`. Every scheme is fitted with the sweep's `balanced_logistic_regression`.
 
 The 22, mean (t-based 95 % CI):
 
 | Scheme | Chance | Before onset (−5 to −1 s) | Mean over 1–10 s | Rise | t = 3 s | t = 6 s | Peak (time) |
 |---|---:|---|---|---|---|---|---|
-| L1, unweighted (the sweep) | 0.500 | 0.311 (0.230–0.392) | 0.673 (0.619–0.727) | +0.362 (0.229–0.495) | 0.736 (0.680–0.791) | 0.737 (0.653–0.821) | 0.760 (0.684–0.836) (5 s) |
-| L1, balanced | 0.500 | 0.312 (0.231–0.394) | 0.673 (0.619–0.726) | +0.360 (0.226–0.494) | 0.737 (0.683–0.792) | 0.734 (0.650–0.818) | 0.758 (0.682–0.835) (5 s) |
-| L2b | 0.500 | 0.525 (0.469–0.581) | 0.583 (0.528–0.637) | +0.058 (−0.016 to 0.132) | 0.617 (0.546–0.689) | 0.555 (0.479–0.631) | 0.638 (0.563–0.713) (4 s) |
-| L3b | 0.333 | 0.334 (0.288–0.380) | 0.387 (0.338–0.436) | +0.053 (−0.006 to 0.111) | 0.427 (0.350–0.504) | 0.369 (0.305–0.432) | 0.427 (0.350–0.504) (3 s) |
-| L3 | 0.250 | 0.155 (0.110–0.200) | 0.379 (0.332–0.426) | +0.224 (0.139–0.308) | 0.429 (0.375–0.483) | 0.406 (0.336–0.477) | 0.438 (0.375–0.500) (4 s) |
+| L1 (the sweep) | 0.500 | 0.286 (0.200–0.371) | 0.703 (0.652–0.754) | +0.417 (0.282–0.552) | 0.789 (0.737–0.841) | 0.772 (0.694–0.850) | 0.812 (0.753–0.870) (4 s) |
+| L2b | 0.500 | 0.553 (0.490–0.617) | 0.575 (0.521–0.630) | +0.022 (−0.063 to 0.106) | 0.608 (0.533–0.683) | 0.597 (0.523–0.671) | 0.608 (0.533–0.683) (3 s) |
+| L3b | 0.333 | 0.364 (0.310–0.418) | 0.401 (0.354–0.448) | +0.037 (−0.026 to 0.101) | 0.419 (0.366–0.473) | 0.427 (0.359–0.494) | 0.429 (0.357–0.502) (1 s) |
+| L3 | 0.250 | 0.166 (0.112–0.219) | 0.390 (0.344–0.435) | +0.224 (0.133–0.315) | 0.411 (0.362–0.460) | 0.435 (0.369–0.501) | 0.448 (0.385–0.510) (5 s) |
 
 The six with good signal, descriptive:
 
 | Scheme | Chance | Before onset | Mean over 1–10 s | Rise | t = 3 s | t = 6 s | Peak (time) |
 |---|---:|---|---|---|---|---|---|
-| L1, unweighted | 0.500 | 0.172 (0.061–0.282) | 0.777 (0.718–0.837) | +0.606 (0.446–0.765) | 0.827 (0.700–0.955) | 0.899 (0.814–0.985) | 0.905 (0.834–0.976) (7 s) |
-| L1, balanced | 0.500 | 0.172 (0.061–0.282) | 0.777 (0.718–0.837) | +0.606 (0.446–0.765) | 0.827 (0.700–0.955) | 0.899 (0.814–0.985) | 0.905 (0.834–0.976) (7 s) |
-| L2b | 0.500 | 0.556 (0.371–0.740) | 0.601 (0.515–0.686) | +0.045 (−0.159 to 0.250) | 0.618 (0.509–0.727) | 0.639 (0.488–0.790) | 0.701 (0.621–0.782) (5 s) |
-| L3b | 0.333 | 0.365 (0.231–0.499) | 0.381 (0.264–0.497) | +0.016 (−0.128 to 0.160) | 0.389 (0.205–0.573) | 0.380 (0.226–0.534) | 0.463 (0.295–0.631) (5 s) |
-| L3 | 0.250 | 0.108 (0.024–0.192) | 0.440 (0.380–0.499) | +0.332 (0.215–0.449) | 0.455 (0.316–0.595) | 0.528 (0.451–0.604) | 0.528 (0.451–0.604) (6 s) |
+| L1 | 0.500 | 0.152 (0.046–0.257) | 0.797 (0.736–0.858) | +0.645 (0.485–0.806) | 0.855 (0.725–0.985) | 0.906 (0.825–0.987) | 0.928 (0.853–1.003) (5 s) |
+| L2b | 0.500 | 0.657 (0.450–0.864) | 0.573 (0.500–0.646) | −0.084 (−0.300 to 0.131) | 0.569 (0.421–0.718) | 0.576 (0.458–0.695) | 0.625 (0.457–0.793) (1 s) |
+| L3b | 0.333 | 0.413 (0.267–0.559) | 0.404 (0.312–0.495) | −0.009 (−0.161 to 0.143) | 0.370 (0.275–0.466) | 0.454 (0.324–0.584) | 0.500 (0.291–0.709) (0 s) |
+| L3 | 0.250 | 0.121 (0.001–0.242) | 0.450 (0.408–0.493) | +0.329 (0.188–0.470) | 0.448 (0.385–0.511) | 0.530 (0.478–0.583) | 0.530 (0.478–0.583) (6 s) |
 
 **Tests**, the 22: two-sided Wilcoxon signed-rank, each test Holm-corrected over the three
 schemes:
 
 | Scheme | (a) mean over 1–10 s vs chance | (b) before onset vs chance | (c) rise vs 0 |
 |---|---|---|---|
-| L2b | p = 0.006, Holm 0.012 | p = 0.40, Holm 0.80 | p = 0.12, Holm 0.14 |
-| L3b | p = 0.12, Holm 0.12 | p = 0.83, Holm 0.83 | p = 0.069, Holm 0.14 |
-| L3 | p = 1.2 × 10⁻⁵, Holm 3.6 × 10⁻⁵ | p = 0.002, Holm 0.007 | p = 9.9 × 10⁻⁵, Holm 3.0 × 10⁻⁴ |
+| L2b | p = 0.011, Holm 0.011 | p = 0.13, Holm 0.25 | p = 0.71, Holm 0.71 |
+| L3b | p = 0.004, Holm 0.009 | p = 0.22, Holm 0.25 | p = 0.26, Holm 0.51 |
+| L3 | p = 6.7 × 10⁻⁶, Holm 2.0 × 10⁻⁵ | p = 0.006, Holm 0.018 | p = 2.1 × 10⁻⁴, Holm 6.4 × 10⁻⁴ |
 
 **The curve**, mean balanced accuracy, the 22:
 
 | Scheme | −5 s | −3 s | −1 s | 0 s | 1 s | 3 s | 5 s | 7 s | 10 s |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| L1, unweighted | 0.245 | 0.290 | 0.418 | 0.492 | 0.606 | 0.736 | 0.760 | 0.714 | 0.514 |
-| L1, balanced | 0.246 | 0.291 | 0.418 | 0.492 | 0.608 | 0.737 | 0.758 | 0.713 | 0.514 |
-| L2b | 0.500 | 0.508 | 0.553 | 0.595 | 0.606 | 0.617 | 0.608 | 0.523 | 0.551 |
-| L3b | 0.331 | 0.323 | 0.361 | 0.376 | 0.404 | 0.427 | 0.389 | 0.361 | 0.366 |
-| L3 | 0.121 | 0.153 | 0.206 | 0.277 | 0.338 | 0.429 | 0.434 | 0.393 | 0.272 |
+| L1 | 0.211 | 0.273 | 0.390 | 0.512 | 0.597 | 0.789 | 0.786 | 0.737 | 0.498 |
+| L2b | 0.578 | 0.527 | 0.564 | 0.559 | 0.591 | 0.608 | 0.591 | 0.561 | 0.523 |
+| L3b | 0.354 | 0.354 | 0.396 | 0.424 | 0.429 | 0.419 | 0.391 | 0.414 | 0.351 |
+| L3 | 0.113 | 0.156 | 0.227 | 0.290 | 0.352 | 0.411 | 0.448 | 0.419 | 0.266 |
 
-- **L2b is a ramp that tops out at onset.** It climbs from chance at −5 s to 0.595 at t = 0 s
-  (CI 0.533–0.657). Every window scored at t = 0 ends before onset ([early
-  rise](early-rise-rest-vs-tap.md)), so that value is the order alone. From there it gains 0.01
-  at 1 s and 0.02 at 3 s, then falls to 0.52 at 7 s. Its mean over 1–10 s is above chance (a),
-  but the planned level before onset (−5 to −1 s) averages the ramp's foot, and even against that
-  the rise isn't significant (c).
-- **L3b doesn't leave chance** (a), before or after onset. The same small ramp to 0.376 at 0 s
-  is there too.
+- **L2b holds its level from before onset.** It is 0.578 at −5 s, 0.564 at −1 s and 0.559 at
+  t = 0 s (CI 0.495–0.622); every window scored at t = 0 ends before onset ([early
+  rise](early-rise-rest-vs-tap.md)). After onset it reaches 0.608 at 3 s and falls to 0.523 at
+  10 s. Its mean over 1–10 s is above chance (a); its rise isn't significant (c).
+- **L3b** is above chance over 1–10 s (a), but it is already at 0.424 at t = 0 s (CI 0.346–0.503)
+  and its rise isn't significant (c).
 - **L3 rises from below chance**, as L1 does: rest and tapping alternate, so before onset the
-  model reads the previous block (0.121 at −5 s).
+  model reads the previous block (0.113 at −5 s).
 
 **L3 recall per class**, averaged over 1–10 s (chance 0.25):
 
 | Group | rest | thumb | index–middle | ring–little |
 |---|---|---|---|---|
-| the 22 | 0.579 (0.505–0.653) | 0.217 (0.131–0.302) | 0.368 (0.316–0.420) | 0.352 (0.291–0.414) |
-| the six | 0.723 (0.629–0.816) | 0.261 (0.077–0.445) | 0.400 (0.314–0.486) | 0.375 (0.206–0.544) |
+| the 22 | 0.638 (0.572–0.704) | 0.202 (0.118–0.285) | 0.388 (0.335–0.441) | 0.331 (0.271–0.391) |
+| the six | 0.771 (0.689–0.853) | 0.222 (0.073–0.372) | 0.408 (0.294–0.523) | 0.400 (0.229–0.571) |
 
-Rest carries L3's margin. Thumb's recall is below chance, and the two finger pairs are a little
-above it.
+Rest has the highest recall. Thumb's recall is below chance, and the two finger pairs are above
+it.
 
 **L3b confusion** over 1–10 s, rows true, the mean share over the 22:
 
 | True \ predicted | thumb | index–middle | ring–little |
 |---|---:|---:|---:|
-| thumb | 0.276 | 0.435 | 0.289 |
-| index–middle | 0.154 | 0.463 | 0.383 |
-| ring–little | 0.170 | 0.408 | 0.422 |
+| thumb | 0.267 | 0.436 | 0.297 |
+| index–middle | 0.150 | 0.508 | 0.342 |
+| ring–little | 0.187 | 0.383 | 0.430 |
 
-The errors lie between index–middle and ring–little (0.38 and 0.41), as the prediction (L11)
-has it. But thumb isn't the distinct one either: it is taken for index–middle more often than
-it is recognised (0.435 against 0.276). With balanced weights thumb is predicted least often.
-The six: thumb 0.233 / 0.406 / 0.361, index–middle 0.097 / 0.453 / 0.450, ring–little
-0.164 / 0.381 / 0.456.
-
-**Class weights.** The sweep's logistic regression had none. With `class_weight="balanced"`, L1's
-mean over 1–10 s moves by −0.000 (CI −0.002 to +0.001, Wilcoxon p = 0.64) for the 22, and not at
-all for the six. Rest and tap windows are nearly balanced in L1. What the weights do to the
-finger schemes isn't measured here: they were planned for those schemes from the start.
+Index–middle and ring–little are taken for each other at 0.342 and 0.383. Thumb is taken for
+index–middle more often than it is recognised (0.436 against 0.267), and is predicted least often.
+The six: thumb 0.228 / 0.461 / 0.311, index–middle 0.133 / 0.500 / 0.367, ring–little
+0.186 / 0.331 / 0.483.
 
 ## Deviations
 
@@ -140,20 +129,30 @@ finger schemes isn't measured here: they were planned for those schemes from the
   scheme's grid from L1's, with that scheme's classes, and checks that the configuration differs
   in nothing else. It sets no spatial-PCA class for L2b and L3b, which have no rest; the chosen
   point has no spatial PCA, so this changes nothing.
-- **The tables were printed by a second, identical run.** The first run wrote every file, then
-  failed to print its tables, because the console's encoding (cp1252) has no "−". A second run
-  of the same commit with UTF-8 output wrote byte-identical CSVs and `numbers.tex`. The record's
-  files are the first run's (`settings.json`: clean tree).
+- **The tables were printed by a second, identical run (first run, 2026-11-19).** The first run
+  wrote every file, then failed to print its tables, because the console's encoding (cp1252) has
+  no "−". A second run of the same commit with UTF-8 output wrote byte-identical CSVs and
+  `numbers.tex`. The record's files were the first run's (`settings.json`: clean tree).
+- **Rerun with the new sweep's choice (2026-11-25).** The RQ4 sweep was redone
+  ([sweep plan](../sweep-plan.md), `data/rq4-sweep/`); its open-access overall choice is
+  `L1-logistic-d3db289f1a`: Butterworth 0.02–0.2 Hz order 2, common average on, 6 s windows,
+  mean and slope per second, logistic regression C = 1. The record now uses that point, built on
+  each scheme's classes from the new grid, in place of `047b7c4010`. L1 is checked against
+  `rq4-sweep/open-test/selected.csv` (t = −5 to 10 s, 352 values) instead of
+  `rq4-sweep-finger-tapping/test/selected.csv`.
+- **The unweighted L1 run and the class-weights comparison are dropped.** Every model of the new
+  grid already has balanced class weights (`balanced_logistic_regression`), so the sweep's own
+  estimator is the balanced one: L1 balanced is the sweep's L1, and an unweighted run no longer
+  reproduces anything. The paired "balanced minus unweighted" test of the Plan isn't run.
 
-Neither changes a number, so the record stays confirmatory.
+The first run's two deviations change no number.
 
 ## Limits
 
-- **The level before onset understates the shortcut.** The planned −5 to −1 s window averages a
-  ramp that is still climbing: L2b is at 0.525 there, but at 0.595 at t = 0 s on windows that end
-  before onset. So "not above chance before onset" (b) doesn't mean the order adds nothing. It
-  means the order's effect sits close to onset, where the previous trial's response decays. The
-  flat curve after onset is the stronger evidence: L2b gains about 0.01–0.02 over its t = 0 value.
+- **The level before onset is one summary of the shortcut.** The planned −5 to −1 s window
+  averages the curve before onset: L2b is at 0.553 there and at 0.559 at t = 0 s on windows that
+  end before onset, and (b) isn't significant for it. After onset L2b gains at most 0.05 over its
+  t = 0 value (0.608 at 3 s).
 - Each subject's score rests on 3 thumb, 6 index–middle and 6 ring–little trials, so the finger
   schemes are read at group level only. The six are descriptive.
 - With one finger order in every run, the order and the finger can't be separated here. A rise
