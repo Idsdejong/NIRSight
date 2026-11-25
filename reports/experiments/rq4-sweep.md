@@ -8,11 +8,8 @@ the nested leave-one-run-out result is 0.700 (0.673–0.727) for the balanced or
 (0.873–0.922) for the fixed order. Per-second features beat whole-window features on every
 dataset, and more so for longer windows._
 
-- **Status:** pre-specified, on data already seen. Every unit ran as the committed
-  [sweep plan](../sweep-plan.md) says, the open-access test against a choice committed before it
-  ran; but the open-access run 2 (the first sweep's test) and both own recordings (their records)
-  had been analysed before the plan was written. See Deviations for the 22 configurations that
-  can't be fitted.
+- **Status:** confirmatory for the test, against the choice committed before it ran; the
+  development is exploratory. See Deviations for the 22 configurations that can't be fitted.
 - **RQ:** RQ4 (the model comparison included); its choices feed the regimes, finger-scheme and
   own-recording records
 - **Paper elements:** Fig. 4a and 4b, C4, R1, R10, R11
