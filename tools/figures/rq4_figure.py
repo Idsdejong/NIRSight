@@ -25,9 +25,9 @@ order's five).
 
 Most configurations share the base point's filter, so the small markers would stack in a few
 vertical columns: each is shifted by a fixed horizontal jitter of at most ±``JITTER_SECONDS``,
-taken from a hash of its model and id (the same on every run and in any order), and the three
-datasets' small markers are drawn in one layer in an order fixed by another hash, so that no
-colour's column hides another's. The large markers aren't jittered.
+taken from a hash of its model and id (the same on every run and in any order). The three
+datasets' small markers are drawn interleaved, ``ROUNDS`` slices each in an order fixed by
+another hash, so that no colour's column hides another's. The large markers aren't jittered.
 
 It reads ``reports/experiments/data/rq4-sweep/<unit>/`` (``rq4_sweep collect``) and writes
 ``reports/figures/f4-sweep.pdf`` and ``.png``.
@@ -50,7 +50,6 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
 import numpy as np  # noqa: E402
-from matplotlib.colors import to_rgba  # noqa: E402
 
 from tools.figures.make_figures import (  # noqa: E402
     BALANCED_COLOUR,
@@ -73,6 +72,7 @@ FACTORIAL = "factorial"
 PER_SECOND, WHOLE_WINDOW = "second", "window"
 JITTER_SECONDS = 0.2  # the small markers' largest horizontal shift in panel a
 SMALL_ALPHA = 0.45  # the small markers' opacity in panel a
+ROUNDS = 20  # the slices each dataset's small markers are drawn in, interleaved
 # What each part of the figure reads: the unit, its label and its colour.
 DATASETS = (
     ("open-test", "open-access (test)", FT_COLOUR),
@@ -211,33 +211,42 @@ def draw(record: Path = RECORD) -> plt.Figure:
     top.axhline(0.5, color=GUIDE, lw=0.6, ls=(0, (3, 2)), zorder=1)
     top.axvline(0.0, color=GUIDE, lw=0.6, zorder=1)
     bottom.axhline(0.0, color=GUIDE, lw=0.6, zorder=1)
-    # The small markers of all three datasets in one layer, in an order fixed by a hash, so
-    # that no dataset's column hides another's.
-    small: list[tuple[str, Point, str]] = []
+    # The small markers per dataset and resolution, each group in an order fixed by a hash and
+    # cut into ROUNDS slices, drawn round by round: no dataset's column hides another's, and each
+    # slice is one colour (one marker in the PDF, not one per point).
+    groups: list[tuple[list[Point], str, str]] = []
     for unit, label, colour in DATASETS:
         folder = record / unit
         points = [item for item in read_points(folder) if not math.isnan(item.objective)]
-        small += [(unit, item, colour) for item in points if item.delay is not None]
+        for resolution, face in ((PER_SECOND, colour), (WHOLE_WINDOW, "none")):
+            members = sorted(
+                (
+                    item
+                    for item in points
+                    if item.values["resolution"] == resolution and item.delay is not None
+                ),
+                key=lambda item: _hash(f"{unit}/{item.model}/{item.configuration}"),
+            )
+            groups.append((members, face, colour))
         delay, objective = fair_result(unit, folder, points)
         top.scatter([delay], [objective], s=46, color=colour, edgecolor=INK, lw=0.9, zorder=4)
         gain = resolution_gain(points)
         bottom.plot(
             list(gain), list(gain.values()), color=colour, lw=1.2, marker="o", ms=2.5, label=label
         )
-    small.sort(key=lambda found: _hash(f"{found[0]}/{found[1].model}/{found[1].configuration}"))
-    top.scatter(
-        [item.delay + jitter(item) for _, item, _ in small],
-        [item.objective for _, item, _ in small],
-        s=5,
-        # The transparency in the colours: ``alpha`` would also fill the open markers.
-        facecolors=[
-            to_rgba(colour, SMALL_ALPHA if item.values["resolution"] == PER_SECOND else 0.0)
-            for _, item, colour in small
-        ],
-        edgecolors=[to_rgba(colour, SMALL_ALPHA) for _, _, colour in small],
-        lw=0.4,
-        zorder=2,
-    )
+    for round_ in range(ROUNDS):
+        for members, face, colour in groups:
+            part = members[round_ * len(members) // ROUNDS : (round_ + 1) * len(members) // ROUNDS]
+            top.scatter(
+                [item.delay + jitter(item) for item in part],
+                [item.objective for item in part],
+                s=5,
+                facecolor=face,
+                edgecolor=colour,
+                lw=0.4,
+                alpha=SMALL_ALPHA,
+                zorder=2,
+            )
     top.set_title("a  Every configuration", loc="left")
     top.set_xlabel("Filter group delay at 0.1 Hz (s)")
     top.set_ylabel("Balanced accuracy, mean over 1–10 s")
