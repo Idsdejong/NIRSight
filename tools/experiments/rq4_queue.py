@@ -27,7 +27,9 @@ take over the jobs of a machine that stopped.
 from __future__ import annotations
 
 import json
+import math
 import os
+import random
 import socket
 import time
 import traceback
@@ -352,6 +354,11 @@ def default_name() -> str:
     return socket.gethostname().split(".")[0].lower()
 
 
+def cost_band(cost: float) -> int:
+    """Return the cost's band: costs within a factor √2 share one."""
+    return math.floor(2 * math.log2(max(cost, 1e-9)))
+
+
 def run_queue(
     tasks: Sequence[Task],
     store: Store,
@@ -363,7 +370,10 @@ def run_queue(
 ) -> tuple[int, int]:
     """Run tasks from the shared queue on ``n_jobs`` processes until every task is done or
     failed; return how many this machine finished and how many failed here."""
-    ordered = sorted(tasks, key=lambda task: -task.cost)
+    # Costliest first, in bands of a factor √2; within a band each machine has its own order,
+    # so machines starting together don't all race for the same next task.
+    shuffle = random.Random(owner)
+    ordered = sorted(tasks, key=lambda task: (-cost_band(task.cost), shuffle.random()))
     by_key = {task.key: task for task in ordered}
     total_cost = sum(task.cost for task in ordered)
     held: dict[str, object] = {}  # key → version of our claim
@@ -406,7 +416,7 @@ def run_queue(
     def take() -> Task | None:
         """Claim the costliest claimable task. A claim someone else made first means the
         snapshot is old: read every claim again (at most every ``REFRESH_SECONDS``) rather than
-        try task after task, and keep renewing our claims meanwhile."""
+        read task after task, and keep renewing our claims meanwhile."""
         nonlocal snapshot, last_refresh
         for task in ordered:
             heartbeat()
@@ -416,14 +426,11 @@ def run_queue(
             if version is False:
                 continue
             new = store.put(task.key, owner, RUNNING, version)
-            if new is None:  # someone else was first: read what they wrote
+            if new is None:  # someone else was first: theirs until the next reading says
+                snapshot[task.key] = Claim("", RUNNING, now(), None)
                 if time.monotonic() - last_refresh > REFRESH_SECONDS:
                     snapshot = store.claims()
                     last_refresh = time.monotonic()
-                else:
-                    current = store.claim_of(task.key)
-                    if current is not None:
-                        snapshot[task.key] = current
                 continue
             held[task.key] = new
             return task
