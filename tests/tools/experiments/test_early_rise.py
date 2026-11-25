@@ -2,10 +2,16 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+from types import SimpleNamespace
+
 import numpy as np
+import pytest
 
 from tools.experiments.early_rise import (
+    CURVE_TIMES,
     DEPARTURE_LIMIT_SECONDS,
+    check_against_sweep,
     class_means,
     first_above,
     first_departure,
@@ -13,6 +19,7 @@ from tools.experiments.early_rise import (
     responsive_pairs,
     sample_grid,
     slopes_at_onset,
+    sweep_column,
     trial_values,
 )
 
@@ -83,3 +90,45 @@ def test_responsive_pairs_rank_by_the_signed_rise_and_skip_missing_pairs() -> No
     assert responsive_pairs(times, tapping, pairs, 1.0, 2) == ("c", "a")
     assert responsive_pairs(times, tapping, pairs, -1.0, 1) == ("b",)
     assert responsive_pairs(times, tapping, pairs, 1.0, 10) == ("c", "a", "b")
+
+
+def test_sweep_column_names_the_selected_csv_column() -> None:
+    assert [sweep_column(t) for t in (-5.0, -1.0, 0.0, 1.0, 10.0)] == [
+        "t-5",
+        "t-1",
+        "t+0",
+        "t+1",
+        "t+10",
+    ]
+
+
+def _selected(path: Path, rows: list[tuple[str, str, str, str, list[float]]]) -> Path:
+    columns = [sweep_column(float(t)) for t in CURVE_TIMES]
+    lines = [",".join(["pool", "model", "configuration", "subject", *columns])]
+    for pool, model, configuration, subject, curve in rows:
+        lines.append(",".join([pool, model, configuration, subject, *map(repr, curve)]))
+    file = path / "selected.csv"
+    file.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    return file
+
+
+def test_the_check_matches_the_overall_row_of_the_same_model_and_id(tmp_path: Path) -> None:
+    curve = np.linspace(0.2, 0.8, len(CURVE_TIMES)).tolist()
+    other = [0.5] * len(CURVE_TIMES)
+    path = _selected(
+        tmp_path,
+        [
+            ("logistic", "logistic", "abc", "01", other),  # a per-model pool, not compared
+            ("overall", "lda", "abc", "01", other),  # the same id under another model
+            ("overall", "logistic", "abc", "01", curve),
+        ],
+    )
+    chosen = {"chosen": SimpleNamespace(model="logistic", id="abc")}
+    result = SimpleNamespace(subject="01", curve={"chosen": np.array(curve)})
+    assert check_against_sweep([result], chosen, path) == len(CURVE_TIMES)
+    result = SimpleNamespace(subject="01", curve={"chosen": np.array(curve) + 1e-6})
+    with pytest.raises(ValueError, match="sub-01"):
+        check_against_sweep([result], chosen, path)
+    result = SimpleNamespace(subject="02", curve={"chosen": np.array(curve)})
+    with pytest.raises(ValueError, match="not in"):
+        check_against_sweep([result], chosen, path)

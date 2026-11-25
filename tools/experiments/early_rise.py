@@ -1,8 +1,8 @@
 """Rest vs tap's rise at t = 1 s on finger-tapping-2025: the scoring, the previous block, or onset.
 
-On the sweep's test split (train run 1, score run 2, 22 subjects) rest vs tap rises from 0.49 at
-t = 0 to 0.61 at t = 1 s, with windows that lie almost wholly before onset. This tool reruns the
-sweep's chosen configuration and the program's default on that split, with the sweep's own code
+On the RQ4 sweep's open-access test split (train run 1, score run 2, 22 subjects) rest vs tap
+rises from 0.51 at t = 0 to 0.60 at t = 1 s, with windows that lie mostly before onset. This tool
+reruns the sweep's open-access choice on that split, with the sweep's own code
 (``predict_causal``, its grid, splits and seed), and computes the five checks of the record
 ``reports/experiments/early-rise-rest-vs-tap.md``:
 
@@ -12,8 +12,9 @@ sweep's chosen configuration and the program's default on that split, with the s
 2. **Recall per class** (``recall.csv``) at t = −2 … 3 s, every window scored.
 3. **P(tap) per class** (``decision.csv``) at every sample from −5 to 5 s: the fitted model
    predicts on windows cut every sample (its own windows are cut every 1 s; the features and the
-   model are the same).
-4. **The grand average** (``average.csv``) of the chosen configuration's filtered HbO and HbR per
+   model are the same: a per-second feature is computed over a part of each window's own
+   samples, wherever the window ends).
+4. **The grand average** (``average.csv``) of the configuration's processed HbO and HbR per
    class on the test run, over each subject's most responsive pairs, chosen on the training run
    alone: per measure, the ``CHANNELS_PER_MEASURE`` good pairs whose tapping average over
    ``RESPONSE_SECONDS`` minus its mean over ``PRE_SECONDS`` rises most (HbO) or falls most (HbR).
@@ -29,10 +30,10 @@ the first t > 0 from which the 95 % CI of the mean residual over subjects exclud
 reference time whose paired 95 % CI of the rise from it lies above 0, from t = 0 and from t = −3 s,
 and the time to peak of the mean curve over t = 0–10 s.
 
-The 22 and the six good-signal subjects of the sweep's record are summarised apart; CIs are t-based
-over subjects. When the sweep's local ``curves.csv`` is there, the every-window curves at whole
-seconds are checked against it and must match exactly. Run with ``uv run python -m
-tools.experiments.early_rise --out <folder>``.
+The 22 and the six good-signal subjects are summarised apart; CIs are t-based over subjects. The
+every-window curves at whole seconds are checked against the sweep's committed ``selected.csv``
+and must match exactly. Run with ``uv run python -m tools.experiments.early_rise --out
+<folder>``.
 """
 
 from __future__ import annotations
@@ -51,22 +52,30 @@ from joblib import Parallel, delayed
 from fnirs_analyses.classify.scoring import score_trials
 from tools.experiments.batch_scoring import held_out_predictions
 from tools.experiments.results import tree_state
+from tools.experiments.rq4_sweep import (
+    LONGEST_WINDOW,
+    OPEN_DATASET,
+    OPEN_TEST,
+    RECORD,
+    SEED,
+    unit_configurations,
+)
 from tools.experiments.signal_cache import SignalCache
 from tools.experiments.splits import ALL_TRIALS, Split
 from tools.experiments.subject_statistics import summarize
-from tools.experiments.sweep import Configuration, longest_window_seconds, predict_causal
-from tools.experiments.sweep_dataset import DATASETS, GRIDS, TEST, grids, stage_splits
+from tools.experiments.sweep import Configuration, predict_causal
+from tools.experiments.sweep_dataset import TEST, stage_splits
 from tools.experiments.trial_average import trial_average
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-SWEEP_RECORD = REPO_ROOT / "reports" / "experiments" / "data" / "rq4-sweep-finger-tapping" / "test"
+SWEEP_SELECTED = RECORD / OPEN_TEST / "selected.csv"
+SWEEP_POOL = "overall"
 
 # EDIT THESE CONSTANTS
-DATASET = DATASETS["finger-tapping-2025"]
-GRID = "refine"
-SEED = 0  # the sweep's
-CONFIGURATIONS = {"chosen": "L1-logistic-047b7c4010", "default": "L1-lda-d97983d73e"}
-SIGNAL_OF = "chosen"  # whose filtered signal the grand average shows
+DATASET = OPEN_DATASET
+# The sweep's open-access choice (model, id), frozen on development before the test.
+CONFIGURATIONS = {"chosen": ("logistic", "d3db289f1a")}
+SIGNAL_OF = "chosen"  # whose processed signal the grand average shows
 REST, TAP = "rest", "tapping"
 MODE_TIMES = np.round(np.arange(-3.0, 3.0 + 1e-9, 0.25), 2)
 RECALL_TIMES = np.arange(-2.0, 4.0)
@@ -114,15 +123,15 @@ class SubjectResult:
 
 
 def configurations() -> dict[str, Configuration]:
-    """Return the two configurations by their name here, from the sweep's own grid."""
-    found = {item.name: item for grid in grids(DATASET) for item in GRIDS[GRID](grid)}
-    return {label: found[name] for label, name in CONFIGURATIONS.items()}
+    """Return the configurations by their label here, from the sweep's own grid. An id is unique
+    per model only, so they are found on both."""
+    found = {(item.model, item.id): item for item in unit_configurations(OPEN_TEST)}
+    return {label: found[key] for label, key in CONFIGURATIONS.items()}
 
 
 def test_splits() -> list[Split]:
     """Return the sweep's test splits, cut for its grid's longest window."""
-    every = [item for grid in grids(DATASET) for item in GRIDS[GRID](grid)]
-    return stage_splits(DATASET, TEST, longest_window_seconds(every))
+    return stage_splits(DATASET, TEST, LONGEST_WINDOW)
 
 
 def trial_values(
@@ -215,8 +224,9 @@ def score_subject(split: Split, chosen: Mapping[str, Configuration]) -> SubjectR
 def grand_average(
     split: Split, configuration: Configuration, signals: SignalCache
 ) -> tuple[np.ndarray, dict[str, np.ndarray], dict[str, tuple[str, ...]]]:
-    """Return the test run's filtered HbO and HbR per class over the pairs chosen on the training
-    run, in µM, on the training-free grid ``AVERAGE_SPAN``; and those pairs."""
+    """Return the test run's processed HbO and HbR (the configuration's preset, with its common
+    average reference when it has one) per class over the pairs chosen on the training run, in
+    µM, on the training-free grid ``AVERAGE_SPAN``; and those pairs."""
     setup = configuration.setup
     classes = setup.classes
     train_run = signals.prepared(split.train.path, setup)
@@ -428,28 +438,35 @@ def rq2_rows(label: str, group: str, curves: np.ndarray) -> list[dict[str, objec
     ]
 
 
+def sweep_column(t: float) -> str:
+    """Return the column of ``selected.csv`` holding time ``t``: ``t-5`` … ``t+0`` … ``t+10``."""
+    return f"t{round(t):+d}"
+
+
 def check_against_sweep(
-    results: Sequence[SubjectResult], chosen: Mapping[str, Configuration]
+    results: Sequence[SubjectResult], chosen: Mapping[str, Configuration], path: Path
 ) -> int:
     """Raise ``ValueError`` unless the every-window curves at whole seconds equal the sweep's
-    ``curves.csv``; return how many values were compared, 0 when the file isn't there. An id is
-    unique per model only, so rows are matched on both."""
-    path = SWEEP_RECORD / "curves.csv"
-    if not path.exists():
-        return 0
+    ``selected.csv`` at ``path`` (its ``SWEEP_POOL`` rows); return how many values were compared.
+    An id is unique per model only, so rows are matched on both."""
     wanted = {(item.model, item.id): label for label, item in chosen.items()}
     sweep: dict[tuple[str, str, float], float] = {}
     with open(path, newline="", encoding="utf-8") as file:
         for row in csv.DictReader(file):
             found = (row["model"], row["configuration"])
-            if found in wanted and row["round"] == ALL_TRIALS:
-                key = (row["subject"], wanted[found], float(row["t_seconds"]))
-                sweep[key] = float(row["balanced_accuracy"])
+            if found in wanted and row["pool"] == SWEEP_POOL:
+                for t in CURVE_TIMES:
+                    text = row[sweep_column(float(t))]
+                    value = float(text) if text else float("nan")
+                    sweep[(row["subject"], wanted[found], float(t))] = value
     compared = 0
     for result in results:
         for label in chosen:
             for t, value in zip(CURVE_TIMES, result.curve[label], strict=True):
-                expected = sweep[(result.subject, label, float(t))]
+                key = (result.subject, label, float(t))
+                if key not in sweep:
+                    raise ValueError(f"sub-{result.subject} {label} at {t:g} s: not in {path}")
+                expected = sweep[key]
                 if not np.isclose(value, expected, rtol=0, atol=1e-12, equal_nan=True):
                     raise ValueError(
                         f"sub-{result.subject} {label} at {t:g} s: {value} here, {expected} in the "
@@ -460,7 +477,7 @@ def check_against_sweep(
 
 
 def main(arguments: Sequence[str] | None = None) -> int:
-    """Score both configurations on the sweep's test split; write the CSVs and print the tables."""
+    """Score the configurations on the sweep's test split; write the CSVs and print the tables."""
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--out", required=True, type=Path)
     parser.add_argument("--n-jobs", type=int, default=4)
@@ -471,7 +488,7 @@ def main(arguments: Sequence[str] | None = None) -> int:
     results = Parallel(n_jobs=options.n_jobs)(
         delayed(score_subject)(split, chosen) for split in splits
     )
-    compared = check_against_sweep(results, chosen)
+    compared = check_against_sweep(results, chosen, SWEEP_SELECTED)
     out = tables(results)
     options.out.mkdir(parents=True, exist_ok=True)
     for name, rows in out.items():
@@ -494,13 +511,13 @@ def main(arguments: Sequence[str] | None = None) -> int:
             label: {"name": item.name, "values": dict(item.values)}
             for label, item in chosen.items()
         },
-        "grid": GRID,
+        "grid": f"rq4_sweep {OPEN_TEST}",
         "seed": SEED,
         "mode_times_seconds": MODE_TIMES.tolist(),
         "recall_times_seconds": RECALL_TIMES.tolist(),
         "decision_span_seconds": list(DECISION_SPAN),
         "average_span_seconds": list(AVERAGE_SPAN),
-        "average_signal": f"{SIGNAL_OF}'s preset, filtered tap",
+        "average_signal": f"{SIGNAL_OF}'s preset (with its common average reference), filtered tap",
         "trend_seconds": list(TREND_SECONDS),
         "trend_degree": TREND_DEGREE,
         "hold_seconds": HOLD_SECONDS,
@@ -509,12 +526,13 @@ def main(arguments: Sequence[str] | None = None) -> int:
         "response_seconds": list(RESPONSE_SECONDS),
         "pre_seconds": list(PRE_SECONDS),
         "rule_from_seconds": list(RULE_FROM),
+        "checked_against": SWEEP_SELECTED.relative_to(REPO_ROOT).as_posix(),
         "checked_against_sweep_values": compared,
         "commit": state.commit,
         "dirty": state.dirty,
     }
     (options.out / "settings.json").write_text(json.dumps(settings, indent=2), encoding="utf-8")
-    print(f"Checked against the sweep's curves.csv: {compared} values identical")
+    print(f"Checked against the sweep's selected.csv: {compared} values identical")
     print(report(out))
     return 0
 
@@ -522,11 +540,10 @@ def main(arguments: Sequence[str] | None = None) -> int:
 def report(out: Mapping[str, Sequence[Mapping[str, object]]]) -> str:
     """Return the record's tables as Markdown."""
     lines = ["Scoring modes, the 22 (mean, 95 % CI):", ""]
-    lines += [
-        "| t (s) | chosen, every window | chosen, session | default, every window | "
-        "default, session |",
-        "|---:|---|---|---|---|",
+    columns = [
+        f"{c}, {s.replace('_', ' ')}" for c in CONFIGURATIONS for s in ("every_window", "session")
     ]
+    lines += ["| t (s) | " + " | ".join(columns) + " |", "|---:|" + "---|" * len(columns)]
     modes = {
         (r["configuration"], r["scoring"], r["t_seconds"]): r
         for r in out["modes"]
