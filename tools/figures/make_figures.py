@@ -11,8 +11,8 @@ and stops without writing anything when one doesn't. Writes:
   recording, predictable-order recording with its matched control, and balanced-order
   recording.
 - ``reports/figures/f4-sweep.pdf`` (and ``.png``): the RQ4 sweep, drawn by ``rq4_figure`` from
-  the sweep record; its fair results and resolution differences are checked against the
-  record's macros.
+  the sweep record; its fair results, the open-access choice's filter delay and the resolution
+  differences are checked against the record's macros.
 - ``reports/figures/numbers.tex``: the group mean curves' values (``\\curve…``); the
   balanced-order record's state
   (``\\balIsStandIn``, and ``\\balOutcome`` or the stand-in aliases ``\\bal…`` → ``\\pred…``);
@@ -505,7 +505,9 @@ def check_own(
 
 def check_f4(checks: Checks) -> None:
     """F4's values (``rq4_figure``) against the sweep record: the open-access choice, each
-    dataset's scored configurations, its fair result and its per-second gain at 2 and 10 s."""
+    dataset's scored configurations, its filter delays (each plus W/2 is the record's total
+    delay; none known only with a linear detrend), its fair result and where it sits, and its
+    per-second gain at 2 and 10 s."""
     from tools.figures import rq4_figure  # it imports this module's style: not at the top
 
     macros = read_macros(SWEEP_RECORD / "numbers.tex")
@@ -517,16 +519,51 @@ def check_f4(checks: Checks) -> None:
     checks.same("F4 open-access choice", (chosen["model"], chosen["configuration"]), CHOSEN)
     for unit, word, fair_macro in SWEEP_UNITS:
         folder = SWEEP_RECORD / unit
-        points = [p for p in rq4_figure.read_points(folder) if not np.isnan(p.objective)]
+        every = rq4_figure.read_points(folder)
+        points = [p for p in every if not np.isnan(p.objective)]
         checks.same(
             f"F4 {unit} scored configurations (\\sweepConfigurationsScored)",
             str(len(points)),
             macros["sweepConfigurationsScored"],
         )
-        _, objective = rq4_figure.fair_result(unit, folder, points)
+        checks.same(
+            f"F4a {unit} configurations whose filter delay + W/2 isn't the record's total delay",
+            sum(not rq4_figure.adds_up(p) for p in every),
+            0,
+        )
+        checks.same(
+            f"F4a {unit} configurations left out (no filter delay known: a linear detrend)",
+            rq4_figure.left_out(points),
+            sum("detrend" in (p.values["filter"], p.values["high_pass"]) for p in points),
+        )
+        delay, objective = rq4_figure.fair_result(unit, folder, points)
         checks.same(
             f"F4 {unit} fair result (\\{fair_macro})", f"{objective:.3f}", macros[fair_macro]
         )
+        if unit == "open-test":
+            checks.same(
+                "F4a open-access choice at its filter delay (\\sweepChosenFilterDelay)",
+                f"{delay:.1f}",
+                macros["sweepChosenFilterDelay"],
+            )
+        else:
+            _, unknown = rq4_figure.nested_filter_delay(folder)
+            name = f"sweep{word}FoldsUnknownDelay"
+            checks.same(
+                f"F4a {unit} folds without a filter delay (\\{name})", str(unknown), macros[name]
+            )
+            by_key = {(p.model, p.configuration): p for p in every}
+            half_window = np.mean(
+                [
+                    float(by_key[row["model"], row["configuration"]].values["window_seconds"]) / 2
+                    for row in rq4_figure.nested_choices(folder)
+                ]
+            )
+            checks.close(
+                f"F4a {unit} folds' mean filter delay + mean W/2 (mean_total_delay_seconds)",
+                delay + float(half_window),
+                float(rq4_figure.unit_settings(folder)["nested"]["mean_total_delay_seconds"]),
+            )
         gain = rq4_figure.resolution_gain(points)
         for window, at in ((2.0, "AtTwo"), (10.0, "AtTen")):
             name = f"sweepResolution{word}{at}"
