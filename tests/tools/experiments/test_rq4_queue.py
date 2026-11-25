@@ -73,3 +73,37 @@ def test_the_store_keeps_the_first_commit(tmp_path: Path) -> None:
     store = queue.FolderStore(tmp_path)
     assert store.commit("abc") == "abc"
     assert store.commit("def") == "abc"
+
+
+class LateStore(queue.FolderStore):
+    """Its first listing misses every claim, as a machine starting among many sees it; counts the
+    claims refused because another machine made them first."""
+
+    def __init__(self, folder: Path) -> None:
+        super().__init__(folder)
+        self.listings = 0
+        self.refused = 0
+
+    def claims(self) -> dict[str, queue.Claim]:
+        self.listings += 1
+        return {} if self.listings == 1 else super().claims()
+
+    def put(self, key: str, owner: str, state: str, version: object, detail: str = "") -> object:
+        found = super().put(key, owner, state, version, detail)
+        self.refused += found is None
+        return found
+
+
+def test_a_machine_with_an_old_snapshot_reads_the_claims_again_not_one_by_one(
+    tmp_path: Path,
+) -> None:
+    store = LateStore(tmp_path / "store")
+    for task in tasks(tmp_path / "other", 40)[1:]:  # another machine holds all but the cheapest
+        store.put(task.key, "other", queue.DONE, None)
+
+    finished, failed = queue.run_queue(
+        tasks(tmp_path / "work", 40), store, "late", 2, report=lambda _: None
+    )
+
+    assert (finished, failed) == (1, 0)
+    assert store.refused == 1  # then it read every claim again and skipped the taken ones

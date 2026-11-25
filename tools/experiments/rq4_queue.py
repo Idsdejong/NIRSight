@@ -44,6 +44,7 @@ STALE_SECONDS = 1800
 IDLE_POLL_SECONDS = 300
 MAX_ATTEMPTS = 3  # per job and machine, when a worker process dies (which stops them all)
 REPORT_SECONDS = 600
+REFRESH_SECONDS = 10  # at most this often, a failed claim reads every claim again
 CLAIMS, RESULTS, META = "claims", "results", "meta"
 
 
@@ -372,6 +373,7 @@ def run_queue(
     finished = failed = 0
     start = time.monotonic()
     last_heartbeat = last_report = time.monotonic()
+    last_refresh = float("-inf")
     snapshot = store.claims()
     executor = ProcessPoolExecutor(max_workers=n_jobs)
 
@@ -390,8 +392,24 @@ def run_queue(
             return claim.version
         return False
 
+    def heartbeat() -> None:
+        """Renew our running claims when ``HEARTBEAT_SECONDS`` have passed."""
+        nonlocal last_heartbeat
+        if time.monotonic() - last_heartbeat <= HEARTBEAT_SECONDS:
+            return
+        for task in running.values():
+            version = store.put(task.key, owner, RUNNING, held.get(task.key))
+            if version is not None:
+                held[task.key] = version
+        last_heartbeat = time.monotonic()
+
     def take() -> Task | None:
+        """Claim the costliest claimable task. A claim someone else made first means the
+        snapshot is old: read every claim again (at most every ``REFRESH_SECONDS``) rather than
+        try task after task, and keep renewing our claims meanwhile."""
+        nonlocal snapshot, last_refresh
         for task in ordered:
+            heartbeat()
             if task.key in held:
                 continue
             version = claimable(task)
@@ -399,9 +417,13 @@ def run_queue(
                 continue
             new = store.put(task.key, owner, RUNNING, version)
             if new is None:  # someone else was first: read what they wrote
-                current = store.claim_of(task.key)
-                if current is not None:
-                    snapshot[task.key] = current
+                if time.monotonic() - last_refresh > REFRESH_SECONDS:
+                    snapshot = store.claims()
+                    last_refresh = time.monotonic()
+                else:
+                    current = store.claim_of(task.key)
+                    if current is not None:
+                        snapshot[task.key] = current
                 continue
             held[task.key] = new
             return task
@@ -467,12 +489,7 @@ def run_queue(
                 retry.clear()
                 for task in again:
                     submit(task)
-            if time.monotonic() - last_heartbeat > HEARTBEAT_SECONDS:
-                for task in running.values():
-                    version = store.put(task.key, owner, RUNNING, held.get(task.key))
-                    if version is not None:
-                        held[task.key] = version
-                last_heartbeat = time.monotonic()
+            heartbeat()
             if time.monotonic() - last_report > REPORT_SECONDS:
                 snapshot = store.claims()
                 done_here = sum(
