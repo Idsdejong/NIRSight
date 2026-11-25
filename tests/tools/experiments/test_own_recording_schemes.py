@@ -32,7 +32,6 @@ from tools.experiments.own_recording_schemes import (
     Design,
     LateRestCache,
     Pooled,
-    balanced,
     bootstrap_curves,
     check_trials,
     class_trials,
@@ -50,13 +49,8 @@ from tools.experiments.own_recording_schemes import (
     two_sided_p,
 )
 from tools.experiments.paper_numbers import write_numbers
+from tools.experiments.selection import OVERALL
 from tools.experiments.subjects import SubjectInclusion
-from tools.experiments.sweep import Configuration
-from tools.training.training import (
-    balanced_logistic_regression,
-    logistic_regression,
-    shrinkage_lda,
-)
 
 PREDICTABLE = Design("01", "pred", (1, 2, 3, 4, 5))
 FIXED = Design("03", "fix", (1, 2, 3), fixed_order=True)
@@ -194,13 +188,17 @@ def test_leaving_one_run_out_uses_only_the_designs_runs(monkeypatch: pytest.Monk
         )
 
     monkeypatch.setattr(own, "fit", fake_fit)
-    monkeypatch.setattr(own, "held_out_predictions", lambda model, test, every_window: None)
+    monkeypatch.setattr(
+        own, "held_out_predictions", lambda model, test, every_window, batched: None
+    )
     monkeypatch.setattr(own, "score_trials", fake_score)
+    monkeypatch.setattr(own, "windows_to_train_on", lambda configuration, windows, markers: windows)
     configuration = SimpleNamespace(
         setup=SimpleNamespace(classes=SCHEMES_BY_NAME["L1"].classes), name="c", model="logistic"
     )
+    by_run = dict.fromkeys(design.runs, configuration)
 
-    pooled = own.score_runs(_FakeCache(), configuration, 4.0, design)  # type: ignore[arg-type]
+    pooled = own.score_runs(_FakeCache(), by_run, 4.0, design)  # type: ignore[arg-type]
 
     def runs_of(paths: list[Path]) -> list[int]:
         return [int(path.name.split("run-")[1][:2]) for path in paths]
@@ -338,29 +336,113 @@ def test_class_weights_give_the_balanced_mean_and_a_null_rise_isnt_significant()
     assert sign_flip_p(strong, np.repeat([0, 1], 20), 2, 0) < 0.001
 
 
-def test_balanced_weights_the_logistic_regression_and_refuses_anything_else() -> None:
-    setup = setup_for(SCHEMES_BY_NAME["L3"].classes)
-    logistic = Configuration("x", "L3", "logistic", setup, logistic_regression)
-    lda = Configuration("y", "L3", "lda", setup, shrinkage_lda)
+def _nested_trials(folder: Path, rows: list[tuple[int, str, str, float, int, int]]) -> None:
+    """Write a unit's nested-trials.csv: per row the graded run, configuration, model, onset,
+    class and the class predicted at every t."""
+    write_csv(
+        folder / own.NESTED_TRIALS,
+        [
+            {
+                "graded_run": run,
+                "configuration": point,
+                "model": model,
+                "onset": onset,
+                "expected": expected,
+                **{f"t{t:+g}": predicted for t in TIMES},
+            }
+            for run, point, model, onset, expected, predicted in rows
+        ],
+    )
 
-    assert balanced(logistic).factory is balanced_logistic_regression
-    with pytest.raises(ValueError, match="no balanced form"):
-        balanced(lda)
-    with pytest.raises(ValueError, match="tunes itself"):
-        balanced(Configuration("z", "L3", "logistic", setup, logistic_regression, {}, {"C": [1]}))
+
+def test_l1_must_equal_the_sweeps_nested_trials(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    (tmp_path / "own-fixed").mkdir()
+    _nested_trials(
+        tmp_path / "own-fixed",
+        [(1, "aaa", "svm", 30.5, 0, 0), (2, "bbb", "lda", 40.25, 1, 1)],
+    )
+    monkeypatch.setattr(own, "SWEEP_RECORD", tmp_path)
+    by_run = {
+        1: SimpleNamespace(model="svm", id="aaa"),
+        2: SimpleNamespace(model="lda", id="bbb"),
+    }
+    m = len(TIMES)
+
+    def pooled(predicted: list[int], onsets: tuple[float, float] = (30.5, 40.25)) -> Pooled:
+        return Pooled(
+            SCHEMES_BY_NAME["L1"].classes,
+            np.array([[p] * m for p in predicted], dtype=np.int64),
+            np.array([0, 1]),
+            np.array([1, 2]),
+            np.array(onsets),
+            ("still", "thumb"),
+            ("", ""),
+        )
+
+    own.check_nested(pooled([0, 1]), by_run, "own-fixed")  # type: ignore[arg-type]
+    for wrong in (pooled([0, 0]), pooled([0, 1], (30.5, 40.0)), pooled([NO_CLASS, 1])):
+        with pytest.raises(RuntimeError, match="differ"):
+            own.check_nested(wrong, by_run, "own-fixed")  # type: ignore[arg-type]
+    other = {**by_run, 2: SimpleNamespace(model="xgboost", id="bbb")}
+    with pytest.raises(RuntimeError, match="differ"):
+        own.check_nested(pooled([0, 1]), other, "own-fixed")  # type: ignore[arg-type]
+
+
+def test_a_nested_unit_must_be_the_designs_recording() -> None:
+    own.check_nested_unit(Design("02", "bal", (1, 2, 3, 4, 5), 12), "own-balanced")
+    own.check_nested_unit(Design("03", "fix", (1, 2, 3, 4), fixed_order=True), "own-fixed")
+    for design, unit in (
+        (Design("02", "bal", (1, 2, 3, 4, 5), 9), "own-balanced"),
+        (Design("02", "bal", (1, 2, 3, 4), 12), "own-balanced"),
+        (FIXED, "own-fixed"),  # runs 1-3, the unit 1-4
+        (PREDICTABLE, "own-balanced"),
+    ):
+        with pytest.raises(ValueError, match="not this design"):
+            own.check_nested_unit(design, unit)
+    with pytest.raises(ValueError, match="no nested choice"):
+        own.check_nested_unit(PREDICTABLE, "open-develop")
 
 
 @pytest.mark.data
-def test_the_chosen_point_is_found_on_every_scheme() -> None:
+def test_the_open_access_choice_scores_every_run_and_scheme_of_sub_01() -> None:
     if not recording(1, subject="01").is_file():
         pytest.skip(f"needs {recording(1, subject='01')}")
+    (row,) = [
+        r for r in own.read_rows(own.OPEN_CHOICE) if r["scheme"] == "L1" and r["pool"] == OVERALL
+    ]
     found, longest = own.configurations(PREDICTABLE)
 
+    assert (row["model"], row["configuration"]) == ("logistic", "d3db289f1a")
     assert longest == 10.0
-    assert set(found) == set(SCHEMES_BY_NAME)
-    assert {item.id for item in found.values()} == {"047b7c4010"}
-    assert found["L1"].setup.window.window_seconds == 4.0
-    assert all(item.factory is balanced_logistic_regression for item in found.values())
+    assert list(found) == list(SCHEMES_BY_NAME)
+    for scheme, by_run in found.items():
+        assert list(by_run) == list(PREDICTABLE.runs)
+        assert {(item.model, item.id) for item in by_run.values()} == {("logistic", "d3db289f1a")}
+        assert all(item.scheme == scheme for item in by_run.values())
+    # The grid's own estimator, already class-balanced: no conversion.
+    assert found["L1"][1].factory.__name__.startswith("balanced_")
+
+
+@pytest.mark.data
+def test_each_run_of_sub_02_is_scored_by_its_nested_choice_on_every_scheme() -> None:
+    if not recording(1, subject="02").is_file():
+        pytest.skip(f"needs {recording(1, subject='02')}")
+    design = Design("02", "bal", (1, 2, 3, 4, 5), 12)
+    rows = own.read_rows(own.SWEEP_RECORD / "own-balanced" / own.NESTED_CHOICES)
+    chosen = {
+        int(r["graded_run"]): (r["model"], r["configuration"]) for r in rows if r["pool"] == OVERALL
+    }
+
+    found, longest = own.configurations(design, "own-balanced")
+
+    assert longest == 10.0
+    for scheme, by_run in found.items():
+        assert {run: (item.model, item.id) for run, item in by_run.items()} == chosen
+        assert all(item.setup.classes == design.schemes[0].classes for item in by_run.values()) == (
+            scheme == "L1"
+        )
 
 
 def _run_with(names: list[str]) -> SimpleNamespace:
@@ -529,13 +611,18 @@ def test_fixed_order_scoring_gives_every_trial_an_empty_group(
         )
 
     monkeypatch.setattr(own, "fit", lambda *args: None)
-    monkeypatch.setattr(own, "held_out_predictions", lambda model, test, every_window: None)
+    monkeypatch.setattr(own, "windows_to_train_on", lambda configuration, windows, markers: windows)
+    monkeypatch.setattr(
+        own, "held_out_predictions", lambda model, test, every_window, batched: None
+    )
     monkeypatch.setattr(own, "score_trials", fake_score)
     configuration = SimpleNamespace(
         setup=SimpleNamespace(classes=FIXED.schemes[0].classes), name="c", model="logistic"
     )
 
-    pooled = own.score_runs(Cache(), configuration, 4.0, FIXED)  # type: ignore[arg-type]
+    by_run = dict.fromkeys(FIXED.runs, configuration)
+
+    pooled = own.score_runs(Cache(), by_run, 4.0, FIXED)  # type: ignore[arg-type]
 
     assert pooled.groups == ("",) * 9
     assert pooled.expected.tolist() == [0, 1, 0] * 3
@@ -544,9 +631,13 @@ def test_fixed_order_scoring_gives_every_trial_an_empty_group(
 def test_stills_and_the_fixed_order_exclude_each_other_and_set_the_default_runs() -> None:
     base = ["--subject", "03", "--prefix", "fix", "--out", "x"]
 
-    design, out = own.parse_arguments([*base, "--fixed-order"])
+    design, out, nested = own.parse_arguments([*base, "--fixed-order"])
     assert design == FIXED
     assert out == Path("x")
+    assert nested is None
+    assert own.parse_arguments([*base, "--fixed-order", "--nested", "own-fixed"])[2] == "own-fixed"
+    with pytest.raises(SystemExit):
+        own.parse_arguments([*base, "--nested", "open-develop"])
     assert own.parse_arguments([*base, "--fixed-order", "--runs", "1", "2"])[0].runs == (1, 2)
     assert own.parse_arguments(base)[0] == Design("03", "fix", (1, 2, 3, 4, 5))
     assert own.parse_arguments([*base, "--stills", "12"])[0].stills == 12

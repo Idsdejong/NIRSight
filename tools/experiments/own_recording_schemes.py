@@ -3,9 +3,10 @@
     PYTHONUTF8=1 uv run python -m tools.experiments.own_recording_schemes \\
         --subject 01 --prefix pred --out reports/experiments/data/own-recording-predictable
     PYTHONUTF8=1 uv run python -m tools.experiments.own_recording_schemes \\
-        --subject 02 --prefix bal --stills N --out reports/experiments/data/own-recording-balanced
+        --subject 02 --prefix bal --stills N --nested own-balanced \\
+        --out reports/experiments/data/own-recording-balanced
     PYTHONUTF8=1 uv run python -m tools.experiments.own_recording_schemes \\
-        --subject 03 --prefix fix --fixed-order \\
+        --subject 03 --prefix fix --fixed-order --runs 1 2 3 4 --nested own-fixed \\
         --out reports/experiments/data/own-recording-fixed-order
 
 The first gives ``reports/experiments/own-recording-predictable.md`` (sub-01, the predictable
@@ -29,9 +30,17 @@ curve per scheme. ``Design.fixed_order`` is the one switch between the modes.
   per run.
 - **Schemes**: L1, L2b, L3b and L3 of ``tools/datasets/finger_tapping.py``, their rest class
   accepting the design's rest (``own_scheme``).
-- **Configuration**: the sweep's choice ``047b7c4010``, the grid point built on this dataset's
-  setup with the baseline from the markers, its logistic regression given
-  ``class_weight="balanced"`` (``balanced``).
+- **Configuration** (``configurations``), from RQ4's sweep (``reports/sweep-plan.md``,
+  ``tools/experiments/rq4_sweep.py``), its grid built on this dataset's setup with the baseline
+  from the markers; every model of that grid weighs the classes the same. With ``--nested UNIT``
+  (``own-balanced``, ``own-fixed``: the sweep's unit of this design) each held-out run is scored
+  by the configuration the sweep chose for it, nested, in the unit's ``nested-choices.csv`` (pool
+  ``overall``), and L1's predictions must equal the unit's ``nested-trials.csv``
+  (``check_nested``). Without it every run is scored by the open-access development choice (the
+  ``overall`` row of ``open-develop/chosen.csv``), plain leave one run out. L2b, L3b and L3 use
+  each run's L1 configuration rebuilt on their classes (``rebuilt``).
+- **Training** as the sweep's: on the windows the configuration trains on
+  (``windows_to_train_on``), every window of the held-out run predicted at once.
 - **Scoring**: every window (``within_trial=False``), t = −5 to 10 s; the sweep's trial rule (a
   trial counts from W_max − ½ s after its run's baseline ends; in the fixed order this leaves
   out each run's first rest).
@@ -53,6 +62,7 @@ Writes ``settings.json``, ``trials.csv``, ``curves-schemes.csv``, ``groups.csv``
 from __future__ import annotations
 
 import argparse
+import csv
 import json
 import warnings
 from collections.abc import Mapping, Sequence
@@ -67,18 +77,20 @@ from fnirs_analyses.core.baseline import BaselineMarkers
 from fnirs_analyses.core.events import Marker
 from fnirs_analyses.session.preparation import PreparedRun
 from tools.datasets.finger_tapping import L1, L2B, L3, L3B, LabelScheme
+from tools.experiments import rq4_grid
 from tools.experiments.batch_scoring import held_out_predictions
 from tools.experiments.finger_schemes import confusion_over
 from tools.experiments.grid import BASE, MODELS, SPACE, Grid
 from tools.experiments.offline_regimes import write_csv
 from tools.experiments.paper_numbers import NamedNumber, write_numbers
 from tools.experiments.results import tree_state
+from tools.experiments.selection import OVERALL
 from tools.experiments.signal_cache import SignalCache, prepared_key
 from tools.experiments.splits import first_gradable_offset
 from tools.experiments.subject_statistics import holm
 from tools.experiments.subjects import MAX_BAD_PAIRS, SubjectInclusion, apply_inclusion
-from tools.experiments.sweep import Configuration, longest_window_seconds
-from tools.experiments.sweep_dataset import pair_count, refined
+from tools.experiments.sweep import Configuration, longest_window_seconds, windows_to_train_on
+from tools.experiments.sweep_dataset import pair_count
 from tools.training.train_eps_finger_tapping_2026 import (
     LATE_REST,
     LATE_REST_SECONDS,
@@ -86,13 +98,7 @@ from tools.training.train_eps_finger_tapping_2026 import (
     STILL,
     with_late_rests,
 )
-from tools.training.training import (
-    EstimatorFactory,
-    TrainingSetup,
-    balanced_logistic_regression,
-    fit,
-    logistic_regression,
-)
+from tools.training.training import EstimatorFactory, TrainingSetup, fit
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
@@ -104,7 +110,10 @@ SEED = 0  # estimators, the bootstrap and the permutations
 DRAWS = 10_000  # bootstrap draws and permutations each
 CHUNK = 1_000  # draws computed at once
 CHOSEN = "chosen"  # the configuration column's value
-MODEL, POINT_ID = "logistic", "047b7c4010"  # the sweep's overall choice: the grid's model and id
+SWEEP_RECORD = REPO_ROOT / "reports" / "experiments" / "data" / "rq4-sweep"
+OPEN_CHOICE = SWEEP_RECORD / "open-develop" / "chosen.csv"  # its overall row, without --nested
+NESTED_UNITS = ("own-balanced", "own-fixed")  # the sweep's units with a nested choice
+NESTED_CHOICES, NESTED_TRIALS = "nested-choices.csv", "nested-trials.csv"
 DEFAULT_STILLS = 9  # cued rests per run unless --stills says otherwise (sub-01's protocol)
 TAPS = 18  # taps per run
 FIXED_ORDER_RESTS, FIXED_ORDER_TAPS = 16, 15  # per run in the fixed order, before the trial rule
@@ -260,43 +269,123 @@ def grid_for(scheme: LabelScheme, n_pairs: int) -> Grid:
     return Grid(scheme.name, setup_for(scheme.classes), SPACE, BASE, MODELS, n_pairs, rest)
 
 
-def balanced(configuration: Configuration) -> Configuration:
-    """Return ``configuration`` with classes that weigh the same: its logistic regression with
-    ``class_weight="balanced"``. Raise ``ValueError`` for another estimator or one tuned inside
-    calibration."""
-    if configuration.inner_grid:
-        raise ValueError(f"{configuration.name} tunes itself; it isn't the sweep's choice")
-    if configuration.factory is logistic_regression:
-        return replace(configuration, factory=balanced_logistic_regression)
-    raise ValueError(f"{configuration.name}: no balanced form of {configuration.factory.__name__}")
+def read_rows(path: Path) -> list[dict[str, str]]:
+    """Return a CSV's rows as text by column."""
+    with open(path, newline="", encoding="utf-8") as file:
+        return list(csv.DictReader(file))
 
 
-def configurations(design: Design) -> tuple[dict[str, Configuration], float]:
-    """Return the sweep's choice on each scheme by scheme name, balanced, and the grid's longest
-    window.
-
-    The point is found by id in L1's grid (the sweep's refine grid, so the same point), then
-    rebuilt on each scheme's classes. Raise ``ValueError`` when the id isn't found or a scheme's
-    point differs from L1's in anything but its classes.
-    """
-    n_pairs = pair_count(recording(design.runs[0], subject=design.subject))
-    schemes = design.schemes
-    l1 = grid_for(schemes[0], n_pairs)
-    every = refined(l1)
-    matches = [item for item in every if item.model == MODEL and item.id == POINT_ID]
+def find(every: Sequence[Configuration], model: str, point: str) -> Configuration:
+    """Return the one configuration of ``every`` with ``model`` and id ``point``; raise
+    ``ValueError`` unless there is exactly one."""
+    matches = [item for item in every if item.model == model and item.id == point]
     if len(matches) != 1:
-        raise ValueError(f"L1's grid has {len(matches)} {MODEL} points {POINT_ID}; expected 1")
-    (reference,) = matches
-    (spec,) = [item for item in l1.models if item.name == MODEL]
-    found: dict[str, Configuration] = {}
-    for scheme in schemes:
-        built = grid_for(scheme, n_pairs).configuration(spec, reference.values)
-        if built.id != POINT_ID or built.parameters != reference.parameters:
-            raise ValueError(f"{scheme.name}: the point gives {built.name}, not {POINT_ID}")
-        if replace(built.setup, classes=reference.setup.classes) != reference.setup:
-            raise ValueError(f"{scheme.name}: {built.name}'s setup differs beyond classes")
-        found[scheme.name] = balanced(built)
-    return found, longest_window_seconds(every)
+        raise ValueError(f"The grid has {len(matches)} {model} points {point}; expected 1")
+    return matches[0]
+
+
+def check_nested_unit(design: Design, nested: str) -> None:
+    """Raise ``ValueError`` unless ``nested`` is a sweep unit with a nested choice whose recording
+    is ``design``'s: the same subject, runs, cued rests and order."""
+    from tools.experiments.rq4_sweep import UNITS  # rq4_sweep imports this module
+
+    if nested not in NESTED_UNITS:
+        raise ValueError(f"{nested!r} has no nested choice; use one of {', '.join(NESTED_UNITS)}")
+    unit = UNITS[nested].design
+    assert unit is not None
+    fields = ("subject", "runs", "stills", "fixed_order")
+    if any(getattr(design, name) != getattr(unit, name) for name in fields):
+        raise ValueError(f"{nested} is sub-{unit.subject} runs {unit.runs}, not this design")
+
+
+def l1_choices(design: Design, nested: str | None) -> tuple[dict[int, Configuration], float]:
+    """Return L1's configuration for each held-out run, and W_max of the grid it comes from.
+
+    With ``nested`` (a sweep unit), each run's nested choice: the ``overall`` row of the unit's
+    ``nested-choices.csv`` for that graded run, found by model and id in the unit's grid. Without
+    it, the open-access development choice (the ``overall`` row of ``OPEN_CHOICE``) on this
+    design's own grid, for every run. Raise ``ValueError`` when a run has no choice or a choice
+    isn't in the grid.
+    """
+    if nested is not None:
+        from tools.experiments.rq4_sweep import unit_configurations
+
+        check_nested_unit(design, nested)
+        every = unit_configurations(nested)
+        rows = [
+            r for r in read_rows(SWEEP_RECORD / nested / NESTED_CHOICES) if r["pool"] == OVERALL
+        ]
+        by_run = {int(r["graded_run"]): (r["model"], r["configuration"]) for r in rows}
+        if len(rows) != len(by_run) or set(by_run) != set(design.runs):
+            raise ValueError(f"{nested}: choices for runs {sorted(by_run)}, not {design.runs}")
+        found = {run: find(every, *by_run[run]) for run in design.runs}
+        return found, longest_window_seconds(every)
+    (row,) = [r for r in read_rows(OPEN_CHOICE) if r["scheme"] == L1.name and r["pool"] == OVERALL]
+    l1 = design.schemes[0]
+    n_pairs = pair_count(recording(design.runs[0], subject=design.subject))
+    every = rq4_grid.configurations(
+        rq4_grid.grid(l1.name, setup_for(l1.classes), n_pairs, REST_NAME)
+    )
+    choice = find(every, row["model"], row["configuration"])
+    return dict.fromkeys(design.runs, choice), longest_window_seconds(every)
+
+
+def rebuilt(reference: Configuration, scheme: LabelScheme, n_pairs: int) -> Configuration:
+    """Return L1's ``reference`` rebuilt on ``scheme``'s classes in RQ4's grid. Raise
+    ``ValueError`` when it differs from ``reference`` in anything but its classes: the id, the
+    parameters, the training windows or the setup."""
+    rest = REST_NAME if REST_NAME in scheme.classes.names else None
+    found = rq4_grid.grid(scheme.name, setup_for(scheme.classes), n_pairs, rest)
+    (spec,) = [item for item in found.models if item.name == reference.model]
+    built = found.configuration(spec, reference.values)
+    if (
+        built.id != reference.id
+        or built.parameters != reference.parameters
+        or built.training_windows != reference.training_windows
+    ):
+        raise ValueError(f"{scheme.name}: the point gives {built.name}, not {reference.id}")
+    if replace(built.setup, classes=reference.setup.classes) != reference.setup:
+        raise ValueError(f"{scheme.name}: {built.name}'s setup differs beyond classes")
+    return built
+
+
+def configurations(
+    design: Design, nested: str | None = None
+) -> tuple[dict[str, dict[int, Configuration]], float]:
+    """Return each scheme's configuration per held-out run, by scheme name, and W_max: L1's
+    choices (``l1_choices``), each rebuilt on the other schemes' classes."""
+    choices, longest = l1_choices(design, nested)
+    n_pairs = pair_count(recording(design.runs[0], subject=design.subject))
+    found = {}
+    for scheme in design.schemes:
+        found[scheme.name] = {
+            run: item if scheme.name == L1.name else rebuilt(item, scheme, n_pairs)
+            for run, item in choices.items()
+        }
+    return found, longest
+
+
+def check_nested(pooled: Pooled, by_run: Mapping[int, Configuration], nested: str) -> None:
+    """Raise ``RuntimeError`` unless L1's trials, ``pooled``, are the sweep's nested result of
+    ``nested``: its ``nested-trials.csv``, row for row (run, configuration, model, onset, class and
+    the class predicted at every t)."""
+    rows = read_rows(SWEEP_RECORD / nested / NESTED_TRIALS)
+    columns = [f"t{t:+g}" for t in TIMES]
+    runs = np.array([int(r["graded_run"]) for r in rows])
+    named = {(int(r["graded_run"]), r["model"], r["configuration"]) for r in rows}
+    expected_names = {(run, item.model, item.id) for run, item in by_run.items()}
+    same = (
+        named == expected_names
+        and np.array_equal(runs, pooled.runs)
+        and np.array_equal(np.array([float(r["onset"]) for r in rows]), pooled.onsets)
+        and np.array_equal(np.array([int(r["expected"]) for r in rows]), pooled.expected)
+        and np.array_equal(
+            np.array([[int(r[c]) for c in columns] for r in rows]).reshape(pooled.predicted.shape),
+            pooled.predicted,
+        )
+    )
+    if not same:
+        raise RuntimeError(f"L1's trials differ from {nested}'s {NESTED_TRIALS}")
 
 
 def estimator(configuration: Configuration) -> EstimatorFactory:
@@ -513,19 +602,28 @@ def _mean_over_classes(recall: np.ndarray) -> np.ndarray:
 
 
 def score_runs(
-    cache: SignalCache, configuration: Configuration, longest: float, design: Design
+    cache: SignalCache, by_run: Mapping[int, Configuration], longest: float, design: Design
 ) -> Pooled:
-    """Return the configuration's trials over the design's held-out runs: each run scored by a
-    model fitted on every window with a class of the design's other runs, every window
-    predicted. Without a matched control every trial's group is ""."""
-    setup = configuration.setup
-    classes = setup.classes
+    """Return a scheme's trials over the design's held-out runs: each run scored by a model of
+    its configuration in ``by_run``, fitted, as the sweep fits, on the windows with a class that
+    the configuration trains on (``windows_to_train_on``) of the design's other runs; every
+    window predicted. Without a matched control every trial's group is ""."""
+    (classes,) = {item.setup.classes for item in by_run.values()}
     parts = []
     for held_out in design.runs:
-        others = [run for run in design.runs if run != held_out]
-        train = [
-            cache.windows(recording(run, subject=design.subject), setup).used() for run in others
-        ]
+        configuration = by_run[held_out]
+        setup = configuration.setup
+        train = []
+        for run in design.runs:
+            if run != held_out:
+                path = recording(run, subject=design.subject)
+                train.append(
+                    windows_to_train_on(
+                        configuration,
+                        cache.windows(path, setup).used(),
+                        cache.prepared(path, setup).translated_markers,
+                    )
+                )
         model = fit(
             train,
             setup,
@@ -538,7 +636,7 @@ def score_runs(
         test = cache.windows(path, setup)
         prepared = cache.prepared(path, setup)
         scores = score_trials(
-            held_out_predictions(model, test, every_window=True),
+            held_out_predictions(model, test, every_window=True, batched=True),
             classes,
             gradable(prepared, longest),
             TIMES,
@@ -1196,9 +1294,10 @@ def group_table(groups: Sequence[Mapping[str, object]]) -> list[str]:
 # --- Main -------------------------------------------------------------------------------------
 
 
-def parse_arguments(arguments: Sequence[str] | None = None) -> tuple[Design, Path]:
-    """Return the design and the output folder the command line names. ``--stills`` and
-    ``--fixed-order`` exclude each other; the runs default to 1–5, or 1–3 in the fixed order."""
+def parse_arguments(arguments: Sequence[str] | None = None) -> tuple[Design, Path, str | None]:
+    """Return the design, the output folder and the sweep unit whose nested choice scores it
+    (None: the open-access choice) the command line names. ``--stills`` and ``--fixed-order``
+    exclude each other; the runs default to 1–5, or 1–3 in the fixed order."""
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--subject", required=True, help="the subject's label, as 01")
     parser.add_argument("--prefix", required=True, help="the macro names' prefix: pred, bal or fix")
@@ -1212,25 +1311,45 @@ def parse_arguments(arguments: Sequence[str] | None = None) -> tuple[Design, Pat
         action="store_true",
         help="the open-access dataset's fixed design: rest is marker 2, no matched control",
     )
+    parser.add_argument(
+        "--nested",
+        choices=NESTED_UNITS,
+        help="score each held-out run by the sweep unit's nested choice for it; default: the "
+        "open-access development choice for every run",
+    )
     parser.add_argument("--out", required=True, type=Path)
     options = parser.parse_args(arguments)
     runs = options.runs or (FIXED_ORDER_RUNS if options.fixed_order else DEFAULT_RUNS)
     found = Design(
         options.subject, options.prefix, tuple(runs), options.stills, options.fixed_order
     )
-    return found, options.out
+    return found, options.out, options.nested
+
+
+def describe_choice(nested: str | None) -> str:
+    """Return where the configurations come from, in words, for ``settings.json``."""
+    if nested is None:
+        return (
+            f"the open-access development choice (the {OVERALL} row of "
+            f"{OPEN_CHOICE.relative_to(REPO_ROOT).as_posix()}) on this dataset's grid, every run"
+        )
+    path = (SWEEP_RECORD / nested / NESTED_CHOICES).relative_to(REPO_ROOT).as_posix()
+    return (
+        f"nested: each held-out run by the configuration chosen for it in {path} "
+        f"(pool {OVERALL}); L1 equals {NESTED_TRIALS}"
+    )
 
 
 def main(arguments: Sequence[str] | None = None) -> int:
-    """Score the schemes leaving one run out under the sweep's choice; write and print the
+    """Score the schemes leaving one run out under the sweep's choices; write and print the
     record."""
-    design, out = parse_arguments(arguments)
+    design, out, nested = parse_arguments(arguments)
     if out.exists() and any(out.iterdir()):
         raise FileExistsError(f"{out} isn't empty; a record is never overwritten")
     state = tree_state(REPO_ROOT)  # before the run: what it writes must not count
-    found, longest = configurations(design)
+    found, longest = configurations(design, nested)
     cache = design.cache()
-    l1_setup = found["L1"].setup
+    l1_setup = found["L1"][design.runs[0]].setup
     trials_per_run = {
         str(run): check_trials(cache.prepared(path, l1_setup), design)
         for run, path in zip(design.runs, design.recordings(), strict=True)
@@ -1242,10 +1361,16 @@ def main(arguments: Sequence[str] | None = None) -> int:
     inclusion = bad_pairs(design)
     quality = quality_rows(design, inclusion)
     print(f"Bad pairs per run: {dict(zip(design.runs, inclusion.bad_pairs, strict=True))}")
+    print("Configuration per held-out run: " + describe_choice(nested))
+    for run, item in found["L1"].items():
+        print(f"  run {run}: {item.model} {item.id}")
     results: dict[str, CurveResult] = {}
-    for scheme, item in found.items():
-        print(f"{scheme}: {item.name}", flush=True)
-        pooled = score_runs(cache, item, longest, design)
+    for scheme, by_run in found.items():
+        print(f"{scheme} ...", flush=True)
+        pooled = score_runs(cache, by_run, longest, design)
+        if nested is not None and scheme == L1.name:
+            check_nested(pooled, by_run, nested)
+            print(f"L1 equals {nested}'s {NESTED_TRIALS}", flush=True)
         results[scheme] = analyse(scheme, CHOSEN, pooled, tested=True)
         if design.matched and scheme in WITH_REST:
             name = f"{scheme} {MATCHED}"
@@ -1278,20 +1403,27 @@ def main(arguments: Sequence[str] | None = None) -> int:
         **design.rest_settings(),
         "trials_per_run_before_the_rule": trials_per_run,
         "bad_pairs": quality_settings(design, inclusion),
+        "choice": describe_choice(nested),
+        "nested_unit": nested,
         "configurations": [
             {
                 "name": CHOSEN,
                 "scheme": scheme,
+                "held_out_run": run,
                 "configuration": item.name,
+                "model": item.model,
+                "id": item.id,
                 "values": dict(item.values),
-                "estimator": item.factory.__name__,
+                "training_windows": item.training_windows,
+                "estimator": getattr(item.factory, "__name__", repr(item.factory)),
                 "parameters": {k: repr(v) for k, v in item.parameters.items()},
                 "classes": item.setup.classes.to_dict(),
                 "preset": item.setup.preset.name,
                 "baseline_rule": repr(item.setup.baseline_rule),
                 "thresholds": repr(item.setup.thresholds),
             }
-            for scheme, item in found.items()
+            for scheme, by_run in found.items()
+            for run, item in by_run.items()
         ],
         "scoring": "every window (within_trial=False), t = -5 to 10 s, 1 s steps, runs pooled",
         "first_trial_offset_seconds": first_gradable_offset(longest),
