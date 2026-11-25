@@ -1,11 +1,12 @@
-"""The finger schemes: each is the chosen point on its own classes with balanced weights, L1
-unweighted is the sweep's scoring, and the metrics, recall, confusion and tests are what the
-record's plan says."""
+"""The finger schemes: each is the RQ4 sweep's chosen point on its own classes with the sweep's
+balanced estimator, L1 is the sweep's scoring, and the metrics, recall, confusion and tests are what
+the record's plan says."""
 
 from __future__ import annotations
 
 from dataclasses import replace
 from pathlib import Path
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
@@ -16,15 +17,14 @@ from fnirs_analyses.processing.presets import SWEEP
 from tests.fnirs_analyses.helpers import REPO_ROOT
 from tests.tools.experiments import rounds
 from tools.datasets.finger_tapping import L1, L2B, L3, L3B
-from tools.experiments import finger_schemes
+from tools.experiments import finger_schemes, rq4_grid
 from tools.experiments.finger_schemes import (
     ALL,
     BALANCED,
     GOOD,
-    NONE,
     RUNS,
     SCHEMES,
-    WEIGHTS_DIFFERENCE,
+    SWEEP_TEST,
     check_reproduces,
     comparison_rows,
     configurations_and_splits,
@@ -33,13 +33,20 @@ from tools.experiments.finger_schemes import (
     recall_over,
     scheme_configuration,
     score_subject,
+    sweep_curves,
 )
-from tools.experiments.offline_regimes import SWEEP_TEST, sweep_curves
+from tools.experiments.grid import ON, PER_SECOND, RESOLUTION, Grid
+from tools.experiments.rq4_sweep import TIMES, _open_job
 from tools.experiments.splits import ALL_TRIALS
 from tools.experiments.subject_statistics import holm, wilcoxon_test
-from tools.experiments.sweep import Configuration, sweep
-from tools.experiments.sweep_dataset import DATASETS, GRIDS, TEST, grids, stage_splits
-from tools.training.training import balanced_logistic_regression, logistic_regression
+from tools.experiments.subjects import subject_runs
+from tools.experiments.sweep import Configuration
+from tools.experiments.sweep_dataset import DATASETS, TEST, pair_count, stage_splits
+from tools.training.training import (
+    TrainingSetup,
+    balanced_logistic_regression,
+    logistic_regression,
+)
 
 FINGER_TAPPING = REPO_ROOT / "data" / "bids" / "finger-tapping-2025"
 
@@ -55,14 +62,25 @@ def study(tmp_path: Path, rng: np.random.Generator):  # noqa: ANN201 - a SweepDa
     return replace(DATASETS["finger-tapping-2025"], name="study", path=folder, included=None)
 
 
-def chosen_on(study) -> tuple[Configuration, object]:  # noqa: ANN001
+def chosen_on(study) -> tuple[Configuration, Grid]:  # noqa: ANN001
     """Return the sweep's logistic regression on the synthetic dataset at the chosen point's
-    signal and window, and the L1 grid it comes from."""
-    (grid,) = grids(study)
+    signal, window and features (``d3db289f1a``'s), and the L1 grid it comes from."""
+    n_pairs = pair_count(next(iter(subject_runs(study.path).values()))[0])
+    grid = rq4_grid.grid(
+        L1.name, TrainingSetup.from_dataset(study.path, L1.classes), n_pairs, "rest"
+    )
     model = next(item for item in grid.models if item.name == "logistic")
-    point = grid.normalise(model, {**grid.base_of(model), "high_pass": 0.02, "window_seconds": 4.0})
+    point = grid.normalise(
+        model,
+        {
+            **grid.base_of(model),
+            "common_average": ON,
+            "window_seconds": 6.0,
+            RESOLUTION: PER_SECOND,
+        },
+    )
     configuration = grid.configuration(model, point)
-    assert configuration.setup.preset.stages == SWEEP.stages
+    assert configuration.setup.preset.stages[: len(SWEEP.stages)] == SWEEP.stages
     return configuration, grid
 
 
@@ -70,7 +88,7 @@ def test_each_scheme_is_the_chosen_point_on_its_own_classes(study) -> None:  # n
     chosen, grid = chosen_on(study)
 
     for scheme in (L1, L2B, L3B, L3):
-        found = scheme_configuration(chosen, grid, scheme, BALANCED)
+        found = scheme_configuration(chosen, grid, scheme)
         assert found.id == chosen.id
         assert found.scheme == scheme.name
         assert found.setup.classes == scheme.classes
@@ -80,44 +98,40 @@ def test_each_scheme_is_the_chosen_point_on_its_own_classes(study) -> None:  # n
         estimator = found.factory(0)
         estimator.set_params(**found.parameters)
         assert estimator.steps[-1][1].class_weight == "balanced"
-    unweighted = scheme_configuration(chosen, grid, L1, NONE)
-    assert unweighted.factory is logistic_regression
-    assert unweighted.identity == chosen.identity
+    assert scheme_configuration(chosen, grid, L1).identity == chosen.identity
 
 
-def test_only_the_plain_logistic_regression_is_accepted(study) -> None:  # noqa: ANN001
+def test_only_the_sweeps_balanced_logistic_regression_is_accepted(study) -> None:  # noqa: ANN001
     chosen, grid = chosen_on(study)
-    lda = next(item for item in GRIDS["default"](grid) if item.model == "lda")
+    model = next(item for item in grid.models if item.name == "lda")
+    lda = grid.configuration(model, grid.normalise(model, grid.base_of(model)))
 
-    with pytest.raises(ValueError, match="plain logistic regression"):
-        scheme_configuration(lda, grid, L2B, BALANCED)
-    with pytest.raises(ValueError, match="Unknown class weights"):
-        scheme_configuration(chosen, grid, L2B, "heavy")
+    with pytest.raises(ValueError, match="balanced logistic regression"):
+        scheme_configuration(lda, grid, L2B)
+    with pytest.raises(ValueError, match="estimator differs"):
+        scheme_configuration(replace(chosen, factory=logistic_regression), grid, L2B)
 
 
-def test_l1_unweighted_is_the_sweeps_scoring_and_the_finger_schemes_score_taps_only(
+def test_l1_is_the_sweeps_scoring_and_the_finger_schemes_score_taps_only(
     study,  # noqa: ANN001
 ) -> None:
     chosen, grid = chosen_on(study)
     configurations = {
         (scheme, weights): scheme_configuration(
-            chosen, grid, finger_schemes.SCHEMES_BY_NAME[scheme], weights
+            chosen, grid, finger_schemes.SCHEMES_BY_NAME[scheme]
         )
         for scheme, weights in RUNS
     }
     splits = stage_splits(study, TEST, 10.0)
 
     found = [score_subject(split, configurations) for split in splits]
-    swept = sweep(splits, [chosen], replays=1)
+    swept, _ = _open_job([chosen], splits, frozenset())  # as the RQ4 sweep scores a test split
 
+    assert np.array_equal(TIMES, finger_schemes.CURVE_TIMES)
     wanted = {
-        (score.subject, float(t)): float(value)
-        for score in swept.scores
-        for t, value in zip(
-            score.curves[ALL_TRIALS].times_seconds,
-            score.curves[ALL_TRIALS].balanced_accuracy,
-            strict=True,
-        )
+        (split.subject, float(t)): float(value)
+        for split, curves in zip(splits, swept["curves"], strict=True)
+        for t, value in zip(TIMES, curves[0], strict=True)
     }
     assert check_reproduces(found, wanted) == len(wanted)
     wanted[next(iter(wanted))] += 1e-12
@@ -272,12 +286,7 @@ def test_the_tests_are_holm_corrected_over_the_three_schemes_for_the_22_only() -
     peaks = [row for row in rows if row["quantity"] == "peak"]
     assert {row["t_seconds"] for row in peaks} == {4.0}
     assert {row["n"] for row in peaks if row["group"] == GOOD} == {3}
-    (gain,) = [r for r in rows if r["weights"] == WEIGHTS_DIFFERENCE and r["group"] == ALL]
-    own = {
-        w: [float(r["objective"]) for r in subjects if r["scheme"] == L1.name and r["weights"] == w]
-        for w in (BALANCED, NONE)
-    }
-    assert gain["mean"] == pytest.approx(np.mean(np.subtract(own[BALANCED], own[NONE])))
+    assert {row["weights"] for row in rows} == {BALANCED}
 
 
 def test_every_number_is_named_once() -> None:
@@ -288,11 +297,31 @@ def test_every_number_is_named_once() -> None:
     assert "fingersLThreeRecallRestAllMean" in names
     assert "fingersLThreeBConfusionIndexMiddleAsRingLittleAllMean" not in names
     assert "fingersLThreeBConfusionIndexMiddleAsRingLittleAll" in names
-    assert "fingersLOneUnweightedAllObjectiveMean" in names
+    assert "fingersLOneAllObjectiveMean" in names
+    assert "fingersLOneGoodPeakTime" in names
+    assert not [name for name in names if "Unweighted" in name or "WeightsGain" in name]
+
+
+def test_the_sweeps_curve_is_read_from_its_wide_selected_csv(tmp_path: Path) -> None:
+    path = tmp_path / "selected.csv"
+    times = ",".join(f"t{t:+g}" for t in finger_schemes.CURVE_TIMES)
+    values = ",".join(str(t / 100) for t in finger_schemes.CURVE_TIMES)
+    path.write_text(
+        f"pool,model,configuration,subject,objective_on_dev,objective,{times}\n"
+        f"overall,logistic,abc,01,0.7,0.7,{values}\n"
+        f"logistic,logistic,abc,02,0.7,0.7,{values}\n"
+        f"overall,lda,abc,03,0.7,0.7,{values}\n",
+        encoding="utf-8",
+    )
+    configuration = SimpleNamespace(model="logistic", id="abc")
+
+    found = sweep_curves(path, configuration)
+
+    assert found == {("01", float(t)): t / 100 for t in finger_schemes.CURVE_TIMES}
 
 
 @pytest.mark.data
-def test_on_finger_tapping_l1_unweighted_reproduces_the_sweeps_selected_csv() -> None:
+def test_on_finger_tapping_l1_reproduces_the_sweeps_selected_csv() -> None:
     if not FINGER_TAPPING.is_dir():
         pytest.skip(f"needs the dataset {FINGER_TAPPING}")
     configurations, splits, _ = configurations_and_splits()
@@ -303,14 +332,13 @@ def test_on_finger_tapping_l1_unweighted_reproduces_the_sweeps_selected_csv() ->
     wanted = {
         key: value
         for key, value in sweep_curves(
-            SWEEP_TEST / "selected.csv", configurations[L1.name, NONE]
+            SWEEP_TEST / "selected.csv", configurations[L1.name, BALANCED]
         ).items()
         if key[0] == "01"
     }
-    assert check_reproduces([result], wanted) == len(TRIAL_TIMES_SECONDS)
+    assert check_reproduces([result], wanted) == len(finger_schemes.CURVE_TIMES)
     trials = {key: len(curve.onsets) for key, curve in result.curves.items()}
     assert trials == {
-        (L1.name, NONE): 30,
         (L1.name, BALANCED): 30,
         (L2B.name, BALANCED): 15,
         (L3B.name, BALANCED): 15,

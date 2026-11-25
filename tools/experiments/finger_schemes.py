@@ -3,17 +3,16 @@
     uv run python -m tools.experiments.finger_schemes \\
         --out reports/experiments/data/finger-schemes-fixed-order --n-jobs 8
 
-The sweep's chosen configuration (``CHOSEN``) on the test split, train run 1 → score run 2, for
-L2b, L3b and L3, with balanced class weights
-(``reports/experiments/finger-schemes-fixed-order.md``).
+The RQ4 sweep's open-access choice (``CHOSEN``) on the test split, train run 1 → score run 2,
+for L1, L2b, L3b and L3 (``reports/experiments/finger-schemes-fixed-order.md``).
 Every run taps the fingers in one order, so these scores are an order-confounded upper bound:
 each curve is read as its rise over its own level before onset (t = −5 to −1 s).
 
-- Each scheme's configuration is the chosen grid point built on that scheme's classes
-  (``scheme_configuration``); a guard checks that only the classes differ from L1's.
-- The sweep's logistic regression has no class weights, so every scheme is fitted with
-  ``balanced_logistic_regression``. L1 runs twice: unweighted, which must reproduce the sweep's
-  ``selected.csv`` exactly or nothing is written, and balanced, to show what the weights change.
+- Each scheme's configuration is the chosen grid point built on that scheme's classes, from RQ4's
+  grid (``scheme_configuration``); a guard checks that only the classes differ from L1's.
+- Every model of RQ4's grid is class-balanced, so every scheme is fitted with the sweep's own
+  ``balanced_logistic_regression``. L1 must reproduce the sweep's test curve in
+  ``open-test/selected.csv`` exactly (t = −5 to 10 s) or nothing is written.
 
 Writes ``settings.json``, ``subjects.csv``, ``curves-schemes.csv``, ``comparisons.csv``,
 ``recall-L3.csv``, ``confusion-L3b.csv`` and ``numbers.tex`` (through ``paper_numbers``), and
@@ -23,6 +22,7 @@ prints the record's tables.
 from __future__ import annotations
 
 import argparse
+import csv
 import json
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
@@ -40,38 +40,31 @@ from fnirs_analyses.classify.scoring import (
     times_within,
 )
 from tools.datasets.finger_tapping import L1, L2B, L3, L3B, LabelScheme
+from tools.experiments import rq4_grid
 from tools.experiments.grid import Grid
-from tools.experiments.offline_regimes import (
-    SWEEP_TEST,
-    configuration_and_splits,
-    sweep_curves,
-    write_csv,
-)
+from tools.experiments.offline_regimes import write_csv
 from tools.experiments.paper_numbers import NamedNumber, write_numbers
 from tools.experiments.results import tree_state
 from tools.experiments.signal_cache import SignalCache
 from tools.experiments.splits import ALL_TRIALS, Split
 from tools.experiments.subject_statistics import Summary, holm, summarize, wilcoxon_test
 from tools.experiments.sweep import Configuration, predict_causal
-from tools.experiments.sweep_dataset import DATASETS, grids
-from tools.training.training import balanced_logistic_regression, logistic_regression
+from tools.experiments.sweep_dataset import DATASETS, TEST
+from tools.training.training import balanced_logistic_regression
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
 # EDIT THESE CONSTANTS
 DATASET = DATASETS["finger-tapping-2025"]
-CHOSEN = "047b7c4010"  # the sweep's overall choice, a logistic regression
+UNIT = "open-test"  # the RQ4 sweep's open-access test (rq4_sweep.OPEN_TEST)
+CHOSEN, CHOSEN_MODEL = "d3db289f1a", "logistic"  # its overall choice
+SWEEP_TEST = REPO_ROOT / "reports" / "experiments" / "data" / "rq4-sweep" / UNIT
+SWEEP_POOL = "overall"  # the choice's rows in its selected.csv
 SEED = 0  # the sweep's
-BALANCED, NONE = "balanced", "none"  # class weights
+BALANCED = "balanced"  # class weights: every model of RQ4's grid has them
 SCHEMES = (L2B, L3B, L3)  # tested, each family Holm-corrected over these
-# What is fitted, in order: L1 unweighted must reproduce the sweep; the rest are balanced.
-RUNS: tuple[tuple[str, str], ...] = (
-    (L1.name, NONE),
-    (L1.name, BALANCED),
-    (L2B.name, BALANCED),
-    (L3B.name, BALANCED),
-    (L3.name, BALANCED),
-)
+# What is fitted, in order: L1 must reproduce the sweep.
+RUNS: tuple[tuple[str, str], ...] = tuple((scheme.name, BALANCED) for scheme in (L1, L2B, L3B, L3))
 SCHEMES_BY_NAME = {scheme.name: scheme for scheme in (L1, *SCHEMES)}
 CURVE_TIMES = np.arange(-5.0, 11.0)  # what is reported
 OBJECTIVE_SECONDS = (1.0, 10.0)
@@ -93,30 +86,21 @@ QUANTITIES: tuple[tuple[str, str, str | float | None], ...] = (
     ("at_3s", "", None),
     ("at_6s", "", None),
 )
-WEIGHTS_DIFFERENCE = f"{BALANCED} minus {NONE}"
 
 
 # --- Configurations ---------------------------------------------------------------------------
 
 
-def scheme_configuration(
-    chosen: Configuration, grid: Grid, scheme: LabelScheme, weights: str
-) -> Configuration:
-    """Return ``chosen``'s grid point built on ``scheme``'s classes, from ``grid`` (L1's), with
-    the class weights ``weights``.
+def scheme_configuration(chosen: Configuration, grid: Grid, scheme: LabelScheme) -> Configuration:
+    """Return ``chosen``'s grid point built on ``scheme``'s classes, from RQ4's grid on ``grid``'s
+    setup (L1's).
 
-    Raise ``ValueError`` unless the result differs from ``chosen`` in its classes and estimator
-    alone: its id, parameters and the rest of its setup are the sweep's.
+    Raise ``ValueError`` unless the result differs from ``chosen`` in its classes alone: its id,
+    parameters, estimator and the rest of its setup are the sweep's.
     """
     rest = grid.rest if grid.rest in scheme.classes.names else None
-    own = Grid(
-        scheme.name,
-        replace(grid.setup, classes=scheme.classes),
-        grid.axes,
-        grid.base,
-        grid.models,
-        grid.n_pairs,
-        rest,
+    own = rq4_grid.grid(
+        scheme.name, replace(grid.setup, classes=scheme.classes), grid.n_pairs, rest
     )
     (model,) = [item for item in own.models if item.name == chosen.model]
     found = own.configuration(model, chosen.values)
@@ -124,27 +108,50 @@ def scheme_configuration(
         raise ValueError(f"{scheme.name}: the point gives {found.name}, not {chosen.id}")
     if replace(found.setup, classes=chosen.setup.classes) != chosen.setup:
         raise ValueError(f"{scheme.name}: the setup differs from {chosen.name}'s beyond classes")
-    if found.factory is not logistic_regression or found.inner_grid:
-        raise ValueError(f"{chosen.name} isn't the sweep's plain logistic regression")
-    if weights == BALANCED:
-        return replace(found, factory=balanced_logistic_regression)
-    if weights != NONE:
-        raise ValueError(f"Unknown class weights {weights!r}; use {BALANCED} or {NONE}")
+    if found.factory is not chosen.factory or found.inner_grid:
+        raise ValueError(f"{scheme.name}: the estimator differs from {chosen.name}'s")
+    if found.factory is not balanced_logistic_regression:
+        raise ValueError(f"{chosen.name} isn't the sweep's balanced logistic regression")
     return found
 
 
 def configurations_and_splits() -> tuple[dict[tuple[str, str], Configuration], list[Split], float]:
     """Return the configuration of each of ``RUNS`` by (scheme, weights), the sweep's test splits
     and its grid's longest window."""
-    chosen, splits, longest = configuration_and_splits()
-    if chosen.id != CHOSEN or chosen.scheme != L1.name:
-        raise ValueError(f"The sweep's choice is {chosen.name}, not {CHOSEN}")
-    (grid,) = [item for item in grids(DATASET) if item.scheme == L1.name]
+    # Here, not at the top: rq4_sweep imports own_recording_schemes, which imports this module.
+    from tools.experiments import rq4_sweep
+
+    if rq4_sweep.OPEN_TEST != UNIT or rq4_sweep.RECORD / UNIT != SWEEP_TEST:
+        raise ValueError(f"The sweep's open-access test isn't {UNIT} in {SWEEP_TEST}")
+    (chosen,) = [
+        item
+        for item in rq4_sweep.unit_configurations(UNIT)
+        if item.id == CHOSEN and item.model == CHOSEN_MODEL
+    ]
+    grid = rq4_sweep.unit_grid(UNIT)
+    if chosen.scheme != L1.name or grid.scheme != L1.name:
+        raise ValueError(f"The sweep's choice {chosen.name} isn't on L1")
     found = {
-        (scheme, weights): scheme_configuration(chosen, grid, SCHEMES_BY_NAME[scheme], weights)
+        (scheme, weights): scheme_configuration(chosen, grid, SCHEMES_BY_NAME[scheme])
         for scheme, weights in RUNS
     }
-    return found, splits, longest
+    return found, list(rq4_sweep.open_splits(TEST)), rq4_sweep.LONGEST_WINDOW
+
+
+def sweep_curves(path: Path, configuration: Configuration) -> dict[tuple[str, float], float]:
+    """Return the sweep's test curve of ``configuration`` from its ``selected.csv`` (the
+    ``SWEEP_POOL`` rows, a column per t of ``CURVE_TIMES``), by ``(subject, t)``."""
+    found = {}
+    with open(path, newline="", encoding="utf-8") as file:
+        for row in csv.DictReader(file):
+            if (row["pool"], row["model"], row["configuration"]) == (
+                SWEEP_POOL,
+                configuration.model,
+                configuration.id,
+            ):
+                for t in CURVE_TIMES:
+                    found[(row["subject"], float(t))] = float(row[f"t{t:+g}"])
+    return found
 
 
 # --- One subject ------------------------------------------------------------------------------
@@ -180,19 +187,20 @@ def score_subject(
 def check_reproduces(
     results: Sequence[SubjectResult], wanted: Mapping[tuple[str, float], float]
 ) -> int:
-    """Raise ``ValueError`` unless L1 unweighted equals ``wanted``, the sweep's test curve, at
-    every subject and t, with none missing; return how many values were compared."""
+    """Raise ``ValueError`` unless L1 equals ``wanted``, the sweep's test curve, at every subject
+    and t of ``CURVE_TIMES``, with none missing; return how many values were compared."""
     found = {
         (result.subject, float(t)): float(value)
         for result in results
         for t, value in zip(
-            result.curves[L1.name, NONE].times_seconds,
-            result.curves[L1.name, NONE].balanced_accuracy,
+            result.curves[L1.name, BALANCED].times_seconds,
+            result.curves[L1.name, BALANCED].balanced_accuracy,
             strict=True,
         )
+        if np.isclose(CURVE_TIMES, t).any()
     }
     if set(found) != set(wanted):
-        raise ValueError(f"L1 unweighted has {len(found)} values, the sweep {len(wanted)}")
+        raise ValueError(f"L1 has {len(found)} values, the sweep {len(wanted)}")
     differ = [
         key
         for key, value in found.items()
@@ -362,8 +370,7 @@ def comparison_rows(
     subjects: Sequence[Mapping[str, object]], curves: Sequence[Mapping[str, object]]
 ) -> list[dict[str, object]]:
     """Return per group and (scheme, weights) each quantity's summary, with tests (a)–(c) for
-    the 22 on ``SCHEMES``, each Holm-corrected over them; the peak of the mean curve; and L1's
-    balanced minus unweighted mean over 1–10 s."""
+    the 22 on ``SCHEMES``, each Holm-corrected over them; and the peak of the mean curve."""
     rows: list[dict[str, object]] = []
     for group in (ALL, GOOD):
         picked = group_rows(subjects, group)
@@ -425,31 +432,6 @@ def comparison_rows(
             for row in rows:
                 if row["group"] == group and row["test"] == test:
                     row["p_holm"] = adjusted[str(row["scheme"])]
-        balanced = {
-            str(r["subject"]): float(r["objective"]) for r in _of(picked, L1.name, BALANCED)
-        }
-        unweighted = {str(r["subject"]): float(r["objective"]) for r in _of(picked, L1.name, NONE)}
-        differences = np.array([balanced[s] - unweighted[s] for s in balanced])
-        summary = summarize(differences)
-        rows.append(
-            {
-                "group": group,
-                "scheme": L1.name,
-                "weights": WEIGHTS_DIFFERENCE,
-                "quantity": "objective",
-                "chance": 0.0,
-                "n": summary.n,
-                "mean": summary.mean,
-                "sd": summary.sd,
-                "ci_low": summary.ci_low,
-                "ci_high": summary.ci_high,
-                "t_seconds": "",
-                "test": "paired" if group == ALL else "",
-                "against": 0.0 if group == ALL else "",
-                "p": wilcoxon_test(differences).p_value if group == ALL else "",
-                "p_holm": "",
-            }
-        )
     return rows
 
 
@@ -471,23 +453,18 @@ CLASS_WORDS = {
     "index_middle": "IndexMiddle",
     "ring_little": "RingLittle",
 }
-WEIGHT_WORDS = {BALANCED: "", NONE: "Unweighted", WEIGHTS_DIFFERENCE: "WeightsGain"}
 
 
 def numbers() -> list[NamedNumber]:
     """Return F2's finger-panel numbers: per scheme and group each quantity's mean and CI, with
-    p and Holm's p for the 22's tests, the peak's time, L1 unweighted and the weights' change,
-    L3's recall and L3b's confusion."""
+    p and Holm's p for the 22's tests, the peak's time, L3's recall and L3b's confusion."""
     found = []
     tested = {scheme.name for scheme in SCHEMES}
     quantities = [*(quantity for quantity, _, _ in QUANTITIES), "peak"]
     for group, group_word in GROUP_WORDS.items():
         for scheme, weights in RUNS:
             for quantity in quantities:
-                stem = (
-                    f"fingers{SCHEME_WORDS[scheme]}{WEIGHT_WORDS[weights]}{group_word}"
-                    f"{QUANTITY_WORDS[quantity]}"
-                )
+                stem = f"fingers{SCHEME_WORDS[scheme]}{group_word}{QUANTITY_WORDS[quantity]}"
                 where = {"group": group, "scheme": scheme, "weights": weights, "quantity": quantity}
                 for column, word in (("mean", "Mean"), ("ci_low", "CiLow"), ("ci_high", "CiHigh")):
                     found.append(NamedNumber(f"{stem}{word}", COMPARISONS_FILE, where, column))
@@ -503,17 +480,6 @@ def numbers() -> list[NamedNumber]:
                 if group == ALL and scheme in tested and testable:
                     for column, word in (("p", "P"), ("p_holm", "HolmP")):
                         found.append(NamedNumber(f"{stem}{word}", COMPARISONS_FILE, where, column))
-        stem = f"fingersLOneWeightsGain{group_word}Objective"
-        where = {
-            "group": group,
-            "scheme": L1.name,
-            "weights": WEIGHTS_DIFFERENCE,
-            "quantity": "objective",
-        }
-        for column, word in (("mean", "Mean"), ("ci_low", "CiLow"), ("ci_high", "CiHigh")):
-            found.append(NamedNumber(f"{stem}{word}", COMPARISONS_FILE, where, column))
-        if group == ALL:
-            found.append(NamedNumber(f"{stem}P", COMPARISONS_FILE, where, "p"))
         subset = {} if group == ALL else {"included": "yes"}
         for name in RECALL_SCHEME.classes.names:
             stem = f"fingersLThreeRecall{CLASS_WORDS[name]}{group_word}"
@@ -580,13 +546,7 @@ def report(
             row = by_key[ALL, scheme.name, BALANCED, quantity]
             cells.append(f"p = {float(row['p']):.2g}, Holm {float(row['p_holm']):.2g}")
         lines.append(f"| {scheme.name} | " + " | ".join(cells) + " |")
-    weights_row = by_key[ALL, L1.name, WEIGHTS_DIFFERENCE, "objective"]
-    lines += [
-        "",
-        f"L1 balanced minus unweighted, mean over 1–10 s, the 22: {_ci(weights_row, signed=True)}, "
-        f"Wilcoxon p = {float(weights_row['p']):.2g}",
-        "",
-    ]
+    lines.append("")
     shown = (-5.0, -3.0, -1.0, 0.0, 1.0, 3.0, 5.0, 7.0, 10.0)
     for group in (ALL, GOOD):
         picked = group_rows(curves, group)
@@ -662,7 +622,7 @@ def _ci_of(summary: Summary) -> str:
 
 
 def main(arguments: Sequence[str] | None = None) -> int:
-    """Score the schemes; write the record's files if L1 unweighted reproduces the sweep."""
+    """Score the schemes; write the record's files if L1 reproduces the sweep."""
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--out", required=True, type=Path)
     parser.add_argument("--n-jobs", type=int, default=4)
@@ -677,9 +637,9 @@ def main(arguments: Sequence[str] | None = None) -> int:
         delayed(score_subject)(split, configurations) for split in splits
     )
     compared = check_reproduces(
-        results, sweep_curves(SWEEP_TEST / "selected.csv", configurations[L1.name, NONE])
+        results, sweep_curves(SWEEP_TEST / "selected.csv", configurations[L1.name, BALANCED])
     )
-    print(f"L1 unweighted equals the sweep's selected.csv: {compared} values", flush=True)
+    print(f"L1 equals the sweep's selected.csv: {compared} values", flush=True)
     good = set(DATASET.included or ())
     subjects = subject_rows(results, good)
     curves = curve_rows(results, good)
@@ -695,7 +655,7 @@ def main(arguments: Sequence[str] | None = None) -> int:
     settings = {
         "dataset": DATASET.name,
         "configuration": CHOSEN,
-        "values": dict(configurations[L1.name, NONE].values),
+        "values": dict(configurations[L1.name, BALANCED].values),
         "runs": [
             {
                 "scheme": scheme,
@@ -719,7 +679,7 @@ def main(arguments: Sequence[str] | None = None) -> int:
             r.subject: {f"{s} {w}": len(c.onsets) for (s, w), c in r.curves.items()}
             for r in results
         },
-        "l1_unweighted_equals_sweep_values": compared,
+        "l1_equals_sweep_values": compared,
         "sweep_record": SWEEP_TEST.relative_to(REPO_ROOT).as_posix(),
         "commit": state.commit,
         "dirty": state.dirty,
