@@ -1,0 +1,5 @@
+configuration,group,reference_seconds,level,first_above_seconds,peak_seconds,peak_value
+chosen,22,0.0,0.511688,1.0,4.0,0.81158
+chosen,22,-3.0,0.273377,-1.0,4.0,0.81158
+chosen,six,0.0,0.475,1.0,5.0,0.927778
+chosen,six,-3.0,0.088889,0.0,5.0,0.927778
