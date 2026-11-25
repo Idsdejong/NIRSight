@@ -1,4 +1,4 @@
-"""The paper's figures F2 and F3, table T2 and the generated macros, from the experiment records.
+"""The paper's figures F2 and F4, table T2 and the generated macros, from the experiment records.
 
 Reads only committed record data under ``reports/experiments/data/`` (``curves.csv``, which git
 ignores, isn't needed), checks that what it plots and writes reproduces the records' own numbers,
@@ -10,10 +10,11 @@ and stops without writing anything when one doesn't. Writes:
   the open-access dataset (all 22 and the good-signal six), and the own subject's fixed-order
   recording, predictable-order recording with its matched control, and balanced-order
   recording.
-- ``reports/figures/f3-sweep.pdf`` (and ``.png``): every configuration's test score against its
-  total delay. Each model's choice against the overall choice is still checked, not drawn.
-- ``reports/figures/numbers.tex``: each pipeline stage's delay for F4, chosen and default; the
-  group mean curves' values (``\\curve…``); the balanced-order record's state
+- ``reports/figures/f4-sweep.pdf`` (and ``.png``): the RQ4 sweep, drawn by ``rq4_figure`` from
+  the sweep record; its fair results and resolution differences are checked against the
+  record's macros.
+- ``reports/figures/numbers.tex``: the group mean curves' values (``\\curve…``); the
+  balanced-order record's state
   (``\\balIsStandIn``, and ``\\balOutcome`` or the stand-in aliases ``\\bal…`` → ``\\pred…``);
   and the fixed-order record's (``\\fixIsStandIn``, and ``\\fixOutcome`` or the aliases
   ``\\fix…`` → ``\\pred…``, the matched control's left out).
@@ -46,14 +47,11 @@ import matplotlib.pyplot as plt  # noqa: E402
 import numpy as np  # noqa: E402
 from matplotlib.transforms import Affine2D, ScaledTranslation  # noqa: E402
 
-from fnirs_analyses.processing.base import PipelineContext  # noqa: E402
-from fnirs_analyses.processing.frequency_response import preset_delays  # noqa: E402
-from fnirs_analyses.processing.presets import REFERENCE, SWEEP, Preset  # noqa: E402
 from tools.experiments.subject_statistics import summarize  # noqa: E402
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 RECORDS = REPO_ROOT / "reports" / "experiments" / "data"
-SWEEP_RECORD = RECORDS / "rq4-sweep-finger-tapping"
+SWEEP_RECORD = RECORDS / "rq4-sweep"
 FINGER_RECORD = RECORDS / "finger-schemes-fixed-order"
 REGIMES_RECORD = RECORDS / "offline-regimes-rest-vs-tap"
 PREDICTABLE_RECORD = RECORDS / "own-recording-predictable"
@@ -62,11 +60,8 @@ FIXED_RECORD = RECORDS / "own-recording-fixed-order"
 FIGURES = REPO_ROOT / "reports" / "figures"
 TABLES = REPO_ROOT / "reports" / "tables"
 
-CHOSEN = "047b7c4010"  # the sweep's overall choice: logistic regression
-DEFAULT = "d97983d73e"  # the program's default: LDA's first configuration
-CHOSEN_MODEL, DEFAULT_MODEL = "logistic", "lda"
-OVERALL = "overall"  # the pool of the overall choice in the sweep's files
-FT_RATE_HZ = 3.90625  # finger-tapping-2025's sample rate, the sweep's delays' input
+CHOSEN = ("logistic", "d3db289f1a")  # the sweep's open-access choice: (model, configuration)
+OVERALL = "overall"  # the pool of the open-access choice in the sweep's chosen.csv
 TIMES = np.arange(-5.0, 11.0)  # F2's x: seconds from onset
 OBJECTIVE_SECONDS = (1.0, 10.0)  # the mean over t = 1–10 s
 BEFORE_ONSET_SECONDS = (-5.0, -1.0)  # the mean before onset
@@ -74,10 +69,12 @@ PEAK_SECONDS = (0.0, 10.0)  # where the peak is looked for
 CHANCE = 0.5  # rest vs tap
 GOOD_SIGNAL = ["01", "05", "06", "09", "11", "20"]
 HOLM_ALPHA = 0.05
-# The sweep record's specification curve, as its text gives it (min, median, max).
-SPECIFICATION_RANGE = ("0.489", "0.572", "0.696")
-# The F4 delays the records give: the chosen configuration's total and the default's.
-RECORD_TOTALS = {"Chosen": "3.9", "Default": "6.6"}
+# F4's datasets: the sweep record's unit, its macro word and its fair result's macro.
+SWEEP_UNITS = (
+    ("open-test", "Open", "sweepChosenAllObjectiveMean"),
+    ("own-balanced", "Balanced", "sweepBalancedNestedObjectiveMean"),
+    ("own-fixed", "Fixed", "sweepFixedNestedObjectiveMean"),
+)
 
 # The offline-regimes record's regimes: macro word and the name in its CSVs.
 REGIMES = (("Causal", "causal"), ("ZeroPhase", "zero_phase"), ("KFold", "kfold"), ("Both", "both"))
@@ -99,13 +96,11 @@ INK = "#1a1a1a"
 MUTED = "#555555"
 GUIDE = "#8c8c8c"
 SHADE = "#efefef"
-POINT_GREY = "#b4b4b4"
 DASHED = (0, (4, 1.5))
 
 FULL_WIDTH_IN = 7.16
 COLUMN_WIDTH_IN = 3.5
 F2_HEIGHT_IN = 2.3
-F3_HEIGHT_IN = 2.4  # one panel at column width
 STYLE = {
     "font.family": "STIXGeneral",  # Times-like and shipped with matplotlib: the same everywhere
     "mathtext.fontset": "stix",
@@ -329,76 +324,6 @@ def fixed_macros(predictable: Path, fixed: Path) -> str:
     return "\n".join(lines) + "\n"
 
 
-@dataclass(frozen=True, slots=True)
-class Configuration:
-    """One configuration of the sweep, as F3a plots it."""
-
-    model: str
-    configuration: str
-    test_objective: float
-    window_seconds: float
-    group_delay_seconds: float | None
-    total_delay_seconds: float | None
-
-    @property
-    def plotted_delay(self) -> float:
-        """Total delay; W/2 for a linear detrend, whose group delay isn't known."""
-        if self.total_delay_seconds is None:
-            return self.window_seconds / 2
-        return self.total_delay_seconds
-
-
-def specification() -> list[Configuration]:
-    """Return every configuration of the sweep's test (``specification.csv``)."""
-    result = []
-    for row in read_rows(SWEEP_RECORD / "specification.csv"):
-        known = row["group_delay_known"] == "True"
-        result.append(
-            Configuration(
-                row["model"],
-                row["configuration"],
-                float(row["test_objective_all"]),
-                float(row["window_seconds"]),
-                float(row["group_delay_seconds"]) if known else None,
-                float(row["total_delay_seconds"]) if known else None,
-            )
-        )
-    return result
-
-
-@dataclass(frozen=True, slots=True)
-class ModelComparison:
-    """A model's chosen configuration minus the overall choice, the 22, mean over 1–10 s."""
-
-    model: str
-    mean: float
-    ci_low: float
-    ci_high: float
-    p_holm: float
-
-    @property
-    def survives_holm(self) -> bool:
-        return self.p_holm < HOLM_ALPHA
-
-
-def model_comparisons() -> list[ModelComparison]:
-    """Return the sweep's model comparisons for the 22 (``comparisons.csv``)."""
-    result = []
-    for row in read_rows(SWEEP_RECORD / "comparisons.csv"):
-        if row["group"] != "all" or not row["comparison"].endswith(" minus overall"):
-            continue
-        result.append(
-            ModelComparison(
-                row["comparison"].removesuffix(" minus overall"),
-                float(row["mean"]),
-                float(row["ci_low"]),
-                float(row["ci_high"]),
-                float(row["p_holm"]),
-            )
-        )
-    return result
-
-
 # --------------------------------------------------------------------------------------------
 # The group mean curves' values, as macros
 
@@ -462,7 +387,8 @@ def check_curves(
     values: Mapping[str, str],
 ) -> None:
     """The group mean curves against the offline-regimes record's ``over-time.csv`` and
-    ``numbers.tex``, the sweep's ``curve.csv`` and the finger-schemes record's macros."""
+    ``numbers.tex``, the sweep's ``curve.csv`` and macros, and the finger-schemes record's
+    macros."""
     over_time = {
         (row["group"], row["regime"], float(row["t_seconds"])): row
         for row in read_rows(REGIMES_RECORD / "over-time.csv")
@@ -477,12 +403,15 @@ def check_curves(
             checks.close(f"{what}, CI low", curve.low[i], float(row["ci_low"]))
             checks.close(f"{what}, CI high", curve.high[i], float(row["ci_high"]))
 
-    sweep_curve = {float(row["t_seconds"]): row for row in read_rows(SWEEP_RECORD / "curve.csv")}
-    for group, column in (("All", "overall_all"), ("Good", "overall_included")):
+    sweep_curve = {
+        (row["group"], float(row["t_seconds"])): row
+        for row in read_rows(SWEEP_RECORD / "curve.csv")
+    }
+    for group, name in GROUPS:
         curve = groups[("Causal", group)]
         for t, value in zip(curve.t, curve.value, strict=True):
-            what = f"Curve Causal {group} at t = {t:g} s (sweep curve.csv {column})"
-            checks.close(what, value, float(sweep_curve[t][column]))
+            what = f"Curve Causal {group} at t = {t:g} s (sweep curve.csv)"
+            checks.close(what, value, float(sweep_curve[(name, t)]["mean"]))
 
     regimes = read_macros(REGIMES_RECORD / "numbers.tex")
     for (regime, group), curve in groups.items():
@@ -495,14 +424,22 @@ def check_curves(
             checks.same(f"Curve {regime} {group} (\\{name})", f"{value:.3f}", regimes[name])
 
     fingers = read_macros(FINGER_RECORD / "numbers.tex")
+    sweep = read_macros(SWEEP_RECORD / "numbers.tex")
     for group in ("All", "Good"):
         for quantity in ("BeforeOnset", "Peak"):
-            name = f"fingersLOneUnweighted{group}{quantity}Mean"
+            name = f"fingersLOne{group}{quantity}Mean"
             got = values[f"curveCausal{group}{quantity}"]
             checks.same(f"\\curveCausal{group}{quantity} (\\{name})", got, fingers[name])
-        name = f"fingersLOneUnweighted{group}PeakTime"
+        name = f"fingersLOne{group}PeakTime"
         got = values[f"curveCausal{group}PeakTime"]
         checks.same(f"\\curveCausal{group}PeakTime (\\{name})", got, fingers[name])
+        for quantity in ("BeforeOnset", "AtZero", "Peak"):
+            name = f"sweepChosen{group}{quantity}Mean"
+            got = values[f"curveCausal{group}{quantity}"]
+            checks.same(f"\\curveCausal{group}{quantity} (\\{name})", got, sweep[name])
+        name = f"sweepChosen{group}PeakTime"
+        got = values[f"curveCausal{group}PeakTime"]
+        checks.same(f"\\curveCausal{group}PeakTime (\\{name})", got, sweep[name])
 
     finger_rows = {
         row["group"]: row
@@ -517,12 +454,12 @@ def check_curves(
             curve.mean_over(OBJECTIVE_SECONDS),
             float(finger_rows[group.lower()]["mean"]),
         )
-    sweep = read_macros(SWEEP_RECORD / "numbers.tex")
-    checks.same(
-        "Curve Causal All, mean over 1–10 s (\\sweepChosenAllObjectiveMean)",
-        f"{groups[('Causal', 'All')].mean_over(OBJECTIVE_SECONDS):.3f}",
-        sweep["sweepChosenAllObjectiveMean"],
-    )
+    for group in ("All", "Good"):
+        checks.same(
+            f"Curve Causal {group}, mean over 1–10 s (\\sweepChosen{group}ObjectiveMean)",
+            f"{groups[('Causal', group)].mean_over(OBJECTIVE_SECONDS):.3f}",
+            sweep[f"sweepChosen{group}ObjectiveMean"],
+        )
 
 
 def check_own(
@@ -566,141 +503,36 @@ def check_own(
     return curves
 
 
-def check_f3(
-    checks: Checks, configurations: Sequence[Configuration], comparisons: Sequence[ModelComparison]
-) -> None:
-    """F3's values against the sweep record's per-subject objectives and its text."""
-    per_configuration: dict[tuple[str, str], dict[str, float]] = defaultdict(dict)
-    for row in read_rows(SWEEP_RECORD / "test" / "objectives.csv"):
-        per_configuration[(row["model"], row["configuration"])][row["subject"]] = float(
-            row["objective"]
-        )
-    mismatched = 0
-    for item in configurations:
-        subjects = per_configuration[(item.model, item.configuration)]
-        if (
-            len(subjects) != 22
-            or abs(np.mean(list(subjects.values())) - item.test_objective) > 1e-9
-        ):
-            mismatched += 1
-        if item.total_delay_seconds is not None:
-            assert item.group_delay_seconds is not None
-            expected = item.group_delay_seconds + item.window_seconds / 2
-            if abs(item.total_delay_seconds - expected) > 1e-9:
-                mismatched += 1
-    checks.same("F3a configurations", len(configurations), 1256)
-    checks.same("F3a objectives and delays that differ from objectives.csv", mismatched, 0)
-    values = np.array([item.test_objective for item in configurations])
-    checks.same(
-        "F3a min, median, max (the record's text)",
-        tuple(f"{v:.3f}" for v in (values.min(), np.median(values), values.max())),
-        SPECIFICATION_RANGE,
-    )
+def check_f4(checks: Checks) -> None:
+    """F4's values (``rq4_figure``) against the sweep record: the open-access choice, each
+    dataset's scored configurations, its fair result and its per-second gain at 2 and 10 s."""
+    from tools.figures import rq4_figure  # it imports this module's style: not at the top
+
     macros = read_macros(SWEEP_RECORD / "numbers.tex")
-    for label, model, configuration in (
-        ("Chosen", CHOSEN_MODEL, CHOSEN),
-        ("Default", DEFAULT_MODEL, DEFAULT),
-    ):
-        item = find_configuration(configurations, model, configuration)
+    (chosen,) = [
+        row
+        for row in read_rows(SWEEP_RECORD / "open-develop" / "chosen.csv")
+        if row["pool"] == OVERALL
+    ]
+    checks.same("F4 open-access choice", (chosen["model"], chosen["configuration"]), CHOSEN)
+    for unit, word, fair_macro in SWEEP_UNITS:
+        folder = SWEEP_RECORD / unit
+        points = [p for p in rq4_figure.read_points(folder) if not np.isnan(p.objective)]
         checks.same(
-            f"F3a {label.lower()} (\\sweep{label}AllObjectiveMean)",
-            f"{item.test_objective:.3f}",
-            macros[f"sweep{label}AllObjectiveMean"],
+            f"F4 {unit} scored configurations (\\sweepConfigurationsScored)",
+            str(len(points)),
+            macros["sweepConfigurationsScored"],
         )
-
-    chosen = {
-        row["pool"]: row["configuration"] for row in read_rows(SWEEP_RECORD / "test" / "chosen.csv")
-    }
-    overall = per_configuration[(CHOSEN_MODEL, chosen[OVERALL])]
-    checks.same("F3b overall choice", chosen[OVERALL], CHOSEN)
-    for comparison in comparisons:
-        own = per_configuration[(comparison.model, chosen[comparison.model])]
-        stats = summarize([own[s] - overall[s] for s in sorted(overall)])
-        what = f"F3b {comparison.model} minus overall"
-        checks.close(f"{what}, mean (comparisons.csv)", stats.mean, comparison.mean)
-        checks.close(f"{what}, CI low", stats.ci_low, comparison.ci_low)
-        checks.close(f"{what}, CI high", stats.ci_high, comparison.ci_high)
-    survivors = sorted(c.model for c in comparisons if c.survives_holm)
-    checks.same(
-        "F3b comparisons that survive Holm (the record's text)",
-        survivors,
-        ["minirocket", "riemann"],
-    )
-
-
-def find_configuration(
-    configurations: Sequence[Configuration], model: str, configuration: str
-) -> Configuration:
-    found = [c for c in configurations if c.model == model and c.configuration == configuration]
-    if len(found) != 1:
-        raise ValueError(f"{len(found)} configurations {model} {configuration}; expected 1")
-    return found[0]
-
-
-# --------------------------------------------------------------------------------------------
-# F4's delays
-
-
-@dataclass(frozen=True, slots=True)
-class Delays:
-    """One configuration's pipeline delays in s."""
-
-    filter_seconds: float
-    half_window_seconds: float
-
-    @property
-    def total_seconds(self) -> float:
-        return self.filter_seconds + self.half_window_seconds
-
-
-def delays(preset: Preset, window_seconds: float) -> Delays:
-    """Return the preset's filter delay at 0.1 Hz (``frequency_response``) and half the window,
-    at finger-tapping-2025's rate."""
-    delay = preset_delays(preset, PipelineContext((), FT_RATE_HZ)).chain.at_reference_seconds
-    return Delays(float(delay), window_seconds / 2)
-
-
-def f4_delays(checks: Checks, configurations: Sequence[Configuration]) -> dict[str, Delays]:
-    """Return the chosen and the default configuration's delays, checked against the sweep's
-    ``specification.csv`` and the records' totals."""
-    result = {}
-    for label, preset, model, configuration in (
-        ("Chosen", SWEEP, CHOSEN_MODEL, CHOSEN),
-        ("Default", REFERENCE, DEFAULT_MODEL, DEFAULT),
-    ):
-        item = find_configuration(configurations, model, configuration)
-        found = delays(preset, item.window_seconds)
-        assert item.group_delay_seconds is not None and item.total_delay_seconds is not None
-        checks.close(
-            f"F4 {label.lower()} filter delay (specification.csv)",
-            found.filter_seconds,
-            item.group_delay_seconds,
-        )
-        checks.close(
-            f"F4 {label.lower()} total delay (specification.csv)",
-            found.total_seconds,
-            item.total_delay_seconds,
-        )
+        _, objective = rq4_figure.fair_result(unit, folder, points)
         checks.same(
-            f"F4 {label.lower()} total, rounded (the records' text)",
-            f"{found.total_seconds:.1f}",
-            RECORD_TOTALS[label],
+            f"F4 {unit} fair result (\\{fair_macro})", f"{objective:.3f}", macros[fair_macro]
         )
-        result[label] = found
-    return result
-
-
-def delay_macros(found: Mapping[str, Delays]) -> str:
-    """Return each delay in s to one decimal, as the paper gives them, as macros."""
-    lines = []
-    for label, item in found.items():
-        for part, value in (
-            ("Filter", item.filter_seconds),
-            ("HalfWindow", item.half_window_seconds),
-            ("Total", item.total_seconds),
-        ):
-            lines.append(f"\\newcommand{{\\delay{label}{part}}}{{{value:.1f}}}")
-    return "\n".join(lines) + "\n"
+        gain = rq4_figure.resolution_gain(points)
+        for window, at in ((2.0, "AtTwo"), (10.0, "AtTen")):
+            name = f"sweepResolution{word}{at}"
+            checks.same(
+                f"F4b {unit} at W = {window:g} s (\\{name})", f"{gain[window]:.4f}", macros[name]
+            )
 
 
 # --------------------------------------------------------------------------------------------
@@ -1152,75 +984,6 @@ def draw_f2(
     return fig
 
 
-def draw_f3(configurations: Sequence[Configuration]) -> plt.Figure:
-    fig, ax = plt.subplots(figsize=(COLUMN_WIDTH_IN, F3_HEIGHT_IN), layout="constrained")
-    known = [c for c in configurations if c.total_delay_seconds is not None]
-    detrend = [c for c in configurations if c.total_delay_seconds is None]
-    ax.axhline(0.5, color=GUIDE, lw=0.6, ls=(0, (3, 2)), zorder=1)
-    ax.scatter(
-        [c.plotted_delay for c in known],
-        [c.test_objective for c in known],
-        s=5,
-        color=POINT_GREY,
-        lw=0,
-        alpha=0.7,
-        zorder=2,
-    )
-    ax.scatter(
-        [c.plotted_delay for c in detrend],
-        [c.test_objective for c in detrend],
-        s=7,
-        marker="^",
-        facecolor="none",
-        edgecolor=GUIDE,
-        lw=0.5,
-        zorder=2,
-    )
-    for text, model, configuration, marker, offset in (
-        ("chosen", CHOSEN_MODEL, CHOSEN, "o", (-6, 6)),
-        ("default", DEFAULT_MODEL, DEFAULT, "s", (9, 6)),
-    ):
-        item = find_configuration(configurations, model, configuration)
-        ax.scatter(
-            [item.plotted_delay],
-            [item.test_objective],
-            s=46,
-            marker=marker,
-            color=FT_COLOUR,
-            edgecolor=INK,
-            lw=0.9,
-            zorder=4,
-        )
-        ax.annotate(
-            text,
-            (item.plotted_delay, item.test_objective),
-            xytext=offset,
-            textcoords="offset points",
-            ha="right" if offset[0] < 0 else "left",
-            va="bottom",
-            color=FT_COLOUR,
-            fontsize=8,
-        )
-    if detrend:
-        # In the empty lower-right corner: the triangles' meaning, written out.
-        ax.text(
-            0.99,
-            0.02,
-            "△ linear detrend: delay unknown, placed at $W/2$",
-            transform=ax.transAxes,
-            ha="right",
-            va="bottom",
-            color=MUTED,
-            fontsize=7,
-            bbox={"facecolor": "white", "edgecolor": "none", "pad": 0.5},
-        )
-    ax.set_ylim(0.455, 0.71)
-    ax.set_xlabel("Total delay: filter at 0.1 Hz + $W/2$ (s)")
-    ax.set_ylabel("Balanced accuracy, mean over 1–10 s")
-    ax.set_xlim(left=0)
-    return fig
-
-
 def save(fig: plt.Figure, folder: Path, stem: str) -> list[Path]:
     """Write the figure as a PDF with embedded TrueType fonts and as a PNG preview."""
     folder.mkdir(parents=True, exist_ok=True)
@@ -1245,6 +1008,8 @@ def make(
     Return the written paths. Raise ``SystemExit`` before writing when a check fails.
 
     The records are read from the module's ``…_RECORD`` constants."""
+    from tools.figures import rq4_figure  # it imports this module's style: not at the top
+
     plt.rcParams.update(STYLE)
     checks = Checks()
 
@@ -1272,10 +1037,7 @@ def make(
     fixed = predictable if fixed_stand_in else check_own(checks, FIXED_RECORD, "fix", FIXED_CURVES)
     fixed_lines = fixed_macros(PREDICTABLE_RECORD, FIXED_RECORD)
 
-    configurations = specification()
-    comparisons = model_comparisons()
-    check_f3(checks, configurations, comparisons)
-    found_delays = f4_delays(checks, configurations)
+    check_f4(checks)
 
     macros = read_macros(REGIMES_RECORD / "numbers.tex") | values
     macros |= read_macros(PREDICTABLE_RECORD / "numbers.tex")
@@ -1305,14 +1067,12 @@ def make(
         fixed_stand_in=fixed_stand_in,
     )
     written = save(f2, figures, "f2-time")
-    written += save(draw_f3(configurations), figures, "f3-sweep")
+    written += save(rq4_figure.draw(SWEEP_RECORD), figures, "f4-sweep")
     figures.mkdir(parents=True, exist_ok=True)
     tables.mkdir(parents=True, exist_ok=True)
     numbers = figures / "numbers.tex"
     numbers.write_text(
-        "% Generated by tools.figures.make_figures from frequency_response and the records;"
-        " don't edit.\n"
-        + delay_macros(found_delays)
+        "% Generated by tools.figures.make_figures from the records; don't edit.\n"
         + lines_of(values)
         + balanced_lines
         + fixed_lines,

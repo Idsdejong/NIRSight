@@ -94,22 +94,21 @@ def test_the_figures_and_tables_come_from_the_committed_records(tmp_path: Path) 
     assert {path.name for path in written} == {
         "f2-time.pdf",
         "f2-time.png",
-        "f3-sweep.pdf",
-        "f3-sweep.png",
+        "f4-sweep.pdf",
+        "f4-sweep.png",
         "numbers.tex",
         "t2-regimes.tex",
     }
     assert lines and lines[-1].endswith("checks against the records passed.")
-    for stem in ("f2-time", "f3-sweep"):
+    for stem in ("f2-time", "f4-sweep"):
         pdf = (figures / f"{stem}.pdf").read_bytes()
         assert b"/FontFile2" in pdf  # TrueType (Type 42) fonts, embedded
         assert b"/Type3" not in pdf
         assert (figures / f"{stem}.png").stat().st_size > 0
     numbers = (figures / "numbers.tex").read_text(encoding="utf-8")
-    assert "\\newcommand{\\delayChosenTotal}{3.9}" in numbers
-    assert "\\newcommand{\\delayDefaultTotal}{6.6}" in numbers
-    assert "\\newcommand{\\curveCausalAllAtZero}{0.492}" in numbers
-    assert "\\newcommand{\\curveKFoldAllPeakTime}{4}" in numbers
+    assert "\\delay" not in numbers  # the delay is the sweep record's \sweepChosenFilterDelay
+    assert "\\newcommand{\\curveCausalAllAtZero}{0.512}" in numbers
+    assert "\\newcommand{\\curveKFoldAllPeakTime}{5}" in numbers
 
 
 def test_t2_types_no_number(tmp_path: Path, predictable_only: Path) -> None:
@@ -124,7 +123,7 @@ def test_t2_types_no_number(tmp_path: Path, predictable_only: Path) -> None:
     )
     used = re.findall(r"\\((?:regimes|curve|pred|bal|fix)[A-Za-z]+)", body)
     assert used and all(name in macros for name in used)
-    assert {name[:4] for name in used} >= {"regi", "curv", "pred", "balL", "fixL"}
+    assert {name[:4] for name in used} == {"regi", "curv", "balL", "fixL"}
     # Digits only in units, spacing and column specs: no value is typed by hand.
     assert not re.search(r"\d\.\d", body)
 
@@ -132,9 +131,9 @@ def test_t2_types_no_number(tmp_path: Path, predictable_only: Path) -> None:
 def test_a_value_that_differs_from_its_record_stops_before_writing(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, predictable_only: Path
 ) -> None:
-    monkeypatch.setattr(make_figures, "RECORD_TOTALS", {"Chosen": "3.8", "Default": "6.6"})
+    monkeypatch.setattr(make_figures, "CHOSEN", ("logistic", "0000000000"))
 
-    with pytest.raises(SystemExit, match="F4 chosen total"):
+    with pytest.raises(SystemExit, match="F4 open-access choice"):
         make_figures.make(tmp_path / "figures", tmp_path / "tables", lambda _: None)
     assert not (tmp_path / "figures").exists()
     assert not (tmp_path / "tables").exists()
@@ -201,9 +200,9 @@ def test_t2_puts_the_fixed_order_first_among_the_own_rows_and_pending() -> None:
     assert any("\\fixLOneBeforeOnsetMean exists" in line for line in checks.failed)
     assert not any("fixLOneMatched" in line for line in checks.failed)
     rows = [line for line in table.splitlines() if line.endswith("\\\\")]
-    own = [row.split(" & ")[0] for row in rows[-4:]]
-    assert own == ["Fixed order", "Predictable order", "Matched control", "Balanced order"]
-    fixed = rows[-4]
+    own = [row.split(" & ")[0] for row in rows[-2:]]
+    assert own == ["Fixed order", "Balanced order"]
+    fixed = rows[-2]
     assert "\\pending{\\pctn{\\fixLOneBeforeOnsetMean}}" in fixed
     assert fixed.count("\\pending") == 4
 
